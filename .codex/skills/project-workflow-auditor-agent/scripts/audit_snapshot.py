@@ -103,7 +103,7 @@ def build_snapshot(repo: Path) -> Dict[str, Any]:
         "instruction_files": {},
         "workflows": {"path": None, "files": []},
         "project_files": {},
-        "github": {},
+        "gitea_workflow_paths": {},
     }
 
     # Git context (best-effort)
@@ -141,8 +141,8 @@ def build_snapshot(repo: Path) -> Dict[str, Any]:
         ],
     )
 
-    # GitHub directory quick checks
-    snapshot["github"] = _check_presence(
+    # Local Gitea Actions uses the .github/workflows convention.
+    snapshot["gitea_workflow_paths"] = _check_presence(
         repo,
         [
             ".github/workflows",

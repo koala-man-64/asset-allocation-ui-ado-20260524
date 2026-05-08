@@ -1,18 +1,13 @@
-name: UI Deploy Prod
-run-name: UI Deploy Prod / ${{ github.event_name }} / ${{ github.event.workflow_run.head_branch || github.event.action || github.ref_name }}
+﻿name: UI Deploy Prod
+run-name: UI Deploy Prod / ${{ github.event_name }} / ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
-  repository_dispatch:
-    types:
-      - control_plane_released
-  workflow_run:
-    workflows:
-      - UI Release
-    branches:
-      - main
-    types:
-      - completed
+    inputs:
+      release_manifest_path:
+        description: Local path to the UI release-manifest.json artifact.
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -26,7 +21,6 @@ concurrency:
 jobs:
   validate-runtime-repo-vars:
     name: validate-runtime-repo-vars
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' || (github.event_name == 'repository_dispatch' && github.event.action == 'control_plane_released') }}
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
@@ -38,7 +32,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python scripts/validate_github_deploy_vars.py \
+          python scripts/validate_gitea_deploy_vars.py \
             --repo "${GITHUB_REPOSITORY}" \
             --mode prod-runtime \
             --vars-json "${REPO_VARS_JSON}"
@@ -46,10 +40,10 @@ jobs:
   resolve-release:
     name: resolve-release
     needs: validate-runtime-repo-vars
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' || (github.event_name == 'repository_dispatch' && github.event.action == 'control_plane_released') }}
     runs-on: ubuntu-22.04
     env:
       API_UPSTREAM: ${{ vars.API_UPSTREAM }}
+      RELEASE_MANIFEST_PATH: ${{ inputs.release_manifest_path }}
     outputs:
       image_digest: ${{ steps.manifest.outputs.image_digest }}
     steps:
@@ -68,23 +62,20 @@ jobs:
 
       - name: Resolve release image digest
         id: manifest
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          : "${RELEASE_MANIFEST_PATH:?release_manifest_path is required for local Gitea deploys.}"
           resolver_args=(
             python scripts/workflows/resolve_release_image_digest.py
             --repo "${GITHUB_REPOSITORY}"
             --branch main
             --workflow release.yml
             --artifact ui-release
+            --manifest-path "${RELEASE_MANIFEST_PATH}"
             --image-repository asset-allocation-ui
-            --github-output "$GITHUB_OUTPUT"
+            --actions-output "$GITHUB_OUTPUT"
           )
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ]; then
-            resolver_args+=(--run-id "${{ github.event.workflow_run.id }}")
-          fi
           "${resolver_args[@]}"
 
   deploy-prod:

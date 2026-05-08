@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import csv
 import re
@@ -92,7 +92,7 @@ SYNTHETIC_ENV_VALUES = {
     "UI_OIDC_CLIENT_ID": "example-client-id",
     "UI_OIDC_SCOPES": "openid profile api://asset-allocation-api/user_impersonation",
     "UI_OIDC_AUDIENCE": "api://asset-allocation-api",
-    "NPMRC": "//npm.pkg.github.com/:_authToken=fake\\n@asset-allocation:registry=https://npm.pkg.github.com",
+    "NPMRC": "//localhost:3000/api/packages/asset-allocation/npm/:_authToken=fake\\n@asset-allocation:registry=http://localhost:3000/api/packages/asset-allocation/npm/",
 }
 
 
@@ -120,50 +120,49 @@ def test_workflow_refs_are_documented() -> None:
     contract = contract_map()
     for name in workflow_refs(WORKFLOW_VAR_PATTERN):
         assert name in contract
-        assert contract[name]["github_storage"] == "var"
+        assert contract[name]["gitea_storage"] == "var"
     for name in workflow_refs(WORKFLOW_SECRET_PATTERN):
         assert name in contract
-        assert contract[name]["github_storage"] == "secret"
+        assert contract[name]["gitea_storage"] == "secret"
 
 
 def test_ui_repo_has_bootstrap_scripts_and_no_shared_provisioner() -> None:
     scripts_dir = repo_root() / "scripts"
     assert (scripts_dir / "setup-env.ps1").exists()
-    assert (scripts_dir / "sync-all-to-github.ps1").exists()
+    assert (scripts_dir / "sync-all-to-gitea.ps1").exists()
     assert (scripts_dir / "validate_deployed_ui_assets.py").exists()
     assert (scripts_dir / "validate_deployed_ui_oidc.py").exists()
-    assert (scripts_dir / "validate_github_deploy_vars.py").exists()
+    assert (scripts_dir / "validate_gitea_deploy_vars.py").exists()
     assert not (scripts_dir / "provision_azure.ps1").exists()
 
 
-def test_sync_all_to_github_uses_body_flags_for_gh_cli() -> None:
-    text = (repo_root() / "scripts" / "sync-all-to-github.ps1").read_text(
+def test_sync_all_to_gitea_fails_closed_until_api_sync_exists() -> None:
+    text = (repo_root() / "scripts" / "sync-all-to-gitea.ps1").read_text(
         encoding="utf-8"
     )
-    assert "Normalize-TextValue" in text
-    assert "gh variable set $key --body $value" in text
-    assert "gh secret set $key --body" in text
+    assert "Local Gitea variable and secret API sync is not implemented" in text
+    assert "Run with -DryRun" in text
+    assert "gh " not in text
 
 
 def test_ui_deploy_workflow_is_release_driven_and_uses_repo_var() -> None:
     text = workflow_text("deploy-prod.yml")
-    assert "workflow_dispatch:\n    inputs:" not in text
-    assert "repository_dispatch:" in text
-    assert "- control_plane_released" in text
+    assert "workflow_dispatch:\n    inputs:" in text
+    assert "release_manifest_path:" in text
+    assert "repository_dispatch:" not in text
+    assert "workflow_run:" not in text
     assert "deploy_runtime" not in text
-    assert "workflow_run:" in text
-    assert "- UI Release" in text
-    assert "branches:\n      - main" in text
     assert "actions: read" in text
-    assert "github.event.action == 'control_plane_released'" in text
+    assert "github.event.action == 'control_plane_released'" not in text
     assert "validate-runtime-repo-vars" in text
     assert "REPO_VARS_JSON: ${{ toJson(vars) }}" in text
     assert '--vars-json "${REPO_VARS_JSON}"' in text
     assert "vars.API_UPSTREAM" in text
     assert "python scripts/workflows/resolve_release_image_digest.py" in text
     assert "--artifact ui-release" in text
+    assert '--manifest-path "${RELEASE_MANIFEST_PATH}"' in text
     assert "--image-repository asset-allocation-ui" in text
-    assert '--github-output "$GITHUB_OUTPUT"' in text
+    assert '--actions-output "$GITHUB_OUTPUT"' in text
     assert "actions/workflows/release.yml/runs?branch=main&per_page=20" not in text
     assert "az acr repository show-manifests" not in text
 
@@ -387,9 +386,8 @@ def test_ui_release_workflow_supports_manual_dispatch_without_bypassing_ci() -> 
     text = workflow_text("release.yml")
     assert "workflow_dispatch:" in text
     assert 'if [ "${GITHUB_REF_NAME}" != "main" ]' in text
-    assert "actions/workflows/ci.yml/runs?branch=main&event=push&per_page=100" in text
     assert (
-        "release.yml manual dispatch requires a successful UI CI push run on main for the selected commit."
+        "Local Gitea API CI-run lookup is not implemented. Run UI CI in Gitea before manually dispatching release.yml."
         in text
     )
 

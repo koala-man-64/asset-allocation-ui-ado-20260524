@@ -1,4 +1,4 @@
-name: UI Rollback Prod
+﻿name: UI Rollback Prod
 run-name: UI Rollback Prod / ${{ github.ref_name }}
 
 on:
@@ -14,6 +14,10 @@ on:
         type: string
       release_git_sha:
         description: Git SHA for the successful UI Release workflow run
+        required: true
+        type: string
+      release_manifest_path:
+        description: Local path to the UI release-manifest.json artifact for the rollback release.
         required: true
         type: string
       rollback_reason:
@@ -60,7 +64,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python scripts/validate_github_deploy_vars.py \
+          python scripts/validate_gitea_deploy_vars.py \
             --repo "${GITHUB_REPOSITORY}" \
             --mode prod-runtime \
             --vars-json "${REPO_VARS_JSON}"
@@ -68,22 +72,24 @@ jobs:
       - name: Verify guarded rollback artifact
         id: rollback
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_MANIFEST_PATH: ${{ inputs.release_manifest_path }}
         shell: bash
         run: |
           set -euo pipefail
+          : "${RELEASE_MANIFEST_PATH:?release_manifest_path is required for local Gitea rollbacks.}"
           python scripts/workflows/resolve_release_image_digest.py \
             --repo "${GITHUB_REPOSITORY}" \
             --branch main \
             --workflow release.yml \
             --artifact ui-release \
+            --manifest-path "${RELEASE_MANIFEST_PATH}" \
             --image-repository asset-allocation-ui \
             --run-id "${{ inputs.release_run_id }}" \
             --expected-digest "${{ inputs.image_digest }}" \
             --expected-git-sha "${{ inputs.release_git_sha }}" \
             --allow-rollback \
             --max-age-days 14 \
-            --github-output "$GITHUB_OUTPUT"
+            --actions-output "$GITHUB_OUTPUT"
 
   rollback-prod:
     name: rollback-prod

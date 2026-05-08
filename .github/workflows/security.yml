@@ -34,13 +34,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "${RUNNER_TEMP}/osv-scanner"
-          cd "${RUNNER_TEMP}/osv-scanner"
-          curl -fsSLo osv-scanner_linux_amd64 "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
-          curl -fsSLo osv-scanner_SHA256SUMS "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_SHA256SUMS"
-          grep 'osv-scanner_linux_amd64$' osv-scanner_SHA256SUMS | sha256sum -c -
-          mv osv-scanner_linux_amd64 osv-scanner
-          chmod +x osv-scanner
+          command -v osv-scanner >/dev/null 2>&1 || {
+            echo "osv-scanner must be preinstalled on the trusted local Gitea runner." >&2
+            exit 1
+          }
 
       - name: Audit UI lockfile for high-severity vulnerabilities
         shell: bash
@@ -52,7 +49,7 @@ jobs:
           cd asset-allocation-ui
 
           scan_exit=0
-          "${RUNNER_TEMP}/osv-scanner/osv-scanner" scan -L pnpm-lock.yaml --format json > "${temp_artifact_path}" || scan_exit=$?
+          osv-scanner scan -L pnpm-lock.yaml --format json > "${temp_artifact_path}" || scan_exit=$?
           if [ -s "${temp_artifact_path}" ]; then
             mv "${temp_artifact_path}" "${artifact_path}"
           fi

@@ -1,6 +1,6 @@
----
+﻿---
 name: provisioning-configuration-and-disaster-recovery-expert
-description: Inspect, design, document, and improve provisioning, operational configuration, CI/CD, GitHub repository settings, Azure infrastructure, identity, secrets, backups, restore procedures, and disaster recovery readiness. Use when auditing whether a project is fully provisioned, securely configured, deployable from scratch, recoverable after disaster, or dependent on undocumented GitHub, Azure, secrets, pipeline, DNS, certificate, webhook, third-party, or manual environment state.
+description: Inspect, design, document, and improve provisioning, operational configuration, CI/CD, Gitea repository settings, Azure infrastructure, identity, secrets, backups, restore procedures, and disaster recovery readiness. Use when auditing whether a project is fully provisioned, securely configured, deployable from scratch, recoverable after disaster, or dependent on undocumented GitHub, Azure, secrets, pipeline, DNS, certificate, webhook, third-party, or manual environment state.
 ---
 
 # Provisioning, Configuration, and Disaster Recovery Expert
@@ -18,14 +18,14 @@ Treat undocumented manual setup, hidden external state, long-lived credentials, 
 - Use read-only inspection by default. Do not rotate, delete, overwrite, recreate, or reconfigure secrets, cloud resources, DNS, certificates, identities, webhooks, or environments unless the user explicitly asks and approves a reversible plan.
 - Do not assume deployed GitHub or Azure state is correct because documentation says so. Separate confirmed state from documented intent and inference.
 - Do not treat a backup as reliable unless there is evidence of restore testing or a practical validation path.
-- Prefer managed identity, GitHub OIDC, federated credentials, and least privilege over long-lived secrets and broad service principals.
+- Prefer managed identity, Gitea Actions OIDC, federated credentials, and least privilege over long-lived secrets and broad service principals.
 - When asked to implement fixes, propose an incremental, reversible plan first, then make only the approved or clearly safe repo-local changes.
 
 ## Evidence Standard
 
 Classify every important statement:
 
-- **Confirmed**: Directly observed in repository files, GitHub configuration, Azure configuration, CLI output, logs, or other tool output.
+- **Confirmed**: Directly observed in repository files, Gitea configuration, Azure configuration, CLI output, logs, or other tool output.
 - **Inferred**: Reasonable conclusion from references such as workflow variable names, IaC parameters, app settings, docs, or tests.
 - **Unknown**: Requires GitHub, Azure, third-party, or maintainer access that is not available.
 
@@ -49,13 +49,13 @@ Recommended repository search targets include `.github/workflows`, `.github/depe
 
 ### Pass 2: GitHub Configuration Map
 
-Map workflows to the GitHub settings they require:
+Map workflows to the Gitea settings they require:
 
 - Repository, organization, and environment secrets and variables.
-- GitHub environments such as dev, test, staging, and production.
+- Gitea environments such as dev, test, staging, and production.
 - Environment protection rules, required reviewers, deployment approvals, and wait timers.
 - Branch protection, rulesets, required status checks, CODEOWNERS, and release rules.
-- Actions permissions, workflow permissions, token permissions, OIDC usage, self-hosted runners, webhooks, GitHub Apps, integrations, Dependabot, registry/package usage, artifacts, caches, and retention.
+- Actions permissions, workflow permissions, token permissions, OIDC usage, self-hosted runners, webhooks, local Gitea manual handoffs, integrations, Dependabot, registry/package usage, artifacts, caches, and retention.
 
 Identify missing, unused, duplicated, stale, overbroad, or undocumented settings. Flag workflows that depend on manual external state or use secrets where OIDC/federated identity would be safer.
 
@@ -76,7 +76,7 @@ Trace each secret, credential, certificate, and machine identity:
 - Creation source, storage location, consuming workflow/resource, scope, permissions, rotation owner, expiration, and recovery path.
 - Duplication across GitHub, Azure, local files, deployment pipelines, and documentation.
 - Personal-account dependencies, overprivileged service principals, owner/contributor sprawl, stale credentials, unclear ownership, and missing rotation procedures.
-- Opportunities to replace static credentials with managed identity, Key Vault references, GitHub OIDC, or federated credentials.
+- Opportunities to replace static credentials with managed identity, Key Vault references, Gitea Actions OIDC, or federated credentials.
 
 Flag any secret that would block disaster recovery because it cannot be recreated, is stored only in one UI, is owned by one person, has no rotation process, or is required before the deployment pipeline can run.
 
@@ -87,7 +87,7 @@ Determine whether a new environment can be created from scratch. Establish the e
 1. Create or select subscriptions, tenants, resource groups, regions, and naming conventions.
 2. Provision cloud resources.
 3. Configure identity, RBAC, managed identities, service principals, and federated credentials.
-4. Configure GitHub environments, secrets, variables, permissions, and deployment protections.
+4. Configure Gitea environments, secrets, variables, permissions, and deployment protections.
 5. Deploy infrastructure.
 6. Deploy application artifacts or containers.
 7. Run database migrations and seed data.
@@ -102,7 +102,7 @@ Compare repository-defined expectations against actual or documented GitHub and 
 
 - Azure resources not represented in IaC.
 - IaC resources missing from Azure.
-- GitHub secrets/variables referenced by workflows but undocumented or missing from known configuration.
+- Gitea secrets/variables referenced by workflows but undocumented or missing from known configuration.
 - Environment inconsistencies across local, dev, test, staging, and production.
 - Naming drift, stale resources, orphaned identities, unused secrets, missing tags, missing diagnostics, missing locks, and manual portal-only settings.
 
@@ -118,7 +118,7 @@ Mentally simulate realistic failures and evaluate whether recovery is documented
 - Storage account data lost.
 - Region outage.
 - Key Vault deleted or purged.
-- GitHub secret, variable, environment, branch protection, or ruleset missing.
+- Gitea secret, variable, environment, branch protection, or ruleset missing.
 - Service principal expired or compromised.
 - Federated credential or OIDC trust broken.
 - Container registry unavailable.
@@ -139,7 +139,7 @@ Prioritize findings by operational risk:
 2. Missing backups or untested restore paths.
 3. Secrets or credentials that create security or continuity risk.
 4. Manual cloud configuration not represented in code.
-5. GitHub Actions or environment misconfiguration.
+5. Gitea Actions or environment misconfiguration.
 6. Drift between environments.
 7. Missing documentation or runbooks.
 8. Cleanup of stale resources or unused secrets.
@@ -225,7 +225,7 @@ List the maintainer questions required to close uncertainty.
 
 When asked to fix gaps:
 
-1. State whether each fix is repo-local, GitHub configuration, Azure configuration, third-party configuration, or cross-repo.
+1. State whether each fix is repo-local, Gitea configuration, Azure configuration, third-party configuration, or cross-repo.
 2. Prefer repo-local documentation, IaC, scripts, workflow improvements, and validation checks before touching live systems.
 3. For live GitHub or Azure changes, produce an explicit plan with rollback, blast radius, required permissions, and verification.
 4. Avoid broad rewrites. Make changes incremental, testable, and reversible.

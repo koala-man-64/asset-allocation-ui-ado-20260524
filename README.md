@@ -1,13 +1,13 @@
-# Asset Allocation UI
+﻿# Asset Allocation UI
 
 Standalone operator UI.
 
 It consumes shared TypeScript contracts from the published `@asset-allocation/contracts` package.
 
-`NPMRC` is a required GitHub secret and local prerequisite for any install that needs `@asset-allocation/contracts`. The secret value must be a complete `.npmrc` file with read access to the `@asset-allocation` scope, for example:
+`NPMRC` is a required Gitea secret and local prerequisite for any install that needs `@asset-allocation/contracts`. The secret value must be a complete `.npmrc` file with read access to the `@asset-allocation` scope, for example:
 
 ```text
-@asset-allocation:registry=https://registry.npmjs.org/
+@asset-allocation:registry=http://localhost:3000/api/packages/asset-allocation/npm/
 //registry.npmjs.org/:_authToken=<read-token>
 always-auth=true
 ```
@@ -61,7 +61,7 @@ Canonical workflows live under `.github/workflows/`.
 - `deploy-ui-runtime.yml` is the reusable prod apply-and-verify workflow used by deploy and rollback entry points; it validates the UI-owned `/ui-config.js` bootstrap and the same-origin `/api/*` proxy contract after rollout.
 - `contracts-compat.yml` validates the UI against a candidate or released contracts ref.
 - `scripts/setup-env.ps1` builds repo-local `.env.web` and `.env.local` using Azure and git discovery where possible, and can ingest `NPMRC` from a file path.
-- `scripts/sync-all-to-github.ps1` syncs the `.env.web` surface into repo vars and secrets.
+- `scripts/sync-all-to-gitea.ps1` syncs the `.env.web` surface into repo vars and secrets.
 - `DEPLOYMENT_SETUP.md` is the canonical deploy, operate, and rollback runbook.
 
 ## UI Shell

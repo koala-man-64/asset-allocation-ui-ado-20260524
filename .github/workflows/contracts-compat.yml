@@ -145,8 +145,8 @@ jobs:
             echo "Contracts version already pinned to ${CONTRACTS_VERSION}."
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "gitea-actions"
+          git config user.email "gitea-actions@localhost"
           git add package.json pnpm-lock.yaml
           git commit -m "chore: adopt contracts ${CONTRACTS_VERSION}"
           git push origin HEAD:${{ steps.contracts.outputs.ui_ref }}

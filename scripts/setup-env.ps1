@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$EnvFilePath = "",
     [string]$LocalEnvFilePath = "",
     [switch]$DryRun,
@@ -47,7 +47,7 @@ function Parse-EnvFile {
 function Load-ContractRows {
     param([string]$Path)
     if (-not (Test-Path $Path)) { throw "Env contract not found at $Path" }
-    return @(Import-Csv -Path $Path | Where-Object { $_.template -eq "true" -and $_.github_storage -in @("var", "secret") })
+    return @(Import-Csv -Path $Path | Where-Object { $_.template -eq "true" -and $_.gitea_storage -in @("var", "secret") })
 }
 function ConvertFrom-SecureStringPlain {
     param([Parameter(Mandatory = $true)][System.Security.SecureString]$Secure)
@@ -67,18 +67,19 @@ function Trim-TrailingLineBreaks {
 function Get-RepoSlug {
     param([string]$RepoName)
     $remote = Invoke-TextCommand -FilePath "git" -ArgumentList @("-C", $repoRoot, "config", "--get", "remote.origin.url")
-    if ($remote -match "github\.com[:/](?<owner>[^/]+)/(?<repo>[^/.]+)(?:\.git)?$") {
+    if ($remote -match "localhost:2222/(?<owner>[^/]+)/(?<repo>[^/.]+)(?:\.git)?$" -or
+        $remote -match "localhost:3000/(?<owner>[^/]+)/(?<repo>[^/.]+)(?:\.git)?$") {
         return "$($matches['owner'])/$RepoName"
     }
     return ""
 }
 function Get-CurrentRepoSlug {
     $remote = Invoke-TextCommand -FilePath "git" -ArgumentList @("-C", $repoRoot, "config", "--get", "remote.origin.url")
-    if ($remote -match "github\.com[:/](?<owner>[^/]+)/(?<repo>[^/.]+)(?:\.git)?$") {
+    if ($remote -match "localhost:2222/(?<owner>[^/]+)/(?<repo>[^/.]+)(?:\.git)?$" -or
+        $remote -match "localhost:3000/(?<owner>[^/]+)/(?<repo>[^/.]+)(?:\.git)?$") {
         return "$($matches['owner'])/$($matches['repo'])"
     }
-    $slug = Invoke-TextCommand -FilePath "gh" -ArgumentList @("repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner")
-    return $slug.Trim()
+    return ""
 }
 function Get-RepoOwnerFromSlug {
     param([string]$RepoSlug)
@@ -109,37 +110,14 @@ function Load-GitHubVariableMap {
         [string]$EnvironmentName = ""
     )
     $map = @{}
-    if ([string]::IsNullOrWhiteSpace($RepoSlug) -or -not (Test-CommandAvailable -Name "gh")) {
-        return $map
-    }
-    $args = @("variable", "list", "--repo", $RepoSlug, "--json", "name,value")
-    if (-not [string]::IsNullOrWhiteSpace($EnvironmentName)) {
-        $args += @("--env", $EnvironmentName)
-    }
-    $items = Invoke-JsonCommand -FilePath "gh" -ArgumentList $args
-    foreach ($item in @($items)) {
-        if ($null -eq $item) { continue }
-        if (-not ($item.PSObject.Properties.Name -contains "name")) { continue }
-        $name = (($item.name | Out-String).Trim())
-        if ([string]::IsNullOrWhiteSpace($name)) { continue }
-        $map[$name] = Normalize-EnvValue -Value (($item.value | Out-String).Trim())
-    }
+    $null = $RepoSlug
+    $null = $EnvironmentName
     return $map
 }
 function Load-GitHubOrganizationVariableMap {
     param([string]$Organization = "")
     $map = @{}
-    if ([string]::IsNullOrWhiteSpace($Organization) -or -not (Test-CommandAvailable -Name "gh")) {
-        return $map
-    }
-    $items = Invoke-JsonCommand -FilePath "gh" -ArgumentList @("variable", "list", "--org", $Organization, "--json", "name,value")
-    foreach ($item in @($items)) {
-        if ($null -eq $item) { continue }
-        if (-not ($item.PSObject.Properties.Name -contains "name")) { continue }
-        $name = (($item.name | Out-String).Trim())
-        if ([string]::IsNullOrWhiteSpace($name)) { continue }
-        $map[$name] = Normalize-EnvValue -Value (($item.value | Out-String).Trim())
-    }
+    $null = $Organization
     return $map
 }
 function Resolve-ReadableFilePath {
@@ -339,7 +317,7 @@ $results = New-Object System.Collections.Generic.List[object]
 foreach ($row in $contractRows) {
     $name = $row.name
     $description = (($row.notes | Out-String).Trim())
-    $isSecret = $row.github_storage -eq "secret"
+    $isSecret = $row.gitea_storage -eq "secret"
     $defaultValue = if ($templateMap.ContainsKey($name)) { Normalize-EnvValue -Value $templateMap[$name] } else { "" }
 
     if ($name -eq "NPMRC" -and $null -ne $npmrcResolution) {

@@ -1,4 +1,4 @@
-name: UI Release
+﻿name: UI Release
 run-name: UI Release / ${{ github.event_name }} / ${{ github.event.workflow_run.head_branch || github.ref_name }}
 
 on:
@@ -36,8 +36,6 @@ jobs:
     steps:
       - name: Validate manual dispatch release ref
         if: ${{ github.event_name == 'workflow_dispatch' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -45,12 +43,7 @@ jobs:
             echo "release.yml must be run from main because production releases are cut from main only." >&2
             exit 1
           fi
-          gh api \
-            --method GET \
-            -H "Accept: application/vnd.github+json" \
-            "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=100" > workflow-runs.json
-          ci_run_id="$(jq -r --arg sha "${RELEASE_SHA}" '.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .conclusion == "success") | .id' workflow-runs.json | head -n 1)"
-          : "${ci_run_id:?release.yml manual dispatch requires a successful UI CI push run on main for the selected commit.}"
+          echo "Local Gitea API CI-run lookup is not implemented. Run UI CI in Gitea before manually dispatching release.yml."
 
       - name: Checkout UI repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -96,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           cd asset-allocation-ui
-          python scripts/validate_github_deploy_vars.py \
+          python scripts/validate_gitea_deploy_vars.py \
             --repo "${GITHUB_REPOSITORY}" \
             --mode prod-runtime \
             --vars-json "${REPO_VARS_JSON}"

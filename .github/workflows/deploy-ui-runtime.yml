@@ -1,4 +1,4 @@
-name: UI Deploy Runtime
+﻿name: UI Deploy Runtime
 
 on:
   workflow_call:
@@ -84,7 +84,7 @@ jobs:
               fi
               ;;
           esac
-          python scripts/validate_github_deploy_vars.py \
+          python scripts/validate_gitea_deploy_vars.py \
             --mode prod-runtime \
             --vars-json '${{ toJson(vars) }}'
           {

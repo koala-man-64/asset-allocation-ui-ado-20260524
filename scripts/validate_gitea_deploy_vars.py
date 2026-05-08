@@ -33,7 +33,7 @@ PROD_RUNTIME_OIDC_REQUIRED = (
 
 
 class ValidationError(RuntimeError):
-    """Raised when required GitHub deploy variables are missing."""
+    """Raised when required Gitea deploy variables are missing."""
 
 
 def normalize_text(value: str | None) -> str:
@@ -51,13 +51,17 @@ def resolve_default_repo() -> str:
         raise ValidationError("Could not resolve remote.origin.url to infer --repo.")
 
     normalized = remote.removesuffix(".git")
-    marker = "github.com"
-    if marker not in normalized:
+    local_ssh_prefix = "ssh://git@localhost:2222/"
+    local_http_prefix = "http://localhost:3000/"
+    if normalized.startswith(local_ssh_prefix):
+        repo_slug = normalized.removeprefix(local_ssh_prefix)
+    elif normalized.startswith(local_http_prefix):
+        repo_slug = normalized.removeprefix(local_http_prefix)
+    else:
         raise ValidationError(
-            f"Unsupported remote origin for GitHub repo inference: {remote}"
+            f"Unsupported remote origin for local Gitea repo inference: {remote}"
         )
 
-    repo_slug = normalized.split(marker, maxsplit=1)[1].lstrip(":/")
     if repo_slug.count("/") != 1:
         raise ValidationError(
             f"Could not infer owner/repo from remote origin: {remote}"
@@ -86,19 +90,10 @@ def parse_variable_map_json(raw_json: str) -> dict[str, str]:
 
 
 def load_repo_variable_map(repo: str) -> dict[str, str]:
-    completed = subprocess.run(
-        ["gh", "api", f"repos/{repo}/actions/variables?per_page=100"],
-        check=True,
-        capture_output=True,
-        text=True,
-        env={**os.environ, "GH_PAGER": ""},
+    del repo
+    raise ValidationError(
+        "Local Gitea variable API lookup is not implemented. Pass --vars-json from the workflow vars context."
     )
-    payload = json.loads(completed.stdout)
-    return {
-        normalize_text(item.get("name", "")): normalize_text(item.get("value", ""))
-        for item in payload.get("variables", [])
-        if normalize_text(item.get("name", ""))
-    }
 
 
 def missing_prod_runtime_vars(variable_map: Mapping[str, str]) -> list[str]:
@@ -136,19 +131,19 @@ def validate_repo_variables(variable_map: Mapping[str, str], mode: str) -> None:
     missing = missing_prod_runtime_vars(variable_map)
     if missing:
         raise ValidationError(
-            "Missing required GitHub repo deploy vars for prod-runtime: "
+            "Missing required Gitea repo deploy vars for prod-runtime: "
             + ", ".join(sorted(dict.fromkeys(missing)))
         )
 
 
 def build_argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Validate required GitHub repo variables for UI deployment workflows."
+        description="Validate required Gitea repo variables for UI deployment workflows."
     )
     parser.add_argument(
         "--repo",
         default="",
-        help="GitHub repository in owner/name form. Defaults to the current git remote.",
+        help="Gitea repository in owner/name form. Defaults to the current git remote.",
     )
     parser.add_argument(
         "--mode",
@@ -159,7 +154,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--vars-json",
         default="",
-        help="Optional JSON object containing repo variables, for example from toJson(vars) in GitHub Actions.",
+        help="Optional JSON object containing repo variables, for example from toJson(vars) in Gitea Actions.",
     )
     return parser
 
@@ -184,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
         print(detail, file=sys.stderr)
         return 1
 
-    print(f"Validated GitHub repo deploy vars for {repo} ({args.mode})")
+    print(f"Validated Gitea repo deploy vars for {repo} ({args.mode})")
     print(f"UI_AUTH_ENABLED={variable_map.get('UI_AUTH_ENABLED', '')}")
     print(f"UI_AUTH_PROVIDER={variable_map.get('UI_AUTH_PROVIDER', '')}")
     if parse_bool(variable_map.get("UI_AUTH_ENABLED")):
