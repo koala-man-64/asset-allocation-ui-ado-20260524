@@ -90,8 +90,8 @@ const CATALOG_BY_LAYER = SYSTEM_STATUS_DOMAIN_JOB_CATALOG.reduce((index, entry) 
   return index;
 }, new Map<string, DomainJobCatalogEntry[]>());
 
-const CATALOG_BY_JOB_KEY = new Map(
-  SYSTEM_STATUS_DOMAIN_JOB_CATALOG.map((entry) => [normalizeAzureJobName(entry.jobName), entry])
+const CATALOG_JOB_KEYS = new Set(
+  SYSTEM_STATUS_DOMAIN_JOB_CATALOG.map((entry) => normalizeAzureJobName(entry.jobName))
 );
 
 function nonEmpty(value?: string | null): string {
@@ -103,49 +103,26 @@ function firstNonEmpty<T extends string | null | undefined>(current: T, fallback
   return currentText || fallback;
 }
 
-function buildObservedCatalogJobIndex({
-  recentJobs = [],
-  managedContainerJobs = [],
-  jobStatusesByKey
-}: {
-  recentJobs?: JobRun[];
-  managedContainerJobs?: ManagedContainerJob[];
-  jobStatusesByKey?: Map<string, JobStatusEntry>;
-}): {
-  observedKeys: Set<string>;
-  jobUrlByKey: Map<string, string>;
-} {
-  const observedKeys = new Set<string>();
+function buildCatalogJobUrlIndex(
+  managedContainerJobs: ManagedContainerJob[] = []
+): Map<string, string> {
   const jobUrlByKey = new Map<string, string>();
 
-  const addObservedKey = (value?: string | null) => {
+  const catalogJobKey = (value?: string | null) => {
     const key = normalizeAzureJobName(value);
-    if (key && CATALOG_BY_JOB_KEY.has(key)) {
-      observedKeys.add(key);
-    }
-    return key;
+    return key && CATALOG_JOB_KEYS.has(key) ? key : '';
   };
 
-  for (const run of recentJobs) {
-    addObservedKey(run?.jobName);
-  }
-
-  for (const [key, entry] of jobStatusesByKey?.entries() || []) {
-    addObservedKey(key);
-    addObservedKey(entry.jobName);
-    addObservedKey(entry.latestRun?.jobName);
-  }
-
   for (const job of managedContainerJobs) {
-    const key = addObservedKey(job?.name);
-    const fallbackKey = key || addObservedKey(job?.azureId);
+    const key = catalogJobKey(job?.name);
+    const fallbackKey = key || catalogJobKey(job?.azureId);
     const jobUrl = nonEmpty(job?.azureId);
     if (fallbackKey && jobUrl && !jobUrlByKey.has(fallbackKey)) {
       jobUrlByKey.set(fallbackKey, jobUrl);
     }
   }
 
-  return { observedKeys, jobUrlByKey };
+  return jobUrlByKey;
 }
 
 function mergeCatalogDomain(
@@ -187,20 +164,14 @@ function mergeCatalogDomain(
 
 export function augmentDomainLayersWithCatalogJobs({
   dataLayers = [],
-  recentJobs = [],
-  managedContainerJobs = [],
-  jobStatusesByKey
+  managedContainerJobs = []
 }: {
   dataLayers?: DataLayer[];
   recentJobs?: JobRun[];
   managedContainerJobs?: ManagedContainerJob[];
   jobStatusesByKey?: Map<string, JobStatusEntry>;
 }): DataLayer[] {
-  const { observedKeys, jobUrlByKey } = buildObservedCatalogJobIndex({
-    recentJobs,
-    managedContainerJobs,
-    jobStatusesByKey
-  });
+  const jobUrlByKey = buildCatalogJobUrlIndex(managedContainerJobs);
 
   return dataLayers.map((layer) => {
     const layerKey = normalizeLayerKey(String(layer?.name || ''));
@@ -231,10 +202,6 @@ export function augmentDomainLayersWithCatalogJobs({
           jobUrlByKey.get(jobKey)
         );
         changed = true;
-        continue;
-      }
-
-      if (!observedKeys.has(jobKey)) {
         continue;
       }
 

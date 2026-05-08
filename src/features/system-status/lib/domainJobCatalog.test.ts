@@ -27,12 +27,37 @@ function findDomain(layers: DataLayer[], layerName: string, domainName: string) 
 }
 
 describe('system status domain job catalog', () => {
-  it('does not inject catalog domains without observed job telemetry', () => {
+  it('seeds catalog domains without observed job telemetry', () => {
     const layers = [makeLayer('Bronze'), makeLayer('Silver'), makeLayer('Gold')];
 
     const result = augmentDomainLayersWithCatalogJobs({ dataLayers: layers });
 
-    expect(result).toEqual(layers);
+    expect(findDomain(result, 'Bronze', 'economic-catalyst')).toEqual(
+      expect.objectContaining({
+        name: 'economic-catalyst',
+        jobName: 'bronze-economic-catalyst-job',
+        status: 'stale',
+        lastUpdated: null,
+        jobUrl: null
+      })
+    );
+    expect(findDomain(result, 'Bronze', 'quiver-data')).toEqual(
+      expect.objectContaining({
+        name: 'quiver-data',
+        jobName: 'bronze-quiver-job',
+        status: 'stale',
+        lastUpdated: null,
+        jobUrl: null
+      })
+    );
+    expect(findDomain(result, 'Silver', 'economic-catalyst')?.jobName).toBe(
+      'silver-economic-catalyst-job'
+    );
+    expect(findDomain(result, 'Silver', 'quiver-data')?.jobName).toBe('silver-quiver-data-job');
+    expect(findDomain(result, 'Gold', 'economic-catalyst')?.jobName).toBe(
+      'gold-economic-catalyst-job'
+    );
+    expect(findDomain(result, 'Gold', 'quiver-data')?.jobName).toBe('gold-quiver-data-job');
   });
 
   it('injects observed economic catalyst and quiver jobs into existing medallion layers', () => {

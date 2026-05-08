@@ -483,7 +483,7 @@ describe('SystemStatusPage', () => {
 
     const coverageOrder = getDomainOrderEntries(coverageProps.dataLayers).map((entry) => entry.key);
 
-    expect(coverageOrder).toEqual(['alpha', 'market', 'zeta']);
+    expect(coverageOrder).toEqual(['alpha', 'economic-catalyst', 'market', 'quiver-data', 'zeta']);
   });
 
   it('routes non-domain jobs to the operational monitor without leaking domain jobs', async () => {
@@ -1004,6 +1004,100 @@ describe('SystemStatusPage', () => {
       expect(operationalNames).not.toContain(jobName);
     }
     expect(operationalNames).toContain('aca-job-backtest-runner');
+
+    const jobStreamProps = jobLogStreamSpy.mock.calls.at(-1)?.[0] as {
+      jobs: Array<{ name: string }>;
+    };
+    expect(jobStreamProps.jobs.map((job) => job.name)).toEqual(
+      expect.arrayContaining(domainJobNames)
+    );
+  });
+
+  it('seeds cataloged economic catalyst and quiver jobs when telemetry omits them', async () => {
+    const payload = buildSystemStatusView();
+    const domainJobNames = [
+      'bronze-economic-catalyst-job',
+      'silver-economic-catalyst-job',
+      'gold-economic-catalyst-job',
+      'bronze-quiver-job',
+      'silver-quiver-data-job',
+      'gold-quiver-data-job'
+    ];
+
+    vi.mocked(DataService.getSystemStatusView).mockResolvedValue(
+      buildSystemStatusView({
+        systemHealth: {
+          ...payload.systemHealth,
+          dataLayers: [
+            {
+              name: 'Bronze',
+              description: 'Raw ingestion layer',
+              status: 'healthy',
+              lastUpdated: MOCK_RUN_TIMESTAMPS.latest,
+              refreshFrequency: 'Multiple schedules',
+              domains: []
+            },
+            {
+              name: 'Silver',
+              description: 'Standardized layer',
+              status: 'healthy',
+              lastUpdated: MOCK_RUN_TIMESTAMPS.latest,
+              refreshFrequency: 'Manual trigger',
+              domains: []
+            },
+            {
+              name: 'Gold',
+              description: 'Feature store',
+              status: 'healthy',
+              lastUpdated: MOCK_RUN_TIMESTAMPS.latest,
+              refreshFrequency: 'Manual trigger',
+              domains: []
+            }
+          ]
+        }
+      })
+    );
+
+    renderWithProviders(<SystemStatusPage />);
+
+    await waitFor(() => {
+      expect(domainLayerCoverageSpy).toHaveBeenCalled();
+      expect(operationalJobSpy).toHaveBeenCalled();
+      expect(jobLogStreamSpy).toHaveBeenCalled();
+    });
+
+    const coverageProps = domainLayerCoverageSpy.mock.calls.at(-1)?.[0] as {
+      dataLayers: DataLayer[];
+      managedContainerJobs: Array<{ name: string }>;
+    };
+    const seededJobsByLayer = new Map(
+      coverageProps.dataLayers.map((layer) => [
+        layer.name,
+        (layer.domains || []).map((domain) => domain.jobName)
+      ])
+    );
+
+    expect(seededJobsByLayer.get('Bronze')).toEqual([
+      'bronze-economic-catalyst-job',
+      'bronze-quiver-job'
+    ]);
+    expect(seededJobsByLayer.get('Silver')).toEqual([
+      'silver-economic-catalyst-job',
+      'silver-quiver-data-job'
+    ]);
+    expect(seededJobsByLayer.get('Gold')).toEqual([
+      'gold-economic-catalyst-job',
+      'gold-quiver-data-job'
+    ]);
+    expect(coverageProps.managedContainerJobs.map((job) => job.name)).toEqual([]);
+
+    const operationalProps = operationalJobSpy.mock.calls.at(-1)?.[0] as {
+      jobs: Array<{ name: string }>;
+    };
+    const operationalNames = operationalProps.jobs.map((job) => job.name);
+    for (const jobName of domainJobNames) {
+      expect(operationalNames).not.toContain(jobName);
+    }
 
     const jobStreamProps = jobLogStreamSpy.mock.calls.at(-1)?.[0] as {
       jobs: Array<{ name: string }>;
