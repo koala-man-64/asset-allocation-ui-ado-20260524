@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Cable, CheckCircle2, Plus, Search, ShieldAlert, Wallet } from 'lucide-react';
+import { Cable, CheckCircle2, Plus, Search, ShieldAlert, Trash2, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -126,6 +126,13 @@ type AccountActionDialogPayload = {
   scope: BrokerSyncScope;
 };
 
+type AccountRemovalTarget = BrokerAccountSummary;
+
+type AccountRemovalPayload = {
+  account: BrokerAccountSummary;
+  reason: string;
+};
+
 type OnboardingStep = 'provider' | 'candidates' | 'setup' | 'review';
 type ETradeOnboardingEnvironment = Extract<BrokerAccountOnboardingEnvironment, 'sandbox' | 'live'>;
 
@@ -160,6 +167,9 @@ const ACCOUNT_POLICY_SESSION_QUERY_KEY = ['account-operations', 'auth-session'] 
 const ACCOUNT_POLICY_WRITE_REQUIRED_MESSAGE = `Add Account requires ${ACCOUNT_POLICY_WRITE_ROLE}. Ask an administrator to grant the role, then sign out and back in.`;
 const ACCOUNT_POLICY_WRITE_CHECKING_MESSAGE =
   'Checking your account-policy role assignment before opening Add Account.';
+const ACCOUNT_REMOVE_WRITE_REQUIRED_MESSAGE = `Remove Account requires ${ACCOUNT_POLICY_WRITE_ROLE}. Ask an administrator to grant the role, then sign out and back in.`;
+const ACCOUNT_REMOVE_WRITE_CHECKING_MESSAGE =
+  'Checking your account-policy role assignment before enabling account removal.';
 const MISSING_REQUIRED_ROLE_PATTERN = /missing required roles?:/i;
 const REQUEST_ID_PATTERN = /\[requestId=([^\]]+)\]/i;
 
@@ -353,6 +363,12 @@ const ACTION_REASON_PRESETS: Record<AccountActionDialogTarget['kind'], string[]>
   ]
 };
 
+const ACCOUNT_REMOVAL_REASON_PRESETS = [
+  'Remove account after broker relationship was closed.',
+  'Remove account created for testing or onboarding validation.',
+  'Remove duplicate account configuration after review.'
+];
+
 const ONBOARDING_PROVIDERS: Array<{ value: BrokerVendor; label: string }> = [
   { value: 'alpaca', label: 'Alpaca' },
   { value: 'kalshi', label: 'Kalshi' },
@@ -485,14 +501,16 @@ function freshnessLabel(state?: string | null): string {
 
 function AccountActionButton({
   label,
+  icon,
   availability,
   onClick,
   variant = 'outline'
 }: {
   label: string;
+  icon?: ReactNode;
   availability?: AccountActionAvailability;
   onClick: () => void;
-  variant?: 'default' | 'outline' | 'secondary' | 'ghost';
+  variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost';
 }) {
   const disabled = availability ? !availability.allowed : false;
 
@@ -505,9 +523,39 @@ function AccountActionButton({
       title={availability?.reason ?? undefined}
       onClick={onClick}
     >
+      {icon}
       {label}
     </Button>
   );
+}
+
+function getAccountRemovalAvailability({
+  account,
+  configuredAccountIds,
+  busy,
+  disabledReason
+}: {
+  account: BrokerAccountSummary;
+  configuredAccountIds: ReadonlySet<string>;
+  busy: boolean;
+  disabledReason: string | null;
+}): AccountActionAvailability {
+  if (busy) {
+    return { allowed: false, reason: 'Another account operation is still processing.' };
+  }
+
+  if (disabledReason) {
+    return { allowed: false, reason: disabledReason };
+  }
+
+  if (!configuredAccountIds.has(account.accountId)) {
+    return {
+      allowed: false,
+      reason: 'This account is only visible from trade monitoring; no configured broker account row can be removed.'
+    };
+  }
+
+  return { allowed: true, reason: null };
 }
 
 function AccountCard({
@@ -517,6 +565,8 @@ function AccountCard({
   onRefresh,
   onReconnect,
   onTogglePause,
+  onRemove,
+  removeAvailability,
   busy
 }: {
   snapshot: AccountMonitoringSnapshot;
@@ -525,6 +575,8 @@ function AccountCard({
   onRefresh: () => void;
   onReconnect: () => void;
   onTogglePause: () => void;
+  onRemove: () => void;
+  removeAvailability: AccountActionAvailability;
   busy: boolean;
 }) {
   const { account, tradeAccount } = snapshot;
@@ -615,6 +667,13 @@ function AccountCard({
             label="Reconnect"
             availability={reconnectAvailability}
             onClick={onReconnect}
+          />
+          <AccountActionButton
+            label="Remove Account"
+            icon={<Trash2 className="size-4" />}
+            availability={removeAvailability}
+            variant="destructive"
+            onClick={onRemove}
           />
         </div>
       </div>
@@ -977,6 +1036,175 @@ function AccountActionDialog({
           </Button>
           <Button type="button" disabled={submitting || !reasonValid} onClick={handleSubmit}>
             {actionDialogSubmitLabel(target)}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AccountRemovalDialog({
+  target,
+  submitting,
+  onCancel,
+  onSubmit
+}: {
+  target: AccountRemovalTarget | null;
+  submitting: boolean;
+  onCancel: () => void;
+  onSubmit: (payload: AccountRemovalPayload) => Promise<void>;
+}) {
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState('');
+  const targetKey = target?.accountId ?? 'none';
+
+  useEffect(() => {
+    setReason('');
+    setReasonError(null);
+    setConfirmation('');
+  }, [targetKey]);
+
+  if (!target) {
+    return null;
+  }
+
+  const trimmedReason = reason.trim();
+  const reasonValid = trimmedReason.length >= 5;
+  const confirmationText = target.name;
+  const confirmationMatches = confirmation.trim() === confirmationText;
+
+  const handleSubmit = async () => {
+    if (!reasonValid) {
+      setReasonError('Enter an operator reason with at least 5 characters.');
+      return;
+    }
+
+    await onSubmit({ account: target, reason: trimmedReason });
+  };
+
+  return (
+    <Dialog
+      open={Boolean(target)}
+      onOpenChange={(open) => {
+        if (!open && !submitting) {
+          onCancel();
+        }
+      }}
+    >
+      <DialogContent className="border-2 border-destructive/60 bg-mcm-paper sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Remove {target.name}</DialogTitle>
+          <DialogDescription>
+            This asks the control plane to remove the configured broker account from account
+            operations. It does not place trades.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-5">
+          <div className="grid gap-3 rounded-[1.2rem] border border-destructive/20 bg-destructive/5 p-4 text-sm md:grid-cols-2">
+            <div>
+              <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                Account
+              </div>
+              <div className="mt-1 font-medium text-foreground">{target.name}</div>
+            </div>
+            <div>
+              <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                Broker
+              </div>
+              <div className="mt-1 font-medium text-foreground">{brokerLabel(target.broker)}</div>
+            </div>
+            <div>
+              <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                Account ID
+              </div>
+              <div className="mt-1 break-all font-mono text-xs text-foreground">
+                {target.accountId}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                Trade Readiness
+              </div>
+              <div className="mt-1">
+                <Badge variant={statusBadgeVariant(target.tradeReadiness)}>
+                  {tradeReadinessLabel(target.tradeReadiness)}
+                </Badge>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+              Quick Reasons
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {ACCOUNT_REMOVAL_REASON_PRESETS.map((preset) => (
+                <Button
+                  key={preset}
+                  type="button"
+                  size="sm"
+                  variant={reason === preset ? 'secondary' : 'outline'}
+                  disabled={submitting}
+                  onClick={() => {
+                    setReason(preset);
+                    setReasonError(null);
+                  }}
+                >
+                  {preset}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label
+              htmlFor="account-removal-reason"
+              className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground"
+            >
+              Operator Reason
+            </label>
+            <Textarea
+              id="account-removal-reason"
+              value={reason}
+              disabled={submitting}
+              placeholder="Describe why this account should be removed from account operations."
+              onChange={(event) => {
+                setReason(event.target.value);
+                if (event.target.value.trim().length >= 5) {
+                  setReasonError(null);
+                }
+              }}
+            />
+            {reasonError ? <p className="text-sm text-destructive">{reasonError}</p> : null}
+          </div>
+
+          <div className="grid gap-2 rounded-sm border border-destructive/25 bg-destructive/5 p-3">
+            <label htmlFor="account-removal-confirmation" className="text-sm font-medium">
+              Type {confirmationText} to confirm
+            </label>
+            <Input
+              id="account-removal-confirmation"
+              value={confirmation}
+              disabled={submitting}
+              aria-invalid={!confirmationMatches}
+              onChange={(event) => setConfirmation(event.target.value)}
+            />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={submitting} onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={submitting || !reasonValid || !confirmationMatches}
+            onClick={handleSubmit}
+          >
+            {submitting ? 'Removing...' : 'Remove Account'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1952,6 +2180,8 @@ function AccountDetailSheet({
   onRefresh,
   onReconnect,
   onTogglePause,
+  onRemove,
+  removeAvailability,
   onAcknowledgeAlert,
   onReloadConfiguration,
   onSaveTradingPolicy,
@@ -1976,6 +2206,8 @@ function AccountDetailSheet({
   onRefresh: () => void;
   onReconnect: () => void;
   onTogglePause: () => void;
+  onRemove: () => void;
+  removeAvailability: AccountActionAvailability;
   onAcknowledgeAlert: (account: BrokerAccountSummary, alert: BrokerAccountAlert) => void;
   onReloadConfiguration: () => void;
   onSaveTradingPolicy: (
@@ -2065,6 +2297,13 @@ function AccountDetailSheet({
                 label="Reconnect"
                 availability={reconnectAvailability}
                 onClick={onReconnect}
+              />
+              <AccountActionButton
+                label="Remove Account"
+                icon={<Trash2 className="size-4" />}
+                availability={removeAvailability}
+                variant="destructive"
+                onClick={onRemove}
               />
             </div>
           ) : null}
@@ -2546,6 +2785,7 @@ export function AccountOperationsPage() {
   const [statusFilter, setStatusFilter] = useState<AccountStatusFilter>('all');
   const [scopeFilter, setScopeFilter] = useState<AccountBoardScope>('all');
   const [actionTarget, setActionTarget] = useState<AccountActionDialogTarget | null>(null);
+  const [removalTarget, setRemovalTarget] = useState<AccountRemovalTarget | null>(null);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
 
   const listQuery = useQuery({
@@ -2575,6 +2815,10 @@ export function AccountOperationsPage() {
 
   const brokerAccounts = listQuery.data?.accounts ?? EMPTY_ACCOUNTS;
   const tradeAccounts = tradeAccountsQuery.data?.accounts ?? EMPTY_TRADE_ACCOUNTS;
+  const configuredBrokerAccountIds = useMemo(
+    () => new Set(brokerAccounts.map((account) => account.accountId)),
+    [brokerAccounts]
+  );
   const accounts = useMemo(
     () => populateExistingTradeAccounts(brokerAccounts, tradeAccounts),
     [brokerAccounts, tradeAccounts]
@@ -2779,6 +3023,50 @@ export function AccountOperationsPage() {
     }
   });
 
+  const removeAccountMutation = useMutation({
+    mutationFn: (payload: { accountId: string; reason: string }) =>
+      accountOperationsApi.removeAccount(payload.accountId, {
+        reason: payload.reason
+      }),
+    onSuccess: async (_, payload) => {
+      if (selectedAccountId === payload.accountId) {
+        setSelectedAccountId(null);
+        setConfigurationDirty(false);
+      }
+
+      queryClient.removeQueries({
+        queryKey: accountOperationsKeys.detail(payload.accountId),
+        exact: true
+      });
+      queryClient.removeQueries({
+        queryKey: accountOperationsKeys.configuration(payload.accountId),
+        exact: true
+      });
+      queryClient.removeQueries({ queryKey: tradeDeskKeys.detail(payload.accountId), exact: true });
+      queryClient.removeQueries({
+        queryKey: tradeDeskKeys.positions(payload.accountId),
+        exact: true
+      });
+      queryClient.removeQueries({ queryKey: tradeDeskKeys.orders(payload.accountId), exact: true });
+      queryClient.removeQueries({
+        queryKey: tradeDeskKeys.history(payload.accountId),
+        exact: true
+      });
+      queryClient.removeQueries({
+        queryKey: tradeDeskKeys.blotter(payload.accountId),
+        exact: true
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: accountOperationsKeys.list() }),
+        queryClient.invalidateQueries({ queryKey: tradeDeskKeys.accounts() })
+      ]);
+      toast.success('Account removed.');
+    },
+    onError: (error) => {
+      toast.error(`Failed to remove account: ${String(error)}`);
+    }
+  });
+
   const saveTradingPolicyMutation = useMutation({
     mutationFn: (payload: { accountId: string; body: BrokerTradingPolicyUpdateRequest }) =>
       accountOperationsApi.saveTradingPolicy(payload.accountId, payload.body),
@@ -2829,7 +3117,8 @@ export function AccountOperationsPage() {
     reconnectMutation.isPending ||
     refreshMutation.isPending ||
     pauseMutation.isPending ||
-    acknowledgeMutation.isPending;
+    acknowledgeMutation.isPending ||
+    removeAccountMutation.isPending;
   const mutationBusy = actionMutationBusy;
   const hasActiveFilters =
     searchTerm.trim() || brokerFilter !== 'all' || statusFilter !== 'all' || scopeFilter !== 'all';
@@ -2846,6 +3135,21 @@ export function AccountOperationsPage() {
       ? ACCOUNT_POLICY_WRITE_CHECKING_MESSAGE
       : null;
   const addAccountDisabled = Boolean(addAccountDisabledReason);
+  const removeAccountDisabledReason = accountPolicyWriteRoleMissing
+    ? ACCOUNT_REMOVE_WRITE_REQUIRED_MESSAGE
+    : accountPolicyWriteRoleChecking
+      ? ACCOUNT_REMOVE_WRITE_CHECKING_MESSAGE
+      : null;
+  const accountRemovalAvailability = (account: BrokerAccountSummary) =>
+    getAccountRemovalAvailability({
+      account,
+      configuredAccountIds: configuredBrokerAccountIds,
+      busy: mutationBusy,
+      disabledReason: removeAccountDisabledReason
+    });
+  const selectedRemoveAvailability = selectedAccount
+    ? accountRemovalAvailability(selectedAccount)
+    : { allowed: false, reason: 'No account selected.' };
   const selectedMonitoring: AccountMonitoringData = {
     tradeAccount: selectedSnapshot?.tradeAccount ?? null,
     tradeAccountsError: tradeAccountsQuery.error,
@@ -2976,6 +3280,27 @@ export function AccountOperationsPage() {
         });
       }
       setActionTarget(null);
+    } catch {
+      // Mutation handlers surface the failure toast and keep the dialog available for correction.
+    }
+  };
+
+  const requestAccountRemoval = (account: BrokerAccountSummary) => {
+    const availability = accountRemovalAvailability(account);
+    if (!availability.allowed) {
+      toast.error(availability.reason ?? 'Account removal is unavailable.');
+      return;
+    }
+    setRemovalTarget(account);
+  };
+
+  const submitAccountRemoval = async ({ account, reason }: AccountRemovalPayload) => {
+    try {
+      await removeAccountMutation.mutateAsync({
+        accountId: account.accountId,
+        reason
+      });
+      setRemovalTarget(null);
     } catch {
       // Mutation handlers surface the failure toast and keep the dialog available for correction.
     }
@@ -3154,6 +3479,8 @@ export function AccountOperationsPage() {
                         account: snapshot.account
                       })
                     }
+                    onRemove={() => requestAccountRemoval(snapshot.account)}
+                    removeAvailability={accountRemovalAvailability(snapshot.account)}
                   />
                 );
               })
@@ -3192,6 +3519,8 @@ export function AccountOperationsPage() {
             account: selectedAccount
           })
         }
+        onRemove={() => selectedAccount && requestAccountRemoval(selectedAccount)}
+        removeAvailability={selectedRemoveAvailability}
         onAcknowledgeAlert={(account, alert) =>
           setActionTarget({ kind: 'acknowledge_alert', account, alert })
         }
@@ -3209,6 +3538,13 @@ export function AccountOperationsPage() {
         submitting={actionMutationBusy}
         onCancel={() => setActionTarget(null)}
         onSubmit={submitAccountAction}
+      />
+
+      <AccountRemovalDialog
+        target={removalTarget}
+        submitting={removeAccountMutation.isPending}
+        onCancel={() => setRemovalTarget(null)}
+        onSubmit={submitAccountRemoval}
       />
 
       <AccountOnboardingDialog
