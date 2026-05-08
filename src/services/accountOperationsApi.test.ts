@@ -42,12 +42,14 @@ describe('accountOperationsApi', () => {
     const resumePayload = { paused: false, reason: 'operator resume' };
     const refreshPayload = { scope: 'full', force: true, reason: 'manual refresh' } as const;
     const acknowledgePayload = { note: 'reviewed' };
+    const removePayload = { reason: 'remove duplicate account' };
 
     await accountOperationsApi.reconnectAccount('acct/1', reconnectPayload);
     await accountOperationsApi.setSyncPaused('acct/1', pausePayload);
     await accountOperationsApi.setSyncPaused('acct/1', resumePayload);
     await accountOperationsApi.refreshAccount('acct/1', refreshPayload);
     await accountOperationsApi.acknowledgeAlert('acct/1', 'alert/1', acknowledgePayload);
+    await accountOperationsApi.removeAccount('acct/1', removePayload);
 
     expect(mockedRequest).toHaveBeenNthCalledWith(1, '/broker-accounts/acct%2F1/reconnect', {
       method: 'POST',
@@ -78,6 +80,11 @@ describe('accountOperationsApi', () => {
         signal: undefined
       }
     );
+    expect(mockedRequest).toHaveBeenNthCalledWith(6, '/broker-accounts/acct%2F1', {
+      method: 'DELETE',
+      body: JSON.stringify(removePayload),
+      signal: undefined
+    });
     for (const [path] of mockedRequest.mock.calls) {
       expect(path).not.toContain('/trade-accounts');
     }

@@ -34,6 +34,17 @@ export interface ETradeConnectCompleteResponse {
   last_activity_at?: string | null;
 }
 
+export interface RemoveBrokerAccountRequest {
+  reason: string;
+}
+
+export interface RemoveBrokerAccountResponse {
+  accountId?: string;
+  removed?: boolean;
+  message?: string | null;
+  generatedAt?: string | null;
+}
+
 export const accountOperationsKeys = {
   all: () => ['account-operations'] as const,
   list: () => [...accountOperationsKeys.all(), 'list'] as const,
@@ -178,6 +189,21 @@ export const accountOperationsApi = {
       `/broker-accounts/${encodeURIComponent(accountId)}/alerts/${encodeURIComponent(alertId)}/acknowledge`,
       {
         method: 'POST',
+        body: JSON.stringify(payload),
+        signal
+      }
+    );
+  },
+
+  async removeAccount(
+    accountId: string,
+    payload: RemoveBrokerAccountRequest,
+    signal?: AbortSignal
+  ): Promise<RemoveBrokerAccountResponse> {
+    return request<RemoveBrokerAccountResponse>(
+      `/broker-accounts/${encodeURIComponent(accountId)}`,
+      {
+        method: 'DELETE',
         body: JSON.stringify(payload),
         signal
       }

@@ -42,6 +42,7 @@ vi.mock('@/services/accountOperationsApi', () => ({
     setSyncPaused: vi.fn(),
     refreshAccount: vi.fn(),
     acknowledgeAlert: vi.fn(),
+    removeAccount: vi.fn(),
     startETradeConnect: vi.fn(),
     completeETradeConnect: vi.fn(),
     saveTradingPolicy: vi.fn(),
@@ -953,6 +954,12 @@ describe('AccountOperationsPage', () => {
     vi.mocked(accountOperationsApi.acknowledgeAlert).mockResolvedValue(
       buildActionResponse('acknowledge_alert')
     );
+    vi.mocked(accountOperationsApi.removeAccount).mockResolvedValue({
+      accountId: disconnectedAccount.accountId,
+      removed: true,
+      message: 'Broker account removed.',
+      generatedAt: '2026-04-20T13:55:00Z'
+    });
     vi.mocked(accountOperationsApi.startETradeConnect).mockResolvedValue({
       environment: 'live',
       authorize_url: 'https://us.etrade.com/e/t/etws/authorize?key=test-key&token=request-token',
@@ -1324,6 +1331,62 @@ describe('AccountOperationsPage', () => {
     });
   });
 
+  it('removes a configured account after typed confirmation and an operator reason', async () => {
+    vi.mocked(accountOperationsApi.listAccounts)
+      .mockResolvedValueOnce(listResponse)
+      .mockResolvedValue({
+        accounts: [warningAccount, healthyAccount],
+        generatedAt: '2026-04-20T13:56:00Z'
+      });
+    vi.mocked(tradeDeskApi.listAccounts)
+      .mockResolvedValueOnce(tradeAccountList)
+      .mockResolvedValue({
+        accounts: [warningTradeAccount, healthyTradeAccount],
+        generatedAt: '2026-04-20T13:56:00Z'
+      });
+
+    const user = userEvent.setup();
+    renderWithProviders(<AccountOperationsPage />);
+
+    expect(await screen.findByText(/account board/i)).toBeInTheDocument();
+    const removeButton = screen.getAllByRole('button', { name: /remove account/i })[0];
+    await waitFor(() => {
+      expect(removeButton).not.toBeDisabled();
+    });
+    await user.click(removeButton);
+
+    const dialog = await screen.findByRole('dialog', { name: /remove schwab core/i });
+    const submitButton = within(dialog).getByRole('button', { name: /^remove account$/i });
+    expect(submitButton).toBeDisabled();
+
+    await user.click(
+      within(dialog).getByRole('button', {
+        name: /remove duplicate account configuration after review/i
+      })
+    );
+    expect(submitButton).toBeDisabled();
+
+    await user.type(
+      within(dialog).getByLabelText(/type schwab core to confirm/i),
+      disconnectedAccount.name
+    );
+    await user.click(submitButton);
+
+    await waitFor(() => {
+      expect(accountOperationsApi.removeAccount).toHaveBeenCalledWith(
+        disconnectedAccount.accountId,
+        {
+          reason: 'Remove duplicate account configuration after review.'
+        }
+      );
+    });
+    expect(toast.success).toHaveBeenCalledWith('Account removed.');
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('account-card-acct-schwab-1')).not.toBeInTheDocument();
+    });
+  });
+
   it('requires an acknowledgement note before acknowledging account alerts', async () => {
     const user = userEvent.setup();
     renderWithProviders(<AccountOperationsPage />);
@@ -1512,6 +1575,12 @@ describe('AccountOperationsPage', () => {
     ).toBeInTheDocument();
     const addAccountButton = screen.getByRole('button', { name: /add account/i });
     expect(addAccountButton).toBeDisabled();
+    const removeAccountButton = screen.getAllByRole('button', { name: /remove account/i })[0];
+    expect(removeAccountButton).toBeDisabled();
+    expect(removeAccountButton).toHaveAttribute(
+      'title',
+      expect.stringContaining('Remove Account requires AssetAllocation.AccountPolicy.Write')
+    );
 
     await user.click(addAccountButton);
 
