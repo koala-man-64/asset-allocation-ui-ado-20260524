@@ -1,0 +1,64 @@
+name: ui-deploy-prod-$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger: none
+pr: none
+
+resources:
+  pipelines:
+    - pipeline: uiRelease
+      source: asset-allocation-ui-release
+      trigger:
+        branches:
+          include:
+            - main
+    - pipeline: controlPlaneDeploy
+      source: asset-allocation-control-plane-deploy-prod
+      trigger:
+        branches:
+          include:
+            - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - group: vg-aa-prod-shared
+  - group: vg-aa-prod-ui
+
+stages:
+  - stage: Resolve
+    displayName: Resolve UI release image
+    jobs:
+      - job: ResolveImage
+        displayName: Resolve image digest
+        steps:
+          - checkout: self
+          - download: uiRelease
+            artifact: ui-release
+
+          - script: |
+              set -euo pipefail
+              manifest="$(Pipeline.Workspace)/uiRelease/ui-release/release-manifest.json"
+              python - <<'PY' "${manifest}"
+              import json
+              import sys
+              from pathlib import Path
+              manifest = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+              digest = str(manifest.get("image_digest") or "")
+              if "@sha256:" not in digest:
+                  raise SystemExit(f"release-manifest.json image_digest is not immutable: {digest!r}")
+              print(f"##vso[task.setvariable variable=imageDigest;isOutput=true]{digest}")
+              print(f"##vso[task.setvariable variable=releaseSourceSha;isOutput=true]{manifest['source_sha']}")
+              PY
+            name: manifest
+            displayName: Read release manifest
+
+  - stage: DeployProd
+    displayName: Deploy UI production
+    dependsOn: Resolve
+    variables:
+      imageDigest: $[ stageDependencies.Resolve.ResolveImage.outputs['manifest.imageDigest'] ]
+    jobs:
+      - template: templates/deploy-ui-runtime.yml
+        parameters:
+          imageDigest: $(imageDigest)

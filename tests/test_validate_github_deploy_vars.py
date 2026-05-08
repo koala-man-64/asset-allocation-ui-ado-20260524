@@ -17,9 +17,9 @@ def repo_root() -> Path:
 
 
 def load_validator_module():
-    module_path = repo_root() / "scripts" / "validate_github_deploy_vars.py"
+    module_path = repo_root() / "scripts" / "validate_azure_devops_deploy_vars.py"
     spec = importlib.util.spec_from_file_location(
-        "validate_github_deploy_vars", module_path
+        "validate_azure_devops_deploy_vars", module_path
     )
     if spec is None or spec.loader is None:
         raise AssertionError(f"Could not load module spec for {module_path}")

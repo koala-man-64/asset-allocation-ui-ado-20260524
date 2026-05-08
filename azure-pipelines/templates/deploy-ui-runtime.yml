@@ -1,0 +1,164 @@
+parameters:
+  - name: imageDigest
+    type: string
+  - name: rollbackReason
+    type: string
+    default: ""
+  - name: dependsOn
+    type: object
+    default: []
+
+jobs:
+  - deployment: DeployUiRuntime
+    displayName: Deploy UI runtime by digest
+    dependsOn: ${{ parameters.dependsOn }}
+    environment: prod-ui
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+            - checkout: self
+
+            - script: |
+                set -euo pipefail
+                python scripts/validate_azure_devops_deploy_vars.py \
+                  --mode prod-runtime \
+                  --vars-json "${ADO_VARS_JSON}"
+              env:
+                ADO_VARS_JSON: |
+                  {
+                    "AZURE_TENANT_ID": "$(AZURE_TENANT_ID)",
+                    "AZURE_SUBSCRIPTION_ID": "$(AZURE_SUBSCRIPTION_ID)",
+                    "RESOURCE_GROUP": "$(RESOURCE_GROUP)",
+                    "ACR_NAME": "$(ACR_NAME)",
+                    "CONTAINER_APPS_ENVIRONMENT_NAME": "$(CONTAINER_APPS_ENVIRONMENT_NAME)",
+                    "SERVICE_ACCOUNT_NAME": "$(SERVICE_ACCOUNT_NAME)",
+                    "UI_APP_NAME": "$(UI_APP_NAME)",
+                    "API_UPSTREAM": "$(API_UPSTREAM)",
+                    "API_UPSTREAM_SCHEME": "$(API_UPSTREAM_SCHEME)",
+                    "UI_AUTH_ENABLED": "$(UI_AUTH_ENABLED)",
+                    "UI_AUTH_PROVIDER": "$(UI_AUTH_PROVIDER)",
+                    "UI_ALLOWED_INGRESS_CIDRS": "$(UI_ALLOWED_INGRESS_CIDRS)",
+                    "UI_OIDC_AUTHORITY": "$(UI_OIDC_AUTHORITY)",
+                    "UI_OIDC_CLIENT_ID": "$(UI_OIDC_CLIENT_ID)",
+                    "UI_OIDC_SCOPES": "$(UI_OIDC_SCOPES)"
+                  }
+              displayName: Validate deploy variables
+
+            - task: AzureCLI@2
+              displayName: Resolve Azure resources and deploy UI
+              inputs:
+                azureSubscription: sc-asset-allocation-prod-deploy
+                scriptType: bash
+                scriptLocation: inlineScript
+                inlineScript: |
+                  set -euo pipefail
+                  image_digest="${IMAGE_DIGEST}"
+                  : "${image_digest:?imageDigest parameter is required.}"
+                  case "${image_digest}" in
+                    *@sha256:*) ;;
+                    *) echo "imageDigest must be an immutable image@sha256 digest." >&2; exit 1 ;;
+                  esac
+
+                  az config set extension.use_dynamic_install=yes_without_prompt > /dev/null
+                  identity_id="$(az identity show --name "${ACR_PULL_IDENTITY_NAME}" --resource-group "${RESOURCE_GROUP}" --query id -o tsv)"
+                  acr_login_server="$(az acr show --name "${ACR_NAME}" --resource-group "${RESOURCE_GROUP}" --query loginServer -o tsv)"
+                  env_id="/subscriptions/${AZURE_SUBSCRIPTION_ID}/resourceGroups/${RESOURCE_GROUP}/providers/Microsoft.App/managedEnvironments/${CONTAINER_APPS_ENVIRONMENT_NAME}"
+                  expected_prefix="${acr_login_server}/asset-allocation-ui@sha256:"
+                  case "${image_digest}" in
+                    "${expected_prefix}"*) ;;
+                    *) echo "Resolved image must point to ${expected_prefix}<digest>." >&2; exit 1 ;;
+                  esac
+
+                  mkdir -p artifacts/deploy-support
+                  previous_image="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.template.containers[0].image' -o tsv 2>/dev/null || true)"
+                  printf '{"previousImage":"%s"}\n' "${previous_image}" > artifacts/deploy-support/previous-ui-image.json
+
+                  export UI_IMAGE="${image_digest}"
+                  export ACR_LOGIN_SERVER="${acr_login_server}"
+                  export ACR_PULL_IDENTITY_RESOURCE_ID="${identity_id}"
+                  export CONTAINER_APPS_ENVIRONMENT_ID="${env_id}"
+                  python - <<'PY'
+                  from ipaddress import ip_network
+                  from pathlib import Path
+                  import os
+
+                  template = Path("deploy/app_ui.yaml").read_text(encoding="utf-8")
+                  for key, value in os.environ.items():
+                      template = template.replace("${" + key + "}", value)
+
+                  cidrs = []
+                  for chunk in os.environ["UI_ALLOWED_INGRESS_CIDRS"].replace("\n", ",").split(","):
+                      candidate = chunk.strip()
+                      if candidate:
+                          ip_network(candidate, strict=False)
+                          cidrs.append(candidate)
+                  if not cidrs:
+                      raise SystemExit("UI_ALLOWED_INGRESS_CIDRS must include at least one valid CIDR.")
+
+                  lines = []
+                  for index, cidr in enumerate(cidrs, start=1):
+                      lines.extend(
+                          [
+                              f"        - name: allow-{index:03d}",
+                              f"          description: Trusted UI ingress {index}",
+                              f'          ipAddressRange: "{cidr}"',
+                              "          action: Allow",
+                          ]
+                      )
+                  template = template.replace("__UI_IP_SECURITY_RESTRICTIONS__", "\n".join(lines))
+                  Path("artifacts/deploy-support/app_ui.rendered.yaml").write_text(template, encoding="utf-8")
+                  PY
+
+                  if az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" > /dev/null 2>&1; then
+                    az containerapp update --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --yaml artifacts/deploy-support/app_ui.rendered.yaml
+                  else
+                    az containerapp create --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --yaml artifacts/deploy-support/app_ui.rendered.yaml
+                  fi
+
+                  actual_image="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.template.containers[0].image' -o tsv)"
+                  test "${actual_image}" = "${image_digest}"
+                  fqdn="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.configuration.ingress.fqdn' -o tsv)"
+                  curl --fail --retry 18 --retry-delay 10 "https://${fqdn}/" > /dev/null
+                  curl --fail --retry 18 --retry-delay 10 "https://${fqdn}/ui-config.js" > /dev/null
+                  python scripts/validate_deployed_ui_oidc.py \
+                    --ui-origin "https://${fqdn}" \
+                    --ui-auth-enabled "${UI_AUTH_ENABLED}" \
+                    --ui-auth-provider "${UI_AUTH_PROVIDER}" \
+                    --retry-attempts 18 \
+                    --retry-delay-seconds 10
+                  python scripts/validate_deployed_ui_assets.py \
+                    --ui-origin "https://${fqdn}" \
+                    --retry-attempts 18 \
+                    --retry-delay-seconds 10
+              env:
+                IMAGE_DIGEST: ${{ parameters.imageDigest }}
+
+            - script: |
+                set -euo pipefail
+                mkdir -p artifacts/deploy-support
+                python - <<'PY'
+                import json
+                import os
+                from pathlib import Path
+                payload = {
+                    "image_digest": os.environ["IMAGE_DIGEST"],
+                    "rollback_reason": os.environ.get("ROLLBACK_REASON") or "",
+                    "build_id": os.environ["BUILD_BUILDID"],
+                    "source_sha": os.environ["BUILD_SOURCEVERSION"],
+                }
+                Path("artifacts/deploy-support/deploy-provenance.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+                PY
+              displayName: Write deploy provenance
+              env:
+                IMAGE_DIGEST: ${{ parameters.imageDigest }}
+                ROLLBACK_REASON: ${{ parameters.rollbackReason }}
+
+            - script: |
+                set -euo pipefail
+                python scripts/azure-devops/assert_clean_artifacts.py artifacts/deploy-support
+              displayName: Verify deployment evidence contains no secrets
+
+            - publish: artifacts/deploy-support
+              artifact: ui-deploy-evidence
+              condition: always()

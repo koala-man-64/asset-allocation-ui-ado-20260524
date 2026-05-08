@@ -4,15 +4,14 @@ Standalone operator UI.
 
 It consumes shared TypeScript contracts from the published `@asset-allocation/contracts` package.
 
-`NPMRC` is a required GitHub secret and local prerequisite for any install that needs `@asset-allocation/contracts`. The secret value must be a complete `.npmrc` file with read access to the `@asset-allocation` scope, for example:
+Azure DevOps uses the repo `.npmrc` plus `npmAuthenticate@0` for CI, release, and Docker build registry auth. Do not add `NPMRC`, `npm.pkg.github.com`, or GitHub package tokens after cutover. For local installs, use an `.npmrc` that points at the Azure Artifacts feed:
 
 ```text
-@asset-allocation:registry=https://registry.npmjs.org/
-//registry.npmjs.org/:_authToken=<read-token>
+@asset-allocation:registry=https://pkgs.dev.azure.com/rdprokes/AdaptiveAssetAllocation/_packaging/asset-allocation-packages/npm/registry/
 always-auth=true
 ```
 
-`security.yml` does not install dependencies. It scans the committed `pnpm-lock.yaml` directly with OSV-Scanner and does not require `NPMRC`.
+`security.yml` does not install dependencies. It scans the committed `pnpm-lock.yaml` directly with OSV-Scanner and does not require registry auth.
 
 Local verification:
 
@@ -51,17 +50,17 @@ If `pnpm` returns `404` for `@asset-allocation/contracts`, treat that as missing
 
 ## Operations
 
-Canonical workflows live under `.github/workflows/`.
+Canonical Azure DevOps pipelines live under `azure-pipelines/`.
 
 - `ci.yml` is the required validation path for PRs and `main`.
 - `security.yml` runs lockfile-based dependency audits with OSV-Scanner.
 - `release.yml` builds the UI image, writes `release-manifest.json`, and is the release artifact producer for prod deploys.
-- `deploy-prod.yml` auto-deploys successful `UI Release` runs on `main` and redeploys the latest successful main release when run manually or when `asset-allocation-control-plane` dispatches `control_plane_released`.
-- `rollback-prod.yml` deploys a specific prior UI image digest to prod.
-- `deploy-ui-runtime.yml` is the reusable prod apply-and-verify workflow used by deploy and rollback entry points; it validates the UI-owned `/ui-config.js` bootstrap and the same-origin `/api/*` proxy contract after rollout.
+- `deploy-prod.yml` deploys released immutable image digests through the `prod-ui` environment.
+- `rollback-prod.yml` deploys a specific prior UI image digest through the `prod-rollback` environment.
+- `templates/deploy-ui-runtime.yml` is the reusable prod apply-and-verify template used by deploy and rollback entry points.
 - `contracts-compat.yml` validates the UI against a candidate or released contracts ref.
-- `scripts/setup-env.ps1` builds repo-local `.env.web` and `.env.local` using Azure and git discovery where possible, and can ingest `NPMRC` from a file path.
-- `scripts/sync-all-to-github.ps1` syncs the `.env.web` surface into repo vars and secrets.
+- `scripts/setup-env.ps1` builds repo-local `.env.web` and `.env.local` using Azure and git discovery where possible.
+- `scripts/sync-all-to-azure-devops.ps1` syncs non-secret `.env.web` values into Azure DevOps variable groups and leaves secrets in Key Vault-backed groups.
 - `DEPLOYMENT_SETUP.md` is the canonical deploy, operate, and rollback runbook.
 
 ## UI Shell

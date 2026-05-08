@@ -1,0 +1,21 @@
+# Azure DevOps CI/CD
+
+UI CI/CD now targets Azure Pipelines and the project-scoped Azure Artifacts feed.
+
+## Pipelines
+
+- `azure-pipelines/ci.yml`: Python tests, npm-authenticated pnpm install, format, lint, typecheck, Vitest, build, and manual Playwright smoke.
+- `azure-pipelines/contracts-compat.yml`: pipeline-resource/manual contracts compatibility check.
+- `azure-pipelines/security.yml`: scheduled and PR lockfile vulnerability scan.
+- `azure-pipelines/release.yml`: gated ACR image release to `prod-acr-release`.
+- `azure-pipelines/deploy-prod.yml`: UI release-triggered production deploy, also gated on latest successful control-plane deploy pipeline resource.
+- `azure-pipelines/rollback-prod.yml`: manual rollback through `prod-rollback`.
+- `azure-pipelines/templates/deploy-ui-runtime.yml`: reusable digest-only deploy implementation.
+
+## Package Auth
+
+The UI uses `.npmrc` plus `npmAuthenticate@0`. Do not store or require `NPMRC`, `npm.pkg.github.com`, or GitHub package tokens after cutover.
+
+## Deploy Contract
+
+Deploy and rollback accept only immutable image digests. The deploy template verifies the live Container App image, `/`, `/ui-config.js`, OIDC runtime config, static asset routing, and publishes deployment evidence.

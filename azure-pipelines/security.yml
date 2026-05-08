@@ -1,0 +1,51 @@
+name: ui-security-$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+schedules:
+  - cron: "0 10 * * 1"
+    displayName: Weekly UI security scan
+    branches:
+      include:
+        - main
+    always: true
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  NODE_VERSION: "20.x"
+
+stages:
+  - stage: Security
+    displayName: UI security
+    jobs:
+      - job: OsvScan
+        displayName: OSV lockfile scan
+        steps:
+          - checkout: self
+
+          - task: NodeTool@0
+            inputs:
+              versionSpec: "$(NODE_VERSION)"
+
+          - script: |
+              set -euo pipefail
+              mkdir -p artifacts
+              curl -fsSLo osv-scanner_linux_amd64 "https://github.com/google/osv-scanner/releases/download/v2.3.0/osv-scanner_linux_amd64"
+              chmod +x osv-scanner_linux_amd64
+              ./osv-scanner_linux_amd64 scan -L pnpm-lock.yaml --format json > artifacts/osv-scan.json || scan_status=$?
+              test "${scan_status:-0}" -eq 0
+            displayName: Run OSV scanner
+
+          - publish: artifacts
+            artifact: ui-security
+            condition: always()

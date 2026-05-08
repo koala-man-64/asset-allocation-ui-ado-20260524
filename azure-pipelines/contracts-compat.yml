@@ -1,0 +1,93 @@
+name: ui-contracts-compat-$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger: none
+pr: none
+
+parameters:
+  - name: contractsRef
+    displayName: Contracts ref or SHA
+    type: string
+    default: main
+  - name: contractsVersion
+    displayName: Released contracts version to pin
+    type: string
+    default: ""
+
+resources:
+  pipelines:
+    - pipeline: contractsRelease
+      source: asset-allocation-contracts-release
+      trigger:
+        branches:
+          include:
+            - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  NODE_VERSION: "20.x"
+  PYTHON_VERSION: "3.14"
+
+stages:
+  - stage: Compatibility
+    displayName: Validate UI against contracts
+    jobs:
+      - job: ContractsCompat
+        displayName: Contracts compatibility
+        steps:
+          - checkout: self
+            path: asset-allocation-ui
+            fetchDepth: 0
+            persistCredentials: true
+
+          - checkout: git://AdaptiveAssetAllocation/asset-allocation-contracts@${{ parameters.contractsRef }}
+            path: asset-allocation-contracts
+
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: "$(PYTHON_VERSION)"
+
+          - task: NodeTool@0
+            inputs:
+              versionSpec: "$(NODE_VERSION)"
+
+          - task: npmAuthenticate@0
+            inputs:
+              workingFile: $(Pipeline.Workspace)/asset-allocation-ui/.npmrc
+
+          - script: |
+              set -euo pipefail
+              corepack enable
+              cd "$(Pipeline.Workspace)/asset-allocation-contracts/ts"
+              pnpm install --frozen-lockfile
+              cd "$(Pipeline.Workspace)/asset-allocation-ui"
+              if [ -n "${CONTRACTS_VERSION}" ]; then
+                python - <<'PY'
+                import json
+                import os
+                from pathlib import Path
+                package_json_path = Path("package.json")
+                package_json = json.loads(package_json_path.read_text(encoding="utf-8"))
+                package_json["dependencies"]["@asset-allocation/contracts"] = os.environ["CONTRACTS_VERSION"]
+                package_json_path.write_text(json.dumps(package_json, indent=2) + "\n", encoding="utf-8")
+                PY
+                pnpm install --lockfile-only --no-frozen-lockfile
+                python -m pip install --upgrade pip
+                python -m pip install pytest
+                python -m pytest tests/test_multirepo_dependency_contract.py -q
+              fi
+              pnpm install --frozen-lockfile
+              compat_dir=/tmp/asset-allocation-ui-compat
+              rm -rf "${compat_dir}"
+              mkdir -p "${compat_dir}"
+              tar -C "$(Pipeline.Workspace)/asset-allocation-ui" --exclude=.git --exclude=node_modules -cf - . | tar -C "${compat_dir}" -xf -
+              node --input-type=module -e "import { readFileSync, writeFileSync } from 'node:fs'; const packageJsonPath = process.argv[1]; const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8')); packageJson.dependencies['@asset-allocation/contracts'] = 'file:$(Pipeline.Workspace)/asset-allocation-contracts/ts'; writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2) + '\n');" "${compat_dir}/package.json"
+              cd "${compat_dir}"
+              pnpm install --no-frozen-lockfile
+              pnpm exec tsc --noEmit
+              pnpm vitest run src/app/__tests__/App.auth.test.tsx src/contexts/__tests__/AuthContext.test.ts src/services/__tests__/apiService.test.ts src/hooks/useRealtime.test.tsx
+              pnpm build
+            env:
+              CONTRACTS_VERSION: ${{ parameters.contractsVersion }}
+            displayName: Run compatibility suite

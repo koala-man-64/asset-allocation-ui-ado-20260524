@@ -70,7 +70,7 @@ def test_security_workflow_scans_lockfile_without_registry_auth() -> None:
     assert "file:../asset-allocation-contracts/ts" not in text
     assert "pnpm-lock.yaml" in text
     assert "OSV_SCANNER_VERSION" in text
-    assert "secrets.NPMRC" not in text
+    assert "npmAuthenticate@0" not in text
     assert "pnpm install --frozen-lockfile" not in text
 
 

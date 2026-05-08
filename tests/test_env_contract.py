@@ -29,6 +29,10 @@ def contract_map() -> dict[str, dict[str, str]]:
     return {row["name"]: row for row in contract_rows()}
 
 
+def template_contract_rows() -> list[dict[str, str]]:
+    return [row for row in contract_rows() if row["template"] == "true"]
+
+
 def env_keys(path: Path) -> set[str]:
     keys: set[str] = set()
     for raw_line in path.read_text(encoding="utf-8").splitlines():
@@ -92,12 +96,11 @@ SYNTHETIC_ENV_VALUES = {
     "UI_OIDC_CLIENT_ID": "example-client-id",
     "UI_OIDC_SCOPES": "openid profile api://asset-allocation-api/user_impersonation",
     "UI_OIDC_AUDIENCE": "api://asset-allocation-api",
-    "NPMRC": "//npm.pkg.github.com/:_authToken=fake\\n@asset-allocation:registry=https://npm.pkg.github.com",
 }
 
 
 def write_synthetic_env_file(path: Path) -> None:
-    contract_names = [row["name"] for row in contract_rows()]
+    contract_names = [row["name"] for row in template_contract_rows()]
     missing = [name for name in contract_names if name not in SYNTHETIC_ENV_VALUES]
     extra = sorted(set(SYNTHETIC_ENV_VALUES) - set(contract_names))
     empty = [name for name in contract_names if not SYNTHETIC_ENV_VALUES.get(name)]
@@ -113,36 +116,38 @@ def write_synthetic_env_file(path: Path) -> None:
 
 
 def test_template_matches_contract_surface() -> None:
-    assert env_keys(repo_root() / ".env.template") == set(contract_map())
+    assert env_keys(repo_root() / ".env.template") == {
+        row["name"] for row in template_contract_rows()
+    }
 
 
 def test_workflow_refs_are_documented() -> None:
     contract = contract_map()
     for name in workflow_refs(WORKFLOW_VAR_PATTERN):
         assert name in contract
-        assert contract[name]["github_storage"] == "var"
+        assert contract[name]["ado_storage"] in {"variable", "feed"}
     for name in workflow_refs(WORKFLOW_SECRET_PATTERN):
         assert name in contract
-        assert contract[name]["github_storage"] == "secret"
+        assert contract[name]["ado_storage"] in {"secret", "keyvault", "feed"}
 
 
 def test_ui_repo_has_bootstrap_scripts_and_no_shared_provisioner() -> None:
     scripts_dir = repo_root() / "scripts"
     assert (scripts_dir / "setup-env.ps1").exists()
-    assert (scripts_dir / "sync-all-to-github.ps1").exists()
+    assert (scripts_dir / "sync-all-to-azure-devops.ps1").exists()
     assert (scripts_dir / "validate_deployed_ui_assets.py").exists()
     assert (scripts_dir / "validate_deployed_ui_oidc.py").exists()
-    assert (scripts_dir / "validate_github_deploy_vars.py").exists()
+    assert (scripts_dir / "validate_azure_devops_deploy_vars.py").exists()
     assert not (scripts_dir / "provision_azure.ps1").exists()
 
 
-def test_sync_all_to_github_uses_body_flags_for_gh_cli() -> None:
-    text = (repo_root() / "scripts" / "sync-all-to-github.ps1").read_text(
+def test_sync_all_to_azure_devops_uses_az_variable_group_cli() -> None:
+    text = (repo_root() / "scripts" / "sync-all-to-azure-devops.ps1").read_text(
         encoding="utf-8"
     )
-    assert "Normalize-TextValue" in text
-    assert "gh variable set $key --body $value" in text
-    assert "gh secret set $key --body" in text
+    assert "az pipelines variable-group variable update" in text
+    assert "az pipelines variable-group variable create" in text
+    assert "Skipping Key Vault-backed secret" in text
 
 
 def test_ui_deploy_workflow_is_release_driven_and_uses_repo_var() -> None:

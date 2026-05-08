@@ -1,0 +1,55 @@
+name: ui-rollback-prod-$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger: none
+pr: none
+
+parameters:
+  - name: imageDigest
+    displayName: Full image digest
+    type: string
+  - name: releaseSourceSha
+    displayName: Release source SHA
+    type: string
+  - name: rollbackReason
+    displayName: Production rollback reason
+    type: string
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  - group: vg-aa-prod-shared
+  - group: vg-aa-prod-ui
+
+stages:
+  - stage: RollbackProd
+    displayName: Roll back UI production
+    jobs:
+      - deployment: ApproveRollback
+        displayName: Approve rollback input
+        environment: prod-rollback
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: none
+                - script: |
+                    set -euo pipefail
+                    case "${IMAGE_DIGEST}" in
+                      *@sha256:*) ;;
+                      *) echo "imageDigest must be a full image@sha256 digest." >&2; exit 1 ;;
+                    esac
+                    : "${RELEASE_SOURCE_SHA:?releaseSourceSha is required.}"
+                    : "${ROLLBACK_REASON:?rollbackReason is required.}"
+                  env:
+                    IMAGE_DIGEST: ${{ parameters.imageDigest }}
+                    RELEASE_SOURCE_SHA: ${{ parameters.releaseSourceSha }}
+                    ROLLBACK_REASON: ${{ parameters.rollbackReason }}
+                  displayName: Validate rollback input
+
+      - template: templates/deploy-ui-runtime.yml
+        parameters:
+          imageDigest: ${{ parameters.imageDigest }}
+          rollbackReason: ${{ parameters.rollbackReason }}
+          dependsOn:
+            - ApproveRollback
