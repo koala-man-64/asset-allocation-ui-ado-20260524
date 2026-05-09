@@ -70,14 +70,18 @@ def missing_prod_runtime_vars(variable_map: Mapping[str, str]) -> list[str]:
 
     if parse_bool(variable_map.get("UI_AUTH_ENABLED")):
         if auth_provider != "oidc":
-            raise ValidationError("UI_AUTH_PROVIDER must be oidc when UI_AUTH_ENABLED=true.")
+            raise ValidationError(
+                "UI_AUTH_PROVIDER must be oidc when UI_AUTH_ENABLED=true."
+            )
         missing.extend(
             name
             for name in PROD_RUNTIME_OIDC_REQUIRED
             if not normalize_text(variable_map.get(name, ""))
         )
     elif auth_provider != "disabled":
-        raise ValidationError("UI_AUTH_PROVIDER must be disabled when UI_AUTH_ENABLED is false.")
+        raise ValidationError(
+            "UI_AUTH_PROVIDER must be disabled when UI_AUTH_ENABLED is false."
+        )
     return missing
 
 

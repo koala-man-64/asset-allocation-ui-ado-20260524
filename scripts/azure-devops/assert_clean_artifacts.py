@@ -45,7 +45,9 @@ def scan_file(path: Path) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Fail if staged Azure Pipeline artifacts contain obvious secrets.")
+    parser = argparse.ArgumentParser(
+        description="Fail if staged Azure Pipeline artifacts contain obvious secrets."
+    )
     parser.add_argument("paths", nargs="+", type=Path)
     args = parser.parse_args(argv)
 

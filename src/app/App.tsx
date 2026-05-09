@@ -94,12 +94,7 @@ function AppShell({ children }: { children: ReactNode }) {
               </nav>
             </div>
             <div className="flex shrink-0 items-center gap-4 font-mono">
-              <span>SIM</span>
               <span>{centralClock.time}</span>
-              <span className="flex items-center gap-1 text-primary">
-                <span className="h-2 w-2 rounded-full bg-primary" />
-                Data
-              </span>
             </div>
           </div>
 
@@ -134,7 +129,6 @@ function AppShell({ children }: { children: ReactNode }) {
             <div className="flex items-center gap-3 font-mono">
               <span>{centralClock.tz}</span>
               <span>{centralClock.time}</span>
-              <span className="text-primary">SIM DATA</span>
             </div>
           </div>
         </SidebarInset>
