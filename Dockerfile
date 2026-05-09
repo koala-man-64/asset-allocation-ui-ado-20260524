@@ -9,11 +9,11 @@ ENV VITE_PORT=${VITE_PORT}
 
 RUN npm install -g pnpm
 
-COPY asset-allocation-ui/package.json asset-allocation-ui/pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml ./
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=true \
     pnpm install --frozen-lockfile
 
-COPY asset-allocation-ui/ ./
+COPY . ./
 RUN pnpm run build
 
 FROM nginx:alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
@@ -21,8 +21,8 @@ WORKDIR /usr/share/nginx/html
 RUN rm -rf ./*
 
 COPY --from=builder /workspace/asset-allocation-ui/dist .
-COPY asset-allocation-ui/nginx.conf /etc/nginx/templates/default.conf.template
-COPY asset-allocation-ui/docker/write-ui-runtime-config.sh /docker-entrypoint.d/30-write-ui-runtime-config.sh
+COPY nginx.conf /etc/nginx/templates/default.conf.template
+COPY docker/write-ui-runtime-config.sh /docker-entrypoint.d/30-write-ui-runtime-config.sh
 RUN chmod +x /docker-entrypoint.d/30-write-ui-runtime-config.sh
 
 EXPOSE 80

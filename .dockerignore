@@ -4,6 +4,16 @@ dist
 .pnpm-store
 coverage
 .eslintcache
+.npmrc
+.git
+.github
+.codex
+.claude
+azure-pipelines
+artifacts
+.env
+.env.*
+!.env.template
 pnpm-debug.log*
 npm-debug.log*
 yarn-error.log*

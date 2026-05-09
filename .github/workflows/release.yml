@@ -125,7 +125,7 @@ jobs:
             --file asset-allocation-ui/Dockerfile \
             --tag "${image_ref}" \
             --secret "id=npmrc,src=${{ steps.npmrc.outputs.path }}" \
-            .
+            asset-allocation-ui
           docker push "${image_ref}"
           image_digest="$(docker inspect --format='{{index .RepoDigests 0}}' "${image_ref}")"
           created_at="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"

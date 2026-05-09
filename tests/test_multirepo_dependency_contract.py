@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 
@@ -22,6 +23,10 @@ def contracts_version() -> str:
 
 def workflow_text(name: str) -> str:
     return (repo_root() / ".github" / "workflows" / name).read_text(encoding="utf-8")
+
+
+def azure_pipeline_text(name: str) -> str:
+    return (repo_root() / "azure-pipelines" / name).read_text(encoding="utf-8")
 
 
 def test_package_json_uses_versioned_contracts_dependency() -> None:
@@ -52,8 +57,29 @@ def test_broker_account_types_flow_through_published_contracts() -> None:
 def test_ui_dockerfile_does_not_copy_contracts_repo() -> None:
     text = (repo_root() / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY asset-allocation-contracts/" not in text
+    assert "COPY asset-allocation-ui/" not in text
+    assert "COPY package.json pnpm-lock.yaml ./" in text
+    assert "COPY nginx.conf /etc/nginx/templates/default.conf.template" in text
+    assert (
+        "COPY docker/write-ui-runtime-config.sh /docker-entrypoint.d/30-write-ui-runtime-config.sh"
+        in text
+    )
     assert "required=true" in text
     assert "pnpm install --frozen-lockfile" in text
+
+
+def test_docker_build_context_excludes_authenticated_npmrc() -> None:
+    ignored = {
+        line.strip()
+        for line in (repo_root() / ".dockerignore")
+        .read_text(encoding="utf-8")
+        .splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    }
+    assert ".npmrc" in ignored
+    assert ".env" in ignored
+    assert ".env.*" in ignored
+    assert "!.env.template" in ignored
 
 
 def test_ci_workflow_uses_registry_auth_without_contracts_checkout() -> None:
@@ -78,7 +104,19 @@ def test_release_workflow_uses_registry_auth_without_contracts_checkout() -> Non
     release_text = workflow_text("release.yml")
     assert "Checkout contracts repository" not in release_text
     assert '--secret "id=npmrc,src=${{ steps.npmrc.outputs.path }}"' in release_text
+    assert "--file asset-allocation-ui/Dockerfile" in release_text
+    assert re.search(
+        r'--secret "id=npmrc,src=\$\{\{ steps\.npmrc\.outputs\.path \}\}" \\\n\s+asset-allocation-ui',
+        release_text,
+    )
     assert "secrets.NPMRC" in release_text
+
+
+def test_azure_release_build_uses_repo_root_docker_context() -> None:
+    release_text = azure_pipeline_text("release.yml")
+    assert "--file Dockerfile" in release_text
+    assert '--secret "id=npmrc,src=.npmrc"' in release_text
+    assert re.search(r'--secret "id=npmrc,src=\.npmrc" \\\n\s+\.', release_text)
 
 
 def test_release_manifest_tracks_runtime_common_version() -> None:
