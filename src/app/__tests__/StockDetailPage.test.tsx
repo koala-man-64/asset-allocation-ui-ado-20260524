@@ -125,8 +125,8 @@ describe('StockDetailPage', () => {
     renderStockDetail('/stock-detail/AAPL');
 
     expect(await screen.findByRole('heading', { name: /AAPL Detail/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Quote Detail' })).toBeInTheDocument();
-    expect(screen.getByText('NO FUNDAMENTAL DATA AVAILABLE')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Quote Detail' })).toBeInTheDocument();
+    expect(await screen.findByText('NO FUNDAMENTAL DATA AVAILABLE')).toBeInTheDocument();
   });
 
   it('shows the empty state when no symbol is selected', async () => {
