@@ -19,7 +19,9 @@ schedules:
     always: true
 
 pool:
-  vmImage: ubuntu-latest
+  name: local-docker-agents
+  demands:
+    - Agent.OS -equals Linux
 
 variables:
   NODE_VERSION: "20.x"
@@ -33,9 +35,15 @@ stages:
         steps:
           - checkout: self
 
-          - task: NodeTool@0
-            inputs:
-              versionSpec: "$(NODE_VERSION)"
+          - script: |
+              set -euo pipefail
+              echo "Agent.Name=${AGENT_NAME:-unknown}"
+              echo "Agent.OS=${AGENT_OS:-unknown}"
+              node --version
+              corepack --version
+              pnpm --version
+              node -e 'const expected = (process.env.NODE_VERSION || "20.x").split(".")[0]; const actual = process.versions.node.split(".")[0]; if (actual !== expected) { throw new Error("Expected Node " + expected + ".x, got " + process.version); }'
+            displayName: Validate local Node toolchain
 
           - script: |
               set -euo pipefail

@@ -11,7 +11,9 @@ pr:
       - main
 
 pool:
-  vmImage: ubuntu-latest
+  name: local-docker-agents
+  demands:
+    - Agent.OS -equals Linux
 
 variables:
   NODE_VERSION: "20.x"
@@ -26,12 +28,18 @@ stages:
         steps:
           - checkout: self
 
-          - task: UsePythonVersion@0
-            inputs:
-              versionSpec: "$(PYTHON_VERSION)"
+          - script: |
+              set -euo pipefail
+              echo "Agent.Name=${AGENT_NAME:-unknown}"
+              echo "Agent.OS=${AGENT_OS:-unknown}"
+              python --version
+              python -c 'import os, sys; expected=os.environ.get("PYTHON_VERSION", "3.14").removesuffix(".x"); actual=f"{sys.version_info.major}.{sys.version_info.minor}"; sys.exit(f"Expected Python {expected}.x, got {sys.version.split()[0]}") if actual != expected else None'
+            displayName: Validate local Python toolchain
 
           - script: |
               set -euo pipefail
+              python -m venv "$(Pipeline.Workspace)/ui-ci-python-venv"
+              . "$(Pipeline.Workspace)/ui-ci-python-venv/bin/activate"
               python -m pip install --upgrade pip
               python -m pip install -r requirements-ci.txt
               python -m pytest tests -q
@@ -42,9 +50,15 @@ stages:
         steps:
           - checkout: self
 
-          - task: NodeTool@0
-            inputs:
-              versionSpec: "$(NODE_VERSION)"
+          - script: |
+              set -euo pipefail
+              echo "Agent.Name=${AGENT_NAME:-unknown}"
+              echo "Agent.OS=${AGENT_OS:-unknown}"
+              node --version
+              corepack --version
+              pnpm --version
+              node -e 'const expected = (process.env.NODE_VERSION || "20.x").split(".")[0]; const actual = process.versions.node.split(".")[0]; if (actual !== expected) { throw new Error("Expected Node " + expected + ".x, got " + process.version); }'
+            displayName: Validate local Node toolchain
 
           - task: npmAuthenticate@0
             inputs:
@@ -53,7 +67,6 @@ stages:
           - script: |
               set -euo pipefail
               python scripts/workflows/validate_pinned_image_digests.py
-              corepack enable
               pnpm install --frozen-lockfile
               pnpm format:check
               pnpm lint
@@ -68,9 +81,15 @@ stages:
         steps:
           - checkout: self
 
-          - task: NodeTool@0
-            inputs:
-              versionSpec: "$(NODE_VERSION)"
+          - script: |
+              set -euo pipefail
+              echo "Agent.Name=${AGENT_NAME:-unknown}"
+              echo "Agent.OS=${AGENT_OS:-unknown}"
+              node --version
+              corepack --version
+              pnpm --version
+              node -e 'const expected = (process.env.NODE_VERSION || "20.x").split(".")[0]; const actual = process.versions.node.split(".")[0]; if (actual !== expected) { throw new Error("Expected Node " + expected + ".x, got " + process.version); }'
+            displayName: Validate local Node toolchain
 
           - task: npmAuthenticate@0
             inputs:
@@ -78,7 +97,6 @@ stages:
 
           - script: |
               set -euo pipefail
-              corepack enable
               pnpm install --frozen-lockfile
               pnpm exec playwright install --with-deps chromium
               pnpm build

@@ -13,7 +13,9 @@ resources:
             - main
 
 pool:
-  vmImage: ubuntu-latest
+  name: local-docker-agents
+  demands:
+    - Agent.OS -equals Linux
 
 variables:
   NODE_VERSION: "20.x"
@@ -34,13 +36,17 @@ stages:
           - checkout: git://AdaptiveAssetAllocation/asset-allocation-contracts@main
             path: asset-allocation-contracts
 
-          - task: UsePythonVersion@0
-            inputs:
-              versionSpec: "$(PYTHON_VERSION)"
-
-          - task: NodeTool@0
-            inputs:
-              versionSpec: "$(NODE_VERSION)"
+          - script: |
+              set -euo pipefail
+              echo "Agent.Name=${AGENT_NAME:-unknown}"
+              echo "Agent.OS=${AGENT_OS:-unknown}"
+              python --version
+              node --version
+              corepack --version
+              pnpm --version
+              python -c 'import os, sys; expected=os.environ.get("PYTHON_VERSION", "3.14").removesuffix(".x"); actual=f"{sys.version_info.major}.{sys.version_info.minor}"; sys.exit(f"Expected Python {expected}.x, got {sys.version.split()[0]}") if actual != expected else None'
+              node -e 'const expected = (process.env.NODE_VERSION || "20.x").split(".")[0]; const actual = process.versions.node.split(".")[0]; if (actual !== expected) { throw new Error("Expected Node " + expected + ".x, got " + process.version); }'
+            displayName: Validate local Python and Node toolchains
 
           - task: npmAuthenticate@0
             inputs:
@@ -48,7 +54,6 @@ stages:
 
           - script: |
               set -euo pipefail
-              corepack enable
               cd "$(Pipeline.Workspace)/asset-allocation-contracts/ts"
               pnpm install --frozen-lockfile
               cd "$(Pipeline.Workspace)/asset-allocation-ui"
@@ -58,6 +63,8 @@ stages:
                 echo "Unable to resolve @asset-allocation/contracts version" >&2
                 exit 1
               fi
+              python -m venv "$(Pipeline.Workspace)/ui-contracts-compat-python-venv"
+              . "$(Pipeline.Workspace)/ui-contracts-compat-python-venv/bin/activate"
               python scripts/pin_contracts_version.py --version "${contracts_version}"
               pnpm install --lockfile-only --no-frozen-lockfile
               python -m pip install --upgrade pip
