@@ -3,16 +3,6 @@ name: ui-contracts-compat-$(Date:yyyyMMdd)$(Rev:.r)
 trigger: none
 pr: none
 
-parameters:
-  - name: contractsRef
-    displayName: Contracts ref or SHA
-    type: string
-    default: main
-  - name: contractsVersion
-    displayName: Released contracts version to pin, or latest
-    type: string
-    default: latest
-
 resources:
   pipelines:
     - pipeline: contractsRelease
@@ -41,7 +31,7 @@ stages:
             fetchDepth: 0
             persistCredentials: true
 
-          - checkout: git://AdaptiveAssetAllocation/asset-allocation-contracts@${{ parameters.contractsRef }}
+          - checkout: git://AdaptiveAssetAllocation/asset-allocation-contracts@main
             path: asset-allocation-contracts
 
           - task: UsePythonVersion@0
@@ -62,13 +52,8 @@ stages:
               cd "$(Pipeline.Workspace)/asset-allocation-contracts/ts"
               pnpm install --frozen-lockfile
               cd "$(Pipeline.Workspace)/asset-allocation-ui"
-              contracts_version="${CONTRACTS_VERSION_INPUT}"
-              if [ -z "${contracts_version}" ] || [ "${contracts_version}" = "latest" ]; then
-                contracts_version="$(npm view @asset-allocation/contracts version)"
-                echo "Resolved latest @asset-allocation/contracts version: ${contracts_version}"
-              else
-                echo "Using requested @asset-allocation/contracts version: ${contracts_version}"
-              fi
+              contracts_version="$(npm view @asset-allocation/contracts version)"
+              echo "Resolved latest @asset-allocation/contracts version: ${contracts_version}"
               if [ -z "${contracts_version}" ]; then
                 echo "Unable to resolve @asset-allocation/contracts version" >&2
                 exit 1
@@ -89,6 +74,4 @@ stages:
               pnpm exec tsc --noEmit
               pnpm vitest run src/app/__tests__/App.auth.test.tsx src/contexts/__tests__/AuthContext.test.ts src/services/__tests__/apiService.test.ts src/hooks/useRealtime.test.tsx
               pnpm build
-            env:
-              CONTRACTS_VERSION_INPUT: ${{ parameters.contractsVersion }}
             displayName: Run compatibility suite
