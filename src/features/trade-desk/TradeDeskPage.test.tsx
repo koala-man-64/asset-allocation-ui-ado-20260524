@@ -69,7 +69,8 @@ const equityCapabilityDefaults = {
 };
 
 const equityOrderDefaults = {
-  optionLegs: []
+  optionLegs: [],
+  normalizationWarnings: []
 };
 
 const equityRiskLimitDefaults = {
@@ -77,7 +78,31 @@ const equityRiskLimitDefaults = {
   liveOptionSubmitAllowed: false
 };
 
-const paperAccount: TradeAccountSummaryView = {
+const responseNormalizationDefaults = {
+  normalizationWarnings: [],
+  unmappedRowCount: 0,
+  quarantinedRowCount: 0
+};
+
+const withAccountNormalization = (
+  account: Omit<TradeAccountSummaryView, 'normalizationWarnings' | 'quarantinedRowCount'>
+): TradeAccountSummaryView =>
+  ({
+    ...account,
+    normalizationWarnings: [],
+    quarantinedRowCount: 0
+  }) as TradeAccountSummaryView;
+
+const withPositionNormalization = (
+  position: Omit<TradePosition, 'normalizationWarnings' | 'quarantined'>
+): TradePosition =>
+  ({
+    ...position,
+    normalizationWarnings: [],
+    quarantined: false
+  }) as TradePosition;
+
+const paperAccount: TradeAccountSummaryView = withAccountNormalization({
   accountId: 'acct-paper',
   name: 'Core Paper',
   provider: 'alpaca',
@@ -141,9 +166,9 @@ const paperAccount: TradeAccountSummaryView = {
     asOf: now
   },
   lastTradeAt: now
-};
+});
 
-const liveAccount: TradeAccountSummaryView = {
+const liveAccount: TradeAccountSummaryView = withAccountNormalization({
   accountId: 'acct-live',
   name: 'Live Alpha',
   provider: 'schwab',
@@ -207,7 +232,7 @@ const liveAccount: TradeAccountSummaryView = {
     asOf: now
   },
   lastTradeAt: now
-};
+});
 
 const kalshiAccount: TradeAccountSummaryView = {
   ...paperAccount,
@@ -283,7 +308,7 @@ const paperOrder: TradeOrder = {
   reconciliationRequired: false
 };
 
-const paperPosition: TradePosition = {
+const paperPosition: TradePosition = withPositionNormalization({
   accountId: 'acct-paper',
   symbol: 'MSFT',
   assetClass: 'equity',
@@ -297,7 +322,7 @@ const paperPosition: TradePosition = {
   dayPnl: 5,
   weight: 0.01,
   asOf: now
-};
+});
 
 const detailsByAccountId: Record<string, TradeAccountDetailView> = {
   'acct-paper': {
@@ -443,7 +468,8 @@ function configureSuccessMocks() {
   mocks.getOptionLadder.mockResolvedValue(optionLadder);
   mocks.listAccounts.mockResolvedValue({
     accounts: [paperAccount, liveAccount],
-    generatedAt: now
+    generatedAt: now,
+    ...responseNormalizationDefaults
   });
   mocks.getAccountDetail.mockImplementation(
     async (accountId: string) => detailsByAccountId[accountId]
@@ -452,12 +478,14 @@ function configureSuccessMocks() {
     accountId,
     positions: accountId === 'acct-paper' ? [paperPosition] : [],
     generatedAt: now,
-    freshness: (accountId === 'acct-paper' ? paperAccount : liveAccount).freshness
+    freshness: (accountId === 'acct-paper' ? paperAccount : liveAccount).freshness,
+    ...responseNormalizationDefaults
   }));
   mocks.listOrders.mockImplementation(async (accountId: string) => ({
     accountId,
     orders: accountId === 'acct-paper' ? [paperOrder] : [],
-    generatedAt: now
+    generatedAt: now,
+    ...responseNormalizationDefaults
   }));
 }
 
@@ -490,14 +518,16 @@ describe('TradeDeskPage', () => {
     configureSuccessMocks();
     mocks.listAccounts.mockResolvedValue({
       accounts: [kalshiAccount],
-      generatedAt: now
+      generatedAt: now,
+      ...responseNormalizationDefaults
     });
     mocks.listOrders.mockResolvedValue({
       accountId: kalshiAccount.accountId,
       orders: [
         { ...paperOrder, accountId: kalshiAccount.accountId, provider: kalshiAccount.provider }
       ],
-      generatedAt: now
+      generatedAt: now,
+      ...responseNormalizationDefaults
     });
 
     renderWithProviders(<TradeDeskPage />);

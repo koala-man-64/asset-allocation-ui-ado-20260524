@@ -50,7 +50,8 @@ const equityCapabilityDefaults = {
 };
 
 const equityOrderDefaults = {
-  optionLegs: []
+  optionLegs: [],
+  normalizationWarnings: []
 };
 
 const equityRiskLimitDefaults = {
@@ -58,7 +59,31 @@ const equityRiskLimitDefaults = {
   liveOptionSubmitAllowed: false
 };
 
-const paperAccount: TradeAccountSummaryView = {
+const responseNormalizationDefaults = {
+  normalizationWarnings: [],
+  unmappedRowCount: 0,
+  quarantinedRowCount: 0
+};
+
+const withAccountNormalization = (
+  account: Omit<TradeAccountSummaryView, 'normalizationWarnings' | 'quarantinedRowCount'>
+): TradeAccountSummaryView =>
+  ({
+    ...account,
+    normalizationWarnings: [],
+    quarantinedRowCount: 0
+  }) as TradeAccountSummaryView;
+
+const withPositionNormalization = (
+  position: Omit<TradePosition, 'normalizationWarnings' | 'quarantined'>
+): TradePosition =>
+  ({
+    ...position,
+    normalizationWarnings: [],
+    quarantined: false
+  }) as TradePosition;
+
+const paperAccount: TradeAccountSummaryView = withAccountNormalization({
   accountId: 'acct-paper',
   name: 'Core Paper',
   provider: 'alpaca',
@@ -122,9 +147,9 @@ const paperAccount: TradeAccountSummaryView = {
     asOf: now
   },
   lastTradeAt: now
-};
+});
 
-const liveAccount: TradeAccountSummaryView = {
+const liveAccount: TradeAccountSummaryView = withAccountNormalization({
   accountId: 'acct-live',
   name: 'Live Alpha',
   provider: 'schwab',
@@ -188,11 +213,11 @@ const liveAccount: TradeAccountSummaryView = {
     asOf: now
   },
   lastTradeAt: now
-};
+});
 
 const positionsByAccountId: Record<string, TradePosition[]> = {
   'acct-paper': [
-    {
+    withPositionNormalization({
       accountId: 'acct-paper',
       symbol: 'MSFT',
       assetClass: 'equity',
@@ -206,10 +231,10 @@ const positionsByAccountId: Record<string, TradePosition[]> = {
       dayPnl: 5,
       weight: 0.01,
       asOf: now
-    }
+    })
   ],
   'acct-live': [
-    {
+    withPositionNormalization({
       accountId: 'acct-live',
       symbol: 'TSLA',
       assetClass: 'equity',
@@ -223,7 +248,7 @@ const positionsByAccountId: Record<string, TradePosition[]> = {
       dayPnl: -35,
       weight: 0.04,
       asOf: now
-    }
+    })
   ]
 };
 
@@ -432,7 +457,8 @@ const detailsByAccountId: Record<string, TradeAccountDetailView> = {
 function configureSuccessMocks() {
   mocks.listAccounts.mockResolvedValue({
     accounts: [paperAccount, liveAccount],
-    generatedAt: now
+    generatedAt: now,
+    ...responseNormalizationDefaults
   });
   mocks.getAccountDetail.mockImplementation(
     async (accountId: string) => detailsByAccountId[accountId]
@@ -441,17 +467,20 @@ function configureSuccessMocks() {
     accountId,
     positions: positionsByAccountId[accountId] ?? [],
     generatedAt: now,
-    freshness: (accountId === 'acct-paper' ? paperAccount : liveAccount).freshness
+    freshness: (accountId === 'acct-paper' ? paperAccount : liveAccount).freshness,
+    ...responseNormalizationDefaults
   }));
   mocks.listOrders.mockImplementation(async (accountId: string) => ({
     accountId,
     orders: ordersByAccountId[accountId] ?? [],
-    generatedAt: now
+    generatedAt: now,
+    ...responseNormalizationDefaults
   }));
   mocks.listHistory.mockImplementation(async (accountId: string) => ({
     accountId,
     orders: ordersByAccountId[accountId] ?? [],
-    generatedAt: now
+    generatedAt: now,
+    ...responseNormalizationDefaults
   }));
   mocks.listBlotter.mockImplementation(async (accountId: string) => ({
     accountId,

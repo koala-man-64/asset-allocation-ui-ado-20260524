@@ -564,13 +564,38 @@ const tradeCapabilities = {
 };
 
 const equityOrderDefaults = {
-  optionLegs: []
+  optionLegs: [],
+  normalizationWarnings: []
 };
 
 const equityRiskLimitDefaults = {
   allowedOptionStrategies: [],
   liveOptionSubmitAllowed: false
 };
+
+const responseNormalizationDefaults = {
+  normalizationWarnings: [],
+  unmappedRowCount: 0,
+  quarantinedRowCount: 0
+};
+
+const withAccountNormalization = (
+  account: Omit<TradeAccountSummaryView, 'normalizationWarnings' | 'quarantinedRowCount'>
+): TradeAccountSummaryView =>
+  ({
+    ...account,
+    normalizationWarnings: [],
+    quarantinedRowCount: 0
+  }) as TradeAccountSummaryView;
+
+const withPositionNormalization = (
+  position: Omit<TradePosition, 'normalizationWarnings' | 'quarantined'>
+): TradePosition =>
+  ({
+    ...position,
+    normalizationWarnings: [],
+    quarantined: false
+  }) as TradePosition;
 
 const tradeFreshness = {
   balancesState: 'stale',
@@ -583,7 +608,7 @@ const tradeFreshness = {
   staleReason: 'Balances missed the freshness threshold.'
 } as const;
 
-const disconnectedTradeAccount: TradeAccountSummaryView = {
+const disconnectedTradeAccount: TradeAccountSummaryView = withAccountNormalization({
   accountId: disconnectedAccount.accountId,
   name: disconnectedAccount.name,
   provider: 'schwab',
@@ -620,7 +645,7 @@ const disconnectedTradeAccount: TradeAccountSummaryView = {
   policyVersion: 7,
   projectedTradingPolicy: null,
   confirmationRequired: true
-};
+});
 
 const warningTradeAccount: TradeAccountSummaryView = {
   ...disconnectedTradeAccount,
@@ -732,11 +757,12 @@ const kalshiTradeAccount: TradeAccountSummaryView = {
 
 const tradeAccountList = {
   accounts: [healthyTradeAccount, warningTradeAccount, disconnectedTradeAccount],
-  generatedAt: '2026-04-20T13:50:00Z'
+  generatedAt: '2026-04-20T13:50:00Z',
+  ...responseNormalizationDefaults
 };
 
 const positionRows: TradePosition[] = [
-  {
+  withPositionNormalization({
     accountId: disconnectedAccount.accountId,
     symbol: 'MSFT',
     assetClass: 'equity',
@@ -750,7 +776,7 @@ const positionRows: TradePosition[] = [
     dayPnl: 125,
     weight: 0.01,
     asOf: '2026-04-20T13:45:00Z'
-  }
+  })
 ];
 
 const openOrderRows: TradeOrder[] = [
@@ -1000,17 +1026,20 @@ describe('AccountOperationsPage', () => {
       accountId: disconnectedAccount.accountId,
       positions: positionRows,
       generatedAt: '2026-04-20T13:50:00Z',
-      freshness: tradeFreshness
+      freshness: tradeFreshness,
+      ...responseNormalizationDefaults
     });
     vi.mocked(tradeDeskApi.listOrders).mockResolvedValue({
       accountId: disconnectedAccount.accountId,
       orders: openOrderRows,
-      generatedAt: '2026-04-20T13:50:00Z'
+      generatedAt: '2026-04-20T13:50:00Z',
+      ...responseNormalizationDefaults
     });
     vi.mocked(tradeDeskApi.listHistory).mockResolvedValue({
       accountId: disconnectedAccount.accountId,
       orders: historyRows,
-      generatedAt: '2026-04-20T13:50:00Z'
+      generatedAt: '2026-04-20T13:50:00Z',
+      ...responseNormalizationDefaults
     });
     vi.mocked(tradeDeskApi.listBlotter).mockResolvedValue({
       accountId: disconnectedAccount.accountId,
