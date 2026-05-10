@@ -8,7 +8,7 @@ UI CI/CD now targets Azure Pipelines and the project-scoped Azure Artifacts feed
 - `azure-pipelines/contracts-compat.yml`: pipeline-resource/manual contracts compatibility check.
 - `azure-pipelines/security.yml`: scheduled and PR lockfile vulnerability scan.
 - `azure-pipelines/release.yml`: gated ACR image release to `prod-acr-release`.
-- `azure-pipelines/deploy-prod.yml`: UI release-triggered production deploy, also gated on latest successful control-plane deploy pipeline resource.
+- `azure-pipelines/deploy-prod.yml`: UI release-triggered production deploy, with a non-triggering latest successful control-plane deploy pipeline resource gate.
 - `azure-pipelines/rollback-prod.yml`: manual rollback through `prod-rollback`.
 - `azure-pipelines/templates/deploy-ui-runtime.yml`: reusable digest-only deploy implementation.
 
@@ -19,3 +19,5 @@ The UI uses `.npmrc` plus `npmAuthenticate@0`. Do not store or require `NPMRC`, 
 ## Deploy Contract
 
 Deploy and rollback accept only immutable image digests. The deploy template verifies the live Container App image, `/`, `/ui-config.js`, OIDC runtime config, static asset routing, and publishes deployment evidence.
+
+UI release is driven only by `asset-allocation-ui-ci`. UI production deploy is driven only by `asset-allocation-ui-release`; `asset-allocation-control-plane-deploy-prod` remains a non-triggering gate.
