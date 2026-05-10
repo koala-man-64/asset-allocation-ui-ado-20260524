@@ -152,6 +152,9 @@ def test_contracts_compat_pipelines_pin_release_without_heredoc() -> None:
     assert "python - <<'PY'" not in pipeline
     assert "scripts/pin_contracts_version.py" in workflow
     assert "scripts/pin_contracts_version.py" in pipeline
+    assert "default: latest" in pipeline
+    assert "npm view @asset-allocation/contracts version" in pipeline
+    assert "CONTRACTS_VERSION_INPUT: ${{ parameters.contractsVersion }}" in pipeline
 
 
 def test_pin_contracts_version_script_updates_dependency(tmp_path: Path) -> None:

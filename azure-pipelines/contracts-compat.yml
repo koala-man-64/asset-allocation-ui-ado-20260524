@@ -9,9 +9,9 @@ parameters:
     type: string
     default: main
   - name: contractsVersion
-    displayName: Released contracts version to pin
+    displayName: Released contracts version to pin, or latest
     type: string
-    default: ""
+    default: latest
 
 resources:
   pipelines:
@@ -62,13 +62,22 @@ stages:
               cd "$(Pipeline.Workspace)/asset-allocation-contracts/ts"
               pnpm install --frozen-lockfile
               cd "$(Pipeline.Workspace)/asset-allocation-ui"
-              if [ -n "${CONTRACTS_VERSION}" ]; then
-                python scripts/pin_contracts_version.py --version "${CONTRACTS_VERSION}"
-                pnpm install --lockfile-only --no-frozen-lockfile
-                python -m pip install --upgrade pip
-                python -m pip install pytest
-                python -m pytest tests/test_multirepo_dependency_contract.py -q
+              contracts_version="${CONTRACTS_VERSION_INPUT}"
+              if [ -z "${contracts_version}" ] || [ "${contracts_version}" = "latest" ]; then
+                contracts_version="$(npm view @asset-allocation/contracts version)"
+                echo "Resolved latest @asset-allocation/contracts version: ${contracts_version}"
+              else
+                echo "Using requested @asset-allocation/contracts version: ${contracts_version}"
               fi
+              if [ -z "${contracts_version}" ]; then
+                echo "Unable to resolve @asset-allocation/contracts version" >&2
+                exit 1
+              fi
+              python scripts/pin_contracts_version.py --version "${contracts_version}"
+              pnpm install --lockfile-only --no-frozen-lockfile
+              python -m pip install --upgrade pip
+              python -m pip install pytest
+              python -m pytest tests/test_multirepo_dependency_contract.py -q
               pnpm install --frozen-lockfile
               compat_dir=/tmp/asset-allocation-ui-compat
               rm -rf "${compat_dir}"
@@ -81,5 +90,5 @@ stages:
               pnpm vitest run src/app/__tests__/App.auth.test.tsx src/contexts/__tests__/AuthContext.test.ts src/services/__tests__/apiService.test.ts src/hooks/useRealtime.test.tsx
               pnpm build
             env:
-              CONTRACTS_VERSION: ${{ parameters.contractsVersion }}
+              CONTRACTS_VERSION_INPUT: ${{ parameters.contractsVersion }}
             displayName: Run compatibility suite
