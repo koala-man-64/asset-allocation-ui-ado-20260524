@@ -54,6 +54,7 @@ describe('tradeDeskApi', () => {
       timeInForce: 'day',
       assetClass: 'equity',
       quantity: 1,
+      optionLegs: [],
       allowExtendedHours: false,
       source: 'manual'
     } as const;

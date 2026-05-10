@@ -314,7 +314,9 @@ const stockScreenerRows = [
 function stockScreenerPayload(includeRanking: boolean) {
   const rows = includeRanking
     ? stockScreenerRows
-    : stockScreenerRows.map(({ rankingRank, rankingOverallScore, rankingComponents, ...row }) => row);
+    : stockScreenerRows.map(
+        ({ rankingRank, rankingOverallScore, rankingComponents, ...row }) => row
+      );
   return {
     asOf: '2026-04-18',
     total: rows.length,
@@ -916,6 +918,10 @@ const tradeAccounts = [
       supportsEquities: true,
       supportsEtfs: true,
       supportsOptions: false,
+      supportsOptionChains: false,
+      supportsOptionGreeks: false,
+      supportsOptionMultiLegOrders: false,
+      supportsOptionExercise: false,
       readOnly: false,
       unsupportedReason: null
     },
@@ -967,6 +973,10 @@ const tradeAccounts = [
       supportsEquities: true,
       supportsEtfs: true,
       supportsOptions: false,
+      supportsOptionChains: false,
+      supportsOptionGreeks: false,
+      supportsOptionMultiLegOrders: false,
+      supportsOptionExercise: false,
       readOnly: false,
       unsupportedReason: null
     },
@@ -1272,6 +1282,16 @@ function syncBrokerConfiguration(
 }
 
 function resetBrokerMocks() {
+  for (const key of Object.keys(brokerAccountById)) {
+    delete brokerAccountById[key];
+  }
+  for (const key of Object.keys(brokerConfigurationByAccountId)) {
+    delete brokerConfigurationByAccountId[key];
+  }
+  for (const key of Object.keys(brokerAccountDetailsById)) {
+    delete brokerAccountDetailsById[key];
+  }
+
   brokerAccounts.splice(
     0,
     brokerAccounts.length,
@@ -1283,6 +1303,30 @@ function resetBrokerMocks() {
       brokerConfigurationFromTradeAccount(account);
     brokerAccountDetailsById[account.accountId] = brokerAccountDetailFromTradeAccount(account);
   }
+}
+
+function removeBrokerAccount(route: Route, accountId: string) {
+  const payload = requestJson(route);
+  const reason = typeof payload.reason === 'string' ? payload.reason.trim() : '';
+
+  if (reason.length < 5) {
+    return json(route, { detail: 'Removal reason is required.' }, 400);
+  }
+
+  const accountIndex = brokerAccounts.findIndex((account) => account.accountId === accountId);
+  if (accountIndex >= 0) {
+    brokerAccounts.splice(accountIndex, 1);
+  }
+  delete brokerAccountById[accountId];
+  delete brokerConfigurationByAccountId[accountId];
+  delete brokerAccountDetailsById[accountId];
+
+  return json(route, {
+    accountId,
+    removed: true,
+    message: 'Broker account removed.',
+    generatedAt: NOW
+  });
 }
 
 async function handleBrokerAccountAction(route: Route, accountId: string, apiPath: string) {
@@ -1377,6 +1421,7 @@ const tradeOrdersByAccountId = {
       environment: 'paper',
       status: 'accepted',
       symbol: 'MSFT',
+      optionLegs: [],
       side: 'buy',
       orderType: 'market',
       timeInForce: 'day',
@@ -1414,6 +1459,7 @@ const tradeOrdersByAccountId = {
       environment: 'live',
       status: 'accepted',
       symbol: 'TSLA',
+      optionLegs: [],
       side: 'sell',
       orderType: 'limit',
       timeInForce: 'day',
@@ -1455,6 +1501,7 @@ const tradeHistoryByAccountId = {
       environment: 'paper',
       status: 'filled',
       symbol: 'AAPL',
+      optionLegs: [],
       side: 'buy',
       orderType: 'market',
       timeInForce: 'day',
@@ -1493,6 +1540,7 @@ const tradeHistoryByAccountId = {
       environment: 'live',
       status: 'filled',
       symbol: 'TSLA',
+      optionLegs: [],
       side: 'sell',
       orderType: 'limit',
       timeInForce: 'day',
@@ -1618,8 +1666,10 @@ const tradeAccountDetailsById = {
       maxShareQuantity: 1000,
       allowedAssetClasses: ['equity'],
       allowedOrderTypes: ['market', 'limit'],
+      allowedOptionStrategies: [],
       liveTradingAllowed: false,
-      liveTradingReason: null
+      liveTradingReason: null,
+      liveOptionSubmitAllowed: false
     },
     unresolvedAlerts: [],
     recentAuditEvents: [
@@ -1654,8 +1704,10 @@ const tradeAccountDetailsById = {
       maxShareQuantity: 2500,
       allowedAssetClasses: ['equity'],
       allowedOrderTypes: ['market', 'limit', 'stop'],
+      allowedOptionStrategies: [],
       liveTradingAllowed: true,
-      liveTradingReason: null
+      liveTradingReason: null,
+      liveOptionSubmitAllowed: false
     },
     unresolvedAlerts: ['Awaiting margin review'],
     recentAuditEvents: [
@@ -2047,6 +2099,10 @@ async function handleApiRoute(route: Route) {
     const accountId = brokerAccountIdFromPath(apiPath);
     if (!brokerAccountById[accountId]) {
       return json(route, { detail: 'Unknown broker account' }, 404);
+    }
+
+    if (apiPath === `/broker-accounts/${accountId}` && route.request().method() === 'DELETE') {
+      return removeBrokerAccount(route, accountId);
     }
 
     if (apiPath === `/broker-accounts/${accountId}`) {

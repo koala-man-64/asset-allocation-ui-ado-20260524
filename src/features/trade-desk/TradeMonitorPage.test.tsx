@@ -42,6 +42,22 @@ vi.mock('@/services/tradeDeskApi', () => ({
 
 const now = '2026-04-24T15:00:00Z';
 
+const equityCapabilityDefaults = {
+  supportsOptionChains: false,
+  supportsOptionGreeks: false,
+  supportsOptionMultiLegOrders: false,
+  supportsOptionExercise: false
+};
+
+const equityOrderDefaults = {
+  optionLegs: []
+};
+
+const equityRiskLimitDefaults = {
+  allowedOptionStrategies: [],
+  liveOptionSubmitAllowed: false
+};
+
 const paperAccount: TradeAccountSummaryView = {
   accountId: 'acct-paper',
   name: 'Core Paper',
@@ -52,6 +68,7 @@ const paperAccount: TradeAccountSummaryView = {
   readiness: 'ready',
   readinessReason: null,
   capabilities: {
+    ...equityCapabilityDefaults,
     canReadAccount: true,
     canReadPositions: true,
     canReadOrders: true,
@@ -113,6 +130,7 @@ const liveAccount: TradeAccountSummaryView = {
   readiness: 'review',
   readinessReason: 'Supervisor acknowledgement required before live execution.',
   capabilities: {
+    ...equityCapabilityDefaults,
     canReadAccount: true,
     canReadPositions: true,
     canReadOrders: true,
@@ -204,6 +222,7 @@ const positionsByAccountId: Record<string, TradePosition[]> = {
 const ordersByAccountId: Record<string, TradeOrder[]> = {
   'acct-paper': [
     {
+      ...equityOrderDefaults,
       orderId: 'order-paper-1',
       accountId: 'acct-paper',
       provider: 'alpaca',
@@ -241,6 +260,7 @@ const ordersByAccountId: Record<string, TradeOrder[]> = {
   ],
   'acct-live': [
     {
+      ...equityOrderDefaults,
       orderId: 'order-live-1',
       accountId: 'acct-live',
       provider: 'schwab',
@@ -330,6 +350,7 @@ const detailsByAccountId: Record<string, TradeAccountDetailView> = {
     account: paperAccount,
     restrictions: [],
     riskLimits: {
+      ...equityRiskLimitDefaults,
       maxOrderNotional: 50000,
       maxDailyNotional: 100000,
       maxShareQuantity: 1000,
@@ -346,6 +367,7 @@ const detailsByAccountId: Record<string, TradeAccountDetailView> = {
     account: liveAccount,
     restrictions: ['Heightened supervision is active for live routing.'],
     riskLimits: {
+      ...equityRiskLimitDefaults,
       maxOrderNotional: 75000,
       maxDailyNotional: 150000,
       maxShareQuantity: 2500,
@@ -398,7 +420,9 @@ function configureSuccessMocks() {
     accounts: [paperAccount, liveAccount],
     generatedAt: now
   });
-  mocks.getAccountDetail.mockImplementation(async (accountId: string) => detailsByAccountId[accountId]);
+  mocks.getAccountDetail.mockImplementation(
+    async (accountId: string) => detailsByAccountId[accountId]
+  );
   mocks.listPositions.mockImplementation(async (accountId: string) => ({
     accountId,
     positions: positionsByAccountId[accountId] ?? [],

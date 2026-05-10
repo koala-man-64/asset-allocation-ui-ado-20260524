@@ -1,11 +1,13 @@
 // Core data types for the Strategy & Backtest Evaluation Dashboard
 
 import type {
+  ConfigIdentity,
   ExitRule,
   IntrabarConflictPolicy,
   RankingSchemaConfig,
   RebalancePolicy,
   RegimePolicy,
+  ReusableConfigIntendedUse,
   StrategyConfig,
   StrategyComponentRefs,
   UniverseConditionOperator as ContractUniverseConditionOperator,
@@ -25,12 +27,9 @@ export type {
   IntrabarConflictPolicy,
   RankingDirection,
   RankingFactor,
-  RankingFieldReference,
   RankingGroup,
   RankingMissingValuePolicy,
   RankingSchemaConfig,
-  RankingSchemaDraftGenerationRequest,
-  RankingSchemaDraftGenerationResponse,
   RankingSchemaPreset,
   RankingTransform,
   RankingTransformType,
@@ -438,6 +437,32 @@ export interface RankingCatalogTable {
 export interface RankingCatalogResponse {
   source: UniverseSource;
   tables: RankingCatalogTable[];
+}
+
+export interface RankingFieldReference {
+  table: string;
+  column: string;
+}
+
+export interface RankingSchemaDraftGenerationRequest {
+  plaintext: string;
+  nameHint?: string | null;
+  descriptionHint?: string | null;
+  universeConfigNameHint?: string | null;
+  intendedUse?: ReusableConfigIntendedUse | null;
+}
+
+export interface RankingSchemaDraftGenerationResponse {
+  draft: {
+    identity: ConfigIdentity;
+    config: RankingSchemaConfig;
+  };
+  explanation: string;
+  assumptions: string[];
+  warnings: string[];
+  fieldsUsed: RankingFieldReference[];
+  unmappedSignals: string[];
+  preview?: RankingPreviewResponse | null;
 }
 
 export interface RankingPreviewRow {

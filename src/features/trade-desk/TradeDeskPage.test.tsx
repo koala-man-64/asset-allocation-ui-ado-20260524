@@ -50,6 +50,22 @@ vi.mock('@/services/tradeDeskApi', () => ({
 
 const now = '2026-04-24T15:00:00Z';
 
+const equityCapabilityDefaults = {
+  supportsOptionChains: false,
+  supportsOptionGreeks: false,
+  supportsOptionMultiLegOrders: false,
+  supportsOptionExercise: false
+};
+
+const equityOrderDefaults = {
+  optionLegs: []
+};
+
+const equityRiskLimitDefaults = {
+  allowedOptionStrategies: [],
+  liveOptionSubmitAllowed: false
+};
+
 const paperAccount: TradeAccountSummaryView = {
   accountId: 'acct-paper',
   name: 'Core Paper',
@@ -60,6 +76,7 @@ const paperAccount: TradeAccountSummaryView = {
   readiness: 'ready',
   readinessReason: null,
   capabilities: {
+    ...equityCapabilityDefaults,
     canReadAccount: true,
     canReadPositions: true,
     canReadOrders: true,
@@ -121,6 +138,7 @@ const liveAccount: TradeAccountSummaryView = {
   readiness: 'review',
   readinessReason: 'Supervisor acknowledgement required before live execution.',
   capabilities: {
+    ...equityCapabilityDefaults,
     canReadAccount: true,
     canReadPositions: true,
     canReadOrders: true,
@@ -209,6 +227,7 @@ const kalshiAccount: TradeAccountSummaryView = {
 };
 
 const paperOrder: TradeOrder = {
+  ...equityOrderDefaults,
   orderId: 'order-1',
   accountId: 'acct-paper',
   provider: 'alpaca',
@@ -265,6 +284,7 @@ const detailsByAccountId: Record<string, TradeAccountDetailView> = {
     account: paperAccount,
     restrictions: [],
     riskLimits: {
+      ...equityRiskLimitDefaults,
       maxOrderNotional: 50000,
       maxDailyNotional: 100000,
       maxShareQuantity: 1000,
@@ -302,6 +322,7 @@ const detailsByAccountId: Record<string, TradeAccountDetailView> = {
     account: liveAccount,
     restrictions: [],
     riskLimits: {
+      ...equityRiskLimitDefaults,
       maxOrderNotional: 75000,
       maxDailyNotional: 150000,
       maxShareQuantity: 2500,
@@ -330,6 +351,7 @@ const detailsByAccountId: Record<string, TradeAccountDetailView> = {
     account: kalshiAccount,
     restrictions: ['Equity order routing is not supported for Kalshi accounts.'],
     riskLimits: {
+      ...equityRiskLimitDefaults,
       maxOrderNotional: 0,
       maxDailyNotional: 0,
       maxShareQuantity: 0,

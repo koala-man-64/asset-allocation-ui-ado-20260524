@@ -123,6 +123,89 @@ test('account operations board filters and action dialog submit audited refresh 
   await expect(page.getByText('Refresh queued.')).toBeVisible();
 });
 
+test('account operations remove account from the card action', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/accounts');
+
+  const paperCard = page.getByTestId('account-card-acct-paper');
+  await expect(paperCard).toBeVisible();
+  await paperCard.getByRole('button', { name: 'Remove Account' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Remove Core Paper' });
+  await expect(dialog.getByRole('button', { name: 'Remove Account', exact: true })).toBeDisabled();
+  await dialog
+    .getByRole('button', { name: /Remove duplicate account configuration after review/i })
+    .click();
+  await dialog.getByLabel('Type Core Paper to confirm').fill('Core Paper');
+
+  const removeRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === '/api/broker-accounts/acct-paper' && request.method() === 'DELETE';
+  });
+  const removeResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === '/api/broker-accounts/acct-paper' && response.request().method() === 'DELETE'
+    );
+  });
+
+  await dialog.getByRole('button', { name: 'Remove Account', exact: true }).click();
+
+  expect((await removeRequest).postDataJSON()).toMatchObject({
+    reason: 'Remove duplicate account configuration after review.'
+  });
+  expect((await removeResponse).status()).toBe(200);
+  await expect(page.getByText('Account removed.')).toBeVisible();
+
+  const tradeOnlyPaperCard = page.getByTestId('account-card-acct-paper');
+  await expect(tradeOnlyPaperCard).toBeVisible();
+  const guardedRemoveButton = tradeOnlyPaperCard.getByRole('button', {
+    name: 'Remove Account',
+    exact: true
+  });
+  await expect(guardedRemoveButton).toBeDisabled();
+  await expect(guardedRemoveButton).toHaveAttribute('title', /only visible from trade monitoring/i);
+});
+
+test('account operations remove account from the dossier action', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/accounts');
+
+  const paperCard = page.getByTestId('account-card-acct-paper');
+  await expect(paperCard).toBeVisible();
+  await paperCard.getByRole('button', { name: 'Open Dossier' }).click();
+
+  const dossier = page.getByRole('dialog', { name: /Core Paper/i });
+  await expect(dossier.getByRole('button', { name: 'Remove Account', exact: true })).toBeEnabled();
+  await dossier.getByRole('button', { name: 'Remove Account', exact: true }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Remove Core Paper' });
+  await dialog.getByLabel('Operator Reason').fill('Remove account after dossier review.');
+  await dialog.getByLabel('Type Core Paper to confirm').fill('Core Paper');
+
+  const removeRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === '/api/broker-accounts/acct-paper' && request.method() === 'DELETE';
+  });
+  await dialog.getByRole('button', { name: 'Remove Account', exact: true }).click();
+
+  expect((await removeRequest).postDataJSON()).toMatchObject({
+    reason: 'Remove account after dossier review.'
+  });
+  await expect(page.getByText('Account removed.')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Remove Core Paper' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: /Core Paper/i })).toHaveCount(0);
+
+  const tradeOnlyPaperCard = page.getByTestId('account-card-acct-paper');
+  await expect(tradeOnlyPaperCard).toBeVisible();
+  const guardedRemoveButton = tradeOnlyPaperCard.getByRole('button', {
+    name: 'Remove Account',
+    exact: true
+  });
+  await expect(guardedRemoveButton).toBeDisabled();
+  await expect(guardedRemoveButton).toHaveAttribute('title', /only visible from trade monitoring/i);
+});
+
 test('account operations mobile viewports do not introduce horizontal overflow', async ({
   page
 }) => {
@@ -141,9 +224,7 @@ test('account operations mobile viewports do not introduce horizontal overflow',
   }
 });
 
-test('account operations empty state can onboard a discovered broker account', async ({
-  page
-}) => {
+test('account operations empty state can onboard a discovered broker account', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const generatedAt = '2026-04-18T14:30:00Z';
   const freshness = {
@@ -183,6 +264,10 @@ test('account operations empty state can onboard a discovered broker account', a
       supportsEquities: true,
       supportsEtfs: true,
       supportsOptions: false,
+      supportsOptionChains: false,
+      supportsOptionGreeks: false,
+      supportsOptionMultiLegOrders: false,
+      supportsOptionExercise: false,
       readOnly: false,
       unsupportedReason: null
     },
@@ -274,8 +359,10 @@ test('account operations empty state can onboard a discovered broker account', a
       maxShareQuantity: 1000,
       allowedAssetClasses: ['equity'],
       allowedOrderTypes: ['market', 'limit'],
+      allowedOptionStrategies: [],
       liveTradingAllowed: false,
-      liveTradingReason: null
+      liveTradingReason: null,
+      liveOptionSubmitAllowed: false
     },
     unresolvedAlerts: [],
     recentAuditEvents: [],
@@ -365,7 +452,12 @@ test('account operations empty state can onboard a discovered broker account', a
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ accountId: tradeAccount.accountId, positions: [], generatedAt, freshness })
+        body: JSON.stringify({
+          accountId: tradeAccount.accountId,
+          positions: [],
+          generatedAt,
+          freshness
+        })
       });
     }
     if (apiPath === '/trade-accounts/alpaca-paper/orders') {
@@ -396,7 +488,10 @@ test('account operations empty state can onboard a discovered broker account', a
   await page.goto('/accounts');
   await expect(page.getByText(/No configured accounts/i)).toBeVisible();
 
-  await page.getByRole('button', { name: /add account/i }).first().click();
+  await page
+    .getByRole('button', { name: /add account/i })
+    .first()
+    .click();
   await page.getByRole('button', { name: /discover accounts/i }).click();
   await page.getByRole('button', { name: /alpaca paper/i }).click();
   await page.getByRole('button', { name: 'Continue' }).click();

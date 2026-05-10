@@ -87,6 +87,10 @@ type WorkflowMessage = {
 
 const EMPTY_ACCOUNTS: TradeAccountSummaryView[] = [];
 
+const equityOrderDefaults = {
+  optionLegs: []
+};
+
 const EMPTY_DRAFT: OrderDraft = {
   symbol: '',
   side: 'buy',
@@ -239,6 +243,7 @@ function buildPreviewRequest(
       notional,
       limitPrice,
       stopPrice,
+      ...equityOrderDefaults,
       allowExtendedHours: draft.allowExtendedHours,
       source: 'manual'
     }
@@ -947,6 +952,7 @@ export function TradeDeskPage() {
         notional: preview.order.notional,
         limitPrice: preview.order.limitPrice,
         stopPrice: preview.order.stopPrice,
+        ...equityOrderDefaults,
         allowExtendedHours: draft.allowExtendedHours,
         source: 'manual',
         idempotencyKey: createTradeDeskIdempotencyKey('submit'),

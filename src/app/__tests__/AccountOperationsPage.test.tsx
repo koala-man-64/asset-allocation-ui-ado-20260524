@@ -1,11 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AccountOperationsPage } from '@/features/accounts/AccountOperationsPage';
-import { accountOperationsApi } from '@/services/accountOperationsApi';
+import { accountOperationsApi, accountOperationsKeys } from '@/services/accountOperationsApi';
 import { DataService } from '@/services/DataService';
-import { tradeDeskApi } from '@/services/tradeDeskApi';
+import { tradeDeskApi, tradeDeskKeys } from '@/services/tradeDeskApi';
 import { ApiError } from '@/services/apiService';
 import { renderWithProviders } from '@/test/utils';
 import { toast } from 'sonner';
@@ -554,8 +555,21 @@ const tradeCapabilities = {
   supportsEquities: true,
   supportsEtfs: true,
   supportsOptions: false,
+  supportsOptionChains: false,
+  supportsOptionGreeks: false,
+  supportsOptionMultiLegOrders: false,
+  supportsOptionExercise: false,
   readOnly: false,
   unsupportedReason: null
+};
+
+const equityOrderDefaults = {
+  optionLegs: []
+};
+
+const equityRiskLimitDefaults = {
+  allowedOptionStrategies: [],
+  liveOptionSubmitAllowed: false
 };
 
 const tradeFreshness = {
@@ -741,6 +755,7 @@ const positionRows: TradePosition[] = [
 
 const openOrderRows: TradeOrder[] = [
   {
+    ...equityOrderDefaults,
     orderId: 'order-open-1',
     accountId: disconnectedAccount.accountId,
     provider: 'schwab',
@@ -818,6 +833,7 @@ const tradeDetailResponse: TradeAccountDetailView = {
   account: disconnectedTradeAccount,
   restrictions: ['Reconnect required before execution.'],
   riskLimits: {
+    ...equityRiskLimitDefaults,
     maxOrderNotional: 50000,
     maxDailyNotional: 100000,
     maxShareQuantity: 1000,
@@ -1303,6 +1319,14 @@ describe('AccountOperationsPage', () => {
       );
       expect(submitButton).toBeDisabled();
     });
+    const busyRemoveButton = within(
+      screen.getByTestId(`account-card-${disconnectedAccount.accountId}`)
+    ).getByRole('button', { name: /remove account/i, hidden: true });
+    expect(busyRemoveButton).toBeDisabled();
+    expect(busyRemoveButton).toHaveAttribute(
+      'title',
+      'Another account operation is still processing.'
+    );
 
     deferred.resolve(buildActionResponse('refresh'));
 
@@ -1332,6 +1356,158 @@ describe('AccountOperationsPage', () => {
   });
 
   it('removes a configured account after typed confirmation and an operator reason', async () => {
+    const removeQueriesSpy = vi.spyOn(QueryClient.prototype, 'removeQueries');
+    const invalidateQueriesSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    vi.mocked(accountOperationsApi.listAccounts)
+      .mockResolvedValueOnce(listResponse)
+      .mockResolvedValue({
+        accounts: [warningAccount, healthyAccount],
+        generatedAt: '2026-04-20T13:56:00Z'
+      });
+    vi.mocked(tradeDeskApi.listAccounts)
+      .mockResolvedValueOnce(tradeAccountList)
+      .mockResolvedValue({
+        accounts: [warningTradeAccount, healthyTradeAccount],
+        generatedAt: '2026-04-20T13:56:00Z'
+      });
+
+    try {
+      const user = userEvent.setup();
+      renderWithProviders(<AccountOperationsPage />);
+
+      expect(await screen.findByText(/account board/i)).toBeInTheDocument();
+      const removeButton = within(
+        screen.getByTestId(`account-card-${disconnectedAccount.accountId}`)
+      ).getByRole('button', { name: /remove account/i });
+      await waitFor(() => {
+        expect(removeButton).not.toBeDisabled();
+      });
+      await user.click(removeButton);
+
+      const dialog = await screen.findByRole('dialog', { name: /remove schwab core/i });
+      const submitButton = within(dialog).getByRole('button', { name: /^remove account$/i });
+      expect(submitButton).toBeDisabled();
+
+      await user.click(
+        within(dialog).getByRole('button', {
+          name: /remove duplicate account configuration after review/i
+        })
+      );
+      expect(submitButton).toBeDisabled();
+
+      await user.type(
+        within(dialog).getByLabelText(/type schwab core to confirm/i),
+        `${disconnectedAccount.name}x`
+      );
+      expect(submitButton).toBeDisabled();
+      await user.clear(within(dialog).getByLabelText(/type schwab core to confirm/i));
+
+      await user.type(
+        within(dialog).getByLabelText(/type schwab core to confirm/i),
+        disconnectedAccount.name
+      );
+      await user.click(submitButton);
+
+      await waitFor(() => {
+        expect(accountOperationsApi.removeAccount).toHaveBeenCalledWith(
+          disconnectedAccount.accountId,
+          {
+            reason: 'Remove duplicate account configuration after review.'
+          }
+        );
+      });
+      expect(toast.success).toHaveBeenCalledWith('Account removed.');
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('account-card-acct-schwab-1')).not.toBeInTheDocument();
+      });
+      await waitFor(() => {
+        expect(accountOperationsApi.listAccounts).toHaveBeenCalledTimes(2);
+        expect(tradeDeskApi.listAccounts).toHaveBeenCalledTimes(2);
+      });
+
+      expect(removeQueriesSpy).toHaveBeenCalledWith({
+        queryKey: accountOperationsKeys.detail(disconnectedAccount.accountId),
+        exact: true
+      });
+      expect(removeQueriesSpy).toHaveBeenCalledWith({
+        queryKey: accountOperationsKeys.configuration(disconnectedAccount.accountId),
+        exact: true
+      });
+      expect(removeQueriesSpy).toHaveBeenCalledWith({
+        queryKey: tradeDeskKeys.detail(disconnectedAccount.accountId),
+        exact: true
+      });
+      expect(removeQueriesSpy).toHaveBeenCalledWith({
+        queryKey: tradeDeskKeys.positions(disconnectedAccount.accountId),
+        exact: true
+      });
+      expect(removeQueriesSpy).toHaveBeenCalledWith({
+        queryKey: tradeDeskKeys.orders(disconnectedAccount.accountId),
+        exact: true
+      });
+      expect(removeQueriesSpy).toHaveBeenCalledWith({
+        queryKey: tradeDeskKeys.history(disconnectedAccount.accountId),
+        exact: true
+      });
+      expect(removeQueriesSpy).toHaveBeenCalledWith({
+        queryKey: tradeDeskKeys.blotter(disconnectedAccount.accountId),
+        exact: true
+      });
+      expect(invalidateQueriesSpy).toHaveBeenCalledWith({
+        queryKey: accountOperationsKeys.list()
+      });
+      expect(invalidateQueriesSpy).toHaveBeenCalledWith({
+        queryKey: tradeDeskKeys.accounts()
+      });
+    } finally {
+      removeQueriesSpy.mockRestore();
+      invalidateQueriesSpy.mockRestore();
+    }
+  });
+
+  it('cancels account removal from the dossier without submitting and resets dialog inputs', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AccountOperationsPage />);
+
+    expect(await screen.findByText(/account board/i)).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: /open dossier/i })[0]);
+
+    const dossier = await screen.findByRole('dialog', { name: /schwab core/i });
+    const dossierRemoveButton = within(dossier).getByRole('button', {
+      name: /remove account/i
+    });
+    await waitFor(() => {
+      expect(dossierRemoveButton).not.toBeDisabled();
+    });
+
+    await user.click(dossierRemoveButton);
+    const dialog = await screen.findByRole('dialog', { name: /remove schwab core/i });
+    const reasonInput = within(dialog).getByLabelText(/operator reason/i);
+    const confirmationInput = within(dialog).getByLabelText(/type schwab core to confirm/i);
+    const submitButton = within(dialog).getByRole('button', { name: /^remove account$/i });
+
+    await user.type(reasonInput, 'Remove duplicate account from the dossier.');
+    await user.type(confirmationInput, disconnectedAccount.name);
+    expect(submitButton).not.toBeDisabled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /remove schwab core/i })).not.toBeInTheDocument();
+    });
+    expect(accountOperationsApi.removeAccount).not.toHaveBeenCalled();
+
+    await user.click(dossierRemoveButton);
+    const reopenedDialog = await screen.findByRole('dialog', { name: /remove schwab core/i });
+    expect(within(reopenedDialog).getByLabelText(/operator reason/i)).toHaveValue('');
+    expect(within(reopenedDialog).getByLabelText(/type schwab core to confirm/i)).toHaveValue('');
+    expect(
+      within(reopenedDialog).getByRole('button', { name: /^remove account$/i })
+    ).toBeDisabled();
+  });
+
+  it('removes the selected account from the dossier entry point', async () => {
     vi.mocked(accountOperationsApi.listAccounts)
       .mockResolvedValueOnce(listResponse)
       .mockResolvedValue({
@@ -1349,42 +1525,115 @@ describe('AccountOperationsPage', () => {
     renderWithProviders(<AccountOperationsPage />);
 
     expect(await screen.findByText(/account board/i)).toBeInTheDocument();
-    const removeButton = screen.getAllByRole('button', { name: /remove account/i })[0];
-    await waitFor(() => {
-      expect(removeButton).not.toBeDisabled();
+    await user.click(
+      within(screen.getByTestId(`account-card-${disconnectedAccount.accountId}`)).getByRole(
+        'button',
+        { name: /open dossier/i }
+      )
+    );
+
+    const dossier = await screen.findByRole('dialog', { name: /schwab core/i });
+    const dossierRemoveButton = within(dossier).getByRole('button', {
+      name: /remove account/i
     });
-    await user.click(removeButton);
+    await waitFor(() => {
+      expect(dossierRemoveButton).not.toBeDisabled();
+    });
+    await user.click(dossierRemoveButton);
 
     const dialog = await screen.findByRole('dialog', { name: /remove schwab core/i });
-    const submitButton = within(dialog).getByRole('button', { name: /^remove account$/i });
-    expect(submitButton).toBeDisabled();
-
-    await user.click(
-      within(dialog).getByRole('button', {
-        name: /remove duplicate account configuration after review/i
-      })
+    await user.type(
+      within(dialog).getByLabelText(/operator reason/i),
+      'Remove duplicate account after dossier review.'
     );
-    expect(submitButton).toBeDisabled();
-
     await user.type(
       within(dialog).getByLabelText(/type schwab core to confirm/i),
       disconnectedAccount.name
     );
-    await user.click(submitButton);
+    await user.click(within(dialog).getByRole('button', { name: /^remove account$/i }));
 
     await waitFor(() => {
       expect(accountOperationsApi.removeAccount).toHaveBeenCalledWith(
         disconnectedAccount.accountId,
         {
-          reason: 'Remove duplicate account configuration after review.'
+          reason: 'Remove duplicate account after dossier review.'
         }
       );
     });
     expect(toast.success).toHaveBeenCalledWith('Account removed.');
 
     await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /remove schwab core/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: /schwab core/i })).not.toBeInTheDocument();
       expect(screen.queryByTestId('account-card-acct-schwab-1')).not.toBeInTheDocument();
     });
+  });
+
+  it('keeps account removal dialog available after failed submission and blocks controls while pending', async () => {
+    const deferred =
+      createDeferred<Awaited<ReturnType<typeof accountOperationsApi.removeAccount>>>();
+    vi.mocked(accountOperationsApi.removeAccount).mockReturnValueOnce(deferred.promise);
+
+    const user = userEvent.setup();
+    renderWithProviders(<AccountOperationsPage />);
+
+    expect(await screen.findByText(/account board/i)).toBeInTheDocument();
+    const removeButton = within(
+      screen.getByTestId(`account-card-${disconnectedAccount.accountId}`)
+    ).getByRole('button', { name: /remove account/i });
+    await waitFor(() => {
+      expect(removeButton).not.toBeDisabled();
+    });
+    await user.click(removeButton);
+
+    const dialog = await screen.findByRole('dialog', { name: /remove schwab core/i });
+    const reasonInput = within(dialog).getByLabelText(/operator reason/i);
+    const confirmationInput = within(dialog).getByLabelText(/type schwab core to confirm/i);
+
+    await user.type(reasonInput, ' Manual duplicate cleanup. ');
+    await user.type(confirmationInput, disconnectedAccount.name);
+    await user.click(within(dialog).getByRole('button', { name: /^remove account$/i }));
+
+    await waitFor(() => {
+      expect(accountOperationsApi.removeAccount).toHaveBeenCalledWith(
+        disconnectedAccount.accountId,
+        {
+          reason: 'Manual duplicate cleanup.'
+        }
+      );
+    });
+
+    expect(within(dialog).getByRole('button', { name: /removing/i })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(reasonInput).toBeDisabled();
+    expect(confirmationInput).toBeDisabled();
+    expect(
+      within(dialog).getByRole('button', {
+        name: /remove duplicate account configuration after review/i
+      })
+    ).toBeDisabled();
+
+    deferred.reject(
+      new ApiError(
+        403,
+        `API Error: 403 Forbidden [requestId=req-remove-403] - {"detail":"Missing required roles: ${ACCOUNT_POLICY_WRITE_ROLE}."}`
+      )
+    );
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `Failed to remove account: ApiError: API Error: 403 Forbidden [requestId=req-remove-403] - {"detail":"Missing required roles: ${ACCOUNT_POLICY_WRITE_ROLE}."}`
+        )
+      );
+    });
+
+    expect(screen.getByRole('dialog', { name: /remove schwab core/i })).toBeInTheDocument();
+    expect(reasonInput).toHaveValue(' Manual duplicate cleanup. ');
+    expect(confirmationInput).toHaveValue(disconnectedAccount.name);
+    expect(within(dialog).getByRole('button', { name: /^remove account$/i })).not.toBeDisabled();
+    expect(screen.getByTestId('account-card-acct-schwab-1')).toBeInTheDocument();
+    expect(toast.success).not.toHaveBeenCalledWith('Account removed.');
   });
 
   it('requires an acknowledgement note before acknowledging account alerts', async () => {
@@ -1441,6 +1690,18 @@ describe('AccountOperationsPage', () => {
     expect(screen.getByTestId('account-card-acct-schwab-1')).toBeInTheDocument();
     expect(screen.queryByText(/no configured accounts/i)).not.toBeInTheDocument();
     expect(accountOperationsApi.onboardAccount).not.toHaveBeenCalled();
+
+    const tradeOnlyRemoveButton = within(
+      screen.getByTestId('account-card-acct-schwab-1')
+    ).getByRole('button', { name: /remove account/i });
+    expect(tradeOnlyRemoveButton).toBeDisabled();
+    expect(tradeOnlyRemoveButton).toHaveAttribute(
+      'title',
+      expect.stringContaining(
+        'This account is only visible from trade monitoring; no configured broker account row can be removed.'
+      )
+    );
+    expect(accountOperationsApi.removeAccount).not.toHaveBeenCalled();
   });
 
   it('renders and filters Kalshi trade account rows when broker account rows are missing', async () => {
@@ -1575,7 +1836,9 @@ describe('AccountOperationsPage', () => {
     ).toBeInTheDocument();
     const addAccountButton = screen.getByRole('button', { name: /add account/i });
     expect(addAccountButton).toBeDisabled();
-    const removeAccountButton = screen.getAllByRole('button', { name: /remove account/i })[0];
+    const removeAccountButton = within(
+      await screen.findByTestId('account-card-acct-schwab-1')
+    ).getByRole('button', { name: /remove account/i });
     expect(removeAccountButton).toBeDisabled();
     expect(removeAccountButton).toHaveAttribute(
       'title',
