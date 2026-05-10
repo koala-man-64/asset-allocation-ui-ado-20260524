@@ -41,16 +41,12 @@ stages:
               echo "Agent.Name=${AGENT_NAME:-unknown}"
               echo "Agent.OS=${AGENT_OS:-unknown}"
               python --version
-              node --version
-              corepack --version
-              pnpm --version
               python -c 'import os, sys; expected=os.environ.get("PYTHON_VERSION", "3.14").removesuffix(".x"); actual=f"{sys.version_info.major}.{sys.version_info.minor}"; sys.exit(f"Expected Python {expected}.x, got {sys.version.split()[0]}") if actual != expected else None'
-              node -e 'const expected = (process.env.NODE_VERSION || "20.x").split(".")[0]; const actual = process.versions.node.split(".")[0]; if (actual !== expected) { throw new Error("Expected Node " + expected + ".x, got " + process.version); }'
-            displayName: Validate local Python and Node toolchains
+            displayName: Validate local Python toolchain
 
-          - task: npmAuthenticate@0
-            inputs:
-              workingFile: $(Pipeline.Workspace)/asset-allocation-ui/.npmrc
+          - template: templates/ui-node-auth.yml
+            parameters:
+              npmrcPath: $(Pipeline.Workspace)/asset-allocation-ui/.npmrc
 
           - script: |
               set -euo pipefail
@@ -79,6 +75,6 @@ stages:
               cd "${compat_dir}"
               pnpm install --no-frozen-lockfile
               pnpm exec tsc --noEmit
-              pnpm vitest run src/app/__tests__/App.auth.test.tsx src/contexts/__tests__/AuthContext.test.ts src/services/__tests__/apiService.test.ts src/hooks/useRealtime.test.tsx
+              pnpm vitest run src/app/__tests__/App.auth.test.tsx src/contexts/__tests__/AuthContext.test.tsx src/services/__tests__/apiService.test.ts src/hooks/useRealtime.test.tsx
               pnpm build
             displayName: Run compatibility suite

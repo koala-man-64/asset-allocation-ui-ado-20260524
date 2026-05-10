@@ -13,7 +13,7 @@ WORKFLOW_SECRET_PATTERN = re.compile(r"\bsecrets\.([A-Z][A-Z0-9_]+)\b")
 def repo_root() -> Path:
     for candidate in Path(__file__).resolve().parents:
         if (candidate / "package.json").exists() and (
-            candidate / ".github" / "workflows"
+            candidate / "azure-pipelines"
         ).is_dir():
             return candidate
     raise AssertionError("Could not resolve repository root from test path")
@@ -45,13 +45,16 @@ def env_keys(path: Path) -> set[str]:
 
 def workflow_refs(pattern: re.Pattern[str]) -> set[str]:
     refs: set[str] = set()
-    for path in (repo_root() / ".github" / "workflows").glob("*.yml"):
+    for path in (repo_root() / "azure-pipelines").rglob("*.yml"):
         refs.update(pattern.findall(path.read_text(encoding="utf-8")))
     return refs
 
 
 def workflow_text(name: str) -> str:
-    return (repo_root() / ".github" / "workflows" / name).read_text(encoding="utf-8")
+    path = repo_root() / "azure-pipelines" / name
+    if not path.exists():
+        path = repo_root() / "azure-pipelines" / "templates" / name
+    return path.read_text(encoding="utf-8")
 
 
 def powershell_exe() -> str:
@@ -152,62 +155,44 @@ def test_sync_all_to_azure_devops_uses_az_variable_group_cli() -> None:
 
 def test_ui_deploy_workflow_is_release_driven_and_uses_repo_var() -> None:
     text = workflow_text("deploy-prod.yml")
-    assert "workflow_dispatch:\n    inputs:" not in text
-    assert "repository_dispatch:" in text
-    assert "- control_plane_released" in text
-    assert "deploy_runtime" not in text
-    assert "workflow_run:" in text
-    assert "- UI Release" in text
-    assert "branches:\n      - main" in text
-    assert "actions: read" in text
-    assert "github.event.action == 'control_plane_released'" in text
-    assert "validate-runtime-repo-vars" in text
-    assert "REPO_VARS_JSON: ${{ toJson(vars) }}" in text
-    assert '--vars-json "${REPO_VARS_JSON}"' in text
-    assert "vars.API_UPSTREAM" in text
-    assert "python scripts/workflows/resolve_release_image_digest.py" in text
-    assert "--artifact ui-release" in text
-    assert "--image-repository asset-allocation-ui" in text
-    assert '--github-output "$GITHUB_OUTPUT"' in text
-    assert "actions/workflows/release.yml/runs?branch=main&per_page=20" not in text
+    assert "trigger: none" in text
+    assert "pr: none" in text
+    assert "pipeline: uiRelease" in text
+    assert "source: asset-allocation-ui-release" in text
+    assert "pipeline: controlPlaneDeploy" in text
+    assert "source: asset-allocation-control-plane-deploy-prod" in text
+    assert "download: uiRelease" in text
+    assert "release-manifest.json" in text
+    assert "templates/deploy-ui-runtime.yml" in text
     assert "az acr repository show-manifests" not in text
 
 
 def test_ui_runtime_deploy_workflow_uses_repo_var_only() -> None:
     text = workflow_text("deploy-ui-runtime.yml")
-    assert "workflow_call:" in text
-    assert "image_digest:" in text
-    assert "vars.API_UPSTREAM" in text
-    assert "vars.API_UPSTREAM_SCHEME" in text
-    assert "vars.UI_AUTH_ENABLED" in text
-    assert "vars.UI_AUTH_PROVIDER" in text
-    assert "vars.UI_ALLOWED_INGRESS_CIDRS" in text
-    assert "vars.UI_OIDC_AUTHORITY" in text
-    assert "vars.UI_OIDC_CLIENT_ID" in text
-    assert "vars.UI_OIDC_SCOPES" in text
-    assert "vars.UI_PUBLIC_HOSTNAME" in text
+    assert "parameters:" in text
+    assert "imageDigest" in text
+    assert '"API_UPSTREAM": "$(API_UPSTREAM)"' in text
+    assert '"API_UPSTREAM_SCHEME": "$(API_UPSTREAM_SCHEME)"' in text
+    assert '"UI_AUTH_ENABLED": "$(UI_AUTH_ENABLED)"' in text
+    assert '"UI_AUTH_PROVIDER": "$(UI_AUTH_PROVIDER)"' in text
+    assert '"UI_ALLOWED_INGRESS_CIDRS": "$(UI_ALLOWED_INGRESS_CIDRS)"' in text
+    assert '"UI_OIDC_AUTHORITY": "$(UI_OIDC_AUTHORITY)"' in text
+    assert '"UI_OIDC_CLIENT_ID": "$(UI_OIDC_CLIENT_ID)"' in text
+    assert '"UI_OIDC_SCOPES": "$(UI_OIDC_SCOPES)"' in text
     assert "contracts_version" not in text
 
 
 def test_ui_rollback_workflow_requires_guarded_release_provenance() -> None:
     text = workflow_text("rollback-prod.yml")
-    assert "workflow_dispatch:" in text
-    assert "image_digest:" in text
-    assert "release_run_id:" in text
-    assert "release_git_sha:" in text
-    assert "rollback_reason:" in text
-    assert "api_upstream:" not in text
+    assert "trigger: none" in text
+    assert "imageDigest" in text
+    assert "releaseSourceSha" in text
+    assert "rollbackReason" in text
+    assert "apiUpstream" not in text
     assert "contracts_version:" not in text
-    assert "Validate required repo deploy vars" in text
-    assert "REPO_VARS_JSON: ${{ toJson(vars) }}" in text
-    assert '--vars-json "${REPO_VARS_JSON}"' in text
-    assert "python scripts/workflows/resolve_release_image_digest.py" in text
-    assert "--allow-rollback" in text
-    assert "--max-age-days 14" in text
-    assert '--run-id "${{ inputs.release_run_id }}"' in text
-    assert '--expected-digest "${{ inputs.image_digest }}"' in text
-    assert '--expected-git-sha "${{ inputs.release_git_sha }}"' in text
-    assert "uses: ./.github/workflows/deploy-ui-runtime.yml" in text
+    assert "Validate rollback input" in text
+    assert 'case "${IMAGE_DIGEST}" in' in text
+    assert "templates/deploy-ui-runtime.yml" in text
 
 
 def test_setup_env_discovers_api_upstream_host_and_scheme() -> None:
@@ -294,35 +279,27 @@ def test_ui_runtime_deploy_workflow_verifies_ui_owned_runtime_contract() -> None
     asset_validator_text = (
         repo_root() / "scripts" / "validate_deployed_ui_assets.py"
     ).read_text(encoding="utf-8")
-    assert "vars.API_UPSTREAM_SCHEME || 'https'" in text
-    assert "vars.UI_AUTH_ENABLED || 'true'" in text
-    assert "vars.UI_AUTH_PROVIDER || 'oidc'" in text
-    assert "vars.UI_ALLOWED_INGRESS_CIDRS" in text
-    assert "vars.UI_OIDC_AUTHORITY" in text
-    assert "vars.UI_OIDC_CLIENT_ID" in text
-    assert "vars.UI_OIDC_SCOPES" in text
+    assert '"API_UPSTREAM_SCHEME": "$(API_UPSTREAM_SCHEME)"' in text
+    assert '"UI_AUTH_ENABLED": "$(UI_AUTH_ENABLED)"' in text
+    assert '"UI_AUTH_PROVIDER": "$(UI_AUTH_PROVIDER)"' in text
+    assert '"UI_ALLOWED_INGRESS_CIDRS": "$(UI_ALLOWED_INGRESS_CIDRS)"' in text
+    assert '"UI_OIDC_AUTHORITY": "$(UI_OIDC_AUTHORITY)"' in text
+    assert '"UI_OIDC_CLIENT_ID": "$(UI_OIDC_CLIENT_ID)"' in text
+    assert '"UI_OIDC_SCOPES": "$(UI_OIDC_SCOPES)"' in text
     assert "python scripts/validate_deployed_ui_oidc.py \\" in text
     assert "python scripts/validate_deployed_ui_assets.py \\" in text
     assert 'expected_prefix="${acr_login_server}/asset-allocation-ui@sha256:"' in text
-    assert (
-        'test "${actual_image}" = "${{ steps.rollout.outputs.image_digest }}"' in text
-    )
+    assert 'test "${actual_image}" = "${image_digest}"' in text
     assert '--ui-origin "https://${fqdn}"' in text
     assert '--ui-auth-enabled "${UI_AUTH_ENABLED}"' in text
     assert '--ui-auth-provider "${UI_AUTH_PROVIDER}"' in text
     assert text.count("--retry-attempts 18") >= 2
     assert text.count("--retry-delay-seconds 10") >= 2
     assert "https://${fqdn}/ui-config.js" in text
-    assert "https://${fqdn}/api/system/status-view" in text
-    assert "https://${fqdn}/api/realtime/ticket" in text
-    assert "az containerapp hostname bind \\" in text
-    assert "--validation-method CNAME \\" in text
-    assert "https://${UI_PUBLIC_HOSTNAME}/ui-config.js" in text
     assert "ui-config.js advertises apiBaseUrl=" in validator_text
     assert "deepRouteShell=" in asset_validator_text
     assert "missingAssetCheck=" in asset_validator_text
     assert "expected JavaScript" in asset_validator_text
-    assert "Allowed: $*" in text
 
 
 def test_ui_runtime_config_sources_publish_same_origin_api_bootstrap_and_auth_provider() -> (
@@ -352,29 +329,33 @@ def test_ui_runtime_config_sources_publish_same_origin_api_bootstrap_and_auth_pr
         )
 
 
-def test_ui_release_workflow_fails_fast_when_required_repo_vars_are_missing() -> None:
-    text = workflow_text("release.yml")
-    assert "Validate required repo deploy vars" in text
-    assert "REPO_VARS_JSON: ${{ toJson(vars) }}" in text
-    assert '--vars-json "${REPO_VARS_JSON}"' in text
+def test_ui_deploy_template_fails_fast_when_required_ado_vars_are_missing() -> None:
+    text = workflow_text("deploy-ui-runtime.yml")
+    assert "Validate deploy variables" in text
+    assert "python scripts/validate_azure_devops_deploy_vars.py" in text
+    assert "--mode prod-runtime" in text
+    assert "ADO_VARS_JSON" in text
 
 
 def test_ui_release_workflow_publishes_release_manifest_artifact() -> None:
     text = workflow_text("release.yml")
-    assert "name: ui-release" in text
-    assert "path: artifacts/release-manifest.json" in text
+    assert "artifact: ui-release" in text
+    assert "artifacts/release-manifest.json" in text
     assert '"artifact_kind": "container-image"' in text
     assert '"artifact_ref": os.environ["IMAGE_REF"]' in text
     assert '"image_digest": os.environ["IMAGE_DIGEST"]' in text
-    assert '"release_run_id": os.environ["GITHUB_RUN_ID"]' in text
-    assert '"release_run_attempt": os.environ["GITHUB_RUN_ATTEMPT"]' in text
-    assert '"created_at": os.environ["CREATED_AT"]' in text
+    assert (
+        'os.environ.get("SYSTEM_DEFINITIONID") or os.environ.get("BUILD_DEFINITIONID")'
+        in text
+    )
+    assert '"run_id": os.environ["BUILD_BUILDID"]' in text
+    assert '"run_attempt": os.environ["BUILD_BUILDNUMBER"]' in text
 
 
 def test_ui_container_workflows_reject_stale_image_paths() -> None:
-    workflow_dir = repo_root() / ".github" / "workflows"
+    workflow_dir = repo_root() / "azure-pipelines"
     workflow_texts = "\n".join(
-        path.read_text(encoding="utf-8") for path in sorted(workflow_dir.glob("*.yml"))
+        path.read_text(encoding="utf-8") for path in sorted(workflow_dir.rglob("*.yml"))
     )
     dockerfile = (repo_root() / "Dockerfile").read_text(encoding="utf-8")
 
@@ -388,15 +369,13 @@ def test_ui_container_workflows_reject_stale_image_paths() -> None:
     assert re.search(r"^FROM nginx:alpine@sha256:[0-9a-f]{64}$", dockerfile, re.M)
 
 
-def test_ui_release_workflow_supports_manual_dispatch_without_bypassing_ci() -> None:
+def test_ui_release_pipeline_is_ci_resource_driven() -> None:
     text = workflow_text("release.yml")
-    assert "workflow_dispatch:" in text
-    assert 'if [ "${GITHUB_REF_NAME}" != "main" ]' in text
-    assert "actions/workflows/ci.yml/runs?branch=main&event=push&per_page=100" in text
-    assert (
-        "release.yml manual dispatch requires a successful UI CI push run on main for the selected commit."
-        in text
-    )
+    assert "trigger: none" in text
+    assert "pr: none" in text
+    assert "pipeline: uiCi" in text
+    assert "source: asset-allocation-ui-ci" in text
+    assert "condition: eq(variables['Build.SourceBranch'], 'refs/heads/main')" in text
 
 
 def test_setup_env_dry_run_reports_sources_without_prompting(tmp_path: Path) -> None:

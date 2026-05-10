@@ -40,24 +40,7 @@ stages:
                 - checkout: self
                   fetchDepth: 0
 
-                - task: NodeTool@0
-                  inputs:
-                    versionSpec: "$(NODE_VERSION)"
-
-                - task: npmAuthenticate@0
-                  inputs:
-                    workingFile: .npmrc
-
-                - script: |
-                    set -euo pipefail
-                    corepack enable
-                    pnpm install --frozen-lockfile
-                    pnpm format:check
-                    pnpm lint
-                    pnpm exec tsc --noEmit
-                    pnpm vitest run
-                    pnpm build
-                  displayName: Release validation
+                - template: templates/ui-pnpm-validation.yml
 
                 - task: AzureCLI@2
                   displayName: Build and push immutable UI image
@@ -96,6 +79,9 @@ stages:
                         f"{os.environ['SYSTEM_COLLECTIONURI']}{os.environ['SYSTEM_TEAMPROJECT']}"
                         f"/_build/results?buildId={os.environ['BUILD_BUILDID']}&view=artifacts&type=publishedArtifacts"
                     )
+                    pipeline_definition_id = os.environ.get("SYSTEM_DEFINITIONID") or os.environ.get("BUILD_DEFINITIONID")
+                    if not pipeline_definition_id:
+                        raise SystemExit("SYSTEM_DEFINITIONID is required to write the release manifest.")
                     manifest = {
                         "schema_version": 1,
                         "ci_provider": "azure-devops",
@@ -103,7 +89,7 @@ stages:
                         "source_repo": os.environ["BUILD_REPOSITORY_NAME"],
                         "source_sha": os.environ["BUILD_SOURCEVERSION"],
                         "build_id": os.environ["BUILD_BUILDID"],
-                        "pipeline_definition_id": os.environ["BUILD_DEFINITIONID"],
+                        "pipeline_definition_id": pipeline_definition_id,
                         "run_id": os.environ["BUILD_BUILDID"],
                         "run_attempt": os.environ["BUILD_BUILDNUMBER"],
                         "artifact_uri": artifact_uri,

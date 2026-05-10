@@ -16,7 +16,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Validate pinned Docker image digests against current tag digests."
     )
-    parser.add_argument("paths", nargs="*", default=["Dockerfile", ".github/workflows"])
+    parser.add_argument("paths", nargs="*", default=["Dockerfile", "azure-pipelines"])
     return parser.parse_args()
 
 

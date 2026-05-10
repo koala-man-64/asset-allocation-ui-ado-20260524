@@ -10,7 +10,7 @@ from pathlib import Path
 def repo_root() -> Path:
     for candidate in Path(__file__).resolve().parents:
         if (candidate / "package.json").exists() and (
-            candidate / ".github" / "workflows"
+            candidate / "azure-pipelines"
         ).is_dir():
             return candidate
     raise AssertionError("Could not resolve repository root from test path")
@@ -24,7 +24,7 @@ def contracts_version() -> str:
 
 
 def workflow_text(name: str) -> str:
-    return (repo_root() / ".github" / "workflows" / name).read_text(encoding="utf-8")
+    return (repo_root() / "azure-pipelines" / name).read_text(encoding="utf-8")
 
 
 def azure_pipeline_text(name: str) -> str:
@@ -86,9 +86,10 @@ def test_docker_build_context_excludes_authenticated_npmrc() -> None:
 
 def test_ci_workflow_uses_registry_auth_without_contracts_checkout() -> None:
     text = workflow_text("ci.yml")
+    template = workflow_text("templates/ui-node-auth.yml")
     assert "Checkout contracts repository" not in text
-    assert "pnpm install --frozen-lockfile" in text
-    assert "secrets.NPMRC" in text
+    assert "template: templates/ui-pnpm-validation.yml" in text
+    assert "npmAuthenticate@0" in template
 
 
 def test_security_workflow_scans_lockfile_without_registry_auth() -> None:
@@ -105,13 +106,10 @@ def test_security_workflow_scans_lockfile_without_registry_auth() -> None:
 def test_release_workflow_uses_registry_auth_without_contracts_checkout() -> None:
     release_text = workflow_text("release.yml")
     assert "Checkout contracts repository" not in release_text
-    assert '--secret "id=npmrc,src=${{ steps.npmrc.outputs.path }}"' in release_text
-    assert "--file asset-allocation-ui/Dockerfile" in release_text
-    assert re.search(
-        r'--secret "id=npmrc,src=\$\{\{ steps\.npmrc\.outputs\.path \}\}" \\\n\s+asset-allocation-ui',
-        release_text,
-    )
-    assert "secrets.NPMRC" in release_text
+    assert "template: templates/ui-pnpm-validation.yml" in release_text
+    assert '--secret "id=npmrc,src=.npmrc"' in release_text
+    assert "--file Dockerfile" in release_text
+    assert "secrets.NPMRC" not in release_text
 
 
 def test_azure_release_build_uses_repo_root_docker_context() -> None:
@@ -123,26 +121,26 @@ def test_azure_release_build_uses_repo_root_docker_context() -> None:
 
 def test_release_manifest_tracks_runtime_common_version() -> None:
     release_text = workflow_text("release.yml")
-    assert 'RUNTIME_COMMON_VERSION: "3.7.1"' in release_text
+    assert "name: RUNTIME_COMMON_VERSION" in release_text
+    assert 'value: "3.7.1"' in release_text
     assert '"runtime_common": os.environ["RUNTIME_COMMON_VERSION"]' in release_text
     assert '"runtime_common": None' not in release_text
 
 
 def test_contracts_compat_workflow_is_the_only_checkout_exception() -> None:
     text = workflow_text("contracts-compat.yml")
-    assert "Checkout contracts repository" in text
+    assert "git://AdaptiveAssetAllocation/asset-allocation-contracts" in text
     assert "pnpm install --frozen-lockfile" in text
-    assert "file:/workspace/asset-allocation-contracts/ts" in text
+    assert "file:$(Pipeline.Workspace)/asset-allocation-contracts/ts" in text
     assert "node --input-type=module -e" in text
     assert "compat_dir=/tmp/asset-allocation-ui-compat" in text
     assert "pnpm install --no-frozen-lockfile" in text
     assert "pnpm add --no-save /workspace/asset-allocation-contracts/ts" not in text
-    assert "DISPATCH_CONTRACTS_VERSION" in text
+    assert "CONTRACTS_VERSION_INPUT" not in text
     assert "pnpm install --lockfile-only --no-frozen-lockfile" in text
-    assert "git push origin HEAD:${{ steps.contracts.outputs.ui_ref }}" in text
-    assert text.index("Pin released contracts version") < text.index(
-        "Run compatibility suite"
-    )
+    assert "template: templates/ui-node-auth.yml" in text
+    assert "npmrcPath: $(Pipeline.Workspace)/asset-allocation-ui/.npmrc" in text
+    assert "git push origin" not in text
 
 
 def test_contracts_compat_pipelines_pin_release_without_heredoc() -> None:
@@ -152,7 +150,7 @@ def test_contracts_compat_pipelines_pin_release_without_heredoc() -> None:
     assert "python - <<'PY'" not in pipeline
     assert "scripts/pin_contracts_version.py" in workflow
     assert "scripts/pin_contracts_version.py" in pipeline
-    assert "parameters:" not in pipeline
+    assert "contractsVersion" not in pipeline
     assert "asset-allocation-contracts@main" in pipeline
     assert "npm view @asset-allocation/contracts version" in pipeline
     assert "CONTRACTS_VERSION_INPUT" not in pipeline

@@ -168,8 +168,8 @@ Package registry access uses the Azure Artifacts feed `asset-allocation-packages
 - `Dockerfile`
 - `package.json`
 - `src/config.ts`
-- `.github/workflows/deploy-prod.yml`
-- `.github/workflows/deploy-ui-runtime.yml`
-- `.github/workflows/rollback-prod.yml`
+- `azure-pipelines/deploy-prod.yml`
+- `azure-pipelines/deploy-ui-runtime.yml`
+- `azure-pipelines/rollback-prod.yml`
 - `deploy/app_ui.yaml`
 - `..\asset-allocation-control-plane\scripts\ops\provision\provision_entra_oidc.ps1`

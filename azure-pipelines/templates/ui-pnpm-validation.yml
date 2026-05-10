@@ -1,0 +1,33 @@
+parameters:
+  - name: nodeVersion
+    type: string
+    default: "$(NODE_VERSION)"
+  - name: npmrcPath
+    type: string
+    default: ".npmrc"
+  - name: validatePinnedImages
+    type: boolean
+    default: false
+
+steps:
+  - template: ui-node-auth.yml
+    parameters:
+      nodeVersion: ${{ parameters.nodeVersion }}
+      npmrcPath: ${{ parameters.npmrcPath }}
+
+  - ${{ if eq(parameters.validatePinnedImages, true) }}:
+      - script: |
+          set -euo pipefail
+          python scripts/workflows/validate_pinned_image_digests.py
+        displayName: Validate pinned image digests
+
+  - script: |
+      set -euo pipefail
+      corepack enable
+      pnpm install --frozen-lockfile
+      pnpm format:check
+      pnpm lint
+      pnpm exec tsc --noEmit
+      pnpm vitest run
+      pnpm build
+    displayName: Install, lint, test, and build

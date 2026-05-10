@@ -8,7 +8,7 @@ from pathlib import Path
 def repo_root() -> Path:
     for candidate in Path(__file__).resolve().parents:
         if (candidate / "package.json").exists() and (
-            candidate / ".github" / "workflows"
+            candidate / "azure-pipelines"
         ).is_dir():
             return candidate
     raise AssertionError("Could not resolve repository root from test path")

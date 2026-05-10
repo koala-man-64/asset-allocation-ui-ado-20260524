@@ -11,7 +11,7 @@ PYTHON_QUALITY_TARGETS = ("tests", "scripts")
 def repo_root() -> Path:
     for candidate in Path(__file__).resolve().parents:
         if (candidate / "package.json").exists() and (
-            candidate / ".github" / "workflows"
+            candidate / "azure-pipelines"
         ).is_dir():
             return candidate
     raise AssertionError("Could not resolve repository root from test path")
@@ -47,7 +47,7 @@ def assert_ruff_passes(command: str, *args: str) -> None:
 
 def test_hidden_python_paths_are_skipped_from_ruff_targets() -> None:
     assert should_skip_ruff_path_arg(".codex")
-    assert should_skip_ruff_path_arg(".github/workflows")
+    assert not should_skip_ruff_path_arg("azure-pipelines")
     assert should_skip_ruff_path_arg("tests/.fixtures")
     assert not should_skip_ruff_path_arg("--check")
     assert not should_skip_ruff_path_arg("tests")
