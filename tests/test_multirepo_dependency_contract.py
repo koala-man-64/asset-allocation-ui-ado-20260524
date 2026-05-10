@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 
@@ -141,3 +143,45 @@ def test_contracts_compat_workflow_is_the_only_checkout_exception() -> None:
     assert text.index("Pin released contracts version") < text.index(
         "Run compatibility suite"
     )
+
+
+def test_contracts_compat_pipelines_pin_release_without_heredoc() -> None:
+    workflow = workflow_text("contracts-compat.yml")
+    pipeline = azure_pipeline_text("contracts-compat.yml")
+    assert "python - <<'PY'" not in workflow
+    assert "python - <<'PY'" not in pipeline
+    assert "scripts/pin_contracts_version.py" in workflow
+    assert "scripts/pin_contracts_version.py" in pipeline
+
+
+def test_pin_contracts_version_script_updates_dependency(tmp_path: Path) -> None:
+    package_json = tmp_path / "package.json"
+    package_json.write_text(
+        json.dumps(
+            {
+                "dependencies": {
+                    "@asset-allocation/contracts": "1.0.0",
+                    "react": "19.2.4",
+                }
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    subprocess.run(
+        [
+            sys.executable,
+            str(repo_root() / "scripts" / "pin_contracts_version.py"),
+            "--package-json",
+            str(package_json),
+            "--version",
+            "3.21.1",
+        ],
+        check=True,
+    )
+
+    updated = json.loads(package_json.read_text(encoding="utf-8"))
+    assert updated["dependencies"]["@asset-allocation/contracts"] == "3.21.1"
+    assert updated["dependencies"]["react"] == "19.2.4"

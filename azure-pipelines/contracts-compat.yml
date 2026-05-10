@@ -63,15 +63,7 @@ stages:
               pnpm install --frozen-lockfile
               cd "$(Pipeline.Workspace)/asset-allocation-ui"
               if [ -n "${CONTRACTS_VERSION}" ]; then
-                python - <<'PY'
-                import json
-                import os
-                from pathlib import Path
-                package_json_path = Path("package.json")
-                package_json = json.loads(package_json_path.read_text(encoding="utf-8"))
-                package_json["dependencies"]["@asset-allocation/contracts"] = os.environ["CONTRACTS_VERSION"]
-                package_json_path.write_text(json.dumps(package_json, indent=2) + "\n", encoding="utf-8")
-                PY
+                python scripts/pin_contracts_version.py --version "${CONTRACTS_VERSION}"
                 pnpm install --lockfile-only --no-frozen-lockfile
                 python -m pip install --upgrade pip
                 python -m pip install pytest

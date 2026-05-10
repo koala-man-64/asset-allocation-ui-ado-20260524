@@ -84,16 +84,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          package_json_path = Path("asset-allocation-ui/package.json")
-          package_json = json.loads(package_json_path.read_text(encoding="utf-8"))
-          package_json["dependencies"]["@asset-allocation/contracts"] = os.environ["CONTRACTS_VERSION"]
-          package_json_path.write_text(json.dumps(package_json, indent=2) + "\n", encoding="utf-8")
-          PY
+          python asset-allocation-ui/scripts/pin_contracts_version.py \
+            --package-json asset-allocation-ui/package.json \
+            --version "${CONTRACTS_VERSION}"
           docker run --rm \
             -v "${{ github.workspace }}/asset-allocation-ui:/workspace" \
             -v "${{ steps.npmrc.outputs.path }}:/root/.npmrc:ro" \
