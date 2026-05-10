@@ -227,4 +227,4 @@ This section describes how this document was produced. It is provenance for this
 - Confirmed: The plain-language system role, five-repo context, and end-to-end runtime explanation were shaped by the `application-project-analyst-technical-explainer` lens.
 - Confirmed: The fixed section order, evidence-tag model, and update protocol were shaped by the `technical-writer-dev-advocate` lens.
 - Confirmed: The boundary guardrails, anti-drift rules, and transitional ownership notes were shaped by the `maintainability-steward` lens.
-- Confirmed: The validation commands, confidence boundary, and trustworthiness rules were shaped by the `software-testing-validation-architect` lens.
+- Confirmed: The validation commands, confidence boundary, and trustworthiness rules were shaped by the `qa-release-gate-agent` lens.
