@@ -2,6 +2,53 @@ import type { Page, Route } from '@playwright/test';
 
 const NOW = '2026-04-18T14:30:00Z';
 
+const optionStrategyLadderPayload = {
+  templates: [
+    {
+      strategyId: 'covered_call',
+      displayName: 'Covered Call',
+      payoffFamily: 'stock_overlay_income',
+      stage: 'core_research',
+      approvalLevel: 1,
+      minLegs: 1,
+      maxLegs: 1,
+      usesStockOverlay: true,
+      requiresStockPosition: true,
+      definedRisk: true,
+      netPremiumDirection: 'credit',
+      lifecycleModelRequired: false,
+      support: {
+        researchBacktestSupported: true,
+        brokerPreviewSupported: true,
+        liveSubmitSupported: false,
+        blockedReason: null
+      },
+      summary: 'Long stock plus a short call for stock-overlay income.'
+    },
+    {
+      strategyId: 'calendar_spread',
+      displayName: 'Calendar Spread',
+      payoffFamily: 'time_spread',
+      stage: 'specified_blocked',
+      approvalLevel: 3,
+      minLegs: 2,
+      maxLegs: 2,
+      definedRisk: true,
+      netPremiumDirection: 'debit',
+      lifecycleModelRequired: true,
+      support: {
+        researchBacktestSupported: false,
+        brokerPreviewSupported: false,
+        liveSubmitSupported: false,
+        blockedReason:
+          'Blocked until assignment, expiry, and path-dependent lifecycle modeling is trustworthy.'
+      },
+      summary: 'Near-term short option plus farther-dated long option at the same strike.'
+    }
+  ],
+  exclusions: [{ strategyId: 'live_option_submission', reason: 'Explicitly out of v1.' }]
+};
+
 const systemStatusViewPayload = {
   version: 3,
   generatedAt: NOW,
@@ -1668,8 +1715,8 @@ const tradeAccountDetailsById = {
       allowedOrderTypes: ['market', 'limit'],
       allowedOptionStrategies: [],
       liveTradingAllowed: false,
-      liveTradingReason: null,
-      liveOptionSubmitAllowed: false
+      liveOptionSubmitAllowed: false,
+      liveTradingReason: null
     },
     unresolvedAlerts: [],
     recentAuditEvents: [
@@ -1706,8 +1753,8 @@ const tradeAccountDetailsById = {
       allowedOrderTypes: ['market', 'limit', 'stop'],
       allowedOptionStrategies: [],
       liveTradingAllowed: true,
-      liveTradingReason: null,
-      liveOptionSubmitAllowed: false
+      liveOptionSubmitAllowed: false,
+      liveTradingReason: null
     },
     unresolvedAlerts: ['Awaiting margin review'],
     recentAuditEvents: [
@@ -2093,6 +2140,10 @@ async function handleApiRoute(route: Route) {
 
   if (apiPath === '/broker-accounts') {
     return json(route, { accounts: brokerAccounts, generatedAt: NOW });
+  }
+
+  if (apiPath === '/option-strategies/ladder') {
+    return json(route, optionStrategyLadderPayload);
   }
 
   if (apiPath.startsWith('/broker-accounts/')) {

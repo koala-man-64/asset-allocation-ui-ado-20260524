@@ -40,7 +40,7 @@ function buildMsalConfiguration(): Configuration {
     system: {
       loggerOptions: {
         logLevel: LogLevel.Warning,
-        loggerCallback: (level, message, containsPii) => {
+        loggerCallback: (level: LogLevel, message: string, containsPii: boolean) => {
           if (containsPii) {
             return;
           }

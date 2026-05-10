@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   listOrders: vi.fn(),
   listHistory: vi.fn(),
   listBlotter: vi.fn(),
+  getOptionLadder: vi.fn(),
   previewOrder: vi.fn(),
   placeOrder: vi.fn(),
   cancelOrder: vi.fn(),
@@ -45,6 +46,16 @@ vi.mock('@/services/tradeDeskApi', () => ({
     orders: (accountId: string | null) => ['trade-desk', 'orders', accountId ?? 'none'],
     history: (accountId: string | null) => ['trade-desk', 'history', accountId ?? 'none'],
     blotter: (accountId: string | null) => ['trade-desk', 'blotter', accountId ?? 'none']
+  }
+}));
+
+vi.mock('@/services/optionStrategyApi', () => ({
+  optionStrategyApi: {
+    getLadder: mocks.getOptionLadder
+  },
+  optionStrategyKeys: {
+    all: () => ['option-strategies'],
+    ladder: () => ['option-strategies', 'ladder']
   }
 }));
 
@@ -94,6 +105,10 @@ const paperAccount: TradeAccountSummaryView = {
     supportsEquities: true,
     supportsEtfs: true,
     supportsOptions: false,
+    supportsOptionChains: false,
+    supportsOptionGreeks: false,
+    supportsOptionMultiLegOrders: false,
+    supportsOptionExercise: false,
     readOnly: false,
     unsupportedReason: null
   },
@@ -156,6 +171,10 @@ const liveAccount: TradeAccountSummaryView = {
     supportsEquities: true,
     supportsEtfs: true,
     supportsOptions: false,
+    supportsOptionChains: false,
+    supportsOptionGreeks: false,
+    supportsOptionMultiLegOrders: false,
+    supportsOptionExercise: false,
     readOnly: false,
     unsupportedReason: null
   },
@@ -238,6 +257,7 @@ const paperOrder: TradeOrder = {
   orderType: 'market',
   timeInForce: 'day',
   assetClass: 'equity',
+  optionLegs: [],
   clientRequestId: 'client-1',
   idempotencyKey: 'idem-1',
   correlationId: null,
@@ -290,7 +310,9 @@ const detailsByAccountId: Record<string, TradeAccountDetailView> = {
       maxShareQuantity: 1000,
       allowedAssetClasses: ['equity'],
       allowedOrderTypes: ['market', 'limit'],
+      allowedOptionStrategies: [],
       liveTradingAllowed: false,
+      liveOptionSubmitAllowed: false,
       liveTradingReason: null
     },
     unresolvedAlerts: [],
@@ -328,7 +350,9 @@ const detailsByAccountId: Record<string, TradeAccountDetailView> = {
       maxShareQuantity: 2500,
       allowedAssetClasses: ['equity'],
       allowedOrderTypes: ['market', 'limit', 'stop'],
+      allowedOptionStrategies: [],
       liveTradingAllowed: true,
+      liveOptionSubmitAllowed: false,
       liveTradingReason: null
     },
     unresolvedAlerts: ['Awaiting supervisor acknowledgement'],
@@ -357,7 +381,9 @@ const detailsByAccountId: Record<string, TradeAccountDetailView> = {
       maxShareQuantity: 0,
       allowedAssetClasses: [],
       allowedOrderTypes: [],
+      allowedOptionStrategies: [],
       liveTradingAllowed: false,
+      liveOptionSubmitAllowed: false,
       liveTradingReason: 'Kalshi account operations are monitoring-only.'
     },
     unresolvedAlerts: [],
@@ -366,7 +392,55 @@ const detailsByAccountId: Record<string, TradeAccountDetailView> = {
   }
 };
 
+const optionLadder = {
+  templates: [
+    {
+      strategyId: 'covered_call',
+      displayName: 'Covered Call',
+      payoffFamily: 'stock_overlay_income',
+      stage: 'core_research',
+      approvalLevel: 1,
+      minLegs: 1,
+      maxLegs: 1,
+      usesStockOverlay: true,
+      requiresStockPosition: true,
+      definedRisk: true,
+      netPremiumDirection: 'credit',
+      lifecycleModelRequired: false,
+      support: {
+        researchBacktestSupported: true,
+        brokerPreviewSupported: true,
+        liveSubmitSupported: false,
+        blockedReason: null
+      },
+      summary: 'Long stock plus a short call for stock-overlay income.'
+    },
+    {
+      strategyId: 'calendar_spread',
+      displayName: 'Calendar Spread',
+      payoffFamily: 'time_spread',
+      stage: 'specified_blocked',
+      approvalLevel: 3,
+      minLegs: 2,
+      maxLegs: 2,
+      definedRisk: true,
+      netPremiumDirection: 'debit',
+      lifecycleModelRequired: true,
+      support: {
+        researchBacktestSupported: false,
+        brokerPreviewSupported: false,
+        liveSubmitSupported: false,
+        blockedReason:
+          'Blocked until assignment, expiry, and path-dependent lifecycle modeling is trustworthy.'
+      },
+      summary: 'Near-term short option plus farther-dated long option at the same strike.'
+    }
+  ],
+  exclusions: [{ strategyId: 'live_option_submission', reason: 'Explicitly out of v1.' }]
+};
+
 function configureSuccessMocks() {
+  mocks.getOptionLadder.mockResolvedValue(optionLadder);
   mocks.listAccounts.mockResolvedValue({
     accounts: [paperAccount, liveAccount],
     generatedAt: now
@@ -405,6 +479,9 @@ describe('TradeDeskPage', () => {
       'href',
       '/trade-monitor?accountId=acct-paper'
     );
+    expect(await screen.findByTestId('options-review-panel')).toHaveTextContent('Research Ladder');
+    expect(screen.getByText('Covered Call')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Options Submit Blocked' })).toBeDisabled();
     expect((await screen.findAllByText('MSFT')).length).toBeGreaterThan(0);
     expect(screen.getByText('Manual order preview generated.')).toBeInTheDocument();
   });

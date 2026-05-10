@@ -57,14 +57,14 @@ describe('tradeDeskApi', () => {
       optionLegs: [],
       allowExtendedHours: false,
       source: 'manual'
-    } as const;
+    } satisfies Parameters<typeof tradeDeskApi.previewOrder>[1];
     const placePayload = {
       ...previewPayload,
       idempotencyKey: 'idem-000000000001',
       previewId: 'preview-1',
       confirmedAt: '2026-04-24T15:00:00Z',
       confirmedRiskCheckIds: []
-    };
+    } satisfies Parameters<typeof tradeDeskApi.placeOrder>[1];
     const cancelPayload = {
       accountId: 'acct-1',
       orderId: 'order-1',

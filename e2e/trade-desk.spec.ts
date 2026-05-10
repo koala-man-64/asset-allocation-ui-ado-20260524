@@ -34,6 +34,8 @@ test('trade desk supports preview, warning acknowledgement, submit, and cancel w
     'href',
     '/trade-monitor?accountId=acct-paper'
   );
+  await expect(page.getByTestId('options-review-panel')).toContainText('Research Ladder');
+  await expect(page.getByRole('button', { name: 'Options Submit Blocked' })).toBeDisabled();
 
   await page.locator('#trade-symbol').fill('msft');
   await page.locator('#trade-quantity').fill('1');

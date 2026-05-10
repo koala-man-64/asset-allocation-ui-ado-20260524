@@ -766,6 +766,7 @@ const openOrderRows: TradeOrder[] = [
     orderType: 'limit',
     timeInForce: 'day',
     assetClass: 'equity',
+    optionLegs: [],
     clientRequestId: 'client-open-1',
     idempotencyKey: 'idem-open-1',
     correlationId: null,
@@ -839,7 +840,9 @@ const tradeDetailResponse: TradeAccountDetailView = {
     maxShareQuantity: 1000,
     allowedAssetClasses: ['equity'],
     allowedOrderTypes: ['market', 'limit'],
+    allowedOptionStrategies: [],
     liveTradingAllowed: false,
+    liveOptionSubmitAllowed: false,
     liveTradingReason: 'Live routing is blocked while the broker session is expired.'
   },
   unresolvedAlerts: ['Broker session expired.'],

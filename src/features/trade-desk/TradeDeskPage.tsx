@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   BadgeDollarSign,
+  BarChart3,
   FileClock,
   RefreshCw,
   ShieldCheck,
@@ -38,6 +39,12 @@ import {
   tradeDeskApi,
   tradeDeskKeys
 } from '@/services/tradeDeskApi';
+import {
+  optionStrategyApi,
+  optionStrategyKeys,
+  type OptionStrategyLadderResponseView,
+  type OptionStrategyTemplateView
+} from '@/services/optionStrategyApi';
 import { queryTiming } from '@/services/queryTiming';
 import type {
   TradeOrder,
@@ -116,6 +123,49 @@ const ORDER_TYPE_LABELS: Record<TradeOrderType, string> = {
   stop: 'Stop',
   stop_limit: 'Stop Limit'
 };
+
+const OPTION_STAGE_LABELS: Record<string, string> = {
+  core_research: 'Core Research',
+  experimental_research: 'Experimental',
+  specified_blocked: 'Specified Blocked',
+  out_of_v1: 'Out Of V1'
+};
+
+const OPTION_RISK_GATES = [
+  'Quote age',
+  'Bid/ask width',
+  'Greeks',
+  'IV',
+  'OI/volume',
+  'Feed metadata',
+  'Pagination'
+];
+
+function formatOptionLabel(value: string | undefined | null): string {
+  return titleCase(String(value ?? '').replaceAll('_', ' '));
+}
+
+function optionStageLabel(value: string): string {
+  return OPTION_STAGE_LABELS[value] ?? formatOptionLabel(value);
+}
+
+function optionSupportVariant(
+  strategy: OptionStrategyTemplateView
+): 'default' | 'secondary' | 'outline' {
+  if (strategy.support.researchBacktestSupported) {
+    return strategy.stage === 'experimental_research' ? 'secondary' : 'default';
+  }
+  return 'outline';
+}
+
+function optionSupportText(strategy: OptionStrategyTemplateView): string {
+  if (strategy.support.researchBacktestSupported) {
+    return strategy.stage === 'experimental_research'
+      ? 'Experimental Research'
+      : 'Research Supported';
+  }
+  return 'Blocked';
+}
 
 function parsePositiveNumber(value: string): number | undefined {
   const trimmed = value.trim();
@@ -268,6 +318,7 @@ function RiskLimitsPanel({ detail }: { detail: TradeAccountDetailView | null }) 
   }
 
   const { riskLimits } = detail;
+  const allowedOptionStrategies = riskLimits.allowedOptionStrategies ?? [];
 
   return (
     <section className="space-y-3">
@@ -287,11 +338,20 @@ function RiskLimitsPanel({ detail }: { detail: TradeAccountDetailView | null }) 
           <span className="text-muted-foreground">Max share quantity</span>
           <span>{formatNumber(riskLimits.maxShareQuantity)}</span>
         </div>
+        <div className="flex justify-between gap-3">
+          <span className="text-muted-foreground">Live options</span>
+          <span>{riskLimits.liveOptionSubmitAllowed ? 'Allowed' : 'Blocked'}</span>
+        </div>
       </div>
       <div className="flex flex-wrap gap-2">
         {riskLimits.allowedOrderTypes.map((orderType) => (
           <Badge key={orderType} variant="outline">
             {ORDER_TYPE_LABELS[orderType]}
+          </Badge>
+        ))}
+        {allowedOptionStrategies.map((strategyId) => (
+          <Badge key={strategyId} variant="secondary">
+            {formatOptionLabel(strategyId)}
           </Badge>
         ))}
       </div>
@@ -448,6 +508,203 @@ function DeskControlsRail({
         </section>
       </div>
     </aside>
+  );
+}
+
+function OptionStrategyReviewPanel({
+  ladder,
+  isLoading,
+  error,
+  onRetry
+}: {
+  ladder: OptionStrategyLadderResponseView | undefined;
+  isLoading: boolean;
+  error: unknown;
+  onRetry: () => void;
+}) {
+  const templates = ladder?.templates ?? [];
+  const [selectedStrategyId, setSelectedStrategyId] = useState('covered_call');
+  const selectedStrategy =
+    templates.find((template) => template.strategyId === selectedStrategyId) ??
+    templates.find((template) => template.support.researchBacktestSupported) ??
+    templates[0];
+  const coreCount = templates.filter((template) => template.stage === 'core_research').length;
+  const experimentalCount = templates.filter(
+    (template) => template.stage === 'experimental_research'
+  ).length;
+  const blockedCount = templates.filter(
+    (template) => !template.support.researchBacktestSupported
+  ).length;
+
+  return (
+    <section className="mcm-panel space-y-5 p-5" data-testid="options-review-panel">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+            Options Capability
+          </div>
+          <h2 className="mt-2 text-xl font-black tracking-normal">Research Ladder</h2>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="secondary">Research Only</Badge>
+          <Badge variant="destructive">Live Submit Blocked</Badge>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <StatePanel
+          tone="info"
+          title="Loading Options Ladder"
+          message="Fetching strategy support flags from control-plane."
+          icon={<RefreshCw className="size-4" />}
+        />
+      ) : error ? (
+        <StatePanel
+          tone="error"
+          title="Options Ladder Unavailable"
+          message={extractTradeDeskErrorMessage(
+            error,
+            'Option strategy support could not be loaded.'
+          )}
+          action={
+            <Button type="button" variant="outline" onClick={onRetry}>
+              <RefreshCw className="size-4" />
+              Retry
+            </Button>
+          }
+        />
+      ) : selectedStrategy ? (
+        <>
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="rounded-sm border border-border/50 bg-background/35 p-3">
+              <div className="text-xs font-semibold uppercase text-muted-foreground">Core</div>
+              <div className="mt-1 text-2xl font-black">{coreCount}</div>
+            </div>
+            <div className="rounded-sm border border-border/50 bg-background/35 p-3">
+              <div className="text-xs font-semibold uppercase text-muted-foreground">
+                Experimental
+              </div>
+              <div className="mt-1 text-2xl font-black">{experimentalCount}</div>
+            </div>
+            <div className="rounded-sm border border-border/50 bg-background/35 p-3">
+              <div className="text-xs font-semibold uppercase text-muted-foreground">Blocked</div>
+              <div className="mt-1 text-2xl font-black">{blockedCount}</div>
+            </div>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+            <div className="space-y-2">
+              <Label htmlFor="option-strategy-select" className="text-foreground">
+                Strategy
+              </Label>
+              <Select value={selectedStrategy.strategyId} onValueChange={setSelectedStrategyId}>
+                <SelectTrigger id="option-strategy-select" aria-label="Option strategy">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {templates.map((template) => (
+                    <SelectItem key={template.strategyId} value={template.strategyId}>
+                      {template.displayName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div className="flex flex-wrap gap-2 pt-2">
+                <Badge variant={optionSupportVariant(selectedStrategy)}>
+                  {optionSupportText(selectedStrategy)}
+                </Badge>
+                <Badge variant="outline">Level {selectedStrategy.approvalLevel}</Badge>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-3 rounded-sm border border-border/50 bg-background/35 p-4">
+                <div className="flex items-center gap-2 text-sm font-black uppercase text-muted-foreground">
+                  <BarChart3 className="size-4" />
+                  Payoff Family
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <span className="text-muted-foreground">Family</span>
+                  <span className="text-right font-semibold">
+                    {formatOptionLabel(selectedStrategy.payoffFamily)}
+                  </span>
+                  <span className="text-muted-foreground">Stage</span>
+                  <span className="text-right font-semibold">
+                    {optionStageLabel(selectedStrategy.stage)}
+                  </span>
+                  <span className="text-muted-foreground">Premium</span>
+                  <span className="text-right font-semibold">
+                    {formatOptionLabel(selectedStrategy.netPremiumDirection)}
+                  </span>
+                  <span className="text-muted-foreground">Defined risk</span>
+                  <span className="text-right font-semibold">
+                    {selectedStrategy.definedRisk === false ? 'No' : 'Yes'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-sm border border-border/50 bg-background/35 p-4">
+                <div className="flex items-center gap-2 text-sm font-black uppercase text-muted-foreground">
+                  <ShieldCheck className="size-4" />
+                  Support Flags
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <span className="text-muted-foreground">Research</span>
+                  <span className="text-right font-semibold">
+                    {selectedStrategy.support.researchBacktestSupported ? 'Supported' : 'Blocked'}
+                  </span>
+                  <span className="text-muted-foreground">Preview</span>
+                  <span className="text-right font-semibold">
+                    {selectedStrategy.support.brokerPreviewSupported ? 'Supported' : 'Blocked'}
+                  </span>
+                  <span className="text-muted-foreground">Live</span>
+                  <span className="text-right font-semibold">Blocked</span>
+                  <span className="text-muted-foreground">Lifecycle</span>
+                  <span className="text-right font-semibold">
+                    {selectedStrategy.lifecycleModelRequired ? 'Required' : 'Standard'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+            <div className="space-y-3">
+              <div className="text-sm font-black uppercase text-muted-foreground">Risk Matrix</div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {OPTION_RISK_GATES.map((gate) => (
+                  <div
+                    key={gate}
+                    className="flex min-h-12 items-center justify-between gap-3 rounded-sm border border-border/50 bg-background/35 px-3 py-2 text-sm"
+                  >
+                    <span>{gate}</span>
+                    <Badge variant="outline">Required</Badge>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-sm border border-destructive/25 bg-destructive/10 p-4">
+              <div className="text-sm font-black uppercase text-destructive">Submit State</div>
+              <Button type="button" variant="outline" disabled className="w-full justify-center">
+                <XCircle className="size-4" />
+                Options Submit Blocked
+              </Button>
+              <p className="text-sm text-muted-foreground">
+                {selectedStrategy.support.blockedReason ??
+                  'Paper and live options order submission are unavailable in v1.'}
+              </p>
+            </div>
+          </div>
+        </>
+      ) : (
+        <StatePanel
+          tone="empty"
+          title="No Options Strategies"
+          message="Control-plane returned an empty options ladder."
+        />
+      )}
+    </section>
   );
 }
 
@@ -882,6 +1139,11 @@ export function TradeDeskPage() {
     enabled: Boolean(activeAccountId),
     refetchInterval: queryTiming.tradeDesk.ordersMs
   });
+  const optionLadderQuery = useQuery({
+    queryKey: optionStrategyKeys.ladder(),
+    queryFn: ({ signal }) => optionStrategyApi.getLadder(signal),
+    staleTime: 5 * 60_000
+  });
 
   const selectedDetail = detailQuery.data ?? null;
   const detailErrorMessage = detailQuery.error
@@ -1192,6 +1454,15 @@ export function TradeDeskPage() {
               testId="trade-detail-error-banner"
             />
           ) : null}
+
+          <OptionStrategyReviewPanel
+            ladder={optionLadderQuery.data}
+            isLoading={optionLadderQuery.isLoading}
+            error={optionLadderQuery.error}
+            onRetry={() => {
+              void optionLadderQuery.refetch();
+            }}
+          />
 
           <Tabs defaultValue="orders" className="mcm-panel p-5">
             <div className="-mx-1 overflow-x-auto px-1">

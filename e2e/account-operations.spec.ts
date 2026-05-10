@@ -361,8 +361,8 @@ test('account operations empty state can onboard a discovered broker account', a
       allowedOrderTypes: ['market', 'limit'],
       allowedOptionStrategies: [],
       liveTradingAllowed: false,
-      liveTradingReason: null,
-      liveOptionSubmitAllowed: false
+      liveOptionSubmitAllowed: false,
+      liveTradingReason: null
     },
     unresolvedAlerts: [],
     recentAuditEvents: [],
