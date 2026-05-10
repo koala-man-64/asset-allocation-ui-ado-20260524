@@ -11,6 +11,7 @@ vi.mock('@/services/rankingApi', () => ({
     listRankingSchemas: vi.fn(),
     getRankingSchemaDetail: vi.fn(),
     getRankingCatalog: vi.fn(),
+    generateDraft: vi.fn(),
     saveRankingSchema: vi.fn(),
     deleteRankingSchema: vi.fn(),
     previewRanking: vi.fn(),
@@ -160,6 +161,55 @@ describe('RankingConfigPage', () => {
       warnings: []
     });
 
+    (rankingApi.generateDraft as Mock).mockResolvedValue({
+      draft: {
+        identity: {
+          name: 'generated-quality-momentum',
+          description: 'Generated quality momentum',
+          version: 1,
+          status: 'draft',
+          intendedUse: 'research',
+          thesis: 'Quality plus momentum composite',
+          whatToMonitor: []
+        },
+        config: {
+          universeConfigName: 'large-cap-quality',
+          groups: [
+            {
+              name: 'momentum',
+              weight: 1,
+              transforms: [],
+              factors: [
+                {
+                  name: 'twenty-day-return',
+                  table: 'market_data',
+                  column: 'return_20d',
+                  weight: 1,
+                  direction: 'desc',
+                  missingValuePolicy: 'exclude',
+                  transforms: []
+                }
+              ]
+            }
+          ],
+          overallTransforms: []
+        }
+      },
+      explanation: 'Mapped momentum to return_20d.',
+      assumptions: ['Used the current ranking universe.'],
+      warnings: ['Quality signal was not mapped.'],
+      fieldsUsed: [
+        {
+          table: 'market_data',
+          column: 'return_20d',
+          label: '20 day return',
+          valueKind: 'number'
+        }
+      ],
+      unmappedSignals: ['quality'],
+      preview: null
+    });
+
     (rankingApi.saveRankingSchema as Mock).mockResolvedValue({
       status: 'success',
       message: 'saved',
@@ -223,6 +273,88 @@ describe('RankingConfigPage', () => {
     });
 
     expect(await screen.findByText('AAPL')).toBeInTheDocument();
+  });
+
+  it('generates an unsaved draft and applies it to the builder without saving', async () => {
+    renderPage();
+
+    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Ranking intent'), {
+      target: { value: 'Rank large caps by quality and 20 day momentum.' }
+    });
+    fireEvent.change(screen.getByLabelText('Name hint'), {
+      target: { value: 'generated-quality-momentum' }
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Generate Draft/i }));
+
+    await waitFor(() => {
+      expect(rankingApi.generateDraft).toHaveBeenCalledWith(
+        expect.objectContaining({
+          plaintext: 'Rank large caps by quality and 20 day momentum.',
+          nameHint: 'generated-quality-momentum',
+          universeConfigNameHint: 'large-cap-quality',
+          intendedUse: 'research'
+        })
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Schema Name')).toHaveValue('generated-quality-momentum');
+    });
+    expect(screen.getByDisplayValue('Generated quality momentum')).toBeInTheDocument();
+    expect(screen.getByText('Mapped momentum to return_20d.')).toBeInTheDocument();
+    expect(screen.getByText('Quality signal was not mapped.')).toBeInTheDocument();
+    expect(screen.getAllByText('market_data.return_20d').length).toBeGreaterThan(0);
+    expect(screen.getByText('quality')).toBeInTheDocument();
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(rankingApi.saveRankingSchema).not.toHaveBeenCalled();
+    expect(rankingApi.materializeRankings).not.toHaveBeenCalled();
+  });
+
+  it('confirms before replacing unsaved edits with a generated draft', async () => {
+    renderPage();
+
+    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Description'), {
+      target: { value: 'Changed but not saved' }
+    });
+    fireEvent.change(screen.getByLabelText('Ranking intent'), {
+      target: { value: 'Replace this draft with a generated ranking.' }
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Generate Draft/i }));
+
+    expect(
+      await screen.findByRole('heading', { name: /discard ranking changes/i })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /keep editing/i }));
+
+    expect(rankingApi.generateDraft).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue('Changed but not saved')).toBeInTheDocument();
+  });
+
+  it('leaves the current builder state in place when draft generation fails', async () => {
+    (rankingApi.generateDraft as Mock).mockRejectedValueOnce(new Error('relay unavailable'));
+
+    renderPage();
+
+    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Ranking intent'), {
+      target: { value: 'Generate a ranking draft.' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Generate Draft/i }));
+
+    await waitFor(() => {
+      expect(rankingApi.generateDraft).toHaveBeenCalled();
+    });
+
+    expect(screen.getByDisplayValue('quality-momentum')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Composite ranking')).toBeInTheDocument();
+    expect(screen.queryByText('Draft applied')).not.toBeInTheDocument();
   });
 
   it('confirms before switching away from unsaved changes', async () => {

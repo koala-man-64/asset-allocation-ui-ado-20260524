@@ -4,6 +4,8 @@ import type {
   RankingMaterializationSummary,
   RankingPreviewResponse,
   RankingSchemaConfig,
+  RankingSchemaDraftGenerationRequest,
+  RankingSchemaDraftGenerationResponse,
   RankingSchemaDetail,
   RankingSchemaSummary
 } from '@/types/strategy';
@@ -68,6 +70,17 @@ export const rankingApi = {
     signal?: AbortSignal
   ): Promise<RankingPreviewResponse> {
     return request<RankingPreviewResponse>('/rankings/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal
+    });
+  },
+
+  async generateDraft(
+    payload: RankingSchemaDraftGenerationRequest,
+    signal?: AbortSignal
+  ): Promise<RankingSchemaDraftGenerationResponse> {
+    return request<RankingSchemaDraftGenerationResponse>('/rankings/generate-draft', {
       method: 'POST',
       body: JSON.stringify(payload),
       signal

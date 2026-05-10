@@ -23,8 +23,8 @@ importers:
   .:
     dependencies:
       '@asset-allocation/contracts':
-        specifier: 3.20.3
-        version: 3.20.3
+        specifier: 3.21.2
+        version: 3.21.2
       '@azure/msal-browser':
         specifier: 5.3.0
         version: 5.3.0
@@ -309,8 +309,8 @@ packages:
   '@asamuzakjp/nwsapi@2.3.9':
     resolution: {integrity: sha512-n8GuYSrI9bF7FFZ/SjhwevlHc8xaVlb/7HmHelnc/PZXBD2ZR49NnN9sMMuDdEGPeeRQ5d0hqlSlEpgCX3Wl0Q==}
 
-  '@asset-allocation/contracts@3.20.3':
-    resolution: {integrity: sha512-tEv+vk9/g0IUdsS1uwCPHACzXNH6QGXbZzVypaXE8D4Kcgmf+xacf964xwdm4zFEj1ka+xl6suhAS7tILZrJAw==}
+  '@asset-allocation/contracts@3.21.2':
+    resolution: {integrity: sha512-f4m+CbzqUd7NDprNdmubSqp72NZeVxNftRA5QPIQnQ5Ia6QC/XKU1w9AgXgKFhnIJ4K/HUFpDtF42B8k2y3hbA==}
 
   '@axe-core/playwright@4.11.2':
     resolution: {integrity: sha512-iP6hfNl9G0j/SEUSo8M7D80RbcDo9KRAAfDP4IT5OHB+Wm6zUHIrm8Y51BKI+Oyqduvipf9u1hcRy57zCBKzWQ==}
@@ -3613,7 +3613,7 @@ snapshots:
 
   '@asamuzakjp/nwsapi@2.3.9': {}
 
-  '@asset-allocation/contracts@3.20.3': {}
+  '@asset-allocation/contracts@3.21.2': {}
 
   '@axe-core/playwright@4.11.2(playwright-core@1.59.1)':
     dependencies:

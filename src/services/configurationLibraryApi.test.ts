@@ -147,4 +147,42 @@ describe('configuration library APIs', () => {
       signal: undefined
     });
   });
+
+  it('posts ranking draft generation through the control-plane draft endpoint', async () => {
+    mockedRequest.mockResolvedValue({
+      draft: {
+        identity: {
+          name: 'generated-ranking',
+          version: 1,
+          status: 'draft'
+        },
+        config: {
+          universeConfigName: 'large-cap-quality',
+          groups: [],
+          overallTransforms: []
+        }
+      },
+      explanation: 'ok',
+      assumptions: [],
+      warnings: [],
+      fieldsUsed: [],
+      unmappedSignals: []
+    });
+
+    const payload = {
+      plaintext: 'rank by momentum',
+      nameHint: 'generated-ranking',
+      descriptionHint: null,
+      universeConfigNameHint: 'large-cap-quality',
+      intendedUse: 'research' as const
+    };
+
+    await rankingApi.generateDraft(payload);
+
+    expect(mockedRequest).toHaveBeenCalledWith('/rankings/generate-draft', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal: undefined
+    });
+  });
 });

@@ -22,6 +22,7 @@ import {
 import { Textarea } from '@/app/components/ui/textarea';
 import { RankingGroupOverview } from '@/features/rankings/components/RankingGroupOverview';
 import { RankingGroupWorkspace } from '@/features/rankings/components/RankingGroupWorkspace';
+import { RankingDraftGeneratorPanel } from '@/features/rankings/components/RankingDraftGeneratorPanel';
 import { RankingPreviewRail } from '@/features/rankings/components/RankingPreviewRail';
 import { RankingSchemaBasics } from '@/features/rankings/components/RankingSchemaBasics';
 import { RankingSchemaLibrary } from '@/features/rankings/components/RankingSchemaLibrary';
@@ -43,6 +44,7 @@ import { rankingKeys, strategyKeys, universeKeys } from '@/services/queryKeyFact
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 import type {
   RankingCatalogColumn,
+  RankingSchemaDraftGenerationResponse,
   RankingSchemaDetail,
   RankingFactor,
   RankingGroup
@@ -72,6 +74,12 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   const [previewStrategyName, setPreviewStrategyName] = useState('');
   const [previewDate, setPreviewDate] = useState(getInitialPreviewDate);
   const [lastPreviewSignature, setLastPreviewSignature] = useState<string | null>(null);
+  const [draftGenerationPlaintext, setDraftGenerationPlaintext] = useState('');
+  const [draftGenerationNameHint, setDraftGenerationNameHint] = useState('');
+  const [draftGenerationDescriptionHint, setDraftGenerationDescriptionHint] = useState('');
+  const [draftGenerationUniverseHint, setDraftGenerationUniverseHint] = useState('');
+  const [draftGenerationResult, setDraftGenerationResult] =
+    useState<RankingSchemaDraftGenerationResponse | null>(null);
   const { confirmAction, confirmationDialog } = useConfirmAction();
 
   const {
@@ -157,6 +165,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     setActiveFactorIndex(0);
     setIsCreatingNew(false);
     setLastPreviewSignature(null);
+    setDraftGenerationResult(null);
   }, [detailQuery.data]);
 
   useEffect(() => {
@@ -176,11 +185,13 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     setLastPreviewSignature(null);
   };
 
-  const confirmLeaveCurrentDraft = async () => {
+  const confirmLeaveCurrentDraft = async (
+    description = 'Discard the current unsaved ranking changes and switch workspaces?'
+  ) => {
     if (!hasUnsavedChanges) return true;
     return confirmAction({
       title: 'Discard Ranking Changes',
-      description: 'Discard the current unsaved ranking changes and switch workspaces?',
+      description,
       confirmLabel: 'Discard Changes',
       cancelLabel: 'Keep Editing',
       tone: 'destructive'
@@ -200,6 +211,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     setPreviewDate(getInitialPreviewDate());
     setIsAdvancedOpen(false);
     setIsLibraryOpen(false);
+    setDraftGenerationResult(null);
     resetPreviewState();
   };
 
@@ -217,6 +229,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     setActiveFactorIndex(0);
     setIsAdvancedOpen(false);
     setIsLibraryOpen(false);
+    setDraftGenerationResult(null);
     resetPreviewState();
   };
 
@@ -308,6 +321,54 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
       toast.error(`Failed to materialize rankings: ${formatSystemStatusText(error)}`);
     }
   });
+
+  const generateDraftMutation = useMutation({
+    mutationFn: () => {
+      const trimmedUniverseHint = draftGenerationUniverseHint.trim();
+      return rankingApi.generateDraft({
+        plaintext: draftGenerationPlaintext.trim(),
+        nameHint: draftGenerationNameHint.trim() || null,
+        descriptionHint: draftGenerationDescriptionHint.trim() || null,
+        universeConfigNameHint: trimmedUniverseHint || draft.config.universeConfigName || null,
+        intendedUse: 'research'
+      });
+    },
+    onSuccess: (result) => {
+      const generatedDraft: RankingSchemaDetail = {
+        name: result.draft.identity.name,
+        description: result.draft.identity.description || '',
+        version: result.draft.identity.version,
+        config: result.draft.config
+      };
+
+      setDraft(generatedDraft);
+      setSelectedSchemaName(null);
+      setIsCreatingNew(true);
+      setActiveGroupIndex(0);
+      setActiveFactorIndex(0);
+      setIsAdvancedOpen(false);
+      setIsLibraryOpen(false);
+      setDraftGenerationResult(result);
+      resetPreviewState();
+      toast.success(`Generated unsaved ranking draft ${generatedDraft.name}`);
+    },
+    onError: (error) => {
+      toast.error(`Failed to generate ranking draft: ${formatSystemStatusText(error)}`);
+    }
+  });
+
+  const handleGenerateDraft = async () => {
+    if (!draftGenerationPlaintext.trim()) return;
+    if (
+      !(await confirmLeaveCurrentDraft(
+        'Discard the current unsaved ranking changes and apply a generated draft?'
+      ))
+    ) {
+      return;
+    }
+
+    generateDraftMutation.mutate();
+  };
 
   const previewIsStale = Boolean(previewMutation.data) && lastPreviewSignature !== previewSignature;
 
@@ -688,6 +749,24 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
                     }
                   }))
                 }
+              />
+
+              <RankingDraftGeneratorPanel
+                plaintext={draftGenerationPlaintext}
+                nameHint={draftGenerationNameHint}
+                descriptionHint={draftGenerationDescriptionHint}
+                universeConfigNameHint={draftGenerationUniverseHint}
+                currentUniverseConfigName={draft.config.universeConfigName}
+                universeConfigs={universeConfigs}
+                result={draftGenerationResult}
+                pending={generateDraftMutation.isPending}
+                onPlaintextChange={setDraftGenerationPlaintext}
+                onNameHintChange={setDraftGenerationNameHint}
+                onDescriptionHintChange={setDraftGenerationDescriptionHint}
+                onUniverseConfigNameHintChange={setDraftGenerationUniverseHint}
+                onGenerate={() => {
+                  void handleGenerateDraft();
+                }}
               />
 
               <RankingGroupOverview
