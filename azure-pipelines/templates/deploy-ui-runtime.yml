@@ -76,6 +76,9 @@ jobs:
                   export ACR_LOGIN_SERVER="${acr_login_server}"
                   export ACR_PULL_IDENTITY_RESOURCE_ID="${identity_id}"
                   export CONTAINER_APPS_ENVIRONMENT_ID="${env_id}"
+                  rendered_manifest_path="${AGENT_TEMPDIRECTORY:-${TMPDIR:-/tmp}}/app_ui.rendered.yaml"
+                  mkdir -p "$(dirname "${rendered_manifest_path}")"
+                  export RENDERED_MANIFEST_PATH="${rendered_manifest_path}"
                   python - <<'PY'
                   from ipaddress import ip_network
                   from pathlib import Path
@@ -105,17 +108,23 @@ jobs:
                           ]
                       )
                   template = template.replace("__UI_IP_SECURITY_RESTRICTIONS__", "\n".join(lines))
-                  Path("artifacts/deploy-support/app_ui.rendered.yaml").write_text(template, encoding="utf-8")
+                  Path(os.environ["RENDERED_MANIFEST_PATH"]).write_text(template, encoding="utf-8")
                   PY
 
                   if az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" > /dev/null 2>&1; then
-                    az containerapp update --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --yaml artifacts/deploy-support/app_ui.rendered.yaml
+                    az containerapp update --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --yaml "${rendered_manifest_path}"
                   else
-                    az containerapp create --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --yaml artifacts/deploy-support/app_ui.rendered.yaml
+                    az containerapp create --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --yaml "${rendered_manifest_path}"
                   fi
 
                   actual_image="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.template.containers[0].image' -o tsv)"
                   test "${actual_image}" = "${image_digest}"
+                  latest_revision="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.latestRevisionName' -o tsv)"
+                  latest_ready_revision="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.latestReadyRevisionName' -o tsv)"
+                  revision_health_state=""
+                  if [ -n "${latest_revision}" ]; then
+                    revision_health_state="$(az containerapp revision show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --revision "${latest_revision}" --query 'properties.healthState' -o tsv 2>/dev/null || true)"
+                  fi
                   fqdn="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.configuration.ingress.fqdn' -o tsv)"
                   curl --fail --retry 18 --retry-delay 10 "https://${fqdn}/" > /dev/null
                   curl --fail --retry 18 --retry-delay 10 "https://${fqdn}/ui-config.js" > /dev/null
@@ -127,25 +136,36 @@ jobs:
                     --ui-origin "https://${fqdn}" \
                     --retry-attempts 18 \
                     --retry-delay-seconds 10
-              env:
-                IMAGE_DIGEST: ${{ parameters.imageDigest }}
+                  export DEPLOY_PREVIOUS_IMAGE="${previous_image}"
+                  export DEPLOY_ACTUAL_IMAGE="${actual_image}"
+                  export DEPLOY_LATEST_REVISION="${latest_revision}"
+                  export DEPLOY_LATEST_READY_REVISION="${latest_ready_revision}"
+                  export DEPLOY_REVISION_HEALTH_STATE="${revision_health_state}"
+                  export DEPLOY_FQDN="${fqdn}"
+                  python - <<'PY'
+                  import json
+                  import os
+                  from pathlib import Path
 
-            - script: |
-                set -euo pipefail
-                mkdir -p artifacts/deploy-support
-                python - <<'PY'
-                import json
-                import os
-                from pathlib import Path
-                payload = {
-                    "image_digest": os.environ["IMAGE_DIGEST"],
-                    "rollback_reason": os.environ.get("ROLLBACK_REASON") or "",
-                    "build_id": os.environ["BUILD_BUILDID"],
-                    "source_sha": os.environ["BUILD_SOURCEVERSION"],
-                }
-                Path("artifacts/deploy-support/deploy-provenance.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-                PY
-              displayName: Write deploy provenance
+                  payload = {
+                      "image_digest": os.environ["IMAGE_DIGEST"],
+                      "rollback_reason": os.environ.get("ROLLBACK_REASON") or "",
+                      "build_id": os.environ["BUILD_BUILDID"],
+                      "build_number": os.environ["BUILD_BUILDNUMBER"],
+                      "source_sha": os.environ["BUILD_SOURCEVERSION"],
+                      "previous_image": os.environ.get("DEPLOY_PREVIOUS_IMAGE") or "",
+                      "actual_image": os.environ["DEPLOY_ACTUAL_IMAGE"],
+                      "latest_revision": os.environ.get("DEPLOY_LATEST_REVISION") or "",
+                      "latest_ready_revision": os.environ.get("DEPLOY_LATEST_READY_REVISION") or "",
+                      "revision_health_state": os.environ.get("DEPLOY_REVISION_HEALTH_STATE") or "",
+                      "fqdn": os.environ.get("DEPLOY_FQDN") or "",
+                      "smoke_mode": "public_ingress_endpoint_curl",
+                  }
+                  Path("artifacts/deploy-support/deploy-provenance.json").write_text(
+                      json.dumps(payload, indent=2) + "\n",
+                      encoding="utf-8",
+                  )
+                  PY
               env:
                 IMAGE_DIGEST: ${{ parameters.imageDigest }}
                 ROLLBACK_REASON: ${{ parameters.rollbackReason }}

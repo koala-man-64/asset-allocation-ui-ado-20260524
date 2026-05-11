@@ -178,6 +178,28 @@ def test_ui_runtime_deploy_workflow_uses_repo_var_only() -> None:
     assert "contracts_version" not in text
 
 
+def test_ui_runtime_deploy_workflow_keeps_rendered_manifest_out_of_published_artifacts() -> (
+    None
+):
+    text = workflow_text("deploy-ui-runtime.yml")
+    assert (
+        'rendered_manifest_path="${AGENT_TEMPDIRECTORY:-${TMPDIR:-/tmp}}/app_ui.rendered.yaml"'
+        in text
+    )
+    assert (
+        'Path(os.environ["RENDERED_MANIFEST_PATH"]).write_text(template, encoding="utf-8")'
+        in text
+    )
+    assert '--yaml "${rendered_manifest_path}"' in text
+    assert "artifacts/deploy-support/app_ui.rendered.yaml" not in text
+    assert 'Path("artifacts/deploy-support/deploy-provenance.json").write_text' in text
+    assert (
+        "python scripts/azure-devops/assert_clean_artifacts.py artifacts/deploy-support"
+        in text
+    )
+    assert "- publish: artifacts/deploy-support" in text
+
+
 def test_ui_rollback_workflow_requires_guarded_release_provenance() -> None:
     text = workflow_text("rollback-prod.yml")
     assert "trigger: none" in text
