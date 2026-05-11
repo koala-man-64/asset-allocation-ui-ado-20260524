@@ -112,8 +112,7 @@ describe('useRealtime', () => {
     (window as Window & { __API_UI_CONFIG__?: Record<string, unknown> }).__API_UI_CONFIG__ = {
       apiBaseUrl: '/api',
       authProvider: 'oidc',
-      authSessionMode: 'cookie',
-      authRequired: true
+      authSessionMode: 'cookie'
     };
     Object.defineProperty(document, 'cookie', {
       configurable: true,

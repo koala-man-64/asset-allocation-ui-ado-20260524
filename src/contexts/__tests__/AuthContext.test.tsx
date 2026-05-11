@@ -6,17 +6,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from '../AuthContext';
 
 const mockConfig = vi.hoisted(() => ({
-  authProvider: 'password' as 'password' | 'disabled' | 'oidc',
-  authSessionMode: 'cookie' as 'cookie' | 'bearer',
-  authRequired: true,
-  uiAuthEnabled: true,
-  oidcEnabled: false,
+  authProvider: 'oidc' as const,
+  authSessionMode: 'cookie' as const,
+  oidcConfigured: true,
   apiBaseUrl: '/api',
-  oidcAuthority: '',
-  oidcClientId: '',
-  oidcScopes: [] as string[],
-  oidcRedirectUri: '',
-  oidcPostLogoutRedirectUri: '',
+  oidcAuthority: 'https://login.microsoftonline.com/example',
+  oidcClientId: 'spa-client-id',
+  oidcScopes: ['api://asset-allocation-api/user_impersonation'] as string[],
+  oidcRedirectUri: 'http://localhost:3000/auth/callback',
+  oidcPostLogoutRedirectUri: 'http://localhost:3000/auth/logout-complete',
   oidcAudience: [] as string[]
 }));
 
@@ -62,11 +60,8 @@ describe('AuthProvider', () => {
   beforeEach(() => {
     window.history.pushState({}, 'Home', '/');
     window.sessionStorage.clear();
-    mockConfig.authProvider = 'password';
     mockConfig.authSessionMode = 'cookie';
-    mockConfig.authRequired = true;
-    mockConfig.uiAuthEnabled = true;
-    mockConfig.oidcEnabled = false;
+    mockConfig.oidcConfigured = true;
     mockStartOidcLogout.mockReset();
     mockDataService.createPasswordAuthSession.mockReset();
     mockDataService.deleteAuthSession.mockReset();
@@ -100,7 +95,7 @@ describe('AuthProvider', () => {
     );
   }
 
-  it('starts ready and signed out in password mode', async () => {
+  it('starts ready and signed out in OIDC mode', async () => {
     renderHarness();
 
     await waitFor(() => {
@@ -110,30 +105,15 @@ describe('AuthProvider', () => {
     expect(screen.getByTestId('authenticated')).toHaveTextContent('false');
   });
 
-  it('authenticates after a successful password login', async () => {
+  it('rejects password login because the UI is OIDC-only', async () => {
     renderHarness();
 
     fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
 
     await waitFor(() => {
-      expect(mockDataService.createPasswordAuthSession).toHaveBeenCalledWith('shared-password');
-      expect(screen.getByTestId('phase')).toHaveTextContent('authenticated');
-      expect(screen.getByTestId('authenticated')).toHaveTextContent('true');
-      expect(screen.getByTestId('user-label')).toHaveTextContent('Shared Operator');
-    });
-  });
-
-  it('surfaces password login failures', async () => {
-    mockDataService.createPasswordAuthSession.mockRejectedValueOnce(new Error('Invalid password'));
-
-    renderHarness();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
-
-    await waitFor(() => {
+      expect(mockDataService.createPasswordAuthSession).not.toHaveBeenCalled();
       expect(screen.getByTestId('phase')).toHaveTextContent('signed-out');
       expect(screen.getByTestId('authenticated')).toHaveTextContent('false');
-      expect(screen.getByTestId('error')).toHaveTextContent('Invalid password');
     });
   });
 
@@ -148,20 +128,15 @@ describe('AuthProvider', () => {
     expect(new URLSearchParams(window.location.search).get('returnTo')).toBe('/system-status');
   });
 
-  it('clears the cookie session and returns to the login page on sign-out', async () => {
+  it('clears the cookie session and starts OIDC logout on sign-out', async () => {
     renderHarness();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('authenticated')).toHaveTextContent('true');
-    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 
     await waitFor(() => {
       expect(mockDataService.deleteAuthSession).toHaveBeenCalledTimes(1);
-      expect(window.location.pathname).toBe('/login');
-      expect(new URLSearchParams(window.location.search).get('loggedOut')).toBe('1');
+      expect(mockStartOidcLogout).toHaveBeenCalledTimes(1);
+      expect(window.location.pathname).toBe('/auth/logout-complete');
     });
   });
 });

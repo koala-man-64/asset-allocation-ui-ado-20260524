@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -14,19 +15,21 @@ vi.mock('@/app/components/layout/prefetchNavigationData', () => ({
   prefetchNavigationData: vi.fn()
 }));
 
+vi.mock('@/app/components/auth/RequireSession', () => ({
+  RequireSession: ({ children }: { children: ReactNode }) => <>{children}</>
+}));
+
 vi.mock('@/config', () => ({
   config: {
     apiBaseUrl: '/api',
-    authProvider: 'disabled',
-    authSessionMode: 'bearer',
-    uiAuthEnabled: false,
-    oidcEnabled: false,
-    authRequired: false,
-    oidcAuthority: '',
-    oidcClientId: '',
-    oidcScopes: [],
-    oidcRedirectUri: '',
-    oidcPostLogoutRedirectUri: '',
+    authProvider: 'oidc',
+    authSessionMode: 'cookie',
+    oidcConfigured: true,
+    oidcAuthority: 'https://login.microsoftonline.com/example',
+    oidcClientId: 'spa-client-id',
+    oidcScopes: ['api://asset-allocation-api/user_impersonation'],
+    oidcRedirectUri: 'http://localhost:3000/auth/callback',
+    oidcPostLogoutRedirectUri: 'http://localhost:3000/auth/logout-complete',
     oidcAudience: []
   }
 }));

@@ -41,36 +41,17 @@ def base_vars() -> dict[str, str]:
         "UI_APP_NAME": "asset-allocation-ui",
         "API_UPSTREAM": "asset-allocation-api.example.com",
         "API_UPSTREAM_SCHEME": "https",
-        "UI_AUTH_ENABLED": "true",
         "UI_ALLOWED_INGRESS_CIDRS": "203.0.113.10/32,198.51.100.0/24",
     }
 
 
-def test_validator_requires_oidc_when_ui_auth_is_enabled() -> None:
+def test_validator_requires_oidc_repo_vars() -> None:
     validator = load_validator_module()
 
     with pytest.raises(validator.ValidationError) as excinfo:
         validator.validate_repo_variables(
             {
                 **base_vars(),
-                "UI_AUTH_PROVIDER": "disabled",
-            },
-            "prod-runtime",
-        )
-
-    assert "UI_AUTH_PROVIDER must be oidc when UI_AUTH_ENABLED=true." in str(
-        excinfo.value
-    )
-
-
-def test_validator_requires_oidc_repo_vars_only_for_oidc_provider() -> None:
-    validator = load_validator_module()
-
-    with pytest.raises(validator.ValidationError) as excinfo:
-        validator.validate_repo_variables(
-            {
-                **base_vars(),
-                "UI_AUTH_PROVIDER": "oidc",
             },
             "prod-runtime",
         )
@@ -88,8 +69,10 @@ def test_validator_requires_ingress_allowlist_repo_var() -> None:
         validator.validate_repo_variables(
             {
                 **base_vars(),
-                "UI_AUTH_PROVIDER": "oidc",
                 "UI_ALLOWED_INGRESS_CIDRS": "",
+                "UI_OIDC_AUTHORITY": "https://login.microsoftonline.com/example",
+                "UI_OIDC_CLIENT_ID": "example-client-id",
+                "UI_OIDC_SCOPES": "openid profile",
             },
             "prod-runtime",
         )
@@ -101,10 +84,10 @@ def test_parse_variable_map_json_normalizes_keys_and_values() -> None:
     validator = load_validator_module()
 
     parsed = validator.parse_variable_map_json(
-        '{" UI_AUTH_PROVIDER ":" oidc ","UI_ALLOWED_INGRESS_CIDRS":" 203.0.113.10/32 "}'
+        '{" UI_OIDC_AUTHORITY ":" https://login.microsoftonline.com/example ","UI_ALLOWED_INGRESS_CIDRS":" 203.0.113.10/32 "}'
     )
 
     assert parsed == {
-        "UI_AUTH_PROVIDER": "oidc",
+        "UI_OIDC_AUTHORITY": "https://login.microsoftonline.com/example",
         "UI_ALLOWED_INGRESS_CIDRS": "203.0.113.10/32",
     }

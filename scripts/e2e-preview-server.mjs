@@ -46,10 +46,7 @@ function runCorepack(args, options = {}) {
 }
 
 async function main() {
-  const env = {
-    ...process.env,
-    VITE_UI_AUTH_ENABLED: 'false'
-  };
+  const env = { ...process.env };
 
   await runCorepack(['pnpm', 'build'], { env });
 

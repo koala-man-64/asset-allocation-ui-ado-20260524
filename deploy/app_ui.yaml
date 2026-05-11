@@ -30,10 +30,6 @@ __UI_IP_SECURITY_RESTRICTIONS__
         value: "${API_UPSTREAM}"
       - name: API_UPSTREAM_SCHEME
         value: "${API_UPSTREAM_SCHEME}"
-      - name: UI_AUTH_ENABLED
-        value: "${UI_AUTH_ENABLED}"
-      - name: UI_AUTH_PROVIDER
-        value: "${UI_AUTH_PROVIDER}"
       - name: UI_OIDC_AUTHORITY
         value: "${UI_OIDC_AUTHORITY}"
       - name: UI_OIDC_CLIENT_ID

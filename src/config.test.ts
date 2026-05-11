@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const AUTH_ENV_KEYS = [
-  'VITE_UI_AUTH_ENABLED',
-  'VITE_UI_AUTH_PROVIDER',
-  'VITE_AUTH_SESSION_MODE',
   'VITE_OIDC_AUTHORITY',
   'VITE_OIDC_CLIENT_ID',
   'VITE_OIDC_SCOPES',
@@ -27,89 +24,76 @@ describe('config auth resolution', () => {
     vi.resetModules();
   });
 
-  it('fails closed when UI auth is enabled without a valid provider configuration', async () => {
-    window.__API_UI_CONFIG__ = {
-      apiBaseUrl: '/api',
-      uiAuthEnabled: true
-    };
-
-    const { config } = await import('./config');
-
-    expect(config.authProvider).toBe('disabled');
-    expect(config.authSessionMode).toBe('cookie');
-    expect(config.authRequired).toBe(true);
-    expect(config.oidcEnabled).toBe(false);
-  });
-
-  it('forces auth off when the runtime UI auth toggle is disabled', async () => {
-    window.__API_UI_CONFIG__ = {
-      apiBaseUrl: '/api',
-      authProvider: 'password',
-      authSessionMode: 'cookie',
-      uiAuthEnabled: false,
-      authRequired: true
-    };
-
-    const { config } = await import('./config');
-
-    expect(config.uiAuthEnabled).toBe(false);
-    expect(config.authProvider).toBe('disabled');
-    expect(config.authRequired).toBe(false);
-  });
-
-  it('accepts an explicit password provider and forces cookie mode', async () => {
-    window.__API_UI_CONFIG__ = {
-      apiBaseUrl: '/api',
-      authProvider: 'password',
-      authSessionMode: 'bearer',
-      uiAuthEnabled: true,
-      authRequired: true
-    };
-
-    const { config } = await import('./config');
-
-    expect(config.authProvider).toBe('password');
-    expect(config.authSessionMode).toBe('cookie');
-  });
-
-  it('keeps oidc runtime settings when the provider is explicitly oidc', async () => {
-    window.__API_UI_CONFIG__ = {
-      apiBaseUrl: '/api',
-      authProvider: 'oidc',
-      authSessionMode: 'cookie',
-      uiAuthEnabled: true,
-      authRequired: true,
-      oidcAuthority: 'https://login.microsoftonline.com/example',
-      oidcClientId: 'spa-client-id',
-      oidcScopes: ['api://asset-allocation-api/user_impersonation']
-    };
-
-    const { config } = await import('./config');
-
-    expect(config.authProvider).toBe('oidc');
-    expect(config.authSessionMode).toBe('cookie');
-    expect(config.oidcEnabled).toBe(true);
-    expect(config.oidcRedirectUri).toBe(
-      new URL('/auth/callback', window.location.origin).toString()
-    );
-  });
-
-  it('falls back to disabled when auth is off even if Vite advertises a provider', async () => {
-    vi.stubEnv('VITE_UI_AUTH_ENABLED', 'false');
-    vi.stubEnv('VITE_UI_AUTH_PROVIDER', 'password');
+  it('defaults to OIDC cookie auth and fails closed when OIDC bootstrap is missing', async () => {
     window.__API_UI_CONFIG__ = {
       apiBaseUrl: '/api'
     };
 
     const { config } = await import('./config');
 
-    expect(config.authProvider).toBe('disabled');
-    expect(config.authRequired).toBe(false);
+    expect(config.authProvider).toBe('oidc');
+    expect(config.authSessionMode).toBe('cookie');
+    expect(config.oidcConfigured).toBe(false);
+    expect(window.__API_UI_CONFIG__).toMatchObject({
+      apiBaseUrl: '/api',
+      authProvider: 'oidc',
+      authSessionMode: 'cookie',
+      oidcScopes: [],
+      oidcAudience: []
+    });
   });
 
-  it('lets Vite auth env drive local development when runtime config only supplies API routing', async () => {
-    vi.stubEnv('VITE_UI_AUTH_ENABLED', 'true');
-    vi.stubEnv('VITE_UI_AUTH_PROVIDER', 'oidc');
+  it('drops stale legacy auth bootstrap fields from the browser runtime config', async () => {
+    (window as Window & { __API_UI_CONFIG__?: Record<string, unknown> }).__API_UI_CONFIG__ = {
+      apiBaseUrl: '/api',
+      uiAuthEnabled: false,
+      authRequired: false,
+      authProvider: 'password',
+      authSessionMode: 'bearer',
+      oidcEnabled: false
+    };
+
+    const { config } = await import('./config');
+
+    expect(config.authProvider).toBe('oidc');
+    expect(config.authSessionMode).toBe('cookie');
+    expect(config.oidcConfigured).toBe(false);
+    expect(window.__API_UI_CONFIG__).not.toHaveProperty('uiAuthEnabled');
+    expect(window.__API_UI_CONFIG__).not.toHaveProperty('authRequired');
+    expect(window.__API_UI_CONFIG__).not.toHaveProperty('oidcEnabled');
+    expect(window.__API_UI_CONFIG__).not.toHaveProperty('password');
+  });
+
+  it('keeps contract-backed OIDC runtime settings when supplied by ui-config.js', async () => {
+    window.__API_UI_CONFIG__ = {
+      apiBaseUrl: '/api',
+      authProvider: 'oidc',
+      authSessionMode: 'cookie',
+      oidcAuthority: 'https://login.microsoftonline.com/example',
+      oidcClientId: 'spa-client-id',
+      oidcScopes: ['api://asset-allocation-api/user_impersonation'],
+      oidcAudience: ['asset-allocation-api']
+    };
+
+    const { config } = await import('./config');
+
+    expect(config.authProvider).toBe('oidc');
+    expect(config.authSessionMode).toBe('cookie');
+    expect(config.oidcConfigured).toBe(true);
+    expect(config.oidcRedirectUri).toBe(
+      new URL('/auth/callback', window.location.origin).toString()
+    );
+    expect(window.__API_UI_CONFIG__).toMatchObject({
+      authProvider: 'oidc',
+      authSessionMode: 'cookie',
+      oidcAuthority: 'https://login.microsoftonline.com/example',
+      oidcClientId: 'spa-client-id',
+      oidcScopes: ['api://asset-allocation-api/user_impersonation'],
+      oidcAudience: ['asset-allocation-api']
+    });
+  });
+
+  it('lets Vite OIDC env drive local development when runtime config only supplies API routing', async () => {
     vi.stubEnv('VITE_OIDC_AUTHORITY', 'https://login.microsoftonline.com/example');
     vi.stubEnv('VITE_OIDC_CLIENT_ID', 'spa-client-id');
     vi.stubEnv('VITE_OIDC_SCOPES', 'api://asset-allocation-api/user_impersonation openid profile');
@@ -119,18 +103,38 @@ describe('config auth resolution', () => {
 
     const { config } = await import('./config');
 
-    expect(config.uiAuthEnabled).toBe(true);
-    expect(config.authRequired).toBe(true);
     expect(config.authProvider).toBe('oidc');
     expect(config.authSessionMode).toBe('cookie');
-    expect(config.oidcEnabled).toBe(true);
+    expect(config.oidcConfigured).toBe(true);
+    expect(config.oidcScopes).toEqual([
+      'api://asset-allocation-api/user_impersonation',
+      'openid',
+      'profile'
+    ]);
   });
 
-  it('defaults local test/dev auth off when neither runtime config nor Vite env opts in', async () => {
+  it('normalizes string OIDC scope and audience values', async () => {
+    window.__API_UI_CONFIG__ = {
+      apiBaseUrl: '/api',
+      authProvider: 'oidc',
+      authSessionMode: 'cookie',
+      oidcAuthority: 'https://login.microsoftonline.com/example',
+      oidcClientId: 'spa-client-id',
+      oidcScopes: 'openid,profile api://asset-allocation-api/user_impersonation',
+      oidcAudience: 'asset-allocation-api,asset-allocation-control-plane'
+    };
+
     const { config } = await import('./config');
 
-    expect(config.uiAuthEnabled).toBe(false);
-    expect(config.authProvider).toBe('disabled');
-    expect(config.authRequired).toBe(false);
+    expect(config.oidcConfigured).toBe(true);
+    expect(config.oidcScopes).toEqual([
+      'openid',
+      'profile',
+      'api://asset-allocation-api/user_impersonation'
+    ]);
+    expect(config.oidcAudience).toEqual([
+      'asset-allocation-api',
+      'asset-allocation-control-plane'
+    ]);
   });
 });

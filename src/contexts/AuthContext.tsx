@@ -78,10 +78,10 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
-  const enabled = config.authRequired;
+  const enabled = true;
   const [ready, setReady] = useState(false);
-  const [authenticated, setAuthenticated] = useState(!enabled);
-  const [phase, setPhase] = useState<AuthPhase>(enabled ? 'signed-out' : 'authenticated');
+  const [authenticated, setAuthenticated] = useState(false);
+  const [phase, setPhase] = useState<AuthPhase>('signed-out');
   const [busy, setBusy] = useState(false);
   const [userLabel, setUserLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,15 +90,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     mountedRef.current = true;
     setReady(true);
-    if (!enabled) {
-      setAuthenticated(true);
-      setPhase('authenticated');
-    }
     logUiDiagnostic('Auth', 'provider-config', {
       enabled,
-      authRequired: config.authRequired,
       authProvider: config.authProvider,
-      authSessionMode: config.authSessionMode
+      authSessionMode: config.authSessionMode,
+      oidcConfigured: config.oidcConfigured
     });
 
     return () => {
@@ -108,17 +104,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const checkSession = useMemo(
     () => async (): Promise<AuthSessionStatus | null> => {
-      if (!enabled) {
-        if (!mountedRef.current) {
-          return null;
-        }
-        setAuthenticated(true);
-        setPhase('authenticated');
-        setUserLabel(null);
-        setError(null);
-        return null;
-      }
-
       setBusy(true);
       setError(null);
       try {
@@ -157,41 +142,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useMemo(
     () => async (password: string): Promise<AuthSessionStatus> => {
-      if (config.authProvider !== 'password') {
-        throw new Error('Password login is not enabled for this deployment.');
-      }
-      const trimmedPassword = String(password ?? '');
-      setBusy(true);
-      setPhase('initializing');
-      setError(null);
-      try {
-        const response = await DataService.createPasswordAuthSession(trimmedPassword);
-        if (!mountedRef.current) {
-          return response.data;
-        }
-        setAuthenticated(true);
-        setPhase('authenticated');
-        setUserLabel(sessionUserLabel(response.data));
-        clearStoredAuthRedirects();
-        logUiDiagnostic('Auth', 'login-success', {
-          authMode: response.data.authMode,
-          userLabel: sessionUserLabel(response.data),
-          requestId: response.meta.requestId
-        });
-        return response.data;
-      } catch (loginError) {
-        if (mountedRef.current) {
-          setAuthenticated(false);
-          setPhase('signed-out');
-          setUserLabel(null);
-          setError(loginError instanceof Error ? loginError.message : String(loginError ?? 'Unknown error'));
-        }
-        throw loginError;
-      } finally {
-        if (mountedRef.current) {
-          setBusy(false);
-        }
-      }
+      void password;
+      throw new Error('Password login is not enabled for this deployment.');
     },
     []
   );
@@ -215,9 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setError(null);
       clearStoredAuthRedirects();
       try {
-        if (enabled) {
-          await DataService.deleteAuthSession();
-        }
+        await DataService.deleteAuthSession();
       } catch (logoutError) {
         if (mountedRef.current) {
           setError(logoutError instanceof Error ? logoutError.message : String(logoutError ?? 'Unknown error'));
@@ -232,7 +182,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setAuthenticated(false);
       setUserLabel(null);
-      if (config.authProvider === 'oidc' && config.oidcEnabled) {
+      if (config.oidcConfigured) {
         try {
           await startOidcLogout();
           if (mountedRef.current) {
@@ -255,7 +205,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPhase('signed-out');
       navigate(buildLoginPath(undefined, { loggedOut: true }), { replace: true });
     },
-    [enabled, navigate]
+    [navigate]
   );
 
   const signOutAndRestart = useMemo(
@@ -269,9 +219,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearStoredAuthRedirects();
       storePostLogoutRestartPath(nextReturnPath);
       try {
-        if (enabled) {
-          await DataService.deleteAuthSession();
-        }
+        await DataService.deleteAuthSession();
       } catch (logoutError) {
         if (mountedRef.current) {
           setError(logoutError instanceof Error ? logoutError.message : String(logoutError ?? 'Unknown error'));
@@ -286,7 +234,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setAuthenticated(false);
       setUserLabel(null);
-      if (config.authProvider === 'oidc' && config.oidcEnabled) {
+      if (config.oidcConfigured) {
         try {
           await startOidcLogout();
           if (mountedRef.current) {
@@ -309,7 +257,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setPhase('signed-out');
       navigate(buildLoginPath(nextReturnPath), { replace: true });
     },
-    [enabled, navigate]
+    [navigate]
   );
 
   return (

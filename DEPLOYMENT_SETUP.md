@@ -81,7 +81,6 @@ Azure DevOps variables:
 - `UI_APP_NAME`
 - `API_UPSTREAM`
 - `API_UPSTREAM_SCHEME`
-- `UI_AUTH_ENABLED`
 - `UI_OIDC_AUTHORITY`
 - `UI_OIDC_CLIENT_ID`
 - `UI_OIDC_SCOPES`
@@ -89,9 +88,8 @@ Azure DevOps variables:
 
 `API_UPSTREAM` must point to the control-plane host that serves `/healthz`, `/readyz`, and `/api/*`. Store the host or host:port only. In production, use the internal control-plane host or internal ACA FQDN.
 `API_UPSTREAM_SCHEME` controls how the UI proxy reaches that host. Use the scheme required by the internal control-plane route and avoid the public API origin on the normal UI path.
-`UI_AUTH_ENABLED` controls whether the UI advertises browser auth in `/ui-config.js`.
-`UI_AUTH_PROVIDER=oidc` is the standard deployed mode when `UI_AUTH_ENABLED=true`.
-`UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES` are required when `UI_AUTH_ENABLED=true` because the UI now owns its runtime auth bootstrap.
+Browser auth is always required, and OIDC is the only supported browser auth path.
+`UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES` are required because the UI now owns its runtime auth bootstrap.
 `UI_OIDC_AUDIENCE` is optional and is passed through when present.
 
 Package registry access uses the Azure Artifacts feed `asset-allocation-packages`, the repo `.npmrc`, and `npmAuthenticate@0`. Do not configure `NPMRC` or GitHub package tokens after cutover.
@@ -135,11 +133,11 @@ Package registry access uses the Azure Artifacts feed `asset-allocation-packages
 - If `ci.yml`, `security.yml`, or `release.yml` fails with `404` for `@asset-allocation/contracts`, verify `npmAuthenticate@0`, `.npmrc`, and the `asset-allocation-packages` feed permissions.
 - If local lockfile refresh fails with `404` for `@asset-allocation/contracts`, set `NPM_CONFIG_USERCONFIG` to a valid `.npmrc` file and rerun `corepack pnpm install --lockfile-only --no-frozen-lockfile`.
 - If Docker build fails before install, verify the build was invoked with `--secret id=npmrc,src=<path-to-npmrc>`.
-- If `release.yml`, `deploy-prod.yml`, or `rollback-prod.yml` fails during variable preflight, refresh `.env.web`, rerun `powershell -ExecutionPolicy Bypass -File scripts\sync-all-to-azure-devops.ps1`, and verify the `vg-aa-prod-ui` and Key Vault-backed groups expose `UI_AUTH_PROVIDER`, `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES` when `UI_AUTH_ENABLED=true`.
-- If `deploy-prod.yml` fails before apply after repo-variable preflight succeeds, verify the selected release uploaded the `ui-release` artifact, then verify `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `RESOURCE_GROUP`, `ACR_NAME`, `CONTAINER_APPS_ENVIRONMENT_NAME`, `API_UPSTREAM`, `API_UPSTREAM_SCHEME`, `UI_AUTH_ENABLED`, `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES`.
+- If `release.yml`, `deploy-prod.yml`, or `rollback-prod.yml` fails during variable preflight, refresh `.env.web`, rerun `powershell -ExecutionPolicy Bypass -File scripts\sync-all-to-azure-devops.ps1`, and verify the `vg-aa-prod-ui` and Key Vault-backed groups expose `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES`.
+- If `deploy-prod.yml` fails before apply after repo-variable preflight succeeds, verify the selected release uploaded the `ui-release` artifact, then verify `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `RESOURCE_GROUP`, `ACR_NAME`, `CONTAINER_APPS_ENVIRONMENT_NAME`, `API_UPSTREAM`, `API_UPSTREAM_SCHEME`, `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES`.
 - If `deploy-prod.yml` fails verification, inspect the public FQDN, `/`, `/ui-config.js`, `/api/system/status-view`, and `/api/realtime/ticket`, then confirm the proxied control-plane host is reachable without redirecting the browser cross-origin.
 - Browser health probes stay rooted at `/healthz` and `/readyz`. The UI no longer proxies `/config.js` or prefixed `/asset-allocation/api/*` routes.
-- If `python scripts/validate_deployed_ui_oidc.py --ui-origin https://<ui-fqdn> --ui-auth-enabled true` fails, inspect the deployed `/ui-config.js` payload first, then verify the Entra app registration still allows the active UI callback origin.
+- If `python scripts/validate_deployed_ui_oidc.py --ui-origin https://<ui-fqdn>` fails, inspect the deployed `/ui-config.js` payload first, then verify the Entra app registration still allows the active UI callback origin.
 - If the first sign-in hop lands on `https://<api-fqdn>/auth/callback` and returns `{"detail":"Not Found"}`, the control-plane `UI_OIDC_REDIRECT_URI` is pointed at the API app instead of the UI app. Fix that value in `asset-allocation-control-plane` and redeploy the control plane auth configuration.
 - If Microsoft Entra still returns `AADSTS50011` after the control-plane redirect URI is corrected, rerun `powershell -ExecutionPolicy Bypass -File ..\asset-allocation-control-plane\scripts\ops\provision\provision_entra_oidc.ps1` so the UI SPA app registration is updated with the UI callback URI.
 - The UI container now owns the browser bootstrap in `/ui-config.js` and always derives `/auth/callback` and `/auth/logout-complete` from the current browser origin. The Entra app registration still has to allow that origin.
@@ -155,7 +153,7 @@ Package registry access uses the Azure Artifacts feed `asset-allocation-packages
 
 ## Notes
 
-- `API_UPSTREAM`, `API_UPSTREAM_SCHEME`, `UI_AUTH_ENABLED`, `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, `UI_OIDC_SCOPES`, and `UI_OIDC_AUDIENCE` are Azure DevOps variables consumed directly by the prod deploy and rollback pipelines; there is no workflow input override.
+- `API_UPSTREAM`, `API_UPSTREAM_SCHEME`, `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, `UI_OIDC_SCOPES`, and `UI_OIDC_AUDIENCE` are Azure DevOps variables consumed directly by the prod deploy and rollback pipelines; there is no workflow input override.
 - The authoritative source for `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES` is the sibling `asset-allocation-control-plane` Entra provisioning flow. Re-sync this repo after Entra reprovisioning or UI app-registration changes.
 - Manual `deploy-prod.yml` and `rollback-prod.yml` runs must be started from `main`.
 - Azure DevOps feed auth is handled by `npmAuthenticate@0` and normal install paths use `--frozen-lockfile`.

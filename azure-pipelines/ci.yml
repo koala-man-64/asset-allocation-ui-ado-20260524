@@ -68,6 +68,4 @@ stages:
               pnpm exec playwright install --with-deps chromium
               pnpm build
               pnpm test:e2e:ci
-            env:
-              VITE_UI_AUTH_ENABLED: "false"
             displayName: Run Playwright smoke tests

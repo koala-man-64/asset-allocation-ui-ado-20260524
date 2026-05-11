@@ -8,8 +8,6 @@ import sys
 from collections.abc import Mapping
 
 
-TRUTHY_VALUES = {"1", "true", "yes", "y", "on", "t"}
-AUTH_PROVIDERS = {"disabled", "oidc"}
 PROD_RUNTIME_ALWAYS_REQUIRED = (
     "AZURE_CLIENT_ID",
     "AZURE_TENANT_ID",
@@ -21,11 +19,7 @@ PROD_RUNTIME_ALWAYS_REQUIRED = (
     "UI_APP_NAME",
     "API_UPSTREAM",
     "API_UPSTREAM_SCHEME",
-    "UI_AUTH_ENABLED",
-    "UI_AUTH_PROVIDER",
     "UI_ALLOWED_INGRESS_CIDRS",
-)
-PROD_RUNTIME_OIDC_REQUIRED = (
     "UI_OIDC_AUTHORITY",
     "UI_OIDC_CLIENT_ID",
     "UI_OIDC_SCOPES",
@@ -65,10 +59,6 @@ def resolve_default_repo() -> str:
     return repo_slug
 
 
-def parse_bool(value: str | None) -> bool:
-    return normalize_text(value).lower() in TRUTHY_VALUES
-
-
 def parse_variable_map_json(raw_json: str) -> dict[str, str]:
     try:
         payload = json.loads(raw_json)
@@ -102,31 +92,11 @@ def load_repo_variable_map(repo: str) -> dict[str, str]:
 
 
 def missing_prod_runtime_vars(variable_map: Mapping[str, str]) -> list[str]:
-    missing = [
+    return [
         name
         for name in PROD_RUNTIME_ALWAYS_REQUIRED
         if not normalize_text(variable_map.get(name, ""))
     ]
-
-    auth_provider = normalize_text(variable_map.get("UI_AUTH_PROVIDER")).lower()
-    if auth_provider and auth_provider not in AUTH_PROVIDERS:
-        raise ValidationError("vars.UI_AUTH_PROVIDER must be one of disabled or oidc.")
-
-    if parse_bool(variable_map.get("UI_AUTH_ENABLED")):
-        if auth_provider != "oidc":
-            raise ValidationError(
-                "vars.UI_AUTH_PROVIDER must be oidc when UI_AUTH_ENABLED=true."
-            )
-        missing.extend(
-            name
-            for name in PROD_RUNTIME_OIDC_REQUIRED
-            if not normalize_text(variable_map.get(name, ""))
-        )
-    elif auth_provider != "disabled":
-        raise ValidationError(
-            "vars.UI_AUTH_PROVIDER must be disabled when UI_AUTH_ENABLED is false."
-        )
-    return missing
 
 
 def validate_repo_variables(variable_map: Mapping[str, str], mode: str) -> None:
@@ -185,12 +155,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(f"Validated GitHub repo deploy vars for {repo} ({args.mode})")
-    print(f"UI_AUTH_ENABLED={variable_map.get('UI_AUTH_ENABLED', '')}")
-    print(f"UI_AUTH_PROVIDER={variable_map.get('UI_AUTH_PROVIDER', '')}")
-    if parse_bool(variable_map.get("UI_AUTH_ENABLED")):
-        print("UI auth enabled: verified provider-specific repo vars are present.")
-    else:
-        print("UI auth disabled: provider-specific auth vars are not required.")
+    print("UI auth: OIDC-only runtime variables verified.")
     return 0
 
 

@@ -16,7 +16,6 @@ describe('apiService cookie auth transport', () => {
       apiBaseUrl?: string;
       authProvider?: string;
       authSessionMode?: string;
-      authRequired?: boolean;
     };
   };
 
@@ -26,8 +25,7 @@ describe('apiService cookie auth transport', () => {
     windowWithConfig.__API_UI_CONFIG__ = {
       apiBaseUrl: '/api',
       authProvider: 'oidc',
-      authSessionMode: 'cookie',
-      authRequired: true
+      authSessionMode: 'cookie'
     };
     vi.stubGlobal('fetch', fetchMock);
   });
@@ -242,8 +240,7 @@ describe('apiService cookie auth transport', () => {
     windowWithConfig.__API_UI_CONFIG__ = {
       apiBaseUrl: 'https://asset-allocation-api.example.com/api',
       authProvider: 'oidc',
-      authSessionMode: 'cookie',
-      authRequired: true
+      authSessionMode: 'cookie'
     };
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))

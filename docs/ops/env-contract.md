@@ -16,9 +16,9 @@ Rules:
 - Azure-backed identifiers are auto-discovered when `az` is installed and logged in.
 - `API_UPSTREAM` is a first-class repo variable and falls back to the control-plane Container App FQDN when it can be discovered. Store the host only, without `https://`; the scheme is carried separately in `API_UPSTREAM_SCHEME`. In production, point it at the control-plane internal host or internal ACA FQDN rather than the public API hostname. `deploy-prod.yml`, `rollback-prod.yml`, and `deploy-ui-runtime.yml` read both values from repo vars only; there is no workflow input override.
 - `API_UPSTREAM_SCHEME` is a first-class repo variable that controls how the UI proxy connects to `API_UPSTREAM`. Use the scheme required by the internal control-plane route and avoid the public API origin on the normal UI path.
-- `UI_AUTH_ENABLED` is a first-class repo or environment variable consumed at UI container startup. It can still be disabled for local-only bypass scenarios.
-- `UI_AUTH_PROVIDER=oidc` is the normal deployed mode whenever `UI_AUTH_ENABLED=true`. The standard deploy path no longer supports `password`.
-- `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES` are required repo variables whenever `UI_AUTH_ENABLED=true` in a deployed environment because `/ui-config.js` is now the only pre-main bootstrap surface.
+- Browser authentication is always required in deployed UI environments.
+- OIDC is the only supported browser auth path; `UI_AUTH_ENABLED` and `UI_AUTH_PROVIDER` are not deployment variables.
+- `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES` are required repo variables in deployed environments because `/ui-config.js` is now the only pre-main bootstrap surface.
 - The authoritative source for those UI OIDC values is the sibling `asset-allocation-control-plane` provisioning flow. After any Entra reprovision or UI app-registration change, refresh `.env.web` here and re-run `scripts/sync-all-to-azure-devops.ps1` so the UI repo variables stay aligned.
 - `UI_OIDC_AUDIENCE` is optional and is passed through to the runtime bootstrap when present.
 - `UI_PUBLIC_HOSTNAME` is optional until custom-domain cutover. When set, `deploy-ui-runtime.yml` binds that hostname directly to the UI Container App, requests an ACA-managed certificate, and verifies the deployed UI through the stable public hostname.

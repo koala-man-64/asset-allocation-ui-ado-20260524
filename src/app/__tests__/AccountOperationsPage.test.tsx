@@ -28,10 +28,6 @@ import type { TradeOrder, TradePosition } from '@asset-allocation/contracts';
 
 const ACCOUNT_POLICY_WRITE_ROLE = 'AssetAllocation.AccountPolicy.Write';
 
-const mockConfig = vi.hoisted(() => ({
-  authRequired: false
-}));
-
 vi.mock('@/services/accountOperationsApi', () => ({
   accountOperationsApi: {
     listAccounts: vi.fn(),
@@ -65,10 +61,6 @@ vi.mock('@/services/accountOperationsApi', () => ({
       environment ?? 'none'
     ]
   }
-}));
-
-vi.mock('@/config', () => ({
-  config: mockConfig
 }));
 
 vi.mock('@/services/DataService', () => ({
@@ -976,7 +968,6 @@ function authSessionWithRoles(grantedRoles: string[]) {
 describe('AccountOperationsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockConfig.authRequired = false;
     vi.mocked(DataService.getAuthSessionStatusWithMeta).mockResolvedValue(
       authSessionWithRoles([ACCOUNT_POLICY_WRITE_ROLE])
     );
@@ -1912,7 +1903,6 @@ describe('AccountOperationsPage', () => {
   });
 
   it('blocks add account discovery when the current session lacks account policy write', async () => {
-    mockConfig.authRequired = true;
     vi.mocked(DataService.getAuthSessionStatusWithMeta).mockResolvedValue(
       authSessionWithRoles(['AssetAllocation.AccountPolicy.Read'])
     );
@@ -1944,7 +1934,6 @@ describe('AccountOperationsPage', () => {
   });
 
   it('keeps add account discovery available when the current session has account policy write', async () => {
-    mockConfig.authRequired = true;
     vi.mocked(DataService.getAuthSessionStatusWithMeta).mockResolvedValue(
       authSessionWithRoles([ACCOUNT_POLICY_WRITE_ROLE])
     );

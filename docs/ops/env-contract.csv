@@ -13,11 +13,9 @@ CONTRACTS_REPOSITORY,deploy_var,variable,deploy_config,true,Sibling contracts re
 CONTRACTS_REF,deploy_var,variable,deploy_config,true,Contracts ref to validate against by default.
 API_UPSTREAM,deploy_var,variable,deploy_config,true,Reachable control-plane host used by the UI proxy for /api plus root-scoped /healthz and /readyz. Store host or host:port only.
 API_UPSTREAM_SCHEME,deploy_var,variable,deploy_config,true,Scheme used by the UI proxy when connecting to API_UPSTREAM. Normal production routing should use the control-plane internal route rather than the public API origin.
-UI_AUTH_ENABLED,deploy_var,variable,deploy_config,true,Boolean runtime toggle for browser authentication and login in the UI container.
-UI_AUTH_PROVIDER,deploy_var,variable,deploy_config,true,Browser auth mode advertised by the UI runtime. Standard deployed environments use oidc; password is not part of the normal UI deploy path.
 UI_ALLOWED_INGRESS_CIDRS,deploy_var,variable,deploy_config,true,Comma- or newline-delimited trusted source CIDRs allowed to reach the public UI Container App ingress.
-UI_OIDC_AUTHORITY,deploy_var,variable,deploy_config,true,OIDC authority published by the UI-owned /ui-config.js bootstrap only when UI_AUTH_PROVIDER=oidc.
-UI_OIDC_CLIENT_ID,deploy_var,variable,deploy_config,true,OIDC client id published by the UI-owned /ui-config.js bootstrap only when UI_AUTH_PROVIDER=oidc.
-UI_OIDC_SCOPES,deploy_var,variable,deploy_config,true,Space- or comma-delimited OIDC scopes published by the UI-owned /ui-config.js bootstrap only when UI_AUTH_PROVIDER=oidc.
-UI_OIDC_AUDIENCE,deploy_var,variable,deploy_config,true,Optional OIDC audience or audiences published by the UI-owned /ui-config.js bootstrap only when UI_AUTH_PROVIDER=oidc.
+UI_OIDC_AUTHORITY,deploy_var,variable,deploy_config,true,OIDC authority published by the UI-owned /ui-config.js bootstrap.
+UI_OIDC_CLIENT_ID,deploy_var,variable,deploy_config,true,OIDC client id published by the UI-owned /ui-config.js bootstrap.
+UI_OIDC_SCOPES,deploy_var,variable,deploy_config,true,Space- or comma-delimited OIDC scopes published by the UI-owned /ui-config.js bootstrap.
+UI_OIDC_AUDIENCE,deploy_var,variable,deploy_config,true,Optional OIDC audience or audiences published by the UI-owned /ui-config.js bootstrap.
 NPMRC,deploy_secret,feed,deploy_config,false,Deprecated GitHub package-auth secret. Azure DevOps pipelines use the repo .npmrc plus npmAuthenticate@0 against asset-allocation-packages.

@@ -36,8 +36,6 @@ jobs:
                     "UI_APP_NAME": "$(UI_APP_NAME)",
                     "API_UPSTREAM": "$(API_UPSTREAM)",
                     "API_UPSTREAM_SCHEME": "$(API_UPSTREAM_SCHEME)",
-                    "UI_AUTH_ENABLED": "$(UI_AUTH_ENABLED)",
-                    "UI_AUTH_PROVIDER": "$(UI_AUTH_PROVIDER)",
                     "UI_ALLOWED_INGRESS_CIDRS": "$(UI_ALLOWED_INGRESS_CIDRS)",
                     "UI_OIDC_AUTHORITY": "$(UI_OIDC_AUTHORITY)",
                     "UI_OIDC_CLIENT_ID": "$(UI_OIDC_CLIENT_ID)",
@@ -123,8 +121,6 @@ jobs:
                   curl --fail --retry 18 --retry-delay 10 "https://${fqdn}/ui-config.js" > /dev/null
                   python scripts/validate_deployed_ui_oidc.py \
                     --ui-origin "https://${fqdn}" \
-                    --ui-auth-enabled "${UI_AUTH_ENABLED}" \
-                    --ui-auth-provider "${UI_AUTH_PROVIDER}" \
                     --retry-attempts 18 \
                     --retry-delay-seconds 10
                   python scripts/validate_deployed_ui_assets.py \

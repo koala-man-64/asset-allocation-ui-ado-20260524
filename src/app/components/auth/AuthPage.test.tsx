@@ -9,16 +9,14 @@ import { DataService } from '@/services/DataService';
 
 const mockConfig = vi.hoisted(() => ({
   apiBaseUrl: '/api',
-  authProvider: 'password' as 'password' | 'disabled' | 'oidc',
-  authSessionMode: 'cookie' as 'cookie' | 'bearer',
-  oidcEnabled: false,
-  authRequired: true,
-  uiAuthEnabled: true,
-  oidcAuthority: '',
-  oidcClientId: '',
-  oidcScopes: [] as string[],
-  oidcRedirectUri: '',
-  oidcPostLogoutRedirectUri: '',
+  authProvider: 'oidc' as const,
+  authSessionMode: 'cookie' as const,
+  oidcConfigured: true,
+  oidcAuthority: 'https://login.microsoftonline.com/example',
+  oidcClientId: 'spa-client-id',
+  oidcScopes: ['api://asset-allocation-api/user_impersonation'] as string[],
+  oidcRedirectUri: 'http://localhost:3000/auth/callback',
+  oidcPostLogoutRedirectUri: 'http://localhost:3000/auth/logout-complete',
   oidcAudience: [] as string[]
 }));
 
@@ -45,9 +43,7 @@ vi.mock('@/services/DataService', () => ({
 describe('AuthPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockConfig.authProvider = 'password';
-    mockConfig.authRequired = true;
-    mockConfig.uiAuthEnabled = true;
+    mockConfig.oidcConfigured = true;
     vi.mocked(DataService.getAuthSessionStatusWithMeta).mockImplementation(
       () =>
         new Promise((_, reject) => {
@@ -58,7 +54,7 @@ describe('AuthPage', () => {
     );
   });
 
-  it('shows password sign-in after the initial session probe returns 401', async () => {
+  it('shows the OIDC sign-in action after the initial session probe returns 401', async () => {
     render(
       <MemoryRouter initialEntries={['/login?returnTo=%2Fsystem-status']}>
         <AuthProvider>
@@ -67,7 +63,7 @@ describe('AuthPage', () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByLabelText('Shared password')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Continue to sign in' })).toBeInTheDocument();
     expect(DataService.getAuthSessionStatusWithMeta).toHaveBeenCalled();
   });
 });

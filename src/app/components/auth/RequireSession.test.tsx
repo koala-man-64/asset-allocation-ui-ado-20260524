@@ -9,8 +9,7 @@ import { DataService } from '@/services/DataService';
 
 const mockUseRealtime = vi.hoisted(() => vi.fn());
 const mockConfig = vi.hoisted(() => ({
-  authRequired: true,
-  oidcEnabled: true
+  oidcConfigured: true
 }));
 const mockAuth = vi.hoisted(() => ({
   ready: false
@@ -79,8 +78,7 @@ function renderProtectedRouteHarness() {
 
 describe('RequireSession', () => {
   beforeEach(() => {
-    mockConfig.authRequired = true;
-    mockConfig.oidcEnabled = true;
+    mockConfig.oidcConfigured = true;
     mockAuth.ready = false;
     mockUseRealtime.mockReset();
     vi.mocked(DataService.getAuthSessionStatusWithMeta).mockReset();
@@ -134,15 +132,16 @@ describe('RequireSession', () => {
     });
   });
 
-  it('does not start realtime auth recovery when auth is disabled', () => {
-    mockConfig.authRequired = false;
-    mockConfig.oidcEnabled = false;
+  it('redirects to login when the API session is missing after OIDC bootstrap is ready', async () => {
+    mockAuth.ready = true;
 
     renderRequireSession();
 
-    expect(screen.getByTestId('protected')).toBeInTheDocument();
-    expect(DataService.getAuthSessionStatusWithMeta).not.toHaveBeenCalled();
-    expect(mockUseRealtime).toHaveBeenCalledWith({ enabled: false });
+    await waitFor(() => {
+      expect(screen.getByTestId('login')).toBeInTheDocument();
+    });
+    expect(DataService.getAuthSessionStatusWithMeta).toHaveBeenCalledTimes(1);
+    expect(mockUseRealtime).not.toHaveBeenCalled();
   });
 
   it('does not render a new protected route until that route session check completes', async () => {

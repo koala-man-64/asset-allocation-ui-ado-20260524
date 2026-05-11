@@ -16,11 +16,9 @@ import {
 const mockUseRealtime = vi.hoisted(() => vi.fn());
 const mockConfig = vi.hoisted(() => ({
   apiBaseUrl: '/api',
-  authProvider: 'oidc' as 'password' | 'disabled' | 'oidc',
-  authSessionMode: 'cookie' as 'cookie' | 'bearer',
-  oidcEnabled: true,
-  authRequired: true,
-  uiAuthEnabled: true,
+  authProvider: 'oidc' as const,
+  authSessionMode: 'cookie' as const,
+  oidcConfigured: true,
   oidcAuthority: 'https://login.microsoftonline.com/example',
   oidcClientId: 'spa-client-id',
   oidcScopes: ['api://asset-allocation-api/user_impersonation'] as string[],
@@ -117,11 +115,8 @@ vi.mock('@/features/backtests/BacktestWorkspacePage', () => ({
 
 describe('App OIDC auth flow', () => {
   beforeEach(() => {
-    mockConfig.authProvider = 'oidc';
     mockConfig.authSessionMode = 'cookie';
-    mockConfig.oidcEnabled = true;
-    mockConfig.authRequired = true;
-    mockConfig.uiAuthEnabled = true;
+    mockConfig.oidcConfigured = true;
     mockAuth.enabled = true;
     mockAuth.ready = true;
     mockAuth.authenticated = false;
@@ -221,14 +216,14 @@ describe('App OIDC auth flow', () => {
     });
   });
 
-  it('renders a misconfiguration screen when the runtime auth provider is disabled', async () => {
-    mockConfig.authProvider = 'disabled';
+  it('renders a misconfiguration screen when OIDC bootstrap is incomplete', async () => {
+    mockConfig.oidcConfigured = false;
     window.history.pushState({}, 'Login', '/login');
 
     renderWithProviders(<App />);
 
     expect(await screen.findByText('Deployment auth misconfigured')).toBeInTheDocument();
-    expect(screen.getByText(/authProvider=disabled/i)).toBeInTheDocument();
+    expect(screen.getByText(/OIDC runtime configuration/i)).toBeInTheDocument();
   });
 
   it('renders protected content only after the API session probe succeeds', async () => {

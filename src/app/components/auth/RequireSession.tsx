@@ -23,7 +23,7 @@ function loginPath(returnTo: string): string {
 }
 
 function RealtimeEnabledContent({ children }: { children: ReactNode }) {
-  useRealtime({ enabled: config.authRequired });
+  useRealtime({ enabled: true });
   return <>{children}</>;
 }
 
@@ -32,24 +32,13 @@ export function RequireSession({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const route = useMemo(() => currentRoute(location), [location]);
-  const [state, setState] = useState<SessionState>(
-    config.authRequired ? 'checking' : 'allowed'
-  );
-  const [verifiedRoute, setVerifiedRoute] = useState<string | null>(
-    config.authRequired ? null : route
-  );
+  const [state, setState] = useState<SessionState>('checking');
+  const [verifiedRoute, setVerifiedRoute] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [retryToken, setRetryToken] = useState(0);
 
   useEffect(() => {
-    if (!config.authRequired) {
-      setState('allowed');
-      setVerifiedRoute(route);
-      setErrorMessage('');
-      return;
-    }
-
-    if (config.oidcEnabled && !auth.ready) {
+    if (config.oidcConfigured && !auth.ready) {
       setState('checking');
       setVerifiedRoute(null);
       setErrorMessage('');

@@ -92,8 +92,6 @@ SYNTHETIC_ENV_VALUES = {
     "CONTRACTS_REF": "main",
     "API_UPSTREAM": "example.internal.test",
     "API_UPSTREAM_SCHEME": "https",
-    "UI_AUTH_ENABLED": "true",
-    "UI_AUTH_PROVIDER": "oidc",
     "UI_ALLOWED_INGRESS_CIDRS": "203.0.113.10/32,198.51.100.0/24",
     "UI_OIDC_AUTHORITY": "https://login.microsoftonline.com/example-tenant",
     "UI_OIDC_CLIENT_ID": "example-client-id",
@@ -173,8 +171,6 @@ def test_ui_runtime_deploy_workflow_uses_repo_var_only() -> None:
     assert "imageDigest" in text
     assert '"API_UPSTREAM": "$(API_UPSTREAM)"' in text
     assert '"API_UPSTREAM_SCHEME": "$(API_UPSTREAM_SCHEME)"' in text
-    assert '"UI_AUTH_ENABLED": "$(UI_AUTH_ENABLED)"' in text
-    assert '"UI_AUTH_PROVIDER": "$(UI_AUTH_PROVIDER)"' in text
     assert '"UI_ALLOWED_INGRESS_CIDRS": "$(UI_ALLOWED_INGRESS_CIDRS)"' in text
     assert '"UI_OIDC_AUTHORITY": "$(UI_OIDC_AUTHORITY)"' in text
     assert '"UI_OIDC_CLIENT_ID": "$(UI_OIDC_CLIENT_ID)"' in text
@@ -209,8 +205,8 @@ def test_ui_manifest_carries_upstream_and_auth_runtime_env() -> None:
     assert 'value: "${API_UPSTREAM}"' in text
     assert "- name: API_UPSTREAM_SCHEME" in text
     assert 'value: "${API_UPSTREAM_SCHEME}"' in text
-    assert "- name: UI_AUTH_PROVIDER" in text
-    assert 'value: "${UI_AUTH_PROVIDER}"' in text
+    assert "- name: UI_AUTH_PROVIDER" not in text
+    assert 'value: "${UI_AUTH_PROVIDER}"' not in text
     assert "ipSecurityRestrictions:" in text
     assert "__UI_IP_SECURITY_RESTRICTIONS__" in text
     assert "- name: UI_OIDC_AUTHORITY" in text
@@ -280,8 +276,6 @@ def test_ui_runtime_deploy_workflow_verifies_ui_owned_runtime_contract() -> None
         repo_root() / "scripts" / "validate_deployed_ui_assets.py"
     ).read_text(encoding="utf-8")
     assert '"API_UPSTREAM_SCHEME": "$(API_UPSTREAM_SCHEME)"' in text
-    assert '"UI_AUTH_ENABLED": "$(UI_AUTH_ENABLED)"' in text
-    assert '"UI_AUTH_PROVIDER": "$(UI_AUTH_PROVIDER)"' in text
     assert '"UI_ALLOWED_INGRESS_CIDRS": "$(UI_ALLOWED_INGRESS_CIDRS)"' in text
     assert '"UI_OIDC_AUTHORITY": "$(UI_OIDC_AUTHORITY)"' in text
     assert '"UI_OIDC_CLIENT_ID": "$(UI_OIDC_CLIENT_ID)"' in text
@@ -291,8 +285,8 @@ def test_ui_runtime_deploy_workflow_verifies_ui_owned_runtime_contract() -> None
     assert 'expected_prefix="${acr_login_server}/asset-allocation-ui@sha256:"' in text
     assert 'test "${actual_image}" = "${image_digest}"' in text
     assert '--ui-origin "https://${fqdn}"' in text
-    assert '--ui-auth-enabled "${UI_AUTH_ENABLED}"' in text
-    assert '--ui-auth-provider "${UI_AUTH_PROVIDER}"' in text
+    assert "--ui-auth-enabled" not in text
+    assert "--ui-auth-provider" not in text
     assert text.count("--retry-attempts 18") >= 2
     assert text.count("--retry-delay-seconds 10") >= 2
     assert "https://${fqdn}/ui-config.js" in text
@@ -308,17 +302,17 @@ def test_ui_runtime_config_sources_publish_same_origin_api_bootstrap_and_auth_pr
     required_fragments = {
         "public/ui-config.js": [
             "apiBaseUrl: '/api'",
-            "authProvider: 'disabled'",
-            "authSessionMode: 'bearer'",
-            "uiAuthEnabled: 'false'",
-            "authRequired: 'false'",
+            "authProvider: 'oidc'",
+            "authSessionMode: 'cookie'",
+            "oidcScopes: []",
         ],
         "docker/write-ui-runtime-config.sh": [
             '"apiBaseUrl": "/api"',
-            '"authProvider": "${escaped_auth_provider}"',
-            '"authSessionMode": "${escaped_auth_session_mode}"',
-            "UI_AUTH_PROVIDER",
-            "resolved_auth_session_mode='cookie'",
+            '"authProvider": "oidc"',
+            '"authSessionMode": "cookie"',
+            "UI_OIDC_AUTHORITY is required",
+            "UI_OIDC_CLIENT_ID is required",
+            "UI_OIDC_SCOPES is required",
         ],
     }
     for relative_path, fragments in required_fragments.items():
@@ -414,7 +408,7 @@ def test_setup_env_dry_run_reports_sources_without_prompting(tmp_path: Path) -> 
     assert "prompt_required=" in stdout
     assert "# Preview (.env.local)" in stdout
     assert "VITE_API_PROXY_TARGET=" in stdout
-    assert "VITE_UI_AUTH_PROVIDER=oidc" in stdout
+    assert "VITE_UI_AUTH_PROVIDER=" not in stdout
     assert "VITE_OIDC_AUTHORITY=" in stdout
     assert "VITE_PROXY_CONFIG_JS=" not in stdout
 
@@ -446,8 +440,8 @@ def test_setup_env_writes_local_vite_env_file(tmp_path: Path) -> None:
     local_env_text = local_env_file.read_text(encoding="utf-8")
     assert "VITE_API_BASE_URL=/api" in local_env_text
     assert "VITE_API_PROXY_TARGET=https://example.internal.test" in local_env_text
-    assert "VITE_UI_AUTH_ENABLED=true" in local_env_text
-    assert "VITE_UI_AUTH_PROVIDER=oidc" in local_env_text
+    assert "VITE_UI_AUTH_ENABLED=" not in local_env_text
+    assert "VITE_UI_AUTH_PROVIDER=" not in local_env_text
     assert (
         "VITE_OIDC_AUTHORITY=https://login.microsoftonline.com/example-tenant"
         in local_env_text

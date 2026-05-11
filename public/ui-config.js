@@ -5,9 +5,8 @@
 
 window.__API_UI_CONFIG__ = {
   apiBaseUrl: '/api',
-  uiAuthEnabled: 'false',
-  authRequired: 'false',
-  authProvider: 'disabled',
-  authSessionMode: 'bearer',
-  oidcEnabled: 'false'
+  authProvider: 'oidc',
+  authSessionMode: 'cookie',
+  oidcScopes: [],
+  oidcAudience: []
 };

@@ -69,7 +69,6 @@ import {
   OrdersTable,
   PositionsTable
 } from '@/features/trade-desk/tradeDeskComponents';
-import { config } from '@/config';
 import {
   buildTradeDeskPath,
   buildTradeMonitorPath,
@@ -2810,7 +2809,7 @@ export function AccountOperationsPage() {
       const response = await DataService.getAuthSessionStatusWithMeta();
       return response.data;
     },
-    enabled: config.authRequired,
+    enabled: true,
     retry: false,
     staleTime: 30000
   });
@@ -3111,12 +3110,13 @@ export function AccountOperationsPage() {
   const hasActiveFilters =
     searchTerm.trim() || brokerFilter !== 'all' || statusFilter !== 'all' || scopeFilter !== 'all';
   const selectedConfiguration = configurationQuery.data ?? detailQuery.data?.configuration ?? null;
-  const hasAccountPolicyWriteRole =
-    !config.authRequired ||
-    hasGrantedRole(authSessionQuery.data?.grantedRoles, ACCOUNT_POLICY_WRITE_ROLE);
+  const hasAccountPolicyWriteRole = hasGrantedRole(
+    authSessionQuery.data?.grantedRoles,
+    ACCOUNT_POLICY_WRITE_ROLE
+  );
   const accountPolicyWriteRoleMissing =
-    config.authRequired && authSessionQuery.isSuccess && !hasAccountPolicyWriteRole;
-  const accountPolicyWriteRoleChecking = config.authRequired && authSessionQuery.isLoading;
+    authSessionQuery.isSuccess && !hasAccountPolicyWriteRole;
+  const accountPolicyWriteRoleChecking = authSessionQuery.isLoading;
   const addAccountDisabledReason = accountPolicyWriteRoleMissing
     ? ACCOUNT_POLICY_WRITE_REQUIRED_MESSAGE
     : accountPolicyWriteRoleChecking

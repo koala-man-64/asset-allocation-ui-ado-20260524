@@ -15,7 +15,7 @@ let oidcClientReady: Promise<PublicClientApplication> | null = null;
 
 function assertOidcConfigured(): void {
   if (
-    !config.oidcEnabled ||
+    !config.oidcConfigured ||
     !config.oidcAuthority ||
     !config.oidcClientId ||
     !config.oidcRedirectUri ||

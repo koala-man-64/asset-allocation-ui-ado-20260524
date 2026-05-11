@@ -631,7 +631,8 @@ def main(argv: list[str] | None = None) -> int:
                     "apiBaseUrl": config.get("apiBaseUrl"),
                     "authProvider": config.get("authProvider"),
                     "authSessionMode": config.get("authSessionMode"),
-                    "oidcEnabled": config.get("oidcEnabled"),
+                    "oidcAuthorityPresent": bool(config.get("oidcAuthority")),
+                    "oidcClientIdPresent": bool(config.get("oidcClientId")),
                     "oidcScopesPresent": bool(config.get("oidcScopes")),
                 },
             )

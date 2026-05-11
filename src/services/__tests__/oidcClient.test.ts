@@ -5,16 +5,14 @@ const loginRedirectMock = vi.hoisted(() => vi.fn());
 
 const mockConfig = vi.hoisted(() => ({
   authProvider: 'oidc' as const,
-  authRequired: true,
   authSessionMode: 'cookie' as const,
   oidcAudience: [] as string[],
   oidcAuthority: 'https://login.microsoftonline.com/example',
   oidcClientId: 'spa-client-id',
-  oidcEnabled: true,
+  oidcConfigured: true,
   oidcPostLogoutRedirectUri: 'http://localhost:3000/auth/logout-complete',
   oidcRedirectUri: 'http://localhost:3000/auth/callback',
-  oidcScopes: ['api://asset-allocation-api/user_impersonation'],
-  uiAuthEnabled: true
+  oidcScopes: ['api://asset-allocation-api/user_impersonation']
 }));
 
 vi.mock('@/config', () => ({
