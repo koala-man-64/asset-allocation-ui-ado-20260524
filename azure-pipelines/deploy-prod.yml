@@ -7,12 +7,14 @@ resources:
   pipelines:
     - pipeline: uiRelease
       source: asset-allocation-ui-release
+      branch: main
       trigger:
         branches:
           include:
             - main
     - pipeline: controlPlaneDeploy
       source: asset-allocation-control-plane-deploy-prod
+      branch: main
       trigger: none
 
 pool:

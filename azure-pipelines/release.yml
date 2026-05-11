@@ -7,6 +7,7 @@ resources:
   pipelines:
     - pipeline: uiCi
       source: asset-allocation-ui-ci
+      branch: main
       trigger:
         branches:
           include:
