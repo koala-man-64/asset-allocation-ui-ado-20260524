@@ -1048,20 +1048,28 @@ describe('AccountOperationsPage', () => {
     });
   });
 
-  it('renders the board summary and sorts the board by exception priority', async () => {
+  it('renders normalized board summary metrics and sorts the board by exception priority', async () => {
+    const user = userEvent.setup();
     renderWithProviders(<AccountOperationsPage />);
 
     expect(await screen.findByText(/account board/i)).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Account Operations' })
     ).toBeInTheDocument();
-    expect(screen.getByText('Configured Accounts')).toBeInTheDocument();
-    expect(screen.getAllByText('Trade Ready').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Needs Action').length).toBeGreaterThan(0);
-    expect(screen.getByText('$960,000')).toBeInTheDocument();
-    expect(
-      screen.getByText(/1 currently connected in the visible account set/i)
-    ).toBeInTheDocument();
+    const summary = await screen.findByTestId('account-summary-panel');
+    expect(within(summary).getByText('Visible Accounts')).toBeInTheDocument();
+    expect(within(summary).getByText('3/3')).toBeInTheDocument();
+    expect(within(summary).getByText(/3 configured, 0 trade-monitor only/i)).toBeInTheDocument();
+    expect(within(summary).getAllByText('Trade Ready').length).toBeGreaterThan(0);
+    expect(within(summary).getAllByText('1').length).toBeGreaterThan(0);
+    expect(within(summary).getByText('Needs Action')).toBeInTheDocument();
+    expect(within(summary).getAllByText('2').length).toBeGreaterThan(0);
+    expect(within(summary).getByText('$960,000')).toBeInTheDocument();
+    expect(within(summary).getByText('Net Exposure')).toBeInTheDocument();
+    expect(within(summary).getByText('$737,000')).toBeInTheDocument();
+    expect(within(summary).getByText(/Gross \$1,090,000 across 3 accounts/i)).toBeInTheDocument();
+    expect(within(summary).getByText('Sync Health')).toBeInTheDocument();
+    expect(within(summary).getByText('1/3')).toBeInTheDocument();
 
     const cardIds = Array.from(
       document.querySelectorAll<HTMLElement>('[data-testid^="account-card-"]')
@@ -1072,6 +1080,16 @@ describe('AccountOperationsPage', () => {
       'account-card-acct-etrade-1',
       'account-card-acct-alpaca-1'
     ]);
+
+    await user.type(screen.getByLabelText('Account search'), 'alpaca');
+
+    await waitFor(() => {
+      const filteredSummary = screen.getByTestId('account-summary-panel');
+      expect(within(filteredSummary).getByText('1/3')).toBeInTheDocument();
+      expect(within(filteredSummary).getByText('$550,000')).toBeInTheDocument();
+      expect(within(filteredSummary).getByText('$360,000')).toBeInTheDocument();
+      expect(within(filteredSummary).getByText(/Visible filtered accounts/i)).toBeInTheDocument();
+    });
   });
 
   it('renders board-header search and scope controls that filter the account queue', async () => {
@@ -1385,6 +1403,21 @@ describe('AccountOperationsPage', () => {
       expect(refreshButton).toBeDisabled();
       expect(refreshButton).toHaveAttribute('title', 'Refresh is not supported for this account.');
     });
+  });
+
+  it('shows truthful loading before rendering summary metrics', async () => {
+    const deferred = createDeferred<BrokerAccountListResponse>();
+    vi.mocked(accountOperationsApi.listAccounts).mockReturnValue(deferred.promise);
+
+    renderWithProviders(<AccountOperationsPage />);
+
+    expect(await screen.findByText(/loading account operations board/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('account-summary-panel')).not.toBeInTheDocument();
+
+    deferred.resolve(listResponse);
+
+    expect(await screen.findByTestId('account-summary-panel')).toBeInTheDocument();
+    expect(await screen.findByText(/account board/i)).toBeInTheDocument();
   });
 
   it('removes a configured account after typed confirmation and an operator reason', async () => {
@@ -1706,7 +1739,26 @@ describe('AccountOperationsPage', () => {
 
     renderWithProviders(<AccountOperationsPage />);
 
+    const summary = await screen.findByTestId('account-summary-panel');
+    expect(within(summary).getAllByText('0/0').length).toBeGreaterThan(0);
+    expect(within(summary).getAllByText('n/a').length).toBeGreaterThan(0);
     expect(await screen.findByText(/no configured accounts/i)).toBeInTheDocument();
+  });
+
+  it('keeps broker-derived summary visible when trade monitor data is unavailable', async () => {
+    vi.mocked(tradeDeskApi.listAccounts).mockRejectedValue(new Error('trade monitor failed'));
+
+    renderWithProviders(<AccountOperationsPage />);
+
+    const summary = await screen.findByTestId('account-summary-panel');
+    expect(within(summary).getByText('$960,000')).toBeInTheDocument();
+    expect(within(summary).getByText('n/a')).toBeInTheDocument();
+    expect(
+      within(summary).getByText(/trade monitor exposure data is unavailable/i)
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/trade monitor snapshot is unavailable/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/trade monitor unavailable/i).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('account-card-acct-schwab-1')).toBeInTheDocument();
   });
 
   it('populates existing trade accounts when broker account rows are missing', async () => {
@@ -1722,6 +1774,11 @@ describe('AccountOperationsPage', () => {
     expect(screen.getByTestId('account-card-acct-schwab-1')).toBeInTheDocument();
     expect(screen.queryByText(/no configured accounts/i)).not.toBeInTheDocument();
     expect(accountOperationsApi.onboardAccount).not.toHaveBeenCalled();
+    const summary = await screen.findByTestId('account-summary-panel');
+    expect(within(summary).getByText('3/3')).toBeInTheDocument();
+    expect(within(summary).getByText(/0 configured, 3 trade-monitor only/i)).toBeInTheDocument();
+    expect(within(summary).getByText('$960,000')).toBeInTheDocument();
+    expect(within(summary).getByText('$737,000')).toBeInTheDocument();
 
     const tradeOnlyRemoveButton = within(
       screen.getByTestId('account-card-acct-schwab-1')
@@ -1876,6 +1933,10 @@ describe('AccountOperationsPage', () => {
       'title',
       expect.stringContaining('Remove Account requires AssetAllocation.AccountPolicy.Write')
     );
+    const summary = await screen.findByTestId('account-summary-panel');
+    expect(
+      within(summary).getByText(/Account policy writes disabled for this session/i)
+    ).toBeInTheDocument();
 
     await user.click(addAccountButton);
 
@@ -2028,6 +2089,7 @@ describe('AccountOperationsPage', () => {
 
     expect(await screen.findByText(/account operations unavailable/i)).toBeInTheDocument();
     expect(screen.getByText(/api error: 404 - not found/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('account-summary-panel')).not.toBeInTheDocument();
   });
 
   it('keeps the board visible when the selected account detail request fails', async () => {

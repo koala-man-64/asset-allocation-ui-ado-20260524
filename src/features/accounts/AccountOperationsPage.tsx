@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Cable, CheckCircle2, Plus, Search, ShieldAlert, Trash2, Wallet } from 'lucide-react';
+import { Cable, Plus, Search, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { PageLoader } from '@/app/components/common/PageLoader';
-import { StatCard } from '@/app/components/common/StatCard';
 import { StatePanel } from '@/app/components/common/StatePanel';
 import { useConfirmAction } from '@/app/components/common/ConfirmActionDialog';
 import { Badge } from '@/app/components/ui/badge';
@@ -36,6 +35,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { Textarea } from '@/app/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/app/components/ui/toggle-group';
+import { AccountsSummaryPanel } from '@/features/accounts/components/AccountsSummaryPanel';
 import { AccountConfigurationPanel } from '@/features/accounts/components/AccountConfigurationPanel';
 import {
   accountMatchesBoardFilters,
@@ -49,6 +49,7 @@ import type {
   AccountStatusFilter,
   BrokerFilter
 } from '@/features/accounts/lib/accountMonitoring';
+import { buildAccountSummaryMetrics } from '@/features/accounts/lib/accountSummary';
 import {
   accountAssignmentDetail,
   accountAssignmentTitle,
@@ -551,7 +552,8 @@ function getAccountRemovalAvailability({
   if (!configuredAccountIds.has(account.accountId)) {
     return {
       allowed: false,
-      reason: 'This account is only visible from trade monitoring; no configured broker account row can be removed.'
+      reason:
+        'This account is only visible from trade monitoring; no configured broker account row can be removed.'
     };
   }
 
@@ -3091,27 +3093,13 @@ export function AccountOperationsPage() {
     }
   });
 
-  const displayedAccounts = sortedSnapshots.map((snapshot) => snapshot.account);
-  const connectedAccounts = displayedAccounts.filter(
-    (account) => account.connectionHealth.connectionState === 'connected'
-  ).length;
-  const tradeReadyAccounts = sortedSnapshots.filter(
-    ({ account, tradeAccount }) =>
-      account.tradeReadiness === 'ready' && (!tradeAccount || tradeAccount.readiness === 'ready')
-  ).length;
-  const needsActionAccounts = sortedSnapshots.filter(({ account, tradeAccount }) => {
-    return (
-      account.overallStatus !== 'healthy' ||
-      account.tradeReadiness !== 'ready' ||
-      tradeAccount?.readiness !== 'ready' ||
-      Boolean(tradeAccount?.killSwitchActive) ||
-      Boolean(tradeAccount?.capabilities.readOnly) ||
-      (tradeAccount?.unresolvedAlertCount ?? 0) > 0
-    );
-  }).length;
-  const aggregateBuyingPower = displayedAccounts.reduce(
-    (total, account) => total + account.buyingPower,
-    0
+  const summaryMetrics = useMemo(
+    () =>
+      buildAccountSummaryMetrics(sortedSnapshots, {
+        configuredAccountIds: configuredBrokerAccountIds,
+        totalAccountCount: accounts.length
+      }),
+    [accounts.length, configuredBrokerAccountIds, sortedSnapshots]
   );
   const actionMutationBusy =
     reconnectMutation.isPending ||
@@ -3327,35 +3315,13 @@ export function AccountOperationsPage() {
         <h1 className="page-title">Account Operations</h1>
       </header>
 
-      <section
-        aria-label="Account operations summary"
-        className="grid gap-3 md:grid-cols-2 xl:grid-cols-4"
-      >
-        <StatCard
-          label="Configured Accounts"
-          value={`${displayedAccounts.length}/${accounts.length}`}
-          detail={`${connectedAccounts} currently connected in the visible account set.`}
-          icon={<Cable className="h-4 w-4 text-mcm-teal" />}
-        />
-        <StatCard
-          label="Trade Ready"
-          value={String(tradeReadyAccounts)}
-          detail="Visible accounts currently clear for broker and trade readiness."
-          icon={<CheckCircle2 className="h-4 w-4 text-mcm-teal" />}
-        />
-        <StatCard
-          label="Needs Action"
-          value={String(needsActionAccounts)}
-          detail="Visible accounts carrying warnings, stale sync, blocked trade state, or read-only controls."
-          icon={<ShieldAlert className="h-4 w-4 text-mcm-rust" />}
-        />
-        <StatCard
-          label="Buying Power"
-          value={formatCurrency(aggregateBuyingPower)}
-          detail="Visible board-level buying power across configured accounts."
-          icon={<Wallet className="h-4 w-4 text-mcm-olive" />}
-        />
-      </section>
+      <AccountsSummaryPanel
+        summary={summaryMetrics}
+        hasActiveFilters={Boolean(hasActiveFilters)}
+        tradeDataUnavailable={Boolean(tradeAccountsQuery.error)}
+        writeRoleUnavailable={accountPolicyWriteRoleMissing}
+        writeRoleChecking={accountPolicyWriteRoleChecking}
+      />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section aria-label="Account board" className="mcm-panel min-h-[760px] overflow-hidden">

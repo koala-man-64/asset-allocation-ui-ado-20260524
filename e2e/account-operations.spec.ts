@@ -58,6 +58,47 @@ async function expectScopeControlsToFit(page: Page) {
   }
 }
 
+async function expectSummaryCardsToFit(page: Page) {
+  const summary = page.getByTestId('account-summary-panel');
+  const cards = summary.locator(':scope > div');
+  await expect(cards).toHaveCount(6);
+
+  const boxes = await cards.evaluateAll((items) =>
+    items.map((item) => {
+      const rect = item.getBoundingClientRect();
+
+      return {
+        bottom: rect.bottom,
+        clientWidth: item.clientWidth,
+        left: rect.left,
+        right: rect.right,
+        scrollWidth: item.scrollWidth,
+        text: item.textContent?.trim() ?? '',
+        top: rect.top
+      };
+    })
+  );
+
+  for (const box of boxes) {
+    expect(
+      box.scrollWidth,
+      `${box.text} summary card should fit inside its panel`
+    ).toBeLessThanOrEqual(box.clientWidth + 1);
+  }
+
+  for (const [index, box] of boxes.entries()) {
+    for (const next of boxes.slice(index + 1)) {
+      const verticallyOverlaps = box.top < next.bottom && next.top < box.bottom;
+      const horizontallyOverlaps = box.left < next.right && next.left < box.right;
+
+      expect(
+        verticallyOverlaps && horizontallyOverlaps,
+        `${box.text} and ${next.text} summary cards should not overlap`
+      ).toBe(false);
+    }
+  }
+}
+
 test.beforeEach(async ({ page }) => {
   await registerUiApiMocks(page);
 });
@@ -73,11 +114,22 @@ test('account operations loads broker accounts without unavailable fallback', as
   const response = await accountListResponse;
 
   expect(response.status()).toBe(200);
+  const summary = page.getByTestId('account-summary-panel');
+  await expect(summary.getByText('Visible Accounts', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Buying Power', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Net Exposure', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Sync Health', { exact: true })).toBeVisible();
+  await expect(summary.getByText('2/2', { exact: true })).toBeVisible();
+  await expect(summary.getByText('$350,000', { exact: true })).toBeVisible();
+  await expect(summary.getByText('$63,000', { exact: true })).toBeVisible();
+  await expect(summary.getByText(/Gross \$82,000 across 2 accounts/i)).toBeVisible();
+  await expect(summary.getByText('1/2', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Account Board' })).toBeVisible();
   await expect(page.getByTestId('account-card-acct-paper')).toBeVisible();
   await expect(page.getByTestId('account-card-acct-live')).toBeVisible();
   await expect(page.getByTestId('account-card-acct-live')).toContainText('reconnect_required');
   await expect(page.getByText('Account Operations Unavailable')).toHaveCount(0);
+  await expectSummaryCardsToFit(page);
   await expectScopeControlsToFit(page);
 
   const boardBox = await page.getByRole('region', { name: 'Account board' }).boundingBox();
@@ -216,6 +268,7 @@ test('account operations mobile viewports do not introduce horizontal overflow',
     await page.setViewportSize(viewport);
     await page.goto('/accounts');
     await expect(page.getByRole('heading', { name: 'Account Board' })).toBeVisible();
+    await expectSummaryCardsToFit(page);
     await expectScopeControlsToFit(page);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth
