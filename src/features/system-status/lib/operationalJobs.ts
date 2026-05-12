@@ -14,6 +14,7 @@ export const OPERATIONAL_JOB_CATEGORIES = [
   'ranking',
   'regime',
   'intraday-monitoring',
+  'broker-connectivity',
   'results-reconciliation',
   'symbol-cleanup',
   'other-operational'
@@ -21,6 +22,7 @@ export const OPERATIONAL_JOB_CATEGORIES = [
 
 export type OperationalJobCategory = (typeof OPERATIONAL_JOB_CATEGORIES)[number];
 export type JobCategory = 'domain-data' | OperationalJobCategory;
+export type OperationalJobControlKind = 'container-app-job' | 'container-app';
 
 export interface OperationalJobTarget {
   name: string;
@@ -36,6 +38,7 @@ export interface OperationalJobTarget {
   triggeredBy?: string | null;
   jobUrl?: string | null;
   signals?: ResourceSignal[] | null;
+  controlKind?: OperationalJobControlKind;
 }
 
 export const OPERATIONAL_JOB_CATEGORY_LABELS: Record<OperationalJobCategory, string> = {
@@ -43,6 +46,7 @@ export const OPERATIONAL_JOB_CATEGORY_LABELS: Record<OperationalJobCategory, str
   ranking: 'Rankings',
   regime: 'Regime',
   'intraday-monitoring': 'Intraday Monitoring',
+  'broker-connectivity': 'Broker Connectivity',
   'results-reconciliation': 'Results Reconciliation',
   'symbol-cleanup': 'Symbol Cleanup',
   'other-operational': 'Other Ops'
@@ -53,15 +57,20 @@ const CATEGORY_ORDER: Record<OperationalJobCategory, number> = {
   ranking: 1,
   regime: 2,
   'intraday-monitoring': 3,
-  'results-reconciliation': 4,
-  'symbol-cleanup': 5,
-  'other-operational': 6
+  'broker-connectivity': 4,
+  'results-reconciliation': 5,
+  'symbol-cleanup': 6,
+  'other-operational': 7
 };
 
 export interface ExpectedOperationalJob {
   name: string;
   category: OperationalJobCategory;
+  controlKind?: OperationalJobControlKind;
 }
+
+export const BROKER_CONNECTION_MAINTAINER_JOB_NAME =
+  'asset-allocation-broker-connection-maintainer';
 
 export const EXPECTED_OPERATIONAL_JOBS = [
   {
@@ -75,6 +84,11 @@ export const EXPECTED_OPERATIONAL_JOBS = [
   {
     name: 'intraday-market-refresh-job',
     category: 'intraday-monitoring'
+  },
+  {
+    name: BROKER_CONNECTION_MAINTAINER_JOB_NAME,
+    category: 'broker-connectivity',
+    controlKind: 'container-app'
   },
   {
     name: 'platinum-rankings-job',
@@ -112,6 +126,27 @@ export function getExpectedOperationalJobCategory(
 
 export function isExpectedOperationalJobName(jobName?: string | null): boolean {
   return getExpectedOperationalJobCategory(jobName) !== null;
+}
+
+export function isBrokerConnectionMaintainerName(jobName?: string | null): boolean {
+  const text = normalizeClassifierText(jobName);
+  return text.includes('broker-connection-maintainer');
+}
+
+function controlKindFromResourceType(
+  resourceType?: string | null
+): OperationalJobControlKind | null {
+  const normalized = String(resourceType || '')
+    .trim()
+    .toLowerCase();
+
+  if (normalized === 'microsoft.app/containerapps') {
+    return 'container-app';
+  }
+  if (normalized === 'microsoft.app/jobs') {
+    return 'container-app-job';
+  }
+  return null;
 }
 
 function normalizeClassifierText(value?: string | null): string {
@@ -158,6 +193,12 @@ export function classifyJobCategory(input: {
     return expectedCategory;
   }
 
+  const text = normalizeClassifierText(input.jobName);
+
+  if (isBrokerConnectionMaintainerName(text)) {
+    return 'broker-connectivity';
+  }
+
   if (key && input.domainJobKeys?.has(key)) {
     return 'domain-data';
   }
@@ -165,8 +206,6 @@ export function classifyJobCategory(input: {
   if (hasJobType(input.jobType, 'backtest')) {
     return 'backtest';
   }
-
-  const text = normalizeClassifierText(input.jobName);
 
   if (/(^|-)backtests?(-|$)/.test(text) || text.includes('strategy-backtest')) {
     return 'backtest';
@@ -276,7 +315,8 @@ function buildConfiguredJobTarget(
     recordsProcessed: null,
     triggeredBy: null,
     jobUrl: jobUrl || null,
-    signals: null
+    signals: null,
+    controlKind: job.controlKind || 'container-app-job'
   };
 }
 
@@ -348,6 +388,10 @@ export function buildOperationalJobTargets({
     });
     if (category === 'domain-data') continue;
     const existing = targets.get(key);
+    const controlKind =
+      controlKindFromResourceType(resource.resourceType) ||
+      existing?.controlKind ||
+      (category === 'broker-connectivity' ? 'container-app' : 'container-app-job');
 
     targets.set(key, {
       name,
@@ -362,7 +406,8 @@ export function buildOperationalJobTargets({
       recordsProcessed: run?.recordsProcessed ?? null,
       triggeredBy: run?.triggeredBy ?? null,
       jobUrl: resource.azureId || existing?.jobUrl || operationalJobUrlsByKey.get(key) || null,
-      signals: resource.signals || null
+      signals: resource.signals || null,
+      controlKind
     });
   }
 
@@ -387,7 +432,10 @@ export function buildOperationalJobTargets({
         category,
         categoryLabel: OPERATIONAL_JOB_CATEGORY_LABELS[category],
         runningState: statusEntry.runningState || jobStates[key] || existing.runningState || null,
-        recentStatus: statusEntry.status ?? run.status ?? existing.recentStatus ?? null
+        recentStatus: statusEntry.status ?? run.status ?? existing.recentStatus ?? null,
+        controlKind:
+          existing.controlKind ||
+          (category === 'broker-connectivity' ? 'container-app' : 'container-app-job')
       });
       continue;
     }
@@ -405,7 +453,8 @@ export function buildOperationalJobTargets({
       recordsProcessed: run.recordsProcessed ?? null,
       triggeredBy: run.triggeredBy || null,
       jobUrl: operationalJobUrlsByKey.get(key) || null,
-      signals: null
+      signals: null,
+      controlKind: category === 'broker-connectivity' ? 'container-app' : 'container-app-job'
     });
   }
 

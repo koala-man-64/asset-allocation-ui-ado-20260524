@@ -4,7 +4,9 @@ import {
   buildDomainJobKeySet,
   buildOperationalJobTargets,
   classifyJobCategory,
+  BROKER_CONNECTION_MAINTAINER_JOB_NAME,
   EXPECTED_OPERATIONAL_JOBS,
+  isBrokerConnectionMaintainerName,
   isExpectedOperationalJobName
 } from '@/features/system-status/lib/operationalJobs';
 import type { ManagedContainerJob } from '@/features/system-status/types';
@@ -16,6 +18,8 @@ const GOLD_REGIME_JOB_AZURE_ID =
   '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/gold-regime-job';
 const GOLD_REGIME_JOB_PORTAL_URL =
   'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/gold-regime-job/overview';
+const BROKER_MAINTAINER_AZURE_ID =
+  '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-broker-connection-maintainer';
 
 const DATA_LAYERS: DataLayer[] = [
   {
@@ -172,6 +176,11 @@ describe('operational job classification', () => {
           category: 'intraday-monitoring'
         }),
         expect.objectContaining({
+          name: BROKER_CONNECTION_MAINTAINER_JOB_NAME,
+          category: 'broker-connectivity',
+          controlKind: 'container-app'
+        }),
+        expect.objectContaining({
           name: 'platinum-rankings-job',
           category: 'ranking'
         }),
@@ -276,6 +285,13 @@ describe('operational job classification', () => {
     expect(classifyJobCategory({ jobName: 'aca-job-symbol-cleanup', domainJobKeys })).toBe(
       'symbol-cleanup'
     );
+    expect(classifyJobCategory({ jobName: BROKER_CONNECTION_MAINTAINER_JOB_NAME })).toBe(
+      'broker-connectivity'
+    );
+    expect(classifyJobCategory({ jobName: 'prod-broker-connection-maintainer' })).toBe(
+      'broker-connectivity'
+    );
+    expect(isBrokerConnectionMaintainerName('prod-broker-connection-maintainer')).toBe(true);
     expect(classifyJobCategory({ jobName: 'aca-job-cache-maintenance', domainJobKeys })).toBe(
       'other-operational'
     );
@@ -418,6 +434,48 @@ describe('operational job classification', () => {
             expect.objectContaining({
               name: 'CpuUsage',
               value: 52
+            })
+          ])
+        })
+      ])
+    );
+  });
+
+  it('hydrates the broker maintainer from Container App telemetry without making it runnable', () => {
+    const targets = buildOperationalJobTargets({
+      managedContainerJobs: [
+        {
+          name: BROKER_CONNECTION_MAINTAINER_JOB_NAME,
+          resourceType: 'Microsoft.App/containerApps',
+          azureId: BROKER_MAINTAINER_AZURE_ID,
+          runningState: 'Running',
+          lastModifiedAt: '2026-04-18T14:35:00Z',
+          signals: [
+            {
+              name: 'ReplicaCount',
+              value: 1,
+              unit: 'Count',
+              timestamp: '2026-04-18T14:35:00Z',
+              status: 'healthy',
+              source: 'metrics'
+            }
+          ]
+        }
+      ]
+    });
+
+    expect(targets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: BROKER_CONNECTION_MAINTAINER_JOB_NAME,
+          category: 'broker-connectivity',
+          controlKind: 'container-app',
+          runningState: 'Running',
+          jobUrl: BROKER_MAINTAINER_AZURE_ID,
+          signals: expect.arrayContaining([
+            expect.objectContaining({
+              name: 'ReplicaCount',
+              value: 1
             })
           ])
         })

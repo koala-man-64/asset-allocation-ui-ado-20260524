@@ -14,6 +14,10 @@ const BACKTEST_JOB_AZURE_ID =
   '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner';
 const BACKTEST_JOB_AZURE_URL =
   'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner/overview';
+const BROKER_MAINTAINER_AZURE_ID =
+  '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-broker-connection-maintainer';
+const BROKER_MAINTAINER_AZURE_URL =
+  'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-broker-connection-maintainer';
 
 vi.mock('@/hooks/useJobTrigger', () => ({
   useJobTrigger: () => ({
@@ -158,6 +162,45 @@ describe('OperationalJobMonitorPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop aca-job-backtest-runner' }));
     expect(setJobSuspendedSpy).toHaveBeenCalledWith('aca-job-backtest-runner', true);
+  });
+
+  it('shows the broker maintainer as a long-running Container App without job controls', () => {
+    renderWithProviders(
+      <OperationalJobMonitorPanel
+        jobs={[
+          {
+            name: 'asset-allocation-broker-connection-maintainer',
+            label: 'asset-allocation-broker-connection-maintainer',
+            category: 'broker-connectivity',
+            categoryLabel: 'Broker Connectivity',
+            runningState: 'Running',
+            recentStatus: null,
+            jobUrl: BROKER_MAINTAINER_AZURE_ID,
+            controlKind: 'container-app'
+          }
+        ]}
+      />
+    );
+
+    const row = screen.getByRole('row', {
+      name: /asset-allocation-broker-connection-maintainer/i
+    });
+    expect(within(row).getByText('Broker Connectivity')).toBeInTheDocument();
+    expect(within(row).getByText('Managed Container App')).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', {
+        name: 'Open asset-allocation-broker-connection-maintainer in Azure'
+      })
+    ).toHaveAttribute('href', BROKER_MAINTAINER_AZURE_URL);
+
+    const control = screen.getByRole('button', {
+      name: 'No run control for asset-allocation-broker-connection-maintainer'
+    });
+    expect(control).toBeDisabled();
+    fireEvent.click(control);
+
+    expect(triggerJobSpy).not.toHaveBeenCalled();
+    expect(setJobSuspendedSpy).not.toHaveBeenCalled();
   });
 
   it('stops a live running managed job even when the latest execution is failed', () => {

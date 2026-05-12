@@ -61,6 +61,8 @@ vi.mock('@/features/system-status/components/OperationalJobMonitorPanel', () => 
 
 const BACKTEST_JOB_AZURE_ID =
   '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner';
+const BROKER_MAINTAINER_AZURE_ID =
+  '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-broker-connection-maintainer';
 
 function buildSystemStatusView(
   overrides: Partial<SystemStatusViewResponse> = {}
@@ -1318,6 +1320,82 @@ describe('SystemStatusPage', () => {
     const jobStreamNames = jobStreamProps.jobs.map((job) => job.name);
     expect(jobStreamNames).toEqual(
       expect.arrayContaining(['gold-regime-job', 'platinum-rankings-job', 'results-reconcile-job'])
+    );
+  });
+
+  it('routes the broker maintainer Container App to the operational panel only', async () => {
+    const payload = buildSystemStatusView();
+    vi.mocked(DataService.getSystemStatusView).mockResolvedValue(
+      buildSystemStatusView({
+        systemHealth: {
+          ...payload.systemHealth,
+          resources: [
+            ...(payload.systemHealth.resources || []),
+            {
+              name: 'asset-allocation-broker-connection-maintainer',
+              resourceType: 'Microsoft.App/containerApps',
+              status: 'healthy',
+              lastChecked: MOCK_RUN_TIMESTAMPS.latest,
+              runningState: 'Running',
+              lastModifiedAt: MOCK_RUN_TIMESTAMPS.latest,
+              azureId: BROKER_MAINTAINER_AZURE_ID,
+              signals: [
+                {
+                  name: 'ReplicaCount',
+                  value: 1,
+                  unit: 'Count',
+                  timestamp: MOCK_RUN_TIMESTAMPS.latest,
+                  status: 'healthy',
+                  source: 'metrics'
+                }
+              ]
+            }
+          ]
+        }
+      })
+    );
+
+    renderWithProviders(<SystemStatusPage />);
+
+    await waitFor(() => {
+      expect(domainLayerCoverageSpy).toHaveBeenCalled();
+      expect(operationalJobSpy).toHaveBeenCalled();
+      expect(jobLogStreamSpy).toHaveBeenCalled();
+    });
+
+    const operationalProps = operationalJobSpy.mock.calls.at(-1)?.[0] as {
+      jobs: Array<{
+        category: string;
+        controlKind?: string;
+        jobUrl?: string | null;
+        name: string;
+        runningState?: string | null;
+      }>;
+    };
+    expect(operationalProps.jobs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'asset-allocation-broker-connection-maintainer',
+          category: 'broker-connectivity',
+          controlKind: 'container-app',
+          runningState: 'Running',
+          jobUrl: BROKER_MAINTAINER_AZURE_ID
+        })
+      ])
+    );
+
+    const coverageProps = domainLayerCoverageSpy.mock.calls.at(-1)?.[0] as {
+      managedContainerJobs: Array<{ name: string }>;
+    };
+    expect(coverageProps.managedContainerJobs.map((job) => job.name)).not.toContain(
+      'asset-allocation-broker-connection-maintainer'
+    );
+
+    const jobStreamProps = jobLogStreamSpy.mock.calls.at(-1)?.[0] as {
+      jobs: Array<{ name: string }>;
+    };
+    expect(jobStreamProps.jobs.map((job) => job.name)).not.toContain(
+      'asset-allocation-broker-connection-maintainer'
     );
   });
 

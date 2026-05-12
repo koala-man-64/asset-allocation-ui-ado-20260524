@@ -1,6 +1,7 @@
 import {
   Activity,
   ExternalLink,
+  KeyRound,
   Layers3,
   Loader2,
   Orbit,
@@ -28,6 +29,7 @@ import {
   formatRecordCount,
   formatTimestamp,
   getAzureJobPortalUrl,
+  getAzurePortalUrl,
   getStatusBadge,
   getStatusIcon
 } from '@/features/system-status/lib/SystemStatusHelpers';
@@ -44,6 +46,7 @@ const CATEGORY_ICON: Record<OperationalJobCategory, typeof Activity> = {
   ranking: Layers3,
   regime: Orbit,
   'intraday-monitoring': Activity,
+  'broker-connectivity': KeyRound,
   'results-reconciliation': RefreshCw,
   'symbol-cleanup': Workflow,
   'other-operational': Workflow
@@ -54,6 +57,7 @@ const CATEGORY_TONE: Record<OperationalJobCategory, string> = {
   ranking: 'border-mcm-mustard/55 bg-mcm-mustard/14 text-mcm-walnut',
   regime: 'border-mcm-olive/45 bg-mcm-olive/10 text-mcm-olive',
   'intraday-monitoring': 'border-mcm-teal/45 bg-mcm-teal/10 text-mcm-walnut',
+  'broker-connectivity': 'border-sky-500/35 bg-sky-100/70 text-sky-950',
   'results-reconciliation': 'border-mcm-mustard/55 bg-mcm-mustard/12 text-mcm-walnut',
   'symbol-cleanup': 'border-destructive/35 bg-destructive/10 text-destructive',
   'other-operational': 'border-mcm-walnut/25 bg-mcm-paper text-mcm-walnut'
@@ -117,8 +121,8 @@ export function OperationalJobMonitorPanel({
               Operational Workflows and Control Jobs
             </h2>
             <p className="max-w-3xl text-sm text-muted-foreground">
-              Backtest, ranking, regime, intraday, reconciliation, and cleanup jobs stay isolated
-              here so ingestion health remains readable in the medallion matrix.
+              Backtest, ranking, regime, intraday, broker auth, reconciliation, and cleanup jobs
+              stay isolated here so ingestion health remains readable in the medallion matrix.
             </p>
           </div>
           <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefreshing}>
@@ -157,12 +161,18 @@ export function OperationalJobMonitorPanel({
                 {jobs.map((job) => {
                   const status = effectiveJobStatus(job.recentStatus, job.runningState);
                   const isRunning = status === 'running';
+                  const isContainerApp = job.controlKind === 'container-app';
                   const isBusy =
                     triggeringJob === job.name ||
                     (jobControl?.jobName === job.name &&
                       (jobControl.action === 'stop' || jobControl.action === 'suspend'));
-                  const controlsDisabled = Boolean(triggeringJob) || Boolean(jobControl);
-                  const jobPortalUrl = getAzureJobPortalUrl(job.jobUrl);
+                  const controlsDisabled =
+                    isContainerApp || Boolean(triggeringJob) || Boolean(jobControl);
+                  const jobPortalUrl = isContainerApp
+                    ? getAzurePortalUrl(job.jobUrl)
+                    : getAzureJobPortalUrl(job.jobUrl);
+                  const resourceLabel = isContainerApp ? 'Azure container app' : 'Azure job';
+                  const managedLabel = isContainerApp ? 'Managed Container App' : 'Managed job';
 
                   return (
                     <TableRow key={job.name}>
@@ -170,7 +180,7 @@ export function OperationalJobMonitorPanel({
                         <div className="min-w-0">
                           <div className="font-medium text-foreground">{job.name}</div>
                           <div className="mt-1 text-xs capitalize text-muted-foreground">
-                            {job.jobType ? job.jobType.replaceAll('-', ' ') : 'Managed job'}
+                            {job.jobType ? job.jobType.replaceAll('-', ' ') : managedLabel}
                           </div>
                         </div>
                       </TableCell>
@@ -225,7 +235,7 @@ export function OperationalJobMonitorPanel({
                               )}
                             </TooltipTrigger>
                             <TooltipContent side="left">
-                              {jobPortalUrl ? 'Open Azure job' : 'Azure link unavailable'}
+                              {jobPortalUrl ? `Open ${resourceLabel}` : 'Azure link unavailable'}
                             </TooltipContent>
                           </Tooltip>
 
@@ -237,7 +247,13 @@ export function OperationalJobMonitorPanel({
                                 className="h-8 w-8"
                                 disabled={controlsDisabled}
                                 onClick={() => handleJobControlAction(job, isRunning)}
-                                aria-label={isRunning ? `Stop ${job.name}` : `Run ${job.name}`}
+                                aria-label={
+                                  isContainerApp
+                                    ? `No run control for ${job.name}`
+                                    : isRunning
+                                      ? `Stop ${job.name}`
+                                      : `Run ${job.name}`
+                                }
                               >
                                 {isBusy ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -249,7 +265,11 @@ export function OperationalJobMonitorPanel({
                               </Button>
                             </TooltipTrigger>
                             <TooltipContent side="left">
-                              {isRunning ? 'Stop job' : 'Run job'}
+                              {isContainerApp
+                                ? 'Long-running Container App'
+                                : isRunning
+                                  ? 'Stop job'
+                                  : 'Run job'}
                             </TooltipContent>
                           </Tooltip>
                         </div>

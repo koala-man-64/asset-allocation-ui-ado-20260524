@@ -55,6 +55,7 @@ import {
 import {
   buildDomainJobKeySet,
   buildOperationalJobTargets,
+  isBrokerConnectionMaintainerName,
   isExpectedOperationalJobName,
   type OperationalJobTarget
 } from '@/features/system-status/lib/operationalJobs';
@@ -65,6 +66,7 @@ import { JobStatusDebugOverlay } from '@/features/system-status/components/JobSt
 
 type JobResourceSummary = {
   name: string;
+  resourceType?: string | null;
   azureId?: string | null;
   jobCategory?: JobCategory | null;
   jobKey?: string | null;
@@ -87,17 +89,19 @@ const JOB_CATEGORY_LABELS = new Map<JobCategory, string>([
 function buildOperationalJobConsoleTargets(
   operationalJobs: OperationalJobTarget[]
 ): JobLogStreamTarget[] {
-  return operationalJobs.map((job) => ({
-    name: job.name,
-    label: job.label,
-    layerName: null,
-    domainName: job.categoryLabel,
-    jobUrl: job.jobUrl || null,
-    runningState: job.runningState || null,
-    recentStatus: job.recentStatus || null,
-    startTime: job.startTime || null,
-    signals: job.signals || null
-  }));
+  return operationalJobs
+    .filter((job) => job.controlKind !== 'container-app')
+    .map((job) => ({
+      name: job.name,
+      label: job.label,
+      layerName: null,
+      domainName: job.categoryLabel,
+      jobUrl: job.jobUrl || null,
+      runningState: job.runningState || null,
+      recentStatus: job.recentStatus || null,
+      startTime: job.startTime || null,
+      signals: job.signals || null
+    }));
 }
 
 export function SystemStatusPage() {
@@ -125,13 +129,19 @@ export function SystemStatusPage() {
   const jobResourcesByKey = useMemo(() => {
     const resources = new Map<string, JobResourceSummary>();
     for (const resource of systemHealth?.resources || []) {
-      if (resource.resourceType !== 'Microsoft.App/jobs') continue;
       const rawName = String(resource.name || '').trim();
       if (!rawName) continue;
+      const resourceType = String(resource.resourceType || '').trim();
+      const isContainerAppJob = resourceType === 'Microsoft.App/jobs';
+      const isOperationalContainerApp =
+        resourceType === 'Microsoft.App/containerApps' &&
+        (isExpectedOperationalJobName(rawName) || isBrokerConnectionMaintainerName(rawName));
+      if (!isContainerAppJob && !isOperationalContainerApp) continue;
       const jobKey = normalizeAzureJobName(rawName) || rawName.toLowerCase();
       if (resources.has(jobKey)) continue;
       resources.set(jobKey, {
         name: rawName,
+        resourceType: resource.resourceType || null,
         azureId: resource.azureId || null,
         jobCategory: resource.jobCategory || null,
         jobKey: resource.jobKey || null,
@@ -164,6 +174,7 @@ export function SystemStatusPage() {
     for (const resource of jobResourcesByKey.values()) {
       items.push({
         name: resource.name,
+        resourceType: resource.resourceType || null,
         azureId: resource.azureId || null,
         jobCategory: resource.jobCategory || null,
         jobKey: resource.jobKey || null,
@@ -256,11 +267,11 @@ export function SystemStatusPage() {
     for (const resource of jobResourcesByKey.values()) {
       const hasStructuredMetadata = Boolean(
         resource.jobCategory ||
-        resource.jobKey ||
-        resource.jobRole ||
-        resource.metadataSource ||
-        resource.metadataStatus ||
-        resource.metadataErrors?.length
+          resource.jobKey ||
+          resource.jobRole ||
+          resource.metadataSource ||
+          resource.metadataStatus ||
+          resource.metadataErrors?.length
       );
       if (!hasStructuredMetadata) continue;
       const rawJobName = String(resource.name || '').trim();
@@ -288,11 +299,11 @@ export function SystemStatusPage() {
     for (const run of latestJobRuns.values()) {
       const hasStructuredMetadata = Boolean(
         run.jobCategory ||
-        run.jobKey ||
-        run.jobRole ||
-        run.metadataSource ||
-        run.metadataStatus ||
-        run.metadataErrors?.length
+          run.jobKey ||
+          run.jobRole ||
+          run.metadataSource ||
+          run.metadataStatus ||
+          run.metadataErrors?.length
       );
       if (!hasStructuredMetadata) continue;
       const rawJobName = String(run.jobName || '').trim();
