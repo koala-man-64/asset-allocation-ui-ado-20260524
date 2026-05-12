@@ -219,6 +219,36 @@ function makeQuiverDataLayers(): DataLayer[] {
   ];
 }
 
+function makeCatalogBackedDataLayers(): DataLayer[] {
+  return [
+    {
+      name: 'Bronze',
+      description: 'Raw ingestion',
+      status: 'stale',
+      lastUpdated: '2026-05-12T01:00:00Z',
+      refreshFrequency: 'Multiple schedules',
+      domains: [
+        {
+          name: 'economic-catalyst',
+          type: 'blob',
+          path: 'economic-catalyst/runs',
+          lastUpdated: null,
+          status: 'stale',
+          jobName: 'bronze-economic-catalyst-job'
+        },
+        {
+          name: 'quiver-data',
+          type: 'blob',
+          path: 'quiver-data/runs',
+          lastUpdated: null,
+          status: 'stale',
+          jobName: 'bronze-quiver-job'
+        }
+      ]
+    }
+  ];
+}
+
 function makeLayersWithHiddenCoverageDomains(): DataLayer[] {
   return [
     {
@@ -299,6 +329,31 @@ function makeJobs(status: JobRun['status'] = 'success', statusCode?: string): Jo
       statusCode,
       startTime: NOW,
       triggeredBy: 'test'
+    }
+  ];
+}
+
+function makeCatalogBackedJobs(): JobRun[] {
+  return [
+    {
+      jobName: 'bronze-economic-catalyst-job',
+      jobType: 'data-ingest',
+      status: 'success',
+      statusCode: 'Succeeded',
+      executionName: 'bronze-economic-catalyst-job-58oh0u9',
+      startTime: '2026-05-12T04:59:52Z',
+      duration: 44,
+      triggeredBy: 'azure'
+    },
+    {
+      jobName: 'bronze-quiver-job',
+      jobType: 'data-ingest',
+      status: 'failed',
+      statusCode: 'Failed',
+      executionName: 'bronze-quiver-job-z6bbas6',
+      startTime: '2026-05-12T05:00:00Z',
+      duration: 72,
+      triggeredBy: 'azure'
     }
   ];
 }
@@ -559,6 +614,21 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
 
     expect(await screen.findByText('FAIL')).toBeInTheDocument();
     expect(screen.queryByText('RUN')).not.toBeInTheDocument();
+  });
+
+  it('renders catalog-backed economic catalyst and quiver job telemetry from recent jobs', async () => {
+    renderPanel({
+      dataLayers: makeCatalogBackedDataLayers(),
+      recentJobs: makeCatalogBackedJobs()
+    });
+
+    expect((await screen.findAllByText('economic-catalyst')).length).toBeGreaterThan(
+      0
+    );
+    expect(screen.getAllByText('quiver-data').length).toBeGreaterThan(0);
+    expect(screen.getByText('FAIL')).toBeInTheDocument();
+    expect(screen.getAllByText('OK').length).toBeGreaterThan(0);
+    expect(screen.queryByText('NO RUN')).not.toBeInTheDocument();
   });
 
   it('keeps the last run status visible while a refresh has no run telemetry yet', async () => {
