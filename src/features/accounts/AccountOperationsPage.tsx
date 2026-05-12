@@ -1937,6 +1937,12 @@ function AccountMonitoringDossier({
   const tradeAccount = monitoring.tradeDetail?.account ?? monitoring.tradeAccount;
   const freshness = monitoring.positionsFreshness ?? tradeAccount?.freshness ?? null;
   const riskLimits = monitoring.tradeDetail?.riskLimits ?? null;
+  const brokerSourceProvider = (tradeAccount?.provider ?? subject.broker) as AccountProvider;
+  const brokerSourceEnvironment = tradeAccount ? titleCase(tradeAccount.environment) : null;
+  const brokerSourceLabel = brokerSourceEnvironment
+    ? `${brokerLabel(brokerSourceProvider)} / ${brokerSourceEnvironment}`
+    : brokerLabel(brokerSourceProvider);
+  const brokerSourceDetail = tradeAccount?.name ?? subject.name;
   const restrictions = [
     tradeAccount?.killSwitchActive ? 'Account kill switch active.' : null,
     tradeAccount?.capabilities.readOnly ? 'Account is read only.' : null,
@@ -2097,7 +2103,11 @@ function AccountMonitoringDossier({
             />
           ) : (
             <div className="-mx-2 overflow-x-auto px-2">
-              <PositionsTable positions={monitoring.positions} />
+              <PositionsTable
+                positions={monitoring.positions}
+                brokerSourceLabel={brokerSourceLabel}
+                brokerSourceDetail={brokerSourceDetail}
+              />
             </div>
           )}
         </TabsContent>
@@ -3114,8 +3124,7 @@ export function AccountOperationsPage() {
     authSessionQuery.data?.grantedRoles,
     ACCOUNT_POLICY_WRITE_ROLE
   );
-  const accountPolicyWriteRoleMissing =
-    authSessionQuery.isSuccess && !hasAccountPolicyWriteRole;
+  const accountPolicyWriteRoleMissing = authSessionQuery.isSuccess && !hasAccountPolicyWriteRole;
   const accountPolicyWriteRoleChecking = authSessionQuery.isLoading;
   const addAccountDisabledReason = accountPolicyWriteRoleMissing
     ? ACCOUNT_POLICY_WRITE_REQUIRED_MESSAGE

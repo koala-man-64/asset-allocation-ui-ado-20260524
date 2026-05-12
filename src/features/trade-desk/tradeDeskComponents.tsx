@@ -22,11 +22,26 @@ import {
 
 const TERMINAL_ORDER_STATUSES = ['filled', 'cancelled', 'rejected', 'expired'] as const;
 
+function formatExposure(value?: number | null): string {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return 'Not available';
+  }
+  return new Intl.NumberFormat('en-US', {
+    style: 'percent',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(value);
+}
+
 export function PositionsTable({
   positions,
+  brokerSourceLabel,
+  brokerSourceDetail,
   variant = 'monitor'
 }: {
   positions: readonly TradePosition[];
+  brokerSourceLabel?: string | null;
+  brokerSourceDetail?: string | null;
   variant?: 'monitor' | 'desk';
 }) {
   if (!positions.length) {
@@ -40,6 +55,7 @@ export function PositionsTable({
   }
 
   const deskView = variant === 'desk';
+  const brokerSource = brokerSourceLabel?.trim() || null;
 
   return (
     <Table>
@@ -47,10 +63,12 @@ export function PositionsTable({
         <TableRow>
           <TableHead>Symbol</TableHead>
           <TableHead>Class</TableHead>
-          <TableHead className="text-right">Qty</TableHead>
+          <TableHead className="text-right">Quantity</TableHead>
           {!deskView ? <TableHead className="text-right">Avg</TableHead> : null}
           <TableHead className="text-right">Last</TableHead>
           <TableHead className="text-right">Value</TableHead>
+          <TableHead className="text-right">Exposure</TableHead>
+          {brokerSource ? <TableHead>Broker Source</TableHead> : null}
           {!deskView ? <TableHead className="text-right">Day P&L</TableHead> : null}
           <TableHead className="text-right">Unrealized</TableHead>
         </TableRow>
@@ -74,6 +92,17 @@ export function PositionsTable({
             <TableCell className="text-right font-mono">
               {formatCurrency(position.marketValue)}
             </TableCell>
+            <TableCell className="text-right font-mono">
+              {formatExposure(position.weight)}
+            </TableCell>
+            {brokerSource ? (
+              <TableCell>
+                <div className="font-medium">{brokerSource}</div>
+                {brokerSourceDetail ? (
+                  <div className="text-xs text-muted-foreground">{brokerSourceDetail}</div>
+                ) : null}
+              </TableCell>
+            ) : null}
             {!deskView ? (
               <TableCell className="text-right font-mono">
                 {formatCurrency(position.dayPnl)}

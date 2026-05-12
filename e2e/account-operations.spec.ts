@@ -587,7 +587,16 @@ test('account operations dossier monitoring is keyboard reachable and accessible
     'href',
     '/trade-desk?accountId=acct-paper'
   );
-  await expect(page.getByText('MSFT')).toBeVisible();
+  const positionsTable = page.getByRole('table').filter({ hasText: 'MSFT' });
+  await expect(positionsTable.getByRole('columnheader', { name: 'Symbol' })).toBeVisible();
+  await expect(positionsTable.getByRole('columnheader', { name: 'Quantity' })).toBeVisible();
+  await expect(positionsTable.getByRole('columnheader', { name: 'Value' })).toBeVisible();
+  await expect(positionsTable.getByRole('columnheader', { name: 'Exposure' })).toBeVisible();
+  await expect(positionsTable.getByRole('columnheader', { name: 'Broker Source' })).toBeVisible();
+  await expect(positionsTable).toContainText('MSFT');
+  await expect(positionsTable).toContainText('$1,000');
+  await expect(positionsTable).toContainText('1.00%');
+  await expect(positionsTable).toContainText('Alpaca / Paper');
 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: 'Account Board' })).toBeVisible();

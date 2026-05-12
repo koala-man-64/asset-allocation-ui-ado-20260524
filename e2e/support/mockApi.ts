@@ -2,6 +2,15 @@ import type { Page, Route } from '@playwright/test';
 
 const NOW = '2026-04-18T14:30:00Z';
 
+const authenticatedSessionPayload = {
+  authMode: 'oidc',
+  subject: 'playwright-operator',
+  displayName: 'Playwright Operator',
+  username: 'playwright@example.test',
+  requiredRoles: ['AssetAllocation.Access'],
+  grantedRoles: ['AssetAllocation.Access', 'AssetAllocation.AccountPolicy.Write']
+};
+
 const optionStrategyLadderPayload = {
   templates: [
     {
@@ -2024,6 +2033,13 @@ async function handleApiRoute(route: Route) {
 
   if (apiPath === '/system/health') {
     return json(route, systemStatusViewPayload.systemHealth);
+  }
+
+  if (apiPath === '/auth/session') {
+    if (route.request().method() === 'DELETE') {
+      return json(route, {});
+    }
+    return json(route, authenticatedSessionPayload);
   }
 
   if (apiPath === '/strategies') {

@@ -1156,7 +1156,26 @@ describe('AccountOperationsPage', () => {
     );
     expect(screen.getByText(/balances feed/i)).toBeInTheDocument();
     expect(screen.getByText(/trade risk controls/i)).toBeInTheDocument();
-    expect(screen.getByText('MSFT')).toBeInTheDocument();
+    const positionsTable = screen.getByRole('table');
+    expect(
+      within(positionsTable).getByRole('columnheader', { name: 'Symbol' })
+    ).toBeInTheDocument();
+    expect(
+      within(positionsTable).getByRole('columnheader', { name: 'Quantity' })
+    ).toBeInTheDocument();
+    expect(within(positionsTable).getByRole('columnheader', { name: 'Value' })).toBeInTheDocument();
+    expect(
+      within(positionsTable).getByRole('columnheader', { name: 'Exposure' })
+    ).toBeInTheDocument();
+    expect(
+      within(positionsTable).getByRole('columnheader', { name: 'Broker Source' })
+    ).toBeInTheDocument();
+    expect(within(positionsTable).getByText('MSFT')).toBeInTheDocument();
+    expect(within(positionsTable).getByText('10')).toBeInTheDocument();
+    expect(within(positionsTable).getByText('$4,200')).toBeInTheDocument();
+    expect(within(positionsTable).getByText('1.00%')).toBeInTheDocument();
+    expect(within(positionsTable).getByText('Schwab / Live')).toBeInTheDocument();
+    expect(within(positionsTable).getByText('Schwab Core')).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Open Orders' }));
     expect(await screen.findByText('AAPL')).toBeInTheDocument();
@@ -1171,6 +1190,53 @@ describe('AccountOperationsPage', () => {
     expect(
       await screen.findByText(/live trade filled under supervisory review/i)
     ).toBeInTheDocument();
+  });
+
+  it('shows a truthful loading state while account positions are pending', async () => {
+    const user = userEvent.setup();
+    vi.mocked(tradeDeskApi.listPositions).mockImplementation(() => new Promise(() => {}));
+
+    renderWithProviders(<AccountOperationsPage />);
+
+    expect(await screen.findByText(/account board/i)).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: /open dossier/i })[0]);
+    await user.click(await screen.findByRole('tab', { name: 'Monitoring' }));
+
+    expect(await screen.findByText(/loading positions/i)).toBeInTheDocument();
+  });
+
+  it('shows a truthful empty state when account positions are empty', async () => {
+    const user = userEvent.setup();
+    vi.mocked(tradeDeskApi.listPositions).mockResolvedValue({
+      accountId: disconnectedAccount.accountId,
+      positions: [],
+      generatedAt: '2026-04-20T13:50:00Z',
+      freshness: tradeFreshness,
+      ...responseNormalizationDefaults
+    });
+
+    renderWithProviders(<AccountOperationsPage />);
+
+    expect(await screen.findByText(/account board/i)).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: /open dossier/i })[0]);
+    await user.click(await screen.findByRole('tab', { name: 'Monitoring' }));
+
+    expect(await screen.findByText('No Positions')).toBeInTheDocument();
+    expect(screen.getByText(/no position rows in the current trade snapshot/i)).toBeInTheDocument();
+  });
+
+  it('shows a truthful error state when account positions fail to load', async () => {
+    const user = userEvent.setup();
+    vi.mocked(tradeDeskApi.listPositions).mockRejectedValue(new Error('positions API offline'));
+
+    renderWithProviders(<AccountOperationsPage />);
+
+    expect(await screen.findByText(/account board/i)).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: /open dossier/i })[0]);
+    await user.click(await screen.findByRole('tab', { name: 'Monitoring' }));
+
+    expect(await screen.findByText('Positions Unavailable')).toBeInTheDocument();
+    expect(screen.getByText('positions API offline')).toBeInTheDocument();
   });
 
   it('loads and saves account configuration from the configuration tab', async () => {
