@@ -945,7 +945,7 @@ export function DomainLayerComparisonPanel({
     const groups = new Map<LayerKey, { layerLabel: string; jobNames: string[] }>();
 
     for (const layerColumn of layerColumns) {
-      const jobNames = new Set<string>();
+      const jobNamesByKey = new Map<string, string>();
       const layer = layersByKey.get(layerColumn.key);
 
       for (const domain of layer?.domains || []) {
@@ -955,14 +955,14 @@ export function DomainLayerComparisonPanel({
           jobUrl: domain.jobUrl
         });
         const normalizedJobName = normalizeAzureJobName(configuredJobName);
-        if (normalizedJobName) {
-          jobNames.add(normalizedJobName);
+        if (normalizedJobName && !jobNamesByKey.has(normalizedJobName)) {
+          jobNamesByKey.set(normalizedJobName, configuredJobName);
         }
       }
 
       groups.set(layerColumn.key, {
         layerLabel: layerColumn.label,
-        jobNames: Array.from(jobNames)
+        jobNames: Array.from(jobNamesByKey.values())
       });
     }
 
@@ -1202,9 +1202,9 @@ export function DomainLayerComparisonPanel({
       });
 
       try {
-        for (const jobName of jobNames) {
-          await triggerJob(jobName, statusInvalidationKeys);
-        }
+        await Promise.allSettled(
+          jobNames.map((jobName) => triggerJob(jobName, statusInvalidationKeys))
+        );
       } finally {
         setTriggeringLayerKeys((previous) => {
           if (!previous.has(layerKey)) return previous;

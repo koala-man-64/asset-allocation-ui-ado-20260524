@@ -1026,6 +1026,41 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
     expect(screen.queryByRole('button', { name: 'Expand quiver details' })).not.toBeInTheDocument();
   });
 
+  it('queues bronze economic catalyst and quiver layer jobs without waiting on the first trigger', async () => {
+    const user = userEvent.setup();
+    let resolveFirstTrigger: (() => void) | undefined;
+    triggerJobMock.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFirstTrigger = resolve;
+        })
+    );
+
+    renderPanel({
+      dataLayers: makeCatalogBackedDataLayers()
+    });
+
+    const layerTriggerButton = await screen.findByRole('button', {
+      name: 'Trigger Bronze layer jobs'
+    });
+    await user.click(layerTriggerButton);
+
+    await waitFor(() => {
+      expect(triggerJobMock).toHaveBeenCalledTimes(2);
+    });
+    expect(triggerJobMock).toHaveBeenNthCalledWith(1, 'bronze-economic-catalyst-job', [
+      ['systemStatusView']
+    ]);
+    expect(triggerJobMock).toHaveBeenNthCalledWith(2, 'bronze-quiver-job', [
+      ['systemStatusView']
+    ]);
+
+    resolveFirstTrigger?.();
+    await waitFor(() => {
+      expect(layerTriggerButton).toBeEnabled();
+    });
+  });
+
   it('does not trigger inferred layer jobs when runnable metadata is absent', async () => {
     const user = userEvent.setup();
 

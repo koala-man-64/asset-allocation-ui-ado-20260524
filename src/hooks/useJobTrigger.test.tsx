@@ -84,4 +84,71 @@ describe('useJobTrigger', () => {
     expect(toast.success).toHaveBeenCalledWith('Triggered aca-job-zeta');
     expect(result.current.triggeringJob).toBeNull();
   });
+
+  it('keeps triggering state active until overlapping job triggers settle', async () => {
+    let resolveFirstTrigger:
+      | ((response: { jobName: string; status: string; executionId: string }) => void)
+      | undefined;
+    let resolveSecondTrigger:
+      | ((response: { jobName: string; status: string; executionId: string }) => void)
+      | undefined;
+
+    vi.mocked(backtestApi.triggerJob)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirstTrigger = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecondTrigger = resolve;
+          })
+      );
+
+    const queryClient = createQueryClient();
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    const { result } = renderHook(() => useJobTrigger(), { wrapper });
+    let firstTrigger = Promise.resolve();
+    let secondTrigger = Promise.resolve();
+
+    await act(async () => {
+      firstTrigger = result.current.triggerJob('bronze-economic-catalyst-job');
+      secondTrigger = result.current.triggerJob('bronze-quiver-job');
+    });
+
+    await waitFor(() => {
+      expect(result.current.triggeringJob).toBe('bronze-economic-catalyst-job');
+    });
+
+    await act(async () => {
+      resolveFirstTrigger?.({
+        jobName: 'bronze-economic-catalyst-job',
+        status: 'queued',
+        executionId: 'exec-catalyst'
+      });
+      await firstTrigger;
+    });
+
+    await waitFor(() => {
+      expect(result.current.triggeringJob).toBe('bronze-quiver-job');
+    });
+
+    await act(async () => {
+      resolveSecondTrigger?.({
+        jobName: 'bronze-quiver-job',
+        status: 'queued',
+        executionId: 'exec-quiver'
+      });
+      await secondTrigger;
+    });
+
+    await waitFor(() => {
+      expect(result.current.triggeringJob).toBeNull();
+    });
+  });
 });

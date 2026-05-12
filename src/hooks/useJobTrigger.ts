@@ -20,13 +20,18 @@ function normalizeInvalidationKeys(
 
 export function useJobTrigger() {
   const queryClient = useQueryClient();
-  const [triggeringJob, setTriggeringJob] = useState<string | null>(null);
+  const [triggeringJobs, setTriggeringJobs] = useState<Set<string>>(() => new Set());
+  const triggeringJob = triggeringJobs.values().next().value ?? null;
 
   const triggerJob = async (
     jobName: string,
     queryKey: QueryKeyLike | ReadonlyArray<QueryKeyLike> = DEFAULT_INVALIDATION_KEYS
   ) => {
-    setTriggeringJob(jobName);
+    setTriggeringJobs((previous) => {
+      const next = new Set(previous);
+      next.add(jobName);
+      return next;
+    });
     try {
       const response = await backtestApi.triggerJob(jobName);
       upsertRunningJobOverride(queryClient, {
@@ -46,7 +51,12 @@ export function useJobTrigger() {
           : formatSystemStatusText(err);
       toast.error(`Failed to trigger ${jobName}: ${message}`);
     } finally {
-      setTriggeringJob(null);
+      setTriggeringJobs((previous) => {
+        if (!previous.has(jobName)) return previous;
+        const next = new Set(previous);
+        next.delete(jobName);
+        return next;
+      });
     }
   };
 
