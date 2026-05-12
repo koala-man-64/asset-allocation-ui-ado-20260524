@@ -13,6 +13,11 @@ steps:
       echo "Agent.OS=${AGENT_OS:-unknown}"
       node --version
       corepack --version
+      corepack_home="${PIPELINE_WORKSPACE:-$PWD}/.corepack"
+      mkdir -p "$corepack_home"
+      corepack enable --install-directory "$corepack_home"
+      export PATH="$corepack_home:$PATH"
+      echo "##vso[task.prependpath]$corepack_home"
       pnpm --version
       node -e 'const expected = (process.env.NODE_VERSION || "20.x").split(".")[0]; const actual = process.versions.node.split(".")[0]; if (actual !== expected) { throw new Error("Expected Node " + expected + ".x, got " + process.version); }'
     displayName: Validate local Node toolchain

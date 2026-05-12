@@ -23,7 +23,10 @@ steps:
 
   - script: |
       set -euo pipefail
-      corepack enable
+      corepack_home="${PIPELINE_WORKSPACE:-$PWD}/.corepack"
+      mkdir -p "$corepack_home"
+      corepack enable --install-directory "$corepack_home"
+      export PATH="$corepack_home:$PATH"
       pnpm install --frozen-lockfile
       pnpm format:check
       pnpm lint
