@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections.abc import Mapping
+from urllib.parse import urlparse
 
 
 PROD_RUNTIME_ALWAYS_REQUIRED = (
@@ -22,6 +24,12 @@ PROD_RUNTIME_ALWAYS_REQUIRED = (
     "UI_OIDC_SCOPES",
 )
 
+OPTIONAL_BARE_HOSTNAME_VARS = ("UI_PUBLIC_HOSTNAME",)
+BARE_HOSTNAME_PATTERN = re.compile(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
+)
+
 
 class ValidationError(RuntimeError):
     """Raised when required Azure DevOps deploy variables are missing."""
@@ -29,6 +37,13 @@ class ValidationError(RuntimeError):
 
 def normalize_text(value: object) -> str:
     return str(value or "").replace("\ufeff", "").strip()
+
+
+def normalize_optional_text(value: object) -> str:
+    normalized = normalize_text(value)
+    if normalized.startswith("$(") and normalized.endswith(")"):
+        return ""
+    return normalized
 
 
 def parse_variable_map_json(raw_json: str) -> dict[str, str]:
@@ -65,6 +80,22 @@ def validate_repo_variables(variable_map: Mapping[str, str], mode: str) -> None:
             "Missing required Azure DevOps deploy variables for prod-runtime: "
             + ", ".join(sorted(dict.fromkeys(missing)))
         )
+
+    for name in OPTIONAL_BARE_HOSTNAME_VARS:
+        value = normalize_optional_text(variable_map.get(name, ""))
+        if not value:
+            continue
+        parsed = urlparse(value)
+        if (
+            parsed.scheme
+            or parsed.netloc
+            or any(marker in value for marker in ("/", "?", "#"))
+        ):
+            raise ValidationError(
+                f"{name} must be a bare hostname without scheme, path, query, or fragment."
+            )
+        if not BARE_HOSTNAME_PATTERN.match(value):
+            raise ValidationError(f"{name} must be a valid DNS hostname.")
 
 
 def build_argument_parser() -> argparse.ArgumentParser:

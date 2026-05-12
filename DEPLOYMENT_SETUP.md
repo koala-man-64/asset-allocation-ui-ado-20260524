@@ -122,11 +122,31 @@ Package registry access uses the Azure Artifacts feed `asset-allocation-packages
    - browser sign-in flow against the Entra UI app registration
    - the effective browser callback resolves to the active UI origin, including the final custom domain when one is bound
 
+## Custom Domain Cutover
+
+Use the UI custom domain as the public broker callback origin. Do not give Schwab or E*TRADE an API hostname.
+
+1. Choose a public UI host such as `app.<owned-domain>`.
+2. Create DNS records:
+   - CNAME `app` -> the current UI Container App FQDN.
+   - TXT `asuid.app` -> the UI Container App `customDomainVerificationId`.
+3. Set `UI_PUBLIC_HOSTNAME=app.<owned-domain>` in the UI Azure DevOps variable group.
+4. Update the sibling control-plane variables before deployment:
+   - `UI_PUBLIC_HOSTNAME=app.<owned-domain>`
+   - `BROKER_CONNECTION_AUTH_LINK_BASE_URL=https://app.<owned-domain>`
+   - `SCHWAB_APP_CALLBACK_URL=https://app.<owned-domain>/api/providers/schwab/connect/callback`
+   - `ETRADE_CALLBACK_URL=https://app.<owned-domain>/api/providers/etrade/connect/callback`
+5. Rerun the control-plane Entra provisioning so `/auth/callback` and `/auth/logout-complete` are registered for the custom UI host.
+6. Deploy the UI. The deploy pipeline binds the hostname, requests the managed certificate, then validates `/`, `/ui-config.js`, and UI auth from both the generated ACA FQDN and custom host.
+
+Keep `API_UPSTREAM` pointed at the private control-plane route until a private API custom hostname is bound and validated. Broker callbacks must remain on the UI custom domain.
+
 ## Rollback
 
 - Capture the previous `asset-allocation-ui` image digest before every deployment.
 - Roll back by running `azure-pipelines/rollback-prod.yml` from `main` with that previous digest.
 - If the issue is upstream API behavior rather than the UI image, update `API_UPSTREAM` and, when needed, `API_UPSTREAM_SCHEME` to the last known-good control-plane route and rerun `azure-pipelines/deploy-prod.yml`.
+- If custom-domain validation fails, clear `UI_PUBLIC_HOSTNAME`, revert broker portal callback URLs to the generated UI Container Apps FQDN, and keep `API_UPSTREAM` on the private API FQDN.
 
 ## Troubleshoot
 

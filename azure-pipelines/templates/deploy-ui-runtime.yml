@@ -34,6 +34,7 @@ jobs:
                     "CONTAINER_APPS_ENVIRONMENT_NAME": "$(CONTAINER_APPS_ENVIRONMENT_NAME)",
                     "SERVICE_ACCOUNT_NAME": "$(SERVICE_ACCOUNT_NAME)",
                     "UI_APP_NAME": "$(UI_APP_NAME)",
+                    "UI_PUBLIC_HOSTNAME": "$(UI_PUBLIC_HOSTNAME)",
                     "API_UPSTREAM": "$(API_UPSTREAM)",
                     "API_UPSTREAM_SCHEME": "$(API_UPSTREAM_SCHEME)",
                     "UI_ALLOWED_INGRESS_CIDRS": "$(UI_ALLOWED_INGRESS_CIDRS)",
@@ -126,6 +127,56 @@ jobs:
                     revision_health_state="$(az containerapp revision show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --revision "${latest_revision}" --query 'properties.healthState' -o tsv 2>/dev/null || true)"
                   fi
                   fqdn="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.configuration.ingress.fqdn' -o tsv)"
+                  ui_public_hostname="${UI_PUBLIC_HOSTNAME:-}"
+                  if [[ "${ui_public_hostname}" == \$\(*\) ]]; then
+                    ui_public_hostname=""
+                  fi
+                  custom_ui_origin=""
+                  if [ -n "${ui_public_hostname}" ]; then
+                    case "${ui_public_hostname}" in
+                      http://*|https://*|*/*|*\?*|*\#*)
+                        echo "UI_PUBLIC_HOSTNAME must be a bare hostname without scheme, path, query, or fragment." >&2
+                        exit 1
+                        ;;
+                    esac
+                    if ! [[ "${ui_public_hostname}" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$ ]]; then
+                      echo "UI_PUBLIC_HOSTNAME must be a valid DNS hostname." >&2
+                      exit 1
+                    fi
+                    if [ "${ui_public_hostname}" = "${fqdn}" ]; then
+                      custom_ui_origin="https://${fqdn}"
+                    else
+                      existing_domains="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.configuration.ingress.customDomains[].name' -o tsv 2>/dev/null || true)"
+                      if ! printf '%s\n' "${existing_domains}" | grep -Fx -- "${ui_public_hostname}" >/dev/null; then
+                        az containerapp hostname add \
+                          --name "${UI_APP_NAME}" \
+                          --resource-group "${RESOURCE_GROUP}" \
+                          --hostname "${ui_public_hostname}" \
+                          --only-show-errors
+                      fi
+
+                      bound_domain_count="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query "length(properties.configuration.ingress.customDomains[?name=='${ui_public_hostname}' && certificateId!=null])" -o tsv 2>/dev/null || echo 0)"
+                      if [ "${bound_domain_count:-0}" = "0" ]; then
+                        for attempt in $(seq 1 18); do
+                          if az containerapp hostname bind \
+                            --name "${UI_APP_NAME}" \
+                            --resource-group "${RESOURCE_GROUP}" \
+                            --hostname "${ui_public_hostname}" \
+                            --validation-method CNAME \
+                            --only-show-errors; then
+                            break
+                          fi
+                          if [ "${attempt}" -eq 18 ]; then
+                            echo "Failed to bind UI_PUBLIC_HOSTNAME=${ui_public_hostname}. Ensure DNS CNAME and asuid TXT validation records are propagated." >&2
+                            exit 1
+                          fi
+                          sleep 10
+                        done
+                      fi
+                      custom_ui_origin="https://${ui_public_hostname}"
+                    fi
+                  fi
+
                   curl --fail --retry 18 --retry-delay 10 "https://${fqdn}/" > /dev/null
                   curl --fail --retry 18 --retry-delay 10 "https://${fqdn}/ui-config.js" > /dev/null
                   python scripts/validate_deployed_ui_oidc.py \
@@ -136,12 +187,26 @@ jobs:
                     --ui-origin "https://${fqdn}" \
                     --retry-attempts 18 \
                     --retry-delay-seconds 10
+                  if [ -n "${custom_ui_origin}" ] && [ "${custom_ui_origin}" != "https://${fqdn}" ]; then
+                    curl --fail --retry 18 --retry-delay 10 "${custom_ui_origin}/" > /dev/null
+                    curl --fail --retry 18 --retry-delay 10 "${custom_ui_origin}/ui-config.js" > /dev/null
+                    python scripts/validate_deployed_ui_oidc.py \
+                      --ui-origin "${custom_ui_origin}" \
+                      --retry-attempts 18 \
+                      --retry-delay-seconds 10
+                    python scripts/validate_deployed_ui_assets.py \
+                      --ui-origin "${custom_ui_origin}" \
+                      --retry-attempts 18 \
+                      --retry-delay-seconds 10
+                  fi
                   export DEPLOY_PREVIOUS_IMAGE="${previous_image}"
                   export DEPLOY_ACTUAL_IMAGE="${actual_image}"
                   export DEPLOY_LATEST_REVISION="${latest_revision}"
                   export DEPLOY_LATEST_READY_REVISION="${latest_ready_revision}"
                   export DEPLOY_REVISION_HEALTH_STATE="${revision_health_state}"
                   export DEPLOY_FQDN="${fqdn}"
+                  export DEPLOY_UI_PUBLIC_HOSTNAME="${ui_public_hostname}"
+                  export DEPLOY_CUSTOM_UI_ORIGIN="${custom_ui_origin}"
                   python - <<'PY'
                   import json
                   import os
@@ -159,6 +224,8 @@ jobs:
                       "latest_ready_revision": os.environ.get("DEPLOY_LATEST_READY_REVISION") or "",
                       "revision_health_state": os.environ.get("DEPLOY_REVISION_HEALTH_STATE") or "",
                       "fqdn": os.environ.get("DEPLOY_FQDN") or "",
+                      "ui_public_hostname": os.environ.get("DEPLOY_UI_PUBLIC_HOSTNAME") or "",
+                      "custom_ui_origin": os.environ.get("DEPLOY_CUSTOM_UI_ORIGIN") or "",
                       "smoke_mode": "public_ingress_endpoint_curl",
                   }
                   Path("artifacts/deploy-support/deploy-provenance.json").write_text(

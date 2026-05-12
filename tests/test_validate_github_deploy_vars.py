@@ -91,3 +91,58 @@ def test_parse_variable_map_json_normalizes_keys_and_values() -> None:
         "UI_OIDC_AUTHORITY": "https://login.microsoftonline.com/example",
         "UI_ALLOWED_INGRESS_CIDRS": "203.0.113.10/32",
     }
+
+
+def test_validator_rejects_url_form_ui_public_hostname() -> None:
+    validator = load_validator_module()
+
+    with pytest.raises(validator.ValidationError) as excinfo:
+        validator.validate_repo_variables(
+            {
+                **base_vars(),
+                "UI_OIDC_AUTHORITY": "https://login.microsoftonline.com/example",
+                "UI_OIDC_CLIENT_ID": "example-client-id",
+                "UI_OIDC_SCOPES": "openid profile",
+                "UI_PUBLIC_HOSTNAME": "https://app.example.com/auth/callback",
+            },
+            "prod-runtime",
+        )
+
+    assert "UI_PUBLIC_HOSTNAME must be a bare hostname" in str(excinfo.value)
+
+
+def test_validator_allows_blank_or_bare_ui_public_hostname() -> None:
+    validator = load_validator_module()
+
+    valid = {
+        **base_vars(),
+        "UI_OIDC_AUTHORITY": "https://login.microsoftonline.com/example",
+        "UI_OIDC_CLIENT_ID": "example-client-id",
+        "UI_OIDC_SCOPES": "openid profile",
+    }
+    validator.validate_repo_variables(
+        {**valid, "UI_PUBLIC_HOSTNAME": "$(UI_PUBLIC_HOSTNAME)"},
+        "prod-runtime",
+    )
+    validator.validate_repo_variables(
+        {**valid, "UI_PUBLIC_HOSTNAME": "app.example.com"},
+        "prod-runtime",
+    )
+
+
+def test_validator_rejects_invalid_ui_public_hostname() -> None:
+    validator = load_validator_module()
+
+    with pytest.raises(validator.ValidationError) as excinfo:
+        validator.validate_repo_variables(
+            {
+                **base_vars(),
+                "UI_OIDC_AUTHORITY": "https://login.microsoftonline.com/example",
+                "UI_OIDC_CLIENT_ID": "example-client-id",
+                "UI_OIDC_SCOPES": "openid profile",
+                "UI_PUBLIC_HOSTNAME": "not a host",
+            },
+            "prod-runtime",
+        )
+
+    assert "UI_PUBLIC_HOSTNAME must be a valid DNS hostname" in str(excinfo.value)

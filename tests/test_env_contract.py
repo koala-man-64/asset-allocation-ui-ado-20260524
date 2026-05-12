@@ -169,6 +169,7 @@ def test_ui_runtime_deploy_workflow_uses_repo_var_only() -> None:
     text = workflow_text("deploy-ui-runtime.yml")
     assert "parameters:" in text
     assert "imageDigest" in text
+    assert '"UI_PUBLIC_HOSTNAME": "$(UI_PUBLIC_HOSTNAME)"' in text
     assert '"API_UPSTREAM": "$(API_UPSTREAM)"' in text
     assert '"API_UPSTREAM_SCHEME": "$(API_UPSTREAM_SCHEME)"' in text
     assert '"UI_ALLOWED_INGRESS_CIDRS": "$(UI_ALLOWED_INGRESS_CIDRS)"' in text
@@ -176,6 +177,23 @@ def test_ui_runtime_deploy_workflow_uses_repo_var_only() -> None:
     assert '"UI_OIDC_CLIENT_ID": "$(UI_OIDC_CLIENT_ID)"' in text
     assert '"UI_OIDC_SCOPES": "$(UI_OIDC_SCOPES)"' in text
     assert "contracts_version" not in text
+
+
+def test_ui_runtime_deploy_binds_optional_custom_domain() -> None:
+    text = workflow_text("deploy-ui-runtime.yml")
+    assert 'ui_public_hostname="${UI_PUBLIC_HOSTNAME:-}"' in text
+    assert "UI_PUBLIC_HOSTNAME must be a bare hostname" in text
+    assert "UI_PUBLIC_HOSTNAME must be a valid DNS hostname" in text
+    assert "az containerapp hostname add \\" in text
+    assert "az containerapp hostname bind \\" in text
+    assert "--validation-method CNAME" in text
+    assert "Failed to bind UI_PUBLIC_HOSTNAME=" in text
+    assert "custom_ui_origin" in text
+    assert (
+        '"ui_public_hostname": os.environ.get("DEPLOY_UI_PUBLIC_HOSTNAME") or ""'
+        in text
+    )
+    assert '"custom_ui_origin": os.environ.get("DEPLOY_CUSTOM_UI_ORIGIN") or ""' in text
 
 
 def test_ui_runtime_deploy_workflow_keeps_rendered_manifest_out_of_published_artifacts() -> (
@@ -298,6 +316,7 @@ def test_ui_runtime_deploy_workflow_verifies_ui_owned_runtime_contract() -> None
         repo_root() / "scripts" / "validate_deployed_ui_assets.py"
     ).read_text(encoding="utf-8")
     assert '"API_UPSTREAM_SCHEME": "$(API_UPSTREAM_SCHEME)"' in text
+    assert '"UI_PUBLIC_HOSTNAME": "$(UI_PUBLIC_HOSTNAME)"' in text
     assert '"UI_ALLOWED_INGRESS_CIDRS": "$(UI_ALLOWED_INGRESS_CIDRS)"' in text
     assert '"UI_OIDC_AUTHORITY": "$(UI_OIDC_AUTHORITY)"' in text
     assert '"UI_OIDC_CLIENT_ID": "$(UI_OIDC_CLIENT_ID)"' in text
@@ -312,6 +331,7 @@ def test_ui_runtime_deploy_workflow_verifies_ui_owned_runtime_contract() -> None
     assert text.count("--retry-attempts 18") >= 2
     assert text.count("--retry-delay-seconds 10") >= 2
     assert "https://${fqdn}/ui-config.js" in text
+    assert "${custom_ui_origin}/ui-config.js" in text
     assert "ui-config.js advertises apiBaseUrl=" in validator_text
     assert "deepRouteShell=" in asset_validator_text
     assert "missingAssetCheck=" in asset_validator_text
