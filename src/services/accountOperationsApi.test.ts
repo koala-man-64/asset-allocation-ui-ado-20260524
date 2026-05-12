@@ -176,4 +176,69 @@ describe('accountOperationsApi', () => {
       signal: undefined
     });
   });
+
+  it('uses provider session endpoints for OAuth status and redacts raw token fields', async () => {
+    mockedRequest
+      .mockResolvedValueOnce({
+        environment: 'live',
+        configured: true,
+        connected: true,
+        pending_connect: false,
+        token_expires_at: '2026-04-21T04:00:00Z',
+        last_activity_at: '2026-04-20T13:50:00Z',
+        idle_renew_due: false,
+        access_token: 'do-not-return'
+      })
+      .mockResolvedValueOnce({
+        configured: true,
+        connected: false,
+        pending_connect: true,
+        pending_connect_expires_at: '2026-04-20T14:00:00Z',
+        has_access_token: false,
+        has_refresh_token: true,
+        refresh_token: 'do-not-return'
+      })
+      .mockResolvedValueOnce({
+        authorize_url: 'https://client.schwab.com/oauth',
+        state: 'state-123',
+        state_expires_at: '2026-04-20T14:00:00Z'
+      });
+
+    const etrade = await accountOperationsApi.getETradeSession('live');
+    const schwab = await accountOperationsApi.getSchwabSession();
+    const start = await accountOperationsApi.startSchwabConnect();
+
+    expect(mockedRequest).toHaveBeenNthCalledWith(1, '/providers/etrade/session', {
+      params: { environment: 'live' },
+      signal: undefined
+    });
+    expect(mockedRequest).toHaveBeenNthCalledWith(2, '/providers/schwab/session', {
+      signal: undefined
+    });
+    expect(mockedRequest).toHaveBeenNthCalledWith(3, '/providers/schwab/connect/start', {
+      method: 'POST',
+      signal: undefined
+    });
+    expect(etrade).toMatchObject({
+      provider: 'etrade',
+      environment: 'live',
+      configured: true,
+      connected: true,
+      pendingConnect: false,
+      tokenExpiresAt: '2026-04-21T04:00:00Z',
+      lastActivityAt: '2026-04-20T13:50:00Z'
+    });
+    expect(schwab).toMatchObject({
+      provider: 'schwab',
+      environment: 'live',
+      configured: true,
+      connected: false,
+      pendingConnect: true,
+      pendingConnectExpiresAt: '2026-04-20T14:00:00Z',
+      hasRefreshToken: true
+    });
+    expect(etrade).not.toHaveProperty('access_token');
+    expect(schwab).not.toHaveProperty('refresh_token');
+    expect(start.authorize_url).toBe('https://client.schwab.com/oauth');
+  });
 });

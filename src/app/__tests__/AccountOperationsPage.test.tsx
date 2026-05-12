@@ -40,8 +40,11 @@ vi.mock('@/services/accountOperationsApi', () => ({
     refreshAccount: vi.fn(),
     acknowledgeAlert: vi.fn(),
     removeAccount: vi.fn(),
+    getETradeSession: vi.fn(),
     startETradeConnect: vi.fn(),
     completeETradeConnect: vi.fn(),
+    getSchwabSession: vi.fn(),
+    startSchwabConnect: vi.fn(),
     saveTradingPolicy: vi.fn(),
     saveAllocation: vi.fn()
   },
@@ -53,6 +56,12 @@ vi.mock('@/services/accountOperationsApi', () => ({
       'account-operations',
       'configuration',
       accountId ?? 'none'
+    ],
+    oauthSession: (provider: string, environment: string) => [
+      'account-operations',
+      'oauth-session',
+      provider,
+      environment
     ],
     onboardingCandidates: (provider: string | null, environment: string | null) => [
       'account-operations',
@@ -996,6 +1005,18 @@ describe('AccountOperationsPage', () => {
       message: 'Broker account removed.',
       generatedAt: '2026-04-20T13:55:00Z'
     });
+    vi.mocked(accountOperationsApi.getETradeSession).mockImplementation(async (environment) => ({
+      provider: 'etrade',
+      environment,
+      configured: true,
+      connected: environment === 'live',
+      pendingConnect: false,
+      tokenExpiresAt: environment === 'live' ? '2026-04-21T04:00:00Z' : null,
+      pendingConnectExpiresAt: null,
+      lastActivityAt: environment === 'live' ? '2026-04-20T13:50:00Z' : null,
+      idleRenewDue: false,
+      nearExpiry: false
+    }));
     vi.mocked(accountOperationsApi.startETradeConnect).mockResolvedValue({
       environment: 'live',
       authorize_url: 'https://us.etrade.com/e/t/etws/authorize?key=test-key&token=request-token',
@@ -1008,6 +1029,25 @@ describe('AccountOperationsPage', () => {
       connected: true,
       expires_at: '2026-04-21T04:00:00Z',
       last_activity_at: '2026-04-20T13:51:00Z'
+    });
+    vi.mocked(accountOperationsApi.getSchwabSession).mockResolvedValue({
+      provider: 'schwab',
+      environment: 'live',
+      configured: true,
+      connected: false,
+      pendingConnect: false,
+      pendingConnectExpiresAt: null,
+      tokenExpiresAt: null,
+      connectedAt: null,
+      refreshedAt: null,
+      hasAccessToken: false,
+      hasRefreshToken: false
+    });
+    vi.mocked(accountOperationsApi.startSchwabConnect).mockResolvedValue({
+      authorize_url: 'https://client.schwab.com/oauth/authorize?client_id=test-client',
+      state: 'state-123',
+      state_expires_at: '2026-04-20T14:00:00Z',
+      callback_url: 'https://api.example.com/api/providers/schwab/connect/callback'
     });
     vi.mocked(accountOperationsApi.saveTradingPolicy).mockResolvedValue(configurationResponse);
     vi.mocked(accountOperationsApi.saveAllocation).mockResolvedValue(configurationResponse);
@@ -1037,6 +1077,135 @@ describe('AccountOperationsPage', () => {
       rows: blotterRows,
       generatedAt: '2026-04-20T13:50:00Z'
     });
+  });
+
+  it('renders provider-scoped OAuth status cards above the account board', async () => {
+    renderWithProviders(<AccountOperationsPage />);
+
+    const panel = await screen.findByTestId('broker-oauth-status-panel');
+    expect(
+      within(panel).getByRole('heading', { name: /broker oauth status/i })
+    ).toBeInTheDocument();
+
+    const etradeSandbox = await screen.findByTestId('broker-oauth-card-etrade-sandbox');
+    const etradeLive = await screen.findByTestId('broker-oauth-card-etrade-live');
+    const schwabLive = await screen.findByTestId('broker-oauth-card-schwab-live');
+
+    expect(within(etradeSandbox).getByText('E*TRADE sandbox')).toBeInTheDocument();
+    expect(within(etradeSandbox).getByText(/needs authorization/i)).toBeInTheDocument();
+    expect(within(etradeLive).getByText('E*TRADE live')).toBeInTheDocument();
+    expect(within(etradeLive).getAllByText(/connected/i).length).toBeGreaterThan(0);
+    expect(within(schwabLive).getByText('Schwab live')).toBeInTheDocument();
+    expect(within(schwabLive).getByText(/needs authorization/i)).toBeInTheDocument();
+    expect(within(schwabLive).getByText('1')).toBeInTheDocument();
+
+    expect(accountOperationsApi.getETradeSession).toHaveBeenCalledWith(
+      'sandbox',
+      expect.any(AbortSignal)
+    );
+    expect(accountOperationsApi.getETradeSession).toHaveBeenCalledWith(
+      'live',
+      expect.any(AbortSignal)
+    );
+    expect(accountOperationsApi.getSchwabSession).toHaveBeenCalledWith(expect.any(AbortSignal));
+  });
+
+  it('starts OAuth authorization from the provider status cards', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    try {
+      const user = userEvent.setup();
+      renderWithProviders(<AccountOperationsPage />);
+
+      const etradeLive = await screen.findByTestId('broker-oauth-card-etrade-live');
+      await user.click(within(etradeLive).getByRole('button', { name: /renew authorization/i }));
+
+      await waitFor(() => {
+        expect(accountOperationsApi.startETradeConnect).toHaveBeenCalledWith('live');
+      });
+      expect(openSpy).toHaveBeenCalledWith(
+        'https://us.etrade.com/e/t/etws/authorize?key=test-key&token=request-token',
+        '_blank',
+        'noopener,noreferrer'
+      );
+
+      const schwabLive = await screen.findByTestId('broker-oauth-card-schwab-live');
+      await user.click(within(schwabLive).getByRole('button', { name: /start authorization/i }));
+
+      await waitFor(() => {
+        expect(accountOperationsApi.startSchwabConnect).toHaveBeenCalled();
+      });
+      expect(openSpy).toHaveBeenLastCalledWith(
+        'https://client.schwab.com/oauth/authorize?client_id=test-client',
+        '_blank',
+        'noopener,noreferrer'
+      );
+    } finally {
+      openSpy.mockRestore();
+    }
+  });
+
+  it('completes the E*TRADE verifier fallback from the provider status card', async () => {
+    vi.mocked(accountOperationsApi.getETradeSession).mockImplementation(async (environment) => ({
+      provider: 'etrade',
+      environment,
+      configured: true,
+      connected: false,
+      pendingConnect: environment === 'live',
+      pendingConnectExpiresAt: environment === 'live' ? '2026-04-20T13:55:00Z' : null,
+      tokenExpiresAt: null,
+      lastActivityAt: null,
+      idleRenewDue: false,
+      nearExpiry: false
+    }));
+
+    const user = userEvent.setup();
+    renderWithProviders(<AccountOperationsPage />);
+
+    const etradeLive = await screen.findByTestId('broker-oauth-card-etrade-live');
+    await user.type(within(etradeLive).getByLabelText(/E\*TRADE live verifier/i), 'verifier-456');
+    await user.click(
+      within(etradeLive).getByRole('button', { name: /complete E\*TRADE live OAuth/i })
+    );
+
+    await waitFor(() => {
+      expect(accountOperationsApi.completeETradeConnect).toHaveBeenCalledWith(
+        'live',
+        'verifier-456'
+      );
+    });
+    expect(screen.queryByText(/request-token|access-token|refresh-token/i)).not.toBeInTheDocument();
+  });
+
+  it('shows safe OAuth status errors without rendering token-like material', async () => {
+    vi.mocked(accountOperationsApi.getETradeSession).mockImplementation(async (environment) => {
+      if (environment === 'sandbox') {
+        throw new ApiError(503, 'API Error: 503 - raw-secret-token');
+      }
+      throw new ApiError(403, 'API Error: 403 - raw-secret-token');
+    });
+    vi.mocked(accountOperationsApi.getSchwabSession).mockResolvedValue({
+      provider: 'schwab',
+      environment: 'live',
+      configured: true,
+      connected: false,
+      pendingConnect: false,
+      pendingConnectExpiresAt: null,
+      tokenExpiresAt: null,
+      connectedAt: null,
+      refreshedAt: null,
+      hasAccessToken: false,
+      hasRefreshToken: false,
+      access_token: 'raw-secret-token'
+    } as never);
+
+    renderWithProviders(<AccountOperationsPage />);
+
+    const etradeSandbox = await screen.findByTestId('broker-oauth-card-etrade-sandbox');
+    const etradeLive = await screen.findByTestId('broker-oauth-card-etrade-live');
+
+    expect(within(etradeSandbox).getByText(/unconfigured/i)).toBeInTheDocument();
+    expect(within(etradeLive).getByText(/role denied/i)).toBeInTheDocument();
+    expect(screen.queryByText(/raw-secret-token/i)).not.toBeInTheDocument();
   });
 
   it('renders normalized board summary metrics and sorts the board by exception priority', async () => {

@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Cable, FileText, Pause, Play, Plus, RefreshCw, Search, Trash2, Wifi } from 'lucide-react';
+import {
+  Cable,
+  ExternalLink,
+  FileText,
+  KeyRound,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Wifi
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -82,11 +94,15 @@ import {
   buildTradeMonitorPath,
   environmentVariant,
   extractTradeDeskErrorMessage,
-  readinessVariant,
   titleCase
 } from '@/features/trade-desk/tradeDeskUtils';
 import { accountOperationsApi, accountOperationsKeys } from '@/services/accountOperationsApi';
-import type { ETradeConnectStartResponse } from '@/services/accountOperationsApi';
+import type {
+  BrokerOAuthEnvironment,
+  BrokerOAuthProvider,
+  BrokerOAuthSessionStatus,
+  ETradeConnectStartResponse
+} from '@/services/accountOperationsApi';
 import { ApiError } from '@/services/apiService';
 import { DataService } from '@/services/DataService';
 import { tradeDeskApi, tradeDeskKeys } from '@/services/tradeDeskApi';
@@ -143,6 +159,32 @@ type AccountRemovalPayload = {
 
 type OnboardingStep = 'provider' | 'candidates' | 'setup' | 'review';
 type ETradeOnboardingEnvironment = Extract<BrokerAccountOnboardingEnvironment, 'sandbox' | 'live'>;
+type BrokerOAuthScopeId = `${BrokerOAuthProvider}:${BrokerOAuthEnvironment}`;
+type BrokerOAuthCardStatus =
+  | 'connected'
+  | 'pending'
+  | 'needs_authorization'
+  | 'unconfigured'
+  | 'role_denied'
+  | 'unknown';
+
+type BrokerOAuthScope = {
+  id: BrokerOAuthScopeId;
+  provider: BrokerOAuthProvider;
+  environment: BrokerOAuthEnvironment;
+  label: string;
+};
+
+type BrokerOAuthScopeView = BrokerOAuthScope & {
+  accountCount: number;
+  status: BrokerOAuthSessionStatus | null;
+  error: unknown;
+  loading: boolean;
+  fetching: boolean;
+  dataUpdatedAt: number;
+  verifier: string;
+  authorizeUrl?: string | null;
+};
 
 type AccountMonitoringData = {
   tradeAccount: TradeAccountSummaryView | null;
@@ -180,6 +222,28 @@ const ACCOUNT_REMOVE_WRITE_CHECKING_MESSAGE =
   'Checking your account-policy role assignment before enabling account removal.';
 const MISSING_REQUIRED_ROLE_PATTERN = /missing required roles?:/i;
 const REQUEST_ID_PATTERN = /\[requestId=([^\]]+)\]/i;
+const OAUTH_DEFAULT_REFETCH_INTERVAL_MS = 30000;
+const OAUTH_PENDING_REFETCH_INTERVAL_MS = 5000;
+const BROKER_OAUTH_SCOPES: readonly BrokerOAuthScope[] = [
+  {
+    id: 'etrade:sandbox',
+    provider: 'etrade',
+    environment: 'sandbox',
+    label: 'E*TRADE sandbox'
+  },
+  {
+    id: 'etrade:live',
+    provider: 'etrade',
+    environment: 'live',
+    label: 'E*TRADE live'
+  },
+  {
+    id: 'schwab:live',
+    provider: 'schwab',
+    environment: 'live',
+    label: 'Schwab live'
+  }
+];
 
 function tradeSyncStatus(account: TradeAccountSummaryView): BrokerSyncStatus {
   const states = [
@@ -794,6 +858,273 @@ function AccountLedgerRow({
   );
 }
 
+function brokerOAuthStatus(view: BrokerOAuthScopeView): BrokerOAuthCardStatus {
+  if (view.error instanceof ApiError) {
+    if (view.error.status === 403) {
+      return 'role_denied';
+    }
+    if (view.error.status === 503) {
+      return 'unconfigured';
+    }
+    return 'unknown';
+  }
+
+  if (!view.status) {
+    return 'unknown';
+  }
+
+  if (!view.status.configured) {
+    return 'unconfigured';
+  }
+
+  if (view.status.connected) {
+    return 'connected';
+  }
+
+  if (view.status.pendingConnect) {
+    return 'pending';
+  }
+
+  return 'needs_authorization';
+}
+
+function brokerOAuthStatusLabel(status: BrokerOAuthCardStatus): string {
+  if (status === 'connected') return 'Connected';
+  if (status === 'pending') return 'Authorization pending';
+  if (status === 'needs_authorization') return 'Needs authorization';
+  if (status === 'unconfigured') return 'Unconfigured';
+  if (status === 'role_denied') return 'Role denied';
+  return 'Unknown';
+}
+
+function brokerOAuthStatusVariant(
+  status: BrokerOAuthCardStatus
+): 'default' | 'secondary' | 'destructive' | 'outline' {
+  if (status === 'connected') return 'default';
+  if (status === 'pending' || status === 'needs_authorization') return 'secondary';
+  if (status === 'role_denied') return 'destructive';
+  return 'outline';
+}
+
+function brokerOAuthStatusMessage(view: BrokerOAuthScopeView, status: BrokerOAuthCardStatus) {
+  if (view.loading) {
+    return 'Loading OAuth status...';
+  }
+
+  if (status === 'role_denied') {
+    return 'Your session cannot read this provider status.';
+  }
+
+  if (status === 'unconfigured') {
+    return `${view.label} credentials or callback settings are not configured.`;
+  }
+
+  if (status === 'connected') {
+    return view.status?.nearExpiry
+      ? 'Connected; renewal is due soon.'
+      : 'Connected for broker account reads.';
+  }
+
+  if (status === 'pending') {
+    return `Authorization is pending until ${formatTimestamp(
+      view.status?.pendingConnectExpiresAt
+    )}.`;
+  }
+
+  if (status === 'needs_authorization') {
+    return 'No active OAuth session. Start authorization before account reads are trusted.';
+  }
+
+  return view.error ? 'OAuth status could not be loaded.' : 'OAuth status has not reported yet.';
+}
+
+function BrokerOAuthStatusPanel({
+  views,
+  startingScopeId,
+  completingScopeId,
+  refreshAllBusy,
+  onRefreshAll,
+  onRefreshScope,
+  onStartAuthorization,
+  onVerifierChange,
+  onCompleteETrade
+}: {
+  views: BrokerOAuthScopeView[];
+  startingScopeId: BrokerOAuthScopeId | null;
+  completingScopeId: BrokerOAuthScopeId | null;
+  refreshAllBusy: boolean;
+  onRefreshAll: () => void;
+  onRefreshScope: (view: BrokerOAuthScopeView) => void;
+  onStartAuthorization: (view: BrokerOAuthScopeView) => void;
+  onVerifierChange: (scopeId: BrokerOAuthScopeId, value: string) => void;
+  onCompleteETrade: (view: BrokerOAuthScopeView) => void;
+}) {
+  return (
+    <section
+      aria-label="Broker OAuth Status"
+      className="mcm-panel"
+      data-testid="broker-oauth-status-panel"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-3">
+        <div>
+          <h2 className="font-display text-lg text-foreground">Broker OAuth Status</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Provider-scoped authorization state for account monitoring and intraday reads.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={refreshAllBusy}
+          onClick={onRefreshAll}
+        >
+          <RefreshCw className="mr-2 size-4" />
+          Refresh all
+        </Button>
+      </div>
+
+      <div className="grid gap-3 p-3 lg:grid-cols-3">
+        {views.map((view) => {
+          const status = brokerOAuthStatus(view);
+          const startDisabled =
+            view.loading ||
+            startingScopeId === view.id ||
+            status === 'role_denied' ||
+            status === 'unconfigured';
+          const completionDisabled =
+            completingScopeId === view.id || !view.verifier.trim() || view.provider !== 'etrade';
+          const showVerifierFallback =
+            view.provider === 'etrade' && (view.authorizeUrl || view.status?.pendingConnect);
+
+          return (
+            <article
+              key={view.id}
+              data-testid={`broker-oauth-card-${view.provider}-${view.environment}`}
+              className="rounded-md border border-mcm-walnut/20 bg-mcm-paper/80 p-3"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="size-4 text-mcm-teal" />
+                    <h3 className="font-display text-sm font-semibold text-foreground">
+                      {view.label}
+                    </h3>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {brokerOAuthStatusMessage(view, status)}
+                  </p>
+                </div>
+                <Badge variant={brokerOAuthStatusVariant(status)}>
+                  {brokerOAuthStatusLabel(status)}
+                </Badge>
+              </div>
+
+              <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                <div>
+                  <dt className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
+                    Accounts
+                  </dt>
+                  <dd className="font-mono text-foreground">{view.accountCount}</dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
+                    Refreshed
+                  </dt>
+                  <dd className="font-mono text-foreground">
+                    {view.dataUpdatedAt
+                      ? formatTimestamp(new Date(view.dataUpdatedAt).toISOString())
+                      : 'n/a'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
+                    Expires
+                  </dt>
+                  <dd className="font-mono text-foreground">
+                    {formatTimestamp(view.status?.tokenExpiresAt)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
+                    Pending
+                  </dt>
+                  <dd className="font-mono text-foreground">
+                    {formatTimestamp(view.status?.pendingConnectExpiresAt)}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={view.fetching}
+                  onClick={() => onRefreshScope(view)}
+                >
+                  <RefreshCw className="mr-2 size-4" />
+                  Refresh status
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={startDisabled}
+                  title={
+                    status === 'role_denied' || status === 'unconfigured'
+                      ? brokerOAuthStatusMessage(view, status)
+                      : undefined
+                  }
+                  onClick={() => onStartAuthorization(view)}
+                >
+                  <ExternalLink className="mr-2 size-4" />
+                  {status === 'connected' ? 'Renew authorization' : 'Start authorization'}
+                </Button>
+                {view.authorizeUrl ? (
+                  <Button asChild type="button" variant="ghost" size="sm">
+                    <a href={view.authorizeUrl} target="_blank" rel="noreferrer">
+                      Open link
+                    </a>
+                  </Button>
+                ) : null}
+              </div>
+
+              {showVerifierFallback ? (
+                <div className="mt-3 grid gap-2">
+                  <label
+                    htmlFor={`${view.id}-verifier`}
+                    className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground"
+                  >
+                    Verifier fallback
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                    <Input
+                      id={`${view.id}-verifier`}
+                      aria-label={`${view.label} verifier`}
+                      value={view.verifier}
+                      placeholder="Verifier code"
+                      disabled={completingScopeId === view.id}
+                      onChange={(event) => onVerifierChange(view.id, event.target.value)}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={completionDisabled}
+                      onClick={() => onCompleteETrade(view)}
+                    >
+                      Complete {view.label} OAuth
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function DetailSection({
   label,
   value,
@@ -1302,6 +1633,14 @@ function isETradeOnboardingEnvironment(
   return environment === 'sandbox' || environment === 'live';
 }
 
+function openAuthorizationWindow(authorizeUrl: string): boolean {
+  const opened = window.open(authorizeUrl, '_blank', 'noopener,noreferrer');
+  if (opened) {
+    opened.opener = null;
+  }
+  return Boolean(opened);
+}
+
 function AccountOnboardingDialog({
   open,
   onOpenChange,
@@ -1367,10 +1706,7 @@ function AccountOnboardingDialog({
     },
     onSuccess: (response) => {
       setEtradeConnectStart(response);
-      const opened = window.open(response.authorize_url, '_blank', 'noopener,noreferrer');
-      if (opened) {
-        opened.opener = null;
-      }
+      const opened = openAuthorizationWindow(response.authorize_url);
       toast.success(
         opened ? 'E*TRADE authorization opened.' : 'E*TRADE authorization link is ready.'
       );
@@ -2843,6 +3179,15 @@ export function AccountOperationsPage() {
   const [actionTarget, setActionTarget] = useState<AccountActionDialogTarget | null>(null);
   const [removalTarget, setRemovalTarget] = useState<AccountRemovalTarget | null>(null);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [oauthStartedScopeById, setOauthStartedScopeById] = useState<
+    Partial<Record<BrokerOAuthScopeId, boolean>>
+  >({});
+  const [oauthAuthorizeUrlByScope, setOauthAuthorizeUrlByScope] = useState<
+    Partial<Record<BrokerOAuthScopeId, string>>
+  >({});
+  const [oauthVerifierByScope, setOauthVerifierByScope] = useState<
+    Partial<Record<BrokerOAuthScopeId, string>>
+  >({});
 
   const listQuery = useQuery({
     queryKey: accountOperationsKeys.list(),
@@ -2867,6 +3212,29 @@ export function AccountOperationsPage() {
     enabled: true,
     retry: false,
     staleTime: 30000
+  });
+
+  const oauthStatusQueries = useQueries({
+    queries: BROKER_OAUTH_SCOPES.map((scope) => ({
+      queryKey: accountOperationsKeys.oauthSession(scope.provider, scope.environment),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        scope.provider === 'etrade'
+          ? accountOperationsApi.getETradeSession(scope.environment, signal)
+          : accountOperationsApi.getSchwabSession(signal),
+      refetchInterval: (query: { state: { data?: BrokerOAuthSessionStatus } }) => {
+        const status = query.state.data;
+        if (status?.connected) {
+          return OAUTH_DEFAULT_REFETCH_INTERVAL_MS;
+        }
+        if (status?.pendingConnect || (!status && oauthStartedScopeById[scope.id])) {
+          return OAUTH_PENDING_REFETCH_INTERVAL_MS;
+        }
+        return OAUTH_DEFAULT_REFETCH_INTERVAL_MS;
+      },
+      refetchOnWindowFocus: true,
+      retry: false,
+      staleTime: 5000
+    }))
   });
 
   const brokerAccounts = listQuery.data?.accounts ?? EMPTY_ACCOUNTS;
@@ -2915,6 +3283,44 @@ export function AccountOperationsPage() {
       .map((account) => snapshotById.get(account.accountId))
       .filter((snapshot): snapshot is AccountMonitoringSnapshot => Boolean(snapshot));
   }, [filteredSnapshots]);
+  const oauthAccountCountByScope = useMemo(() => {
+    const counts = BROKER_OAUTH_SCOPES.reduce(
+      (accumulator, scope) => ({ ...accumulator, [scope.id]: 0 }),
+      {} as Record<BrokerOAuthScopeId, number>
+    );
+
+    snapshots.forEach(({ account, tradeAccount }) => {
+      if (account.broker === 'schwab') {
+        counts['schwab:live'] += 1;
+        return;
+      }
+
+      if (account.broker !== 'etrade') {
+        return;
+      }
+
+      if (tradeAccount?.environment === 'sandbox' || tradeAccount?.environment === 'live') {
+        const scopeId = `etrade:${tradeAccount.environment}` as BrokerOAuthScopeId;
+        counts[scopeId] += 1;
+      }
+    });
+
+    return counts;
+  }, [snapshots]);
+  const oauthScopeViews: BrokerOAuthScopeView[] = BROKER_OAUTH_SCOPES.map((scope, index) => {
+    const query = oauthStatusQueries[index];
+    return {
+      ...scope,
+      accountCount: oauthAccountCountByScope[scope.id] ?? 0,
+      status: query?.data ?? null,
+      error: query?.error ?? null,
+      loading: query?.isLoading ?? true,
+      fetching: query?.isFetching ?? false,
+      dataUpdatedAt: query?.dataUpdatedAt ?? 0,
+      verifier: oauthVerifierByScope[scope.id] ?? '',
+      authorizeUrl: oauthAuthorizeUrlByScope[scope.id] ?? null
+    };
+  });
 
   const capabilityQueries = useQueries({
     queries: sortedSnapshots.map((snapshot) => ({
@@ -3019,6 +3425,60 @@ export function AccountOperationsPage() {
 
     await Promise.all(invalidations);
   };
+
+  const invalidateOAuthScope = (scope: BrokerOAuthScope) =>
+    queryClient.invalidateQueries({
+      queryKey: accountOperationsKeys.oauthSession(scope.provider, scope.environment)
+    });
+
+  const startBrokerOAuthMutation = useMutation({
+    mutationFn: async (scope: BrokerOAuthScope) => ({
+      scope,
+      response:
+        scope.provider === 'etrade'
+          ? await accountOperationsApi.startETradeConnect(scope.environment)
+          : await accountOperationsApi.startSchwabConnect()
+    }),
+    onSuccess: async ({ scope, response }) => {
+      setOauthAuthorizeUrlByScope((current) => ({
+        ...current,
+        [scope.id]: response.authorize_url
+      }));
+      setOauthStartedScopeById((current) => ({ ...current, [scope.id]: true }));
+      const opened = openAuthorizationWindow(response.authorize_url);
+      toast.success(
+        opened
+          ? `${scope.label} authorization opened.`
+          : `${scope.label} authorization link is ready.`
+      );
+      await invalidateOAuthScope(scope);
+    },
+    onError: (error, scope) => {
+      toast.error(`Failed to start ${scope.label} OAuth: ${String(error)}`);
+    }
+  });
+
+  const completeEtradeOAuthMutation = useMutation({
+    mutationFn: async (payload: { scope: BrokerOAuthScope; verifier: string }) => {
+      if (payload.scope.provider !== 'etrade') {
+        throw new Error('Verifier completion is only supported for E*TRADE.');
+      }
+      return accountOperationsApi.completeETradeConnect(
+        payload.scope.environment,
+        payload.verifier
+      );
+    },
+    onSuccess: async (_, payload) => {
+      setOauthVerifierByScope((current) => ({ ...current, [payload.scope.id]: '' }));
+      setOauthAuthorizeUrlByScope((current) => ({ ...current, [payload.scope.id]: undefined }));
+      setOauthStartedScopeById((current) => ({ ...current, [payload.scope.id]: false }));
+      toast.success(`${payload.scope.label} OAuth connected.`);
+      await Promise.all([invalidateOAuthScope(payload.scope), invalidateAccountViews()]);
+    },
+    onError: (error, payload) => {
+      toast.error(`Failed to complete ${payload.scope.label} OAuth: ${String(error)}`);
+    }
+  });
 
   const reconnectMutation = useMutation({
     mutationFn: (payload: { accountId: string; reason: string }) =>
@@ -3348,6 +3808,30 @@ export function AccountOperationsPage() {
     }
   };
 
+  const refreshAllOAuthStatuses = () => {
+    setOauthStartedScopeById({});
+    void Promise.all(oauthStatusQueries.map((query) => query.refetch()));
+  };
+
+  const refreshOAuthStatus = (view: BrokerOAuthScopeView) => {
+    setOauthStartedScopeById((current) => ({ ...current, [view.id]: false }));
+    void oauthStatusQueries
+      .find((_query, index) => BROKER_OAUTH_SCOPES[index].id === view.id)
+      ?.refetch();
+  };
+
+  const startOAuthAuthorization = (view: BrokerOAuthScopeView) => {
+    startBrokerOAuthMutation.mutate(view);
+  };
+
+  const completeETradeOAuth = (view: BrokerOAuthScopeView) => {
+    const verifier = view.verifier.trim();
+    if (!verifier) {
+      return;
+    }
+    completeEtradeOAuthMutation.mutate({ scope: view, verifier });
+  };
+
   if (listQuery.isLoading || (brokerAccounts.length === 0 && tradeAccountsQuery.isLoading)) {
     return <PageLoader text="Loading account operations board..." />;
   }
@@ -3375,6 +3859,30 @@ export function AccountOperationsPage() {
         tradeDataUnavailable={Boolean(tradeAccountsQuery.error)}
         writeRoleUnavailable={accountPolicyWriteRoleMissing}
         writeRoleChecking={accountPolicyWriteRoleChecking}
+      />
+
+      <BrokerOAuthStatusPanel
+        views={oauthScopeViews}
+        startingScopeId={
+          startBrokerOAuthMutation.isPending
+            ? ((startBrokerOAuthMutation.variables?.id as BrokerOAuthScopeId | undefined) ?? null)
+            : null
+        }
+        completingScopeId={
+          completeEtradeOAuthMutation.isPending
+            ? ((completeEtradeOAuthMutation.variables?.scope.id as
+                | BrokerOAuthScopeId
+                | undefined) ?? null)
+            : null
+        }
+        refreshAllBusy={oauthStatusQueries.some((query) => query.isFetching)}
+        onRefreshAll={refreshAllOAuthStatuses}
+        onRefreshScope={refreshOAuthStatus}
+        onStartAuthorization={startOAuthAuthorization}
+        onVerifierChange={(scopeId, value) =>
+          setOauthVerifierByScope((current) => ({ ...current, [scopeId]: value }))
+        }
+        onCompleteETrade={completeETradeOAuth}
       />
 
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_300px]">

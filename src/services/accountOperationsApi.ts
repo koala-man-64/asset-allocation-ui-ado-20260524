@@ -18,6 +18,27 @@ import type {
 } from '@/types/brokerAccounts';
 
 type ETradeConnectionEnvironment = Extract<BrokerAccountOnboardingEnvironment, 'sandbox' | 'live'>;
+export type BrokerOAuthProvider = 'etrade' | 'schwab';
+export type BrokerOAuthEnvironment = 'sandbox' | 'live';
+
+export interface BrokerOAuthSessionStatus {
+  provider: BrokerOAuthProvider;
+  environment: BrokerOAuthEnvironment;
+  configured: boolean;
+  connected: boolean;
+  pendingConnect: boolean;
+  pendingConnectExpiresAt?: string | null;
+  tokenExpiresAt?: string | null;
+  connectedAt?: string | null;
+  lastActivityAt?: string | null;
+  renewedAt?: string | null;
+  refreshedAt?: string | null;
+  idleRenewDue?: boolean;
+  nearExpiry?: boolean;
+  timeToExpirySeconds?: number | null;
+  hasAccessToken?: boolean;
+  hasRefreshToken?: boolean;
+}
 
 export interface ETradeConnectStartResponse {
   environment: ETradeConnectionEnvironment;
@@ -32,6 +53,13 @@ export interface ETradeConnectCompleteResponse {
   connected: boolean;
   expires_at?: string | null;
   last_activity_at?: string | null;
+}
+
+export interface SchwabConnectStartResponse {
+  authorize_url: string;
+  state?: string;
+  state_expires_at?: string | null;
+  callback_url?: string | null;
 }
 
 export interface RemoveBrokerAccountRequest {
@@ -52,6 +80,8 @@ export const accountOperationsKeys = {
     [...accountOperationsKeys.all(), 'detail', accountId ?? 'none'] as const,
   configuration: (accountId: string | null) =>
     [...accountOperationsKeys.all(), 'configuration', accountId ?? 'none'] as const,
+  oauthSession: (provider: BrokerOAuthProvider, environment: BrokerOAuthEnvironment) =>
+    [...accountOperationsKeys.all(), 'oauth-session', provider, environment] as const,
   onboardingCandidates: (
     provider: BrokerVendor | null,
     environment: BrokerAccountOnboardingEnvironment | null
@@ -63,6 +93,48 @@ export const accountOperationsKeys = {
       environment ?? 'none'
     ] as const
 };
+
+function stringOrNull(value: unknown): string | null {
+  const text = String(value ?? '').trim();
+  return text || null;
+}
+
+function optionalBoolean(value: unknown): boolean | undefined {
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+function optionalNumber(value: unknown): number | null | undefined {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : value === null
+      ? null
+      : undefined;
+}
+
+function sanitizeOAuthSessionStatus(
+  provider: BrokerOAuthProvider,
+  environment: BrokerOAuthEnvironment,
+  payload: Record<string, unknown>
+): BrokerOAuthSessionStatus {
+  return {
+    provider,
+    environment,
+    configured: Boolean(payload.configured),
+    connected: Boolean(payload.connected),
+    pendingConnect: Boolean(payload.pending_connect),
+    pendingConnectExpiresAt: stringOrNull(payload.pending_connect_expires_at),
+    tokenExpiresAt: stringOrNull(payload.token_expires_at),
+    connectedAt: stringOrNull(payload.connected_at),
+    lastActivityAt: stringOrNull(payload.last_activity_at),
+    renewedAt: stringOrNull(payload.renewed_at),
+    refreshedAt: stringOrNull(payload.refreshed_at),
+    idleRenewDue: optionalBoolean(payload.idle_renew_due),
+    nearExpiry: optionalBoolean(payload.near_expiry),
+    timeToExpirySeconds: optionalNumber(payload.time_to_expiry_seconds),
+    hasAccessToken: optionalBoolean(payload.has_access_token),
+    hasRefreshToken: optionalBoolean(payload.has_refresh_token)
+  };
+}
 
 export const accountOperationsApi = {
   async listAccounts(signal?: AbortSignal): Promise<BrokerAccountListResponse> {
@@ -110,6 +182,17 @@ export const accountOperationsApi = {
     });
   },
 
+  async getETradeSession(
+    environment: ETradeConnectionEnvironment,
+    signal?: AbortSignal
+  ): Promise<BrokerOAuthSessionStatus> {
+    const response = await request<Record<string, unknown>>('/providers/etrade/session', {
+      params: { environment },
+      signal
+    });
+    return sanitizeOAuthSessionStatus('etrade', environment, response);
+  },
+
   async startETradeConnect(
     environment: ETradeConnectionEnvironment,
     signal?: AbortSignal
@@ -129,6 +212,20 @@ export const accountOperationsApi = {
     return request<ETradeConnectCompleteResponse>('/providers/etrade/connect/complete', {
       method: 'POST',
       body: JSON.stringify({ environment, verifier }),
+      signal
+    });
+  },
+
+  async getSchwabSession(signal?: AbortSignal): Promise<BrokerOAuthSessionStatus> {
+    const response = await request<Record<string, unknown>>('/providers/schwab/session', {
+      signal
+    });
+    return sanitizeOAuthSessionStatus('schwab', 'live', response);
+  },
+
+  async startSchwabConnect(signal?: AbortSignal): Promise<SchwabConnectStartResponse> {
+    return request<SchwabConnectStartResponse>('/providers/schwab/connect/start', {
+      method: 'POST',
       signal
     });
   },
