@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Cable, Plus, Search, Trash2 } from 'lucide-react';
+import { Cable, FileText, Pause, Play, Plus, RefreshCw, Search, Trash2, Wifi } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -33,8 +33,17 @@ import {
   SheetTitle
 } from '@/app/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@/app/components/ui/table';
 import { Textarea } from '@/app/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/app/components/ui/toggle-group';
+import { cn } from '@/app/components/ui/utils';
 import { AccountsSummaryPanel } from '@/features/accounts/components/AccountsSummaryPanel';
 import { AccountConfigurationPanel } from '@/features/accounts/components/AccountConfigurationPanel';
 import {
@@ -54,7 +63,6 @@ import {
   accountAssignmentDetail,
   accountAssignmentTitle,
   alertToneClass,
-  brokerAccentClass,
   compactMetricToneClass,
   formatCurrency,
   formatNumber,
@@ -559,7 +567,52 @@ function getAccountRemovalAvailability({
   return { allowed: true, reason: null };
 }
 
-function AccountCard({
+function accountExceptionText(
+  account: BrokerAccountSummary,
+  tradeAccount: TradeAccountSummaryView | null
+): string {
+  return (
+    account.tradeReadinessReason ||
+    account.connectionHealth.staleReason ||
+    account.connectionHealth.failureMessage ||
+    tradeAccount?.readinessReason ||
+    tradeAccount?.capabilities.unsupportedReason ||
+    'No active exception.'
+  );
+}
+
+function AccountLedgerActionButton({
+  label,
+  icon,
+  availability,
+  onClick,
+  variant = 'outline'
+}: {
+  label: string;
+  icon: ReactNode;
+  availability?: AccountActionAvailability;
+  onClick: () => void;
+  variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost';
+}) {
+  const disabled = availability ? !availability.allowed : false;
+
+  return (
+    <Button
+      type="button"
+      size="icon"
+      variant={variant}
+      aria-label={label}
+      title={availability?.reason ?? label}
+      disabled={disabled}
+      className="size-7"
+      onClick={onClick}
+    >
+      {icon}
+    </Button>
+  );
+}
+
+function AccountLedgerRow({
   snapshot,
   capabilityState,
   onOpenDetail,
@@ -604,143 +657,140 @@ function AccountCard({
     action: 'reconnect'
   });
   const freshness = tradeAccount?.freshness;
+  const exceptionText = accountExceptionText(account, tradeAccount);
 
   return (
-    <article
-      className={`rounded-[1.8rem] border-l-[10px] border border-mcm-walnut/20 p-5 shadow-sm ${brokerAccentClass(
-        account.broker
-      )}`}
-      data-testid={`account-card-${account.accountId}`}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
+    <TableRow className="h-[64px]" data-testid={`account-card-${account.accountId}`}>
+      <TableCell className="sticky left-0 z-10 min-w-[16rem] max-w-[18rem] bg-card group-hover:bg-[#14213a]">
+        <div className="min-w-0 space-y-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-display text-sm font-semibold text-foreground">
+              {account.name}
+            </span>
             <Badge variant="outline">{brokerLabel(account.broker)}</Badge>
-            <Badge variant={statusBadgeVariant(account.overallStatus)}>
-              {account.overallStatus.toUpperCase()}
-            </Badge>
-            <Badge variant={statusBadgeVariant(account.tradeReadiness)}>
-              {tradeReadinessLabel(account.tradeReadiness)}
-            </Badge>
-            {tradeAccount ? (
-              <>
-                <Badge variant={environmentVariant(tradeAccount.environment)}>
-                  {tradeAccount.environment.toUpperCase()}
-                </Badge>
-                <Badge variant={readinessVariant(tradeAccount.readiness)}>
-                  {titleCase(tradeAccount.readiness)}
-                </Badge>
-              </>
-            ) : (
-              <Badge variant="outline">Trade monitor unavailable</Badge>
-            )}
-            {tradeAccount?.killSwitchActive ? (
-              <Badge variant="destructive">Kill switch</Badge>
-            ) : null}
-            {tradeAccount?.capabilities.readOnly ? (
-              <Badge variant="secondary">Read only</Badge>
-            ) : null}
             {account.accountNumberMasked ? (
               <Badge variant="secondary">{account.accountNumberMasked}</Badge>
             ) : null}
           </div>
-          <div>
-            <h3 className="font-display text-xl text-foreground">{account.name}</h3>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {accountAssignmentTitle(account)} | {accountAssignmentDetail(account)}
-            </p>
+          <div
+            className="truncate text-[11px] text-muted-foreground"
+            title={`${accountAssignmentTitle(account)} | ${accountAssignmentDetail(account)}`}
+          >
+            {accountAssignmentTitle(account)} | {accountAssignmentDetail(account)}
           </div>
         </div>
+      </TableCell>
 
-        <div className="flex flex-wrap gap-2">
-          <AccountActionButton label="Open Dossier" variant="secondary" onClick={onOpenDetail} />
-          <AccountActionButton
+      <TableCell className="min-w-[12rem]">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant={statusBadgeVariant(account.overallStatus)}>
+            {account.overallStatus.toUpperCase()}
+          </Badge>
+          <Badge variant={statusBadgeVariant(account.tradeReadiness)}>
+            {tradeReadinessLabel(account.tradeReadiness)}
+          </Badge>
+          {tradeAccount ? (
+            <Badge variant={environmentVariant(tradeAccount.environment)}>
+              {tradeAccount.environment.toUpperCase()}
+            </Badge>
+          ) : (
+            <Badge variant="outline">Monitor n/a</Badge>
+          )}
+          {tradeAccount?.killSwitchActive ? <Badge variant="destructive">Kill switch</Badge> : null}
+          {tradeAccount?.capabilities.readOnly ? (
+            <Badge variant="secondary">Read only</Badge>
+          ) : null}
+        </div>
+      </TableCell>
+
+      <TableCell className="min-w-[14rem] max-w-[16rem]">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant={statusBadgeVariant(account.connectionHealth.syncStatus)}>
+            {account.connectionHealth.syncStatus}
+          </Badge>
+          <Badge variant={statusBadgeVariant(account.connectionHealth.connectionState)}>
+            {account.connectionHealth.connectionState}
+          </Badge>
+        </div>
+        <div className="mt-1 truncate text-[11px] text-muted-foreground" title={exceptionText}>
+          {exceptionText}
+        </div>
+      </TableCell>
+
+      <TableCell className="min-w-[9rem] text-right">
+        <div className="font-mono text-sm font-semibold">
+          {formatCurrency(account.buyingPower, account.baseCurrency)}
+        </div>
+        <div className="text-[11px] text-muted-foreground">
+          E {formatCurrency(account.equity, account.baseCurrency)} / C{' '}
+          {formatCurrency(account.cash, account.baseCurrency)}
+        </div>
+      </TableCell>
+
+      <TableCell className="min-w-[9rem] text-right">
+        <div
+          className={cn('font-mono text-sm font-semibold', pnlClassName(tradeAccount?.pnl?.dayPnl))}
+        >
+          {formatCurrency(tradeAccount?.pnl?.dayPnl, account.baseCurrency)}
+        </div>
+        <div className="text-[11px] text-muted-foreground">
+          N {formatCurrency(tradeAccount?.pnl?.netExposure, account.baseCurrency)} / G{' '}
+          {formatCurrency(tradeAccount?.pnl?.grossExposure, account.baseCurrency)}
+        </div>
+      </TableCell>
+
+      <TableCell className="min-w-[9rem] text-right">
+        <div className="font-mono text-sm font-semibold">
+          {formatNumber(tradeAccount?.positionCount ?? account.openPositionCount)} pos
+        </div>
+        <div className="text-[11px] text-muted-foreground">
+          {formatNumber(tradeAccount?.openOrderCount ?? account.openOrderCount)} orders /{' '}
+          {freshnessLabel(freshness?.ordersState)}
+        </div>
+      </TableCell>
+
+      <TableCell className="min-w-[12rem]">
+        <div className="flex items-center justify-end gap-1.5">
+          <AccountLedgerActionButton
+            label="Open Dossier"
+            icon={<FileText className="size-3.5" />}
+            variant="secondary"
+            onClick={onOpenDetail}
+          />
+          <AccountLedgerActionButton
             label="Refresh Now"
+            icon={<RefreshCw className="size-3.5" />}
             availability={refreshAvailability}
             onClick={onRefresh}
           />
-          <AccountActionButton
+          <AccountLedgerActionButton
             label={pauseLabel}
+            icon={
+              account.connectionHealth.syncPaused ? (
+                <Play className="size-3.5" />
+              ) : (
+                <Pause className="size-3.5" />
+              )
+            }
             availability={pauseAvailability}
             onClick={onTogglePause}
           />
-          <AccountActionButton
+          <AccountLedgerActionButton
             label="Reconnect"
+            icon={<Wifi className="size-3.5" />}
             availability={reconnectAvailability}
             onClick={onReconnect}
           />
-          <AccountActionButton
+          <AccountLedgerActionButton
             label="Remove Account"
-            icon={<Trash2 className="size-4" />}
+            icon={<Trash2 className="size-3.5" />}
             availability={removeAvailability}
             variant="destructive"
             onClick={onRemove}
           />
         </div>
-      </div>
-
-      <div className="mt-5 grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
-        <div
-          className={`rounded-[1.2rem] border p-3 ${compactMetricToneClass(account.overallStatus)}`}
-        >
-          <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-            Buying Power
-          </div>
-          <div className="mt-2 font-display text-2xl text-foreground">
-            {formatCurrency(account.buyingPower, account.baseCurrency)}
-          </div>
-          <div className="mt-1 text-sm text-muted-foreground">
-            Equity {formatCurrency(account.equity, account.baseCurrency)} | Cash{' '}
-            {formatCurrency(account.cash, account.baseCurrency)}
-          </div>
-        </div>
-
-        <div className="rounded-[1.2rem] border border-mcm-walnut/18 bg-mcm-paper/85 p-3">
-          <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-            Sync Health
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Badge variant={statusBadgeVariant(account.connectionHealth.syncStatus)}>
-              {account.connectionHealth.syncStatus}
-            </Badge>
-            <Badge variant={statusBadgeVariant(account.connectionHealth.connectionState)}>
-              {account.connectionHealth.connectionState}
-            </Badge>
-          </div>
-          <div className="mt-2 text-sm text-muted-foreground">
-            {account.connectionHealth.staleReason ||
-              account.connectionHealth.failureMessage ||
-              'No connectivity exception is currently flagged.'}
-          </div>
-        </div>
-
-        <div className="rounded-[1.2rem] border border-mcm-walnut/18 bg-mcm-paper/85 p-3">
-          <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-            P&amp;L / Exposure
-          </div>
-          <div className={`mt-2 font-display text-2xl ${pnlClassName(tradeAccount?.pnl?.dayPnl)}`}>
-            {formatCurrency(tradeAccount?.pnl?.dayPnl, account.baseCurrency)}
-          </div>
-          <div className="mt-1 text-sm text-muted-foreground">
-            Gross {formatCurrency(tradeAccount?.pnl?.grossExposure, account.baseCurrency)} | Net{' '}
-            {formatCurrency(tradeAccount?.pnl?.netExposure, account.baseCurrency)}
-          </div>
-        </div>
-
-        <div className="rounded-[1.2rem] border border-mcm-walnut/18 bg-mcm-paper/85 p-3">
-          <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-            Inventory / Freshness
-          </div>
-          <div className="mt-2 font-display text-2xl text-foreground">
-            {formatNumber(tradeAccount?.positionCount ?? account.openPositionCount)} positions
-          </div>
-          <div className="mt-1 text-sm text-muted-foreground">
-            {formatNumber(tradeAccount?.openOrderCount ?? account.openOrderCount)} open orders |
-            Orders {freshnessLabel(freshness?.ordersState)}
-          </div>
-        </div>
-      </div>
-    </article>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -796,15 +846,15 @@ function AccountBoardControls({
   ];
 
   return (
-    <div className="mt-5 space-y-4 rounded-[1.4rem] border border-mcm-walnut/15 bg-mcm-cream/50 p-4">
-      <div className="grid gap-3 xl:grid-cols-[minmax(18rem,1fr)_13rem_13rem]">
+    <div className="mt-3 space-y-2 border-t border-border/50 pt-3">
+      <div className="grid gap-2 xl:grid-cols-[minmax(18rem,1fr)_12rem_12rem]">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             aria-label="Account search"
             value={searchTerm}
             placeholder="Search account, broker, portfolio, symbol, freshness"
-            className="pl-9"
+            className="pl-8"
             onChange={(event) => onSearchTermChange(event.target.value)}
           />
         </div>
@@ -848,7 +898,7 @@ function AccountBoardControls({
       <ToggleGroup
         type="single"
         value={scope}
-        className="flex w-full flex-wrap items-center justify-start gap-2"
+        className="flex w-full flex-wrap items-center justify-start gap-1.5"
         aria-label="Account scope"
         onValueChange={(value) => {
           if (value) {
@@ -861,7 +911,7 @@ function AccountBoardControls({
             key={option.value}
             value={option.value}
             aria-label={option.label}
-            className="h-8 flex-none rounded-full border border-mcm-walnut/15 bg-mcm-paper/45 px-3 text-[11px] leading-none tracking-[0.12em] first:rounded-full last:rounded-full data-[state=on]:border-mcm-teal/30 data-[state=on]:bg-accent"
+            className="h-7 flex-none rounded-sm border border-mcm-walnut/15 bg-mcm-paper/45 px-2.5 text-[10px] leading-none first:rounded-sm last:rounded-sm data-[state=on]:border-mcm-teal/30 data-[state=on]:bg-accent"
           >
             {option.label}
           </ToggleGroupItem>
@@ -2685,74 +2735,69 @@ function DeskVerdictRail({
       aria-label="Desk verdict"
       className="mcm-panel flex flex-col overflow-hidden xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)]"
     >
-      <div className="border-b border-border/40 px-5 py-5">
-        <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
-          Desk Verdict
-        </p>
-        <h2 className="mt-1 font-display text-xl text-foreground">Exception Brief</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Lead with the operational posture, then pull the top exceptions into the queue.
-        </p>
+      <div className="border-b border-border/40 px-3 py-3">
+        <p className="text-[10px] font-black uppercase text-muted-foreground">Desk Verdict</p>
+        <h2 className="mt-1 font-display text-base text-foreground">Exception Brief</h2>
       </div>
 
-      <div className="flex-1 space-y-5 overflow-y-auto p-5">
-        <div className="rounded-[1.8rem] border border-mcm-walnut/20 bg-mcm-paper/85 p-4">
+      <div className="flex-1 space-y-3 overflow-y-auto p-3">
+        <div className="rounded-sm border border-mcm-walnut/20 bg-mcm-paper/85 p-3">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                Verdict
+              <p className="text-[10px] font-black uppercase text-muted-foreground">Verdict</p>
+              <p className="mt-1 font-display text-sm font-semibold text-foreground">
+                {verdict.title}
               </p>
-              <p className="mt-2 font-display text-lg text-foreground">{verdict.title}</p>
             </div>
             <Badge
               variant={
                 blockedCount > 0 ? 'destructive' : disconnectedCount > 0 ? 'secondary' : 'default'
               }
             >
-              {blockedCount > 0
-                ? 'BLOCKS PRESENT'
-                : disconnectedCount > 0
-                  ? 'WATCHLIST'
-                  : 'ORDERLY'}
+              {blockedCount > 0 ? 'BLOCKED' : disconnectedCount > 0 ? 'WATCHLIST' : 'ORDERLY'}
             </Badge>
           </div>
-          <p className="mt-3 text-sm leading-6 text-muted-foreground">{verdict.summary}</p>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">{verdict.summary}</p>
         </div>
 
-        <div className="space-y-3 rounded-[1.8rem] border border-mcm-walnut/20 bg-mcm-paper/85 p-4">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-            Observed Facts
-          </p>
+        <div className="space-y-2 rounded-sm border border-mcm-walnut/20 bg-mcm-paper/85 p-3">
+          <p className="text-[10px] font-black uppercase text-muted-foreground">Observed Facts</p>
           {[
-            `${connectedCount} accounts are currently connected and ${disconnectedCount} are degraded or disconnected.`,
-            `${blockedCount} accounts are blocked from clean trade readiness.`,
+            `${connectedCount} connected | ${disconnectedCount} degraded`,
+            `${blockedCount} blocked from clean trade readiness`,
             generatedAt
-              ? `Board snapshot generated ${formatTimestamp(generatedAt)}.`
-              : 'Board timestamp is not currently available.'
+              ? `Snapshot ${formatTimestamp(generatedAt)}`
+              : 'Snapshot timestamp unavailable'
           ].map((fact) => (
             <div
               key={fact}
-              className="rounded-[1.2rem] border border-mcm-walnut/15 bg-mcm-cream/60 px-3 py-3 text-sm text-muted-foreground"
+              className="rounded-sm border border-mcm-walnut/15 bg-mcm-cream/60 px-2 py-1.5 text-xs text-muted-foreground"
             >
               {fact}
             </div>
           ))}
         </div>
 
-        <div className="space-y-3 rounded-[1.8rem] border border-mcm-walnut/20 bg-mcm-paper/85 p-4">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-            Immediate Focus
-          </p>
+        <div className="space-y-2 rounded-sm border border-mcm-walnut/20 bg-mcm-paper/85 p-3">
+          <p className="text-[10px] font-black uppercase text-muted-foreground">Immediate Focus</p>
           {immediateFocus.length ? (
             immediateFocus.map((account) => (
               <div
                 key={account.accountId}
-                className={`rounded-[1.2rem] border px-3 py-3 text-sm ${compactMetricToneClass(account.overallStatus)}`}
+                className={`rounded-sm border px-2 py-1.5 text-xs ${compactMetricToneClass(account.overallStatus)}`}
               >
-                <div className="font-medium text-foreground">
+                <div className="font-semibold text-foreground">
                   {account.name} | {brokerLabel(account.broker)}
                 </div>
-                <div className="mt-1 text-muted-foreground">
+                <div
+                  className="mt-1 truncate text-muted-foreground"
+                  title={
+                    account.tradeReadinessReason ||
+                    account.connectionHealth.staleReason ||
+                    account.connectionHealth.failureMessage ||
+                    'Review the selected account before the next execution window.'
+                  }
+                >
                   {account.tradeReadinessReason ||
                     account.connectionHealth.staleReason ||
                     account.connectionHealth.failureMessage ||
@@ -2769,8 +2814,8 @@ function DeskVerdictRail({
           )}
         </div>
 
-        <div className="space-y-3 rounded-[1.8rem] border border-mcm-walnut/20 bg-mcm-paper/85 p-4">
-          <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+        <div className="space-y-2 rounded-sm border border-mcm-walnut/20 bg-mcm-paper/85 p-3">
+          <p className="text-[10px] font-black uppercase text-muted-foreground">
             Adjacent Surfaces
           </p>
           <Button asChild variant="ghost" className="w-full justify-between">
@@ -3332,23 +3377,15 @@ export function AccountOperationsPage() {
         writeRoleChecking={accountPolicyWriteRoleChecking}
       />
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <section aria-label="Account board" className="mcm-panel min-h-[760px] overflow-hidden">
-          <div className="border-b border-border/40 px-5 py-5">
-            <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <section aria-label="Account board" className="mcm-panel min-h-[560px] overflow-hidden">
+          <div className="border-b border-border/40 px-3 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
-                  Command Grid
-                </p>
-                <h2 className="mt-1 font-display text-xl text-foreground">Account Board</h2>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Default sort is exception-first: alert severity, stale or disconnected sync,
-                  blocked trading posture, then capital at risk.
-                </p>
+                <h2 className="font-display text-lg text-foreground">Account Board</h2>
                 {tradeAccountsQuery.error ? (
-                  <p className="mt-2 text-sm text-destructive">
-                    Trade monitor snapshot is unavailable; broker controls remain visible with
-                    monitoring gaps flagged per account.
+                  <p className="mt-1 text-xs text-destructive">
+                    Trade monitor snapshot unavailable; broker controls remain visible.
                   </p>
                 ) : null}
               </div>
@@ -3394,7 +3431,7 @@ export function AccountOperationsPage() {
             ) : null}
           </div>
 
-          <div className="space-y-4 p-5">
+          <div className="p-3">
             {!accounts.length ? (
               <StatePanel
                 tone="empty"
@@ -3419,46 +3456,63 @@ export function AccountOperationsPage() {
                 message="Relax the search, broker, status, or scope filters to restore the account queue."
               />
             ) : (
-              sortedSnapshots.map((snapshot) => {
-                const account = snapshot.account.allocationSummary
-                  ? { ...snapshot.account, strategyLabel: null }
-                  : snapshot.account;
-                const displaySnapshot = { ...snapshot, account };
-                const capabilityState = capabilityStateByAccountId.get(
-                  snapshot.account.accountId
-                ) ?? {
-                  detail: null,
-                  loading: true,
-                  error: null
-                };
-                return (
-                  <AccountCard
-                    key={snapshot.account.accountId}
-                    snapshot={displaySnapshot}
-                    capabilityState={capabilityState}
-                    busy={mutationBusy}
-                    onOpenDetail={() => {
-                      void handleOpenDetail(snapshot.account.accountId);
-                    }}
-                    onRefresh={() =>
-                      setActionTarget({ kind: 'refresh', account: snapshot.account })
-                    }
-                    onReconnect={() =>
-                      setActionTarget({ kind: 'reconnect', account: snapshot.account })
-                    }
-                    onTogglePause={() =>
-                      setActionTarget({
-                        kind: snapshot.account.connectionHealth.syncPaused
-                          ? 'resume_sync'
-                          : 'pause_sync',
-                        account: snapshot.account
-                      })
-                    }
-                    onRemove={() => requestAccountRemoval(snapshot.account)}
-                    removeAvailability={accountRemovalAvailability(snapshot.account)}
-                  />
-                );
-              })
+              <Table className="min-w-[1020px] table-fixed">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="sticky left-0 z-20 w-[18rem] bg-[#121c32]">
+                      Account
+                    </TableHead>
+                    <TableHead className="w-[12rem]">State</TableHead>
+                    <TableHead className="w-[16rem]">Sync</TableHead>
+                    <TableHead className="w-[10rem] text-right">Capital</TableHead>
+                    <TableHead className="w-[10rem] text-right">P&amp;L</TableHead>
+                    <TableHead className="w-[10rem] text-right">Inventory</TableHead>
+                    <TableHead className="w-[12rem] text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {sortedSnapshots.map((snapshot) => {
+                    const account = snapshot.account.allocationSummary
+                      ? { ...snapshot.account, strategyLabel: null }
+                      : snapshot.account;
+                    const displaySnapshot = { ...snapshot, account };
+                    const capabilityState = capabilityStateByAccountId.get(
+                      snapshot.account.accountId
+                    ) ?? {
+                      detail: null,
+                      loading: true,
+                      error: null
+                    };
+                    return (
+                      <AccountLedgerRow
+                        key={snapshot.account.accountId}
+                        snapshot={displaySnapshot}
+                        capabilityState={capabilityState}
+                        busy={mutationBusy}
+                        onOpenDetail={() => {
+                          void handleOpenDetail(snapshot.account.accountId);
+                        }}
+                        onRefresh={() =>
+                          setActionTarget({ kind: 'refresh', account: snapshot.account })
+                        }
+                        onReconnect={() =>
+                          setActionTarget({ kind: 'reconnect', account: snapshot.account })
+                        }
+                        onTogglePause={() =>
+                          setActionTarget({
+                            kind: snapshot.account.connectionHealth.syncPaused
+                              ? 'resume_sync'
+                              : 'pause_sync',
+                            account: snapshot.account
+                          })
+                        }
+                        onRemove={() => requestAccountRemoval(snapshot.account)}
+                        removeAvailability={accountRemovalAvailability(snapshot.account)}
+                      />
+                    );
+                  })}
+                </TableBody>
+              </Table>
             )}
           </div>
         </section>

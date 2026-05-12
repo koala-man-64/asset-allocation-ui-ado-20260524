@@ -1,6 +1,6 @@
 import { Cable, CheckCircle2, Gauge, Landmark, ShieldAlert, Wallet } from 'lucide-react';
+import type { ReactNode } from 'react';
 
-import { StatCard } from '@/app/components/common/StatCard';
 import { formatCurrency } from '@/features/accounts/lib/accountPresentation';
 import type { AccountSummaryMetrics } from '@/features/accounts/lib/accountSummary';
 
@@ -18,7 +18,7 @@ function filteredPrefix(hasActiveFilters: boolean): string {
 
 function currencyDetail(summary: AccountSummaryMetrics): string {
   if (summary.mixedCurrency) {
-    return 'Mixed account currencies; balance totals are not converted in the browser.';
+    return 'Mixed currencies; totals not converted.';
   }
 
   return `Equity ${formatCurrency(summary.aggregateEquity, summary.baseCurrency)} | Cash ${formatCurrency(
@@ -41,24 +41,49 @@ function exposureValue(summary: AccountSummaryMetrics): string {
 
 function exposureDetail(summary: AccountSummaryMetrics, tradeDataUnavailable: boolean): string {
   if (summary.exposureAccountCount === 0) {
-    return tradeDataUnavailable
-      ? 'Trade monitor exposure data is unavailable.'
-      : 'No trade monitor exposure rows are available.';
+    return tradeDataUnavailable ? 'Trade monitor unavailable.' : 'No exposure rows.';
   }
 
-  const partialSuffix = tradeDataUnavailable ? ' Trade monitor snapshot is partial.' : '';
+  const partialSuffix = tradeDataUnavailable ? ' | Partial monitor snapshot' : '';
   if (summary.mixedCurrency) {
-    return `Mixed account currencies across ${summary.exposureAccountCount} exposure rows; browser totals are not converted.${partialSuffix}`;
+    return `Mixed currencies across ${summary.exposureAccountCount} exposure rows${partialSuffix}`;
   }
 
   return `Gross ${formatCurrency(summary.aggregateGrossExposure, summary.baseCurrency)} across ${
     summary.exposureAccountCount
-  } accounts.${partialSuffix}`;
+  } accounts${partialSuffix}`;
 }
 
 function actionDetail(summary: AccountSummaryMetrics, writeRoleUnavailable: boolean): string {
-  const base = `${summary.blockedAccountCount} blocked, ${summary.readOnlyAccountCount} read only, ${summary.alertAccountCount} with alerts.`;
-  return writeRoleUnavailable ? `${base} Account policy writes disabled for this session.` : base;
+  const base = `${summary.blockedAccountCount} blocked | ${summary.readOnlyAccountCount} read only | ${summary.alertAccountCount} alerts`;
+  return writeRoleUnavailable ? `${base} | Writes disabled` : base;
+}
+
+function SummaryMetric({
+  label,
+  value,
+  detail,
+  icon
+}: {
+  label: string;
+  value: ReactNode;
+  detail: string;
+  icon: ReactNode;
+}) {
+  return (
+    <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-sm border border-border bg-[#0b1326] px-2 py-1.5 shadow-none">
+      <div className="min-w-0">
+        <div className="text-[10px] font-bold uppercase text-muted-foreground">{label}</div>
+        <div className="mt-0.5 break-words font-mono text-base font-semibold text-foreground">
+          {value}
+        </div>
+        <div className="mt-0.5 truncate text-[11px] text-muted-foreground" title={String(detail)}>
+          {detail}
+        </div>
+      </div>
+      <div className="text-muted-foreground">{icon}</div>
+    </div>
+  );
 }
 
 export function AccountsSummaryPanel({
@@ -79,40 +104,40 @@ export function AccountsSummaryPanel({
       className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6"
       data-testid="account-summary-panel"
     >
-      <StatCard
+      <SummaryMetric
         label="Visible Accounts"
         value={`${summary.visibleAccountCount}/${summary.totalAccountCount}`}
-        detail={`${summary.configuredVisibleCount} configured, ${summary.tradeOnlyVisibleCount} trade-monitor only, ${summary.connectedAccountCount} connected.`}
+        detail={`${summary.configuredVisibleCount} configured | ${summary.tradeOnlyVisibleCount} trade-only | ${summary.connectedAccountCount} connected`}
         icon={<Landmark className="h-4 w-4 text-mcm-teal" />}
       />
-      <StatCard
+      <SummaryMetric
         label="Trade Ready"
         value={String(summary.tradeReadyAccountCount)}
-        detail={`${visibleScope} currently clear for broker and trade readiness.`}
+        detail={`${visibleScope} clear for broker and trade readiness`}
         icon={<CheckCircle2 className="h-4 w-4 text-mcm-teal" />}
       />
-      <StatCard
+      <SummaryMetric
         label="Needs Action"
         value={String(summary.needsActionAccountCount)}
         detail={roleDetail}
         icon={<ShieldAlert className="h-4 w-4 text-mcm-rust" />}
       />
-      <StatCard
+      <SummaryMetric
         label="Buying Power"
         value={currencyValue(summary, summary.aggregateBuyingPower)}
         detail={currencyDetail(summary)}
         icon={<Wallet className="h-4 w-4 text-mcm-olive" />}
       />
-      <StatCard
+      <SummaryMetric
         label="Net Exposure"
         value={exposureValue(summary)}
         detail={exposureDetail(summary, tradeDataUnavailable)}
         icon={<Gauge className="h-4 w-4 text-mcm-mustard" />}
       />
-      <StatCard
+      <SummaryMetric
         label="Sync Health"
         value={`${summary.syncHealthyAccountCount}/${summary.visibleAccountCount}`}
-        detail={`${summary.syncIssueAccountCount} accounts have stale, paused, or disconnected sync state.`}
+        detail={`${summary.syncIssueAccountCount} stale, paused, or disconnected`}
         icon={<Cable className="h-4 w-4 text-mcm-teal" />}
       />
     </section>

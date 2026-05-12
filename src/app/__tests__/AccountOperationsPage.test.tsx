@@ -1050,7 +1050,7 @@ describe('AccountOperationsPage', () => {
     const summary = await screen.findByTestId('account-summary-panel');
     expect(within(summary).getByText('Visible Accounts')).toBeInTheDocument();
     expect(within(summary).getByText('3/3')).toBeInTheDocument();
-    expect(within(summary).getByText(/3 configured, 0 trade-monitor only/i)).toBeInTheDocument();
+    expect(within(summary).getByText(/3 configured \| 0 trade-only/i)).toBeInTheDocument();
     expect(within(summary).getAllByText('Trade Ready').length).toBeGreaterThan(0);
     expect(within(summary).getAllByText('1').length).toBeGreaterThan(0);
     expect(within(summary).getByText('Needs Action')).toBeInTheDocument();
@@ -1810,11 +1810,9 @@ describe('AccountOperationsPage', () => {
     const summary = await screen.findByTestId('account-summary-panel');
     expect(within(summary).getByText('$960,000')).toBeInTheDocument();
     expect(within(summary).getByText('n/a')).toBeInTheDocument();
-    expect(
-      within(summary).getByText(/trade monitor exposure data is unavailable/i)
-    ).toBeInTheDocument();
-    expect(await screen.findByText(/trade monitor snapshot is unavailable/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/trade monitor unavailable/i).length).toBeGreaterThan(0);
+    expect(within(summary).getByText(/trade monitor unavailable/i)).toBeInTheDocument();
+    expect(await screen.findByText(/trade monitor snapshot unavailable/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/monitor n\/a/i).length).toBeGreaterThan(0);
     expect(screen.getByTestId('account-card-acct-schwab-1')).toBeInTheDocument();
   });
 
@@ -1833,7 +1831,7 @@ describe('AccountOperationsPage', () => {
     expect(accountOperationsApi.onboardAccount).not.toHaveBeenCalled();
     const summary = await screen.findByTestId('account-summary-panel');
     expect(within(summary).getByText('3/3')).toBeInTheDocument();
-    expect(within(summary).getByText(/0 configured, 3 trade-monitor only/i)).toBeInTheDocument();
+    expect(within(summary).getByText(/0 configured \| 3 trade-only/i)).toBeInTheDocument();
     expect(within(summary).getByText('$960,000')).toBeInTheDocument();
     expect(within(summary).getByText('$737,000')).toBeInTheDocument();
 
@@ -1990,9 +1988,7 @@ describe('AccountOperationsPage', () => {
       expect.stringContaining('Remove Account requires AssetAllocation.AccountPolicy.Write')
     );
     const summary = await screen.findByTestId('account-summary-panel');
-    expect(
-      within(summary).getByText(/Account policy writes disabled for this session/i)
-    ).toBeInTheDocument();
+    expect(within(summary).getByText(/writes disabled/i)).toBeInTheDocument();
 
     await user.click(addAccountButton);
 

@@ -99,6 +99,27 @@ async function expectSummaryCardsToFit(page: Page) {
   }
 }
 
+async function expectAccountLedgerRowsToBeCompact(page: Page) {
+  const rows = page.locator('[data-testid^="account-card-"]');
+  await expect(rows.first()).toBeVisible();
+
+  const boxes = await rows.evaluateAll((items) =>
+    items.map((item) => {
+      const rect = item.getBoundingClientRect();
+
+      return {
+        height: rect.height,
+        text: item.textContent?.trim() ?? ''
+      };
+    })
+  );
+
+  for (const box of boxes) {
+    expect(box.height, `${box.text} ledger row should stay compact`).toBeGreaterThanOrEqual(56);
+    expect(box.height, `${box.text} ledger row should stay compact`).toBeLessThanOrEqual(76);
+  }
+}
+
 test.beforeEach(async ({ page }) => {
   await registerUiApiMocks(page);
 });
@@ -131,6 +152,7 @@ test('account operations loads broker accounts without unavailable fallback', as
   await expect(page.getByText('Account Operations Unavailable')).toHaveCount(0);
   await expectSummaryCardsToFit(page);
   await expectScopeControlsToFit(page);
+  await expectAccountLedgerRowsToBeCompact(page);
 
   const boardBox = await page.getByRole('region', { name: 'Account board' }).boundingBox();
   const verdictBox = await page.getByRole('complementary', { name: 'Desk verdict' }).boundingBox();
