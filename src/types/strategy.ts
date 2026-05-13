@@ -367,10 +367,11 @@ export interface Contribution {
 
 export type UniverseValueKind = 'string' | 'number' | 'boolean' | 'date' | 'datetime';
 export type RankingCatalogValueKind = 'number' | 'boolean';
+export type UniverseFieldId = string;
 
 export interface UniverseFieldDefinition {
-  field: string;
-  dataType: string;
+  id: UniverseFieldId;
+  label: string;
   valueKind: UniverseValueKind;
   operators: UniverseConditionOperator[];
 }
@@ -384,8 +385,40 @@ export interface UniversePreviewResponse {
   source: UniverseSource;
   symbolCount: number;
   sampleSymbols: string[];
-  fieldsUsed: string[];
+  fieldsUsed: UniverseFieldId[];
   warnings: string[];
+}
+
+export interface UniverseConfigPresetIdentity {
+  name: string;
+  version: number;
+  status: 'draft' | 'active' | 'deprecated';
+  description: string;
+  intendedUse: ReusableConfigIntendedUse;
+  thesis: string;
+  whatToMonitor: string[];
+}
+
+export interface UniverseConfigPreset {
+  identity: UniverseConfigPresetIdentity;
+  config: UniverseDefinition;
+}
+
+export interface UniverseConfigDraftGenerationRequest {
+  plaintext: string;
+  nameHint?: string | null;
+  descriptionHint?: string | null;
+  intendedUse?: ReusableConfigIntendedUse | null;
+  previewSampleLimit?: number;
+}
+
+export interface UniverseConfigDraftGenerationResponse {
+  draft: UniverseConfigPreset;
+  explanation: string;
+  assumptions: string[];
+  warnings: string[];
+  fieldsUsed: UniverseFieldId[];
+  preview?: UniversePreviewResponse | null;
 }
 
 export interface StrategySummary {

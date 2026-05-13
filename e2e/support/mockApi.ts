@@ -770,12 +770,45 @@ const universeCatalogPayload = {
   source: 'postgres_gold',
   fields: [
     {
-      field: 'market.close',
-      dataType: 'float',
+      id: 'market.close',
+      label: 'Market Close',
       valueKind: 'number',
       operators: ['gt', 'gte', 'lt', 'lte', 'eq']
     }
   ]
+};
+
+const universeDraftGenerationPayload = {
+  draft: {
+    identity: {
+      name: 'generated-liquid-quality',
+      version: 1,
+      status: 'draft',
+      description: 'Generated liquid quality universe',
+      intendedUse: 'research',
+      thesis: 'Favor liquid symbols with positive medium-term returns.',
+      whatToMonitor: []
+    },
+    config: {
+      source: 'postgres_gold',
+      root: {
+        kind: 'group',
+        operator: 'and',
+        clauses: [{ kind: 'condition', field: 'market.close', operator: 'gt', value: 10 }]
+      }
+    }
+  },
+  explanation: 'Generated a draft universe from the plaintext description.',
+  assumptions: ['Used close above 10 as a liquidity-oriented eligibility floor.'],
+  warnings: ['Review thresholds before publishing.'],
+  fieldsUsed: ['market.close'],
+  preview: {
+    source: 'postgres_gold',
+    symbolCount: 2,
+    sampleSymbols: ['AAPL', 'MSFT'],
+    fieldsUsed: ['market.close'],
+    warnings: []
+  }
 };
 
 const universeDetailPayload = {
@@ -2081,6 +2114,10 @@ async function handleApiRoute(route: Route) {
 
   if (apiPath === '/universes/catalog') {
     return json(route, universeCatalogPayload);
+  }
+
+  if (apiPath === '/universes/generate-draft') {
+    return json(route, universeDraftGenerationPayload);
   }
 
   if (apiPath === '/universes/large-cap-quality/detail') {

@@ -2,6 +2,8 @@ import { request } from '@/services/apiService';
 import type {
   UniverseCatalogResponse,
   UniverseConfigDetail,
+  UniverseConfigDraftGenerationRequest,
+  UniverseConfigDraftGenerationResponse,
   UniverseConfigSummary,
   UniverseDefinition,
   UniversePreviewResponse
@@ -56,6 +58,17 @@ export const universeApi = {
 
   async getUniverseCatalog(signal?: AbortSignal): Promise<UniverseCatalogResponse> {
     return request<UniverseCatalogResponse>('/universes/catalog', { signal });
+  },
+
+  async generateUniverseConfigDraft(
+    payload: UniverseConfigDraftGenerationRequest,
+    signal?: AbortSignal
+  ): Promise<UniverseConfigDraftGenerationResponse> {
+    return request<UniverseConfigDraftGenerationResponse>('/universes/generate-draft', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal
+    });
   },
 
   async previewUniverse(

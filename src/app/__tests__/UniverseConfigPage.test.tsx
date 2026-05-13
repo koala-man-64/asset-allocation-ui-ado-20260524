@@ -10,7 +10,8 @@ vi.mock('@/services/universeApi', () => ({
     listUniverseConfigs: vi.fn(),
     getUniverseConfigDetail: vi.fn(),
     saveUniverseConfig: vi.fn(),
-    deleteUniverseConfig: vi.fn()
+    deleteUniverseConfig: vi.fn(),
+    generateUniverseConfigDraft: vi.fn()
   }
 }));
 
@@ -78,12 +79,51 @@ describe('UniverseConfigPage', () => {
       message: 'saved',
       version: 3
     });
+    (universeApi.generateUniverseConfigDraft as Mock).mockResolvedValue({
+      draft: {
+        identity: {
+          name: 'generated-liquid-quality',
+          version: 1,
+          status: 'draft',
+          description: 'Generated liquid quality universe',
+          intendedUse: 'research',
+          thesis: 'Favor liquid symbols with positive medium-term returns.',
+          whatToMonitor: []
+        },
+        config: {
+          source: 'postgres_gold',
+          root: {
+            kind: 'group',
+            operator: 'and',
+            clauses: [
+              {
+                kind: 'condition',
+                field: 'returns.return_126d',
+                operator: 'gt',
+                value: 0
+              }
+            ]
+          }
+        }
+      },
+      explanation: 'Generated a positive medium-term return screen.',
+      assumptions: ['Used 126-day returns for medium-term momentum.'],
+      warnings: ['Review liquidity thresholds before production use.'],
+      fieldsUsed: ['returns.return_126d'],
+      preview: {
+        source: 'postgres_gold',
+        symbolCount: 2,
+        sampleSymbols: ['AAPL', 'MSFT'],
+        fieldsUsed: ['returns.return_126d'],
+        warnings: []
+      }
+    });
     (strategyApi.getUniverseCatalog as Mock).mockResolvedValue({
       source: 'postgres_gold',
       fields: [
         {
-          field: 'market.close',
-          dataType: 'double precision',
+          id: 'market.close',
+          label: 'Market Close',
           valueKind: 'number',
           operators: ['eq', 'gt']
         }
@@ -134,5 +174,62 @@ describe('UniverseConfigPage', () => {
         })
       );
     });
+  });
+
+  it('generates an unsaved draft from plaintext and keeps persistence explicit', async () => {
+    render(
+      <QueryClientProvider client={queryClient}>
+        <UniverseConfigPage />
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByDisplayValue('Large cap cohort')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/plaintext description/i), {
+      target: { value: 'Liquid quality stocks with positive six month returns.' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /generate draft/i }));
+
+    await waitFor(() => {
+      expect(universeApi.generateUniverseConfigDraft).toHaveBeenCalledWith(
+        expect.objectContaining({
+          plaintext: 'Liquid quality stocks with positive six month returns.',
+          nameHint: 'large-cap-quality',
+          descriptionHint: 'Large cap cohort',
+          previewSampleLimit: 25
+        })
+      );
+    });
+
+    expect(await screen.findByText(/draft applied/i)).toBeInTheDocument();
+    expect(screen.getByDisplayValue('generated-liquid-quality')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Generated liquid quality universe')).toBeInTheDocument();
+    expect(screen.getAllByText('returns.return_126d').length).toBeGreaterThan(0);
+    expect(screen.getByText('AAPL')).toBeInTheDocument();
+    expect(universeApi.saveUniverseConfig).not.toHaveBeenCalled();
+  });
+
+  it('shows generation errors without clearing the prompt', async () => {
+    (universeApi.generateUniverseConfigDraft as Mock).mockRejectedValueOnce(
+      new Error('AI relay unavailable')
+    );
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <UniverseConfigPage />
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByDisplayValue('Large cap cohort')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/plaintext description/i), {
+      target: { value: 'Build a universe from liquid active listings.' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /generate draft/i }));
+
+    expect(await screen.findByText(/ai relay unavailable/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/plaintext description/i)).toHaveValue(
+      'Build a universe from liquid active listings.'
+    );
   });
 });

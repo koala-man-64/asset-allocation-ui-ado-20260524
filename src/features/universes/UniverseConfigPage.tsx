@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Globe, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Globe, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { PageHero } from '@/app/components/common/PageHero';
@@ -29,7 +29,7 @@ import { Textarea } from '@/app/components/ui/textarea';
 import { cn } from '@/app/components/ui/utils';
 import { universeApi } from '@/services/universeApi';
 import { rankingKeys, strategyKeys, universeKeys } from '@/services/queryKeyFactories';
-import type { UniverseConfigDetail } from '@/types/strategy';
+import type { UniverseConfigDetail, UniverseConfigDraftGenerationResponse } from '@/types/strategy';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 
 function buildEmptyUniverseConfig(): UniverseConfigDetail {
@@ -58,7 +58,12 @@ interface UniverseConfigPageProps {
 export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps = {}) {
   const queryClient = useQueryClient();
   const [selectedUniverseName, setSelectedUniverseName] = useState<string | null>(null);
+  const [hasAutoSelectedUniverse, setHasAutoSelectedUniverse] = useState(false);
   const [draft, setDraft] = useState<UniverseConfigDetail>(buildEmptyUniverseConfig());
+  const [generationPrompt, setGenerationPrompt] = useState('');
+  const [generationResult, setGenerationResult] =
+    useState<UniverseConfigDraftGenerationResponse | null>(null);
+  const [generationError, setGenerationError] = useState<string | null>(null);
 
   const {
     data: universes = [],
@@ -76,10 +81,11 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
   });
 
   useEffect(() => {
-    if (!selectedUniverseName && universes.length > 0) {
+    if (!hasAutoSelectedUniverse && !selectedUniverseName && universes.length > 0) {
       setSelectedUniverseName(universes[0].name);
+      setHasAutoSelectedUniverse(true);
     }
-  }, [selectedUniverseName, universes]);
+  }, [hasAutoSelectedUniverse, selectedUniverseName, universes]);
 
   useEffect(() => {
     if (detailQuery.data) {
@@ -120,6 +126,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
         queryClient.invalidateQueries({ queryKey: strategyKeys.all() })
       ]);
       setSelectedUniverseName(null);
+      setHasAutoSelectedUniverse(true);
       setDraft(buildEmptyUniverseConfig());
       toast.success(`Universe config ${name} archived`);
     },
@@ -128,8 +135,52 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
     }
   });
 
+  const generateDraftMutation = useMutation({
+    mutationFn: () =>
+      universeApi.generateUniverseConfigDraft({
+        plaintext: generationPrompt.trim(),
+        nameHint: draft.name.trim() || null,
+        descriptionHint: draft.description?.trim() || null,
+        previewSampleLimit: 25
+      }),
+    onMutate: () => {
+      setGenerationError(null);
+      setGenerationResult(null);
+    },
+    onSuccess: (response) => {
+      const wasEditingSavedUniverse = Boolean(selectedUniverseName);
+
+      setSelectedUniverseName(null);
+      setHasAutoSelectedUniverse(true);
+      setGenerationResult(response);
+      setDraft((current) => {
+        const nextIdentity = response.draft.identity;
+        return {
+          ...current,
+          name:
+            wasEditingSavedUniverse || !current.name.trim()
+              ? nextIdentity.name
+              : current.name,
+          description:
+            wasEditingSavedUniverse || !(current.description || '').trim()
+              ? nextIdentity.description
+              : current.description,
+          version: nextIdentity.version || 1,
+          config: response.draft.config
+        };
+      });
+      toast.success('Universe draft generated');
+    },
+    onError: (errorValue) => {
+      setGenerationError(
+        formatSystemStatusText(errorValue) || 'Failed to generate a universe draft.'
+      );
+    }
+  });
+
   const handleCreateNew = () => {
     setSelectedUniverseName(null);
+    setHasAutoSelectedUniverse(true);
     setDraft(buildEmptyUniverseConfig());
   };
 
@@ -139,6 +190,11 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
   const fieldCount = collectUniverseFields(draft.config.root).length;
   const conditionCount = countUniverseConditions(draft.config.root);
   const draftSummary = summarizeUniverse(draft.config);
+  const generationPromptLength = generationPrompt.length;
+  const canGenerateDraft =
+    generationPrompt.trim().length > 0 &&
+    generationPromptLength <= 4000 &&
+    !generateDraftMutation.isPending;
 
   return (
     <div className={embedded ? 'space-y-6' : 'page-shell space-y-6'}>
@@ -348,6 +404,151 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                       </div>
                     </div>
                   </div>
+                </div>
+
+                <div className="rounded-xl border border-border/60 bg-background p-4">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="space-y-1">
+                      <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
+                        <Sparkles className="h-4 w-4" />
+                        Plaintext Draft Generator
+                      </h3>
+                      <p className="text-sm text-muted-foreground">
+                        Convert a plain-English universe description into an unsaved editor draft.
+                      </p>
+                    </div>
+                    <Badge variant="outline" className="w-fit">
+                      Unsaved until explicit save
+                    </Badge>
+                  </div>
+
+                  <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-end">
+                    <div className="grid gap-2">
+                      <Label htmlFor="universe-draft-generator-prompt">
+                        Plaintext description
+                      </Label>
+                      <Textarea
+                        id="universe-draft-generator-prompt"
+                        className="min-h-[118px] border-border/70 bg-card text-sm leading-6"
+                        value={generationPrompt}
+                        onChange={(event) => setGenerationPrompt(event.target.value)}
+                        maxLength={4000}
+                        placeholder="US primary-listed active stocks with close above 10, 20-day dollar volume above 25M, and positive 126-day returns."
+                      />
+                      <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                        <span>
+                          Current name and description are sent as hints when present.
+                        </span>
+                        <span className="font-mono">{generationPromptLength}/4000</span>
+                      </div>
+                    </div>
+
+                    <Button
+                      type="button"
+                      className="w-full"
+                      onClick={() => generateDraftMutation.mutate()}
+                      disabled={!canGenerateDraft}
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      {generateDraftMutation.isPending ? 'Generating...' : 'Generate Draft'}
+                    </Button>
+                  </div>
+
+                  {generationError ? (
+                    <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{generationError}</span>
+                    </div>
+                  ) : null}
+
+                  {generationResult ? (
+                    <div className="mt-4 space-y-4 rounded-lg border border-border/70 bg-muted/15 p-4">
+                      <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                            Draft applied
+                          </div>
+                          <p className="text-sm leading-6 text-muted-foreground">
+                            {generationResult.explanation}
+                          </p>
+                        </div>
+                        {generationResult.preview ? (
+                          <Badge variant="outline" className="w-fit font-mono">
+                            {generationResult.preview.symbolCount} symbols
+                          </Badge>
+                        ) : null}
+                      </div>
+
+                      <div className="grid gap-3 md:grid-cols-3">
+                        <div className="rounded-lg border border-border/60 bg-background p-3">
+                          <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                            Fields used
+                          </div>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {generationResult.fieldsUsed.length ? (
+                              generationResult.fieldsUsed.map((fieldName) => (
+                                <Badge
+                                  key={fieldName}
+                                  variant="outline"
+                                  className="max-w-full break-all font-mono"
+                                >
+                                  {fieldName}
+                                </Badge>
+                              ))
+                            ) : (
+                              <span className="text-sm text-muted-foreground">None</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="rounded-lg border border-border/60 bg-background p-3">
+                          <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                            Assumptions
+                          </div>
+                          <div className="mt-2 space-y-1 text-sm text-muted-foreground">
+                            {generationResult.assumptions.length ? (
+                              generationResult.assumptions.map((assumption) => (
+                                <div key={assumption}>{assumption}</div>
+                              ))
+                            ) : (
+                              <div>No assumptions returned.</div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="rounded-lg border border-border/60 bg-background p-3">
+                          <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                            Warnings
+                          </div>
+                          <div className="mt-2 space-y-1 text-sm text-muted-foreground">
+                            {generationResult.warnings.length ? (
+                              generationResult.warnings.map((warning) => (
+                                <div key={warning}>{warning}</div>
+                              ))
+                            ) : (
+                              <div>No warnings returned.</div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {generationResult.preview?.sampleSymbols.length ? (
+                        <div className="rounded-lg border border-border/60 bg-background p-3">
+                          <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                            Preview sample
+                          </div>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {generationResult.preview.sampleSymbols.map((symbol) => (
+                              <Badge key={symbol} variant="outline" className="font-mono">
+                                {symbol}
+                              </Badge>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
 
                 <UniverseRuleBuilder

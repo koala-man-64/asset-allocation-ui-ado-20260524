@@ -263,8 +263,8 @@ describe('StrategyConfigPage', () => {
       source: 'postgres_gold',
       fields: [
         {
-          field: 'market.close',
-          dataType: 'float',
+          id: 'market.close',
+          label: 'Market Close',
           valueKind: 'number',
           operators: ['gt', 'gte', 'lt', 'lte', 'eq']
         }

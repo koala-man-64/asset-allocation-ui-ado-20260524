@@ -185,4 +185,44 @@ describe('configuration library APIs', () => {
       signal: undefined
     });
   });
+
+  it('posts plaintext universe draft generation requests without touching save routes', async () => {
+    mockedRequest.mockResolvedValue({
+      draft: {
+        identity: {
+          name: 'generated-liquid-quality',
+          version: 1,
+          status: 'draft',
+          description: 'Generated liquid quality universe',
+          intendedUse: 'research',
+          thesis: '',
+          whatToMonitor: []
+        },
+        config: {
+          source: 'postgres_gold',
+          root: { kind: 'group', operator: 'and', clauses: [] }
+        }
+      },
+      explanation: '',
+      assumptions: [],
+      warnings: [],
+      fieldsUsed: [],
+      preview: null
+    });
+
+    const payload = {
+      plaintext: 'Liquid quality stocks.',
+      nameHint: 'liquid-quality',
+      previewSampleLimit: 25
+    };
+
+    await universeApi.generateUniverseConfigDraft(payload);
+
+    expect(mockedRequest).toHaveBeenCalledTimes(1);
+    expect(mockedRequest).toHaveBeenCalledWith('/universes/generate-draft', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal: undefined
+    });
+  });
 });

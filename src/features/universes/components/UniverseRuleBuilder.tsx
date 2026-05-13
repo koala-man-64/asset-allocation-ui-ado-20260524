@@ -116,7 +116,7 @@ function getCatalogField(
   catalog: UniverseCatalogResponse | undefined,
   fieldName: string
 ): UniverseFieldDefinition | null {
-  return catalog?.fields.find((field) => field.field === fieldName) || null;
+  return catalog?.fields.find((field) => field.id === fieldName) || null;
 }
 
 function toMultiValueText(values: UniverseCondition['values']): string {
@@ -184,7 +184,7 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
         clauses: [
           {
             ...firstClause,
-            field: firstField.field,
+            field: firstField.id,
             operator: firstField.operators[0] || 'eq'
           }
         ]
@@ -364,8 +364,8 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
               </div>
               {selectedField ? (
                 <div className="text-xs text-muted-foreground">
-                  Data type:{' '}
-                  <span className="font-medium text-foreground">{selectedField.dataType}</span>
+                  Value kind:{' '}
+                  <span className="font-medium text-foreground">{selectedField.valueKind}</span>
                 </div>
               ) : null}
             </div>
@@ -393,8 +393,8 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
               >
                 <option value="">Select a field</option>
                 {(catalogQuery.data?.fields || []).map((item) => (
-                  <option key={item.field} value={item.field}>
-                    {item.field}
+                  <option key={item.id} value={item.id}>
+                    {item.label} ({item.id})
                   </option>
                 ))}
               </select>

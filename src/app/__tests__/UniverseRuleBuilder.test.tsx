@@ -34,14 +34,14 @@ describe('UniverseRuleBuilder', () => {
       source: 'postgres_gold',
       fields: [
         {
-          field: 'market.close',
-          dataType: 'double precision',
+          id: 'market.close',
+          label: 'Market Close',
           valueKind: 'number',
           operators: ['eq', 'gt']
         },
         {
-          field: 'quality.piotroski_f_score',
-          dataType: 'integer',
+          id: 'quality.piotroski_f_score',
+          label: 'Piotroski F-Score',
           valueKind: 'number',
           operators: ['gte', 'lte']
         }
