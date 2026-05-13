@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { cn } from '@/app/components/ui/utils';
-import { StatCard } from '@/app/components/common/StatCard';
+import { CommandStrip } from '@/app/components/common/WorkspacePrimitives';
 
 export interface PageHeroMetric {
   label: string;
@@ -35,40 +34,17 @@ export function PageHero({
   sideClassName,
   metricsClassName
 }: PageHeroProps) {
-  const hasSideContent = Boolean(actions) || Boolean(metrics?.length);
-
   return (
-    <section className={cn('terminal-panel page-header-row items-start gap-3 p-3', className)}>
-      <div className={cn('page-header min-w-0 flex-1', contentClassName)}>
-        <p className="page-kicker">{kicker}</p>
-        <h1 className="page-title">{title}</h1>
-        {subtitle ? <p className="page-subtitle max-w-3xl">{subtitle}</p> : null}
-      </div>
-
-      {hasSideContent ? (
-        <div className={cn('flex w-full max-w-[64rem] flex-col gap-2', sideClassName)}>
-          {actions ? (
-            <div className="flex flex-wrap items-center justify-start gap-2 sm:justify-end">
-              {actions}
-            </div>
-          ) : null}
-          {metrics?.length ? (
-            <div className={cn('grid gap-2 sm:grid-cols-2 xl:grid-cols-3', metricsClassName)}>
-              {metrics.map((metric) => (
-                <StatCard
-                  key={metric.label}
-                  label={metric.label}
-                  value={metric.value}
-                  detail={metric.detail}
-                  icon={metric.icon}
-                  className={metric.className}
-                  valueClassName={metric.valueClassName}
-                />
-              ))}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-    </section>
+    <CommandStrip
+      kicker={kicker}
+      title={title}
+      subtitle={subtitle}
+      actions={actions}
+      metrics={metrics}
+      className={className}
+      contentClassName={contentClassName}
+      sideClassName={sideClassName}
+      metricsClassName={metricsClassName}
+    />
   );
 }

@@ -101,6 +101,7 @@ export function SymbolPurgeCandidateReview({ controller }: Props) {
                 <TableRow key={row.symbol}>
                   <TableCell>
                     <Checkbox
+                      aria-label={`Select ${row.symbol} for purge`}
                       checked={candidate.selectedSymbols.has(row.symbol)}
                       onCheckedChange={(checked) =>
                         actions.toggleCandidateSelection(row.symbol, Boolean(checked))

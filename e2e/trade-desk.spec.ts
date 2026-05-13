@@ -44,7 +44,7 @@ test('trade desk supports preview, warning acknowledgement, submit, and cancel w
   await expect(page.getByText('Preview Ready')).toBeVisible();
   await expect(page.getByText('Price band', { exact: true })).toBeVisible();
 
-  const submitButton = page.getByRole('button', { name: 'Submit' });
+  const submitButton = page.getByTestId('trade-ticket-submit');
   await expect(submitButton).toBeDisabled();
 
   await page.getByRole('checkbox').click();

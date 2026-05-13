@@ -10,7 +10,7 @@ import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
-import { Tabs, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { backtestApi, type RunRecordResponse } from '@/services/backtestApi';
 import {
   backtestKeys,
@@ -88,26 +88,38 @@ function runMatchesFilters(run: RunRecordResponse, filters: BacktestRunFilters):
 
   if (filters.status !== 'all' && run.status !== filters.status) return false;
   if (query && !haystack.includes(query)) return false;
-  if (strategy && !String(run.strategy_name || '').toLowerCase().includes(strategy)) return false;
+  if (
+    strategy &&
+    !String(run.strategy_name || '')
+      .toLowerCase()
+      .includes(strategy)
+  )
+    return false;
   if (barSize && String(run.bar_size || '').toLowerCase() !== barSize) return false;
   if (
     owner &&
     (run.owner || run.submitted_by) &&
-    !String(run.owner || run.submitted_by || '').toLowerCase().includes(owner)
+    !String(run.owner || run.submitted_by || '')
+      .toLowerCase()
+      .includes(owner)
   ) {
     return false;
   }
   if (
     benchmark &&
     run.assumptions &&
-    !String(run.assumptions?.benchmarkSymbol || '').toLowerCase().includes(benchmark)
+    !String(run.assumptions?.benchmarkSymbol || '')
+      .toLowerCase()
+      .includes(benchmark)
   ) {
     return false;
   }
   if (
     costModel &&
     run.assumptions &&
-    !String(run.assumptions?.costModel || '').toLowerCase().includes(costModel)
+    !String(run.assumptions?.costModel || '')
+      .toLowerCase()
+      .includes(costModel)
   ) {
     return false;
   }
@@ -270,7 +282,13 @@ export function BacktestWorkspacePage() {
       return backtestApi.compareRuns({
         baselineRunId: selectedRunId,
         challengerRunIds: [comparisonRunId.trim()],
-        metricKeys: ['total_return', 'gross_total_return', 'sharpe_ratio', 'max_drawdown', 'cost_drag_bps']
+        metricKeys: [
+          'total_return',
+          'gross_total_return',
+          'sharpe_ratio',
+          'max_drawdown',
+          'cost_drag_bps'
+        ]
       });
     },
     onError: (error) => {
@@ -504,34 +522,35 @@ export function BacktestWorkspacePage() {
           onRefresh={() => runList.refresh()}
         />
 
-        <section className="mcm-panel min-h-[760px] overflow-hidden">
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => setActiveTab(value as BacktestWorkspaceTab)}
+          className="mcm-panel min-h-[760px] gap-0 overflow-hidden"
+        >
           <div className="border-b border-border/40 px-5 py-4">
-            <Tabs
-              value={activeTab}
-              onValueChange={(value) => setActiveTab(value as BacktestWorkspaceTab)}
-            >
-              <TabsList className="w-full justify-start overflow-x-auto">
-                <TabsTrigger value="overview">Overview</TabsTrigger>
-                <TabsTrigger value="performance">Performance</TabsTrigger>
-                <TabsTrigger value="trades">Trades</TabsTrigger>
-                <TabsTrigger value="positions">Positions</TabsTrigger>
-                <TabsTrigger value="replay">Replay</TabsTrigger>
-                <TabsTrigger value="diagnostics">Diagnostics</TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <TabsList className="w-full justify-start overflow-x-auto">
+              <TabsTrigger value="overview">Overview</TabsTrigger>
+              <TabsTrigger value="performance">Performance</TabsTrigger>
+              <TabsTrigger value="trades">Trades</TabsTrigger>
+              <TabsTrigger value="positions">Positions</TabsTrigger>
+              <TabsTrigger value="replay">Replay</TabsTrigger>
+              <TabsTrigger value="diagnostics">Diagnostics</TabsTrigger>
+            </TabsList>
           </div>
           <div className="p-5">
-            {!selectedRunId && !runList.loading ? (
-              <StatePanel
-                tone="empty"
-                title="No Backtest Selected"
-                message="Run inventory is empty for the active filter set."
-              />
-            ) : (
-              renderTab()
-            )}
+            <TabsContent value={activeTab}>
+              {!selectedRunId && !runList.loading ? (
+                <StatePanel
+                  tone="empty"
+                  title="No Backtest Selected"
+                  message="Run inventory is empty for the active filter set."
+                />
+              ) : (
+                renderTab()
+              )}
+            </TabsContent>
           </div>
-        </section>
+        </Tabs>
 
         <div className="space-y-4">
           <BacktestConfigPanel

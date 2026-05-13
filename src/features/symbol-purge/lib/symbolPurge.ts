@@ -63,7 +63,7 @@ export const formLabelClass =
   'text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground';
 export const formInputClass = 'h-10 bg-input-background';
 export const formSelectClass =
-  'h-10 w-full rounded-xl border-2 border-mcm-walnut bg-input-background px-3 text-sm font-semibold text-foreground outline-none transition-[color,box-shadow] focus-visible:border-mcm-teal focus-visible:ring-mcm-teal/40 focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50';
+  'h-10 w-full rounded-sm border border-border bg-input-background px-3 text-sm font-semibold text-foreground outline-none transition-[color,box-shadow] data-[placeholder]:text-foreground focus-visible:border-cyan-300 focus-visible:ring-cyan-300/35 focus-visible:ring-[2px] disabled:cursor-not-allowed disabled:opacity-50';
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

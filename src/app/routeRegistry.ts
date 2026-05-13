@@ -20,7 +20,7 @@ import {
   Target
 } from 'lucide-react';
 
-import { STOCK_DETAIL_BASE_PATH, STOCK_DETAIL_ROUTE } from '@/features/stocks/stockRoutes';
+import { STOCK_DETAIL_BASE_PATH, STOCK_DETAIL_ROUTE } from '../features/stocks/stockRoutes';
 
 export type NavSectionKey = 'market-intelligence' | 'live-operations' | 'access';
 export type NavSubgroupKey =

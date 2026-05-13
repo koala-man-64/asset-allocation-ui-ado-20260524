@@ -16,8 +16,8 @@ pool:
     - Agent.OS -equals Linux
 
 variables:
-  NODE_VERSION: "20.x"
-  PYTHON_VERSION: "3.14"
+  NODE_VERSION: '20.x'
+  PYTHON_VERSION: '3.14'
 
 stages:
   - stage: Validate
@@ -56,7 +56,6 @@ stages:
 
       - job: Playwright
         displayName: Playwright CI
-        condition: eq(variables['Build.Reason'], 'Manual')
         steps:
           - checkout: self
 
@@ -68,4 +67,6 @@ stages:
               pnpm exec playwright install --with-deps chromium
               pnpm build
               pnpm test:e2e:ci
+            env:
+              VITE_UI_AUTH_ENABLED: 'false'
             displayName: Run Playwright smoke tests

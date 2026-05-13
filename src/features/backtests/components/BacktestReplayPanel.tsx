@@ -166,6 +166,7 @@ export function BacktestReplayPanel({
           </span>
         </div>
         <Slider
+          aria-label="Replay event cursor"
           min={0}
           max={sliderMax}
           step={1}

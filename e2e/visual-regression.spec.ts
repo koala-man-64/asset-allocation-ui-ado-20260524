@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { APP_ROUTE_REGISTRY } from '../src/app/routeRegistry';
 import { registerUiApiMocks } from './support/mockApi';
 
 const FIXED_NOW = '2026-04-18T14:30:00Z';
@@ -8,6 +9,22 @@ const desktopViewport = { width: 1440, height: 900 } as const;
 const mobileViewport = { width: 390, height: 844 } as const;
 
 type VisualViewport = typeof desktopViewport | typeof mobileViewport;
+
+function routePathForVisual(path: string): string {
+  if (path === '/trade-desk') {
+    return '/trade-desk?accountId=acct-paper';
+  }
+  if (path === '/trade-monitor') {
+    return '/trade-monitor?accountId=acct-paper';
+  }
+  return path.replace(':ticker?', 'SPY');
+}
+
+const registeredVisualRoutes = APP_ROUTE_REGISTRY.map((route) => ({
+  key: route.key,
+  label: route.nav?.label ?? route.key,
+  path: routePathForVisual(route.path)
+}));
 
 const visualStabilityCss = `
   *,
@@ -60,7 +77,7 @@ async function waitForVisualReady(page: Page) {
       });
     });
   });
-  await expect(page.getByText(/Loading .*\.\.\./)).toHaveCount(0);
+  await expect(page.getByText(/^loading [\w\s-]+\.\.\.$/i)).toHaveCount(0);
 }
 
 async function expectVisualSnapshot(page: Page, name: string) {
@@ -120,14 +137,36 @@ test.beforeEach(async ({ page }) => {
   await registerUiApiMocks(page);
 });
 
+test.describe('@visual registered route matrix', () => {
+  for (const route of registeredVisualRoutes) {
+    test(`@visual route ${route.key} desktop`, async ({ page }) => {
+      await prepareVisualPage(page, desktopViewport);
+      await page.goto(route.path, { waitUntil: 'domcontentloaded' });
+
+      await expect(page.getByText('Asset Allocation Workstation')).toBeVisible();
+      await expect(page.locator('[data-app-scroll-container="true"]')).toBeVisible();
+      await expectVisualSnapshot(page, `route-${route.key}-desktop`);
+    });
+
+    test(`@visual route ${route.key} mobile`, async ({ page }) => {
+      await prepareVisualPage(page, mobileViewport);
+      await page.goto(route.path, { waitUntil: 'domcontentloaded' });
+
+      await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
+      await expect(page.locator('[data-app-scroll-container="true"]')).toBeVisible();
+      await expectVisualSnapshot(page, `route-${route.key}-mobile`);
+    });
+  }
+});
+
 test('@visual terminal shell desktop', async ({ page }) => {
   await prepareVisualPage(page, desktopViewport);
   await page.goto('/system-status', { waitUntil: 'domcontentloaded' });
 
-  await expect(page.getByText('Asset Allocation Terminal')).toBeVisible();
+  await expect(page.getByText('Asset Allocation Workstation')).toBeVisible();
   await expect(page.getByRole('link', { name: 'System Status' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Operations Command Deck' })).toBeVisible();
-  await expect(page.getByText('Open Positions 0')).toBeVisible();
+  await expect(page.getByText('Global positions feed unavailable')).toBeVisible();
   await expectVisualSnapshot(page, 'terminal-shell-desktop');
 });
 
@@ -137,6 +176,7 @@ test('@visual terminal shell mobile', async ({ page }) => {
 
   await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
   await expect(page.getByText('Asset Allocation', { exact: true })).toBeVisible();
+  await expect(page.getByText('Workstation', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Operations Command Deck' })).toBeVisible();
   await expectVisualSnapshot(page, 'terminal-shell-mobile');
 });

@@ -11,13 +11,13 @@
 
   --terminal-canvas: #050812;
   --terminal-chrome: #10172b;
-  --terminal-panel: #0b1020;
-  --terminal-panel-2: #111a2f;
-  --terminal-panel-3: #162039;
-  --terminal-grid: #23314f;
-  --terminal-grid-soft: #1a263f;
-  --terminal-border: #31415f;
-  --terminal-border-strong: #50617f;
+  --terminal-panel: #070d19;
+  --terminal-panel-2: #0c1425;
+  --terminal-panel-3: #111c31;
+  --terminal-grid: #1f2b43;
+  --terminal-grid-soft: #151f33;
+  --terminal-border: #2b3a56;
+  --terminal-border-strong: #4a5d79;
   --terminal-text: #d8e4ff;
   --terminal-muted: #8fa2c4;
   --terminal-dim: #5f708e;
@@ -33,7 +33,17 @@
   --terminal-radius-sm: 3px;
   --terminal-radius-md: 5px;
   --terminal-radius-lg: 7px;
-  --terminal-shadow: 0 0 0 1px rgb(80 97 127 / 0.22), 0 14px 34px rgb(0 0 0 / 0.28);
+  --terminal-shadow: 0 0 0 1px rgb(74 93 121 / 0.24), 0 10px 24px rgb(0 0 0 / 0.22);
+  --desk-radius-control: 3px;
+  --desk-radius-pane: 5px;
+  --desk-radius-shell: 7px;
+  --desk-hairline: rgb(74 93 121 / 0.5);
+  --desk-pane-bg: rgb(7 13 25 / 0.96);
+  --desk-pane-bg-raised: rgb(12 20 37 / 0.98);
+  --desk-chrome-bg: #080e1b;
+  --desk-command-bg: linear-gradient(180deg, rgb(16 26 45 / 0.98), rgb(7 13 25 / 0.98));
+  --desk-row-hover: #111d33;
+  --desk-shadow-pane: 0 0 0 1px rgb(74 93 121 / 0.22), 0 8px 20px rgb(0 0 0 / 0.2);
 
   /* Backward-compatible aliases used across existing route markup. */
   --mcm-cream: var(--terminal-panel-2);
@@ -195,9 +205,9 @@
     -webkit-font-smoothing: antialiased;
     background-color: var(--terminal-canvas);
     background-image:
-      linear-gradient(rgb(35 49 79 / 0.28) 1px, transparent 1px),
-      linear-gradient(90deg, rgb(35 49 79 / 0.22) 1px, transparent 1px),
-      linear-gradient(180deg, #081023 0%, #050812 42%, #03050c 100%);
+      linear-gradient(rgb(31 43 67 / 0.16) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(31 43 67 / 0.12) 1px, transparent 1px),
+      linear-gradient(180deg, #070d19 0%, #050812 44%, #03050c 100%);
     background-size:
       24px 24px,
       24px 24px,
@@ -317,7 +327,7 @@
   }
 
   .page-shell {
-    @apply space-y-3 pb-6;
+    @apply space-y-2 pb-5;
   }
 
   .page-header-row {
@@ -333,7 +343,7 @@
   }
 
   .page-title {
-    @apply text-xl font-bold text-foreground;
+    @apply text-lg font-bold text-foreground;
     font-family: var(--font-display);
   }
 
@@ -346,14 +356,14 @@
   .desk-pane {
     @apply min-w-0 overflow-hidden border bg-card text-card-foreground;
     border-color: var(--terminal-border);
-    border-radius: var(--terminal-radius-lg);
-    box-shadow: var(--terminal-shadow);
+    border-radius: var(--desk-radius-pane);
+    box-shadow: var(--desk-shadow-pane);
   }
 
   .terminal-panel-header {
     @apply flex min-h-9 items-center justify-between gap-3 border-b px-3 py-2;
     border-color: var(--terminal-grid);
-    background: linear-gradient(180deg, #18233b 0%, #10172b 100%);
+    background: linear-gradient(180deg, #121d32 0%, #0b1324 100%);
   }
 
   .terminal-strip {
@@ -369,16 +379,186 @@
     background-size: 32px 32px;
   }
 
+  .workstation-shell {
+    @apply flex min-h-0 flex-col gap-2;
+  }
+
+  .command-strip {
+    @apply grid min-w-0 items-start gap-2 border px-3 py-2 text-card-foreground;
+    grid-template-columns: minmax(0, 1fr);
+    border-color: var(--terminal-border);
+    border-radius: var(--desk-radius-pane);
+    background: var(--desk-command-bg);
+    box-shadow: var(--desk-shadow-pane);
+  }
+
+  @media (min-width: 900px) {
+    .command-strip {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: stretch;
+    }
+  }
+
+  .command-strip-main {
+    @apply min-w-0;
+  }
+
+  .command-strip-kicker {
+    @apply font-mono text-[10px] font-bold uppercase text-muted-foreground;
+  }
+
+  .command-strip-title {
+    @apply mt-1 text-lg font-bold leading-tight text-foreground;
+  }
+
+  .command-strip-subtitle {
+    @apply mt-1 max-w-[88ch] text-xs leading-5 text-muted-foreground;
+  }
+
+  .command-strip-side {
+    @apply flex min-w-0 flex-col gap-2;
+  }
+
+  .command-strip-actions {
+    @apply flex flex-wrap items-center justify-start gap-1.5;
+  }
+
+  @media (min-width: 900px) {
+    .command-strip-actions {
+      @apply justify-end;
+    }
+  }
+
+  .workstation-grid {
+    @apply grid min-w-0 gap-2;
+  }
+
+  .workstation-grid[data-layout='three-column'] {
+    @apply xl:grid-cols-[18rem_minmax(0,1fr)_20rem];
+  }
+
+  .workstation-grid[data-layout='explorer'] {
+    @apply xl:grid-cols-[18rem_minmax(0,1fr)_22rem];
+  }
+
+  .workstation-grid[data-layout='portfolio'] {
+    @apply 2xl:grid-cols-[18rem_minmax(0,1.08fr)_21rem];
+  }
+
+  .dock-window {
+    @apply flex min-w-0 min-h-0 flex-col overflow-hidden border text-card-foreground;
+    border-color: var(--terminal-border);
+    border-radius: var(--desk-radius-pane);
+    background: var(--desk-pane-bg);
+    box-shadow: var(--desk-shadow-pane);
+  }
+
+  .dock-titlebar {
+    @apply flex min-h-8 items-center justify-between gap-2 border-b px-2 py-1;
+    border-color: var(--terminal-grid);
+    background: linear-gradient(180deg, #111c31 0%, #0a1222 100%);
+  }
+
+  .dock-titlebar-main {
+    @apply min-w-0;
+  }
+
+  .dock-titlebar-kicker {
+    @apply font-mono text-[10px] font-bold uppercase text-muted-foreground;
+  }
+
+  .dock-titlebar-title {
+    @apply truncate text-sm font-bold leading-tight text-foreground;
+  }
+
+  .dock-titlebar-meta {
+    @apply truncate font-mono text-[10px] text-muted-foreground;
+  }
+
+  .dock-body {
+    @apply min-h-0 flex-1 overflow-auto p-2;
+  }
+
+  .status-strip {
+    @apply flex min-h-7 min-w-0 flex-wrap items-center gap-1.5 border px-2 py-1 font-mono text-[10px] uppercase;
+    border-color: var(--terminal-grid);
+    border-radius: var(--desk-radius-control);
+    background: var(--desk-chrome-bg);
+  }
+
+  .status-chip {
+    @apply inline-flex min-h-5 items-center gap-1 border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase;
+    border-color: var(--terminal-grid);
+    border-radius: var(--desk-radius-control);
+    background: #070d19;
+    color: var(--terminal-text);
+  }
+
+  .status-chip[data-tone='success'] {
+    border-color: color-mix(in srgb, var(--terminal-green) 55%, transparent);
+    color: var(--terminal-green);
+  }
+
+  .status-chip[data-tone='warning'] {
+    border-color: color-mix(in srgb, var(--terminal-yellow) 55%, transparent);
+    color: var(--terminal-yellow);
+  }
+
+  .status-chip[data-tone='danger'] {
+    border-color: color-mix(in srgb, var(--terminal-red) 55%, transparent);
+    color: var(--terminal-red);
+  }
+
+  .status-chip[data-tone='focus'] {
+    border-color: color-mix(in srgb, var(--terminal-cyan) 55%, transparent);
+    color: var(--terminal-cyan);
+  }
+
+  .dense-metric-grid {
+    @apply grid min-w-0 gap-1.5 sm:grid-cols-2 xl:grid-cols-3;
+  }
+
+  .dense-metric-cell {
+    @apply min-w-0 border px-2 py-1.5;
+    min-height: 3.25rem;
+    border-color: var(--terminal-grid);
+    border-radius: var(--desk-radius-control);
+    background: var(--desk-pane-bg-raised);
+  }
+
+  .dense-metric-label {
+    @apply flex items-center justify-between gap-2 font-mono text-[10px] font-bold uppercase text-muted-foreground;
+  }
+
+  .dense-metric-value {
+    @apply mt-1 break-words font-mono text-sm font-bold leading-tight text-foreground;
+  }
+
+  .dense-metric-detail {
+    @apply mt-1 text-xs leading-4 text-muted-foreground;
+  }
+
+  .exception-queue {
+    @apply grid gap-1.5;
+  }
+
+  .exception-item {
+    @apply border px-2 py-1.5 text-xs;
+    border-color: var(--terminal-grid);
+    border-radius: var(--desk-radius-control);
+    background: #070d19;
+  }
+
   .desk-grid-standard {
-    @apply grid gap-2 xl:grid-cols-[18rem_minmax(0,1fr)_20rem];
+    @apply grid min-w-0 gap-2 xl:grid-cols-[18rem_minmax(0,1fr)_20rem];
   }
 
   .desk-grid-explorer {
-    @apply grid gap-2 xl:grid-cols-[18rem_minmax(0,1fr)_22rem];
+    @apply grid min-w-0 gap-2 xl:grid-cols-[18rem_minmax(0,1fr)_22rem];
   }
 
   .desk-grid-portfolio {
-    @apply grid gap-2 2xl:grid-cols-[18rem_minmax(0,1.08fr)_21rem];
+    @apply grid min-w-0 gap-2 2xl:grid-cols-[18rem_minmax(0,1.08fr)_21rem];
   }
 
   .desk-pane-scroll {
@@ -449,9 +629,12 @@
   .rounded-xl,
   .rounded-2xl,
   .rounded-3xl,
+  [class*='rounded-[1.'],
+  [class*='rounded-[2.'],
+  [class*='rounded-[3.'],
   .rounded-\[1\.5rem\],
   .rounded-\[1\.6rem\] {
-    border-radius: var(--terminal-radius-lg) !important;
+    border-radius: var(--desk-radius-pane) !important;
   }
 
   [class*='shadow-[8px_8px_0px_0px_rgba(119,63,26'],

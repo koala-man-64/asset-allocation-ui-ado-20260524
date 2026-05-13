@@ -23,6 +23,7 @@ type Props = {
 export function SymbolPurgeExecutionPanel({ controller }: Props) {
   const { candidate, execution, derived, actions } = controller;
   const confirmationInputId = 'symbol-purge-confirmation-text';
+  const confirmationCheckboxLabelId = 'symbol-purge-confirmation-acknowledgement';
 
   return (
     <>
@@ -57,7 +58,7 @@ export function SymbolPurgeExecutionPanel({ controller }: Props) {
         </div>
 
         {candidate.response?.note ? (
-          <p className="mt-3 rounded-md border border-amber-300/40 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+          <p className="mt-3 rounded-sm border border-border bg-muted/30 px-3 py-2 text-xs text-foreground">
             {candidate.response.note}
           </p>
         ) : null}
@@ -65,10 +66,11 @@ export function SymbolPurgeExecutionPanel({ controller }: Props) {
         <div className="mt-4 space-y-3">
           <label className="inline-flex w-full items-start gap-3 text-xs font-semibold uppercase tracking-wide">
             <Checkbox
+              aria-labelledby={confirmationCheckboxLabelId}
               checked={execution.confirmChecked}
               onCheckedChange={(next) => actions.setConfirmChecked(Boolean(next))}
             />
-            <span className="leading-snug">
+            <span id={confirmationCheckboxLabelId} className="leading-snug">
               I understand this is destructive and cannot be undone.
             </span>
           </label>

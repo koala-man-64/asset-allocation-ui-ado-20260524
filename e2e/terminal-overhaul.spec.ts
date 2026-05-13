@@ -1,31 +1,26 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
+import { APP_ROUTE_REGISTRY } from '../src/app/routeRegistry';
 import { registerUiApiMocks } from './support/mockApi';
 
-const desktopRoutes = [
-  ['System Status', '/system-status'],
-  ['Data Explorer', '/data-explorer'],
-  ['Regime Monitor', '/regimes'],
-  ['Intraday Monitor', '/intraday-monitor'],
-  ['Data Quality', '/data-quality'],
-  ['Data Profiling', '/data-profiling'],
-  ['Debug Symbols', '/debug-symbols'],
-  ['Runtime Config', '/runtime-config'],
-  ['Symbol Purge', '/symbol-purge'],
-  ['Symbol Enrichment', '/symbol-enrichment'],
-  ['Stock Explorer', '/stock-explorer'],
-  ['Live Stock View', '/stock-detail/SPY'],
-  ['Configurations', '/strategy-configurations'],
-  ['Strategies', '/strategies'],
-  ['Backtests', '/backtests'],
-  ['Account Operations', '/accounts'],
-  ['Trade Desk', '/trade-desk?accountId=acct-paper'],
-  ['Trade Monitor', '/trade-monitor?accountId=acct-paper'],
-  ['Portfolio Workspace', '/portfolios'],
-  ['Universes Redirect', '/universes'],
-  ['Rankings Redirect', '/rankings'],
-  ['Postgres Explorer', '/postgres-explorer']
+function routePathForTest(path: string): string {
+  if (path === '/trade-desk') {
+    return '/trade-desk?accountId=acct-paper';
+  }
+  if (path === '/trade-monitor') {
+    return '/trade-monitor?accountId=acct-paper';
+  }
+  return path.replace(':ticker?', 'SPY');
+}
+
+const registeredRoutes = APP_ROUTE_REGISTRY.map(
+  (route) => [route.nav?.label ?? route.key, routePathForTest(route.path)] as const
+);
+
+const redirectRoutes = [
+  ['Root redirect', '/'],
+  ['Wildcard redirect', '/not-a-real-route']
 ] as const;
 
 const denseMobileRoutes = [
@@ -60,7 +55,11 @@ async function expectNoSeriousViolations(page: Page) {
     seriousViolations.map((violation) => ({
       id: violation.id,
       impact: violation.impact,
-      nodes: violation.nodes.length
+      nodes: violation.nodes.length,
+      targets: violation.nodes.slice(0, 3).map((node) => ({
+        target: node.target,
+        html: node.html.slice(0, 220)
+      }))
     }))
   ).toEqual([]);
 }
@@ -74,18 +73,48 @@ test('terminal desktop shell renders every registered route without document ove
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  for (const [name, path] of desktopRoutes) {
+  for (const [name, path] of registeredRoutes) {
     await test.step(name, async () => {
       await page.goto(path, { waitUntil: 'domcontentloaded' });
-      await expect(page.getByText('Asset Allocation Terminal')).toBeVisible();
+      await expect(page.getByText('Asset Allocation Workstation')).toBeVisible();
       await expect(page.locator('[data-app-scroll-container="true"]')).toBeVisible();
       await expectNoDocumentOverflow(page);
     });
   }
 });
 
-test('terminal mobile layout contains dense routes without document overflow', async ({ page }) => {
+test('terminal redirects land in the protected workstation without document overflow', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  for (const [name, path] of redirectRoutes) {
+    await test.step(name, async () => {
+      await page.goto(path, { waitUntil: 'domcontentloaded' });
+      await expect(page.getByText('Asset Allocation Workstation')).toBeVisible();
+      await expect(page.locator('[data-app-scroll-container="true"]')).toBeVisible();
+      await expectNoDocumentOverflow(page);
+    });
+  }
+});
+
+test('terminal mobile layout renders every registered route without document overflow', async ({
+  page
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
+
+  for (const [name, path] of registeredRoutes) {
+    await test.step(name, async () => {
+      await page.goto(path, { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
+      await expect(page.locator('[data-app-scroll-container="true"]')).toBeVisible();
+      await expectNoDocumentOverflow(page);
+    });
+  }
+});
+
+test('terminal dense mobile routes fit at narrow viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
 
   for (const path of denseMobileRoutes) {
     await test.step(path, async () => {
@@ -98,12 +127,13 @@ test('terminal mobile layout contains dense routes without document overflow', a
 });
 
 test('terminal representative pages have no serious accessibility violations', async ({ page }) => {
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  for (const path of ['/system-status', '/trade-desk?accountId=acct-paper', '/data-quality']) {
-    await test.step(path, async () => {
+  for (const [name, path] of registeredRoutes) {
+    await test.step(name, async () => {
       await page.goto(path, { waitUntil: 'domcontentloaded' });
-      await expect(page.getByText('Asset Allocation Terminal')).toBeVisible();
+      await expect(page.getByText('Asset Allocation Workstation')).toBeVisible();
       await expectNoSeriousViolations(page);
     });
   }

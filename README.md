@@ -65,12 +65,22 @@ Canonical Azure DevOps pipelines live under `azure-pipelines/`.
 
 ## UI Shell
 
-The control-plane pages share one admin shell vocabulary:
+The control-plane pages share one professional operator workstation vocabulary:
 
-- `src/app/components/common/PageHero.tsx` defines the compact header grammar for kicker, title, subtitle, actions, and KPI rows.
-- `src/app/components/common/StatCard.tsx` is the shared metric tile for admin pages.
-- `src/app/components/common/StatePanel.tsx` standardizes loading-adjacent empty, info, and error messaging.
+- `src/app/components/common/PageHero.tsx` now renders the compact command-strip grammar for route scope, status, actions, and dense KPI rows.
+- `src/app/components/common/WorkspacePrimitives.tsx` owns the shared workstation primitives: command strips, dock windows, status chips, exception queues, workstation grids, and dense metric cells.
+- `src/app/components/common/StatCard.tsx` is the shared dense metric tile for operator pages.
+- `src/app/components/common/StatePanel.tsx` standardizes loading-adjacent empty, info, warning, and error messaging without nested card chrome.
 - `src/app/components/layout/LeftNavigation.tsx` is the single navigation shell and now sits on the sidebar primitives instead of a parallel custom layout stack.
+- `src/app/App.tsx` must not show fake global trading metrics; top and bottom chrome values must be data-backed or explicitly unavailable.
+
+Design rules for new route work:
+
+- Use command strip -> workstation grid -> dock pane -> data matrix/action ticket/validation rail.
+- Keep pane radii low: 3px controls, 5px panes, 7px only for outer shell surfaces.
+- Do not add cards inside cards or decorative offset shadows.
+- Keep red/yellow/green/cyan semantic: risk/destructive, warning/stale, success/live/actionable, focus/selection.
+- Treat shared payload/schema changes as contracts-repo-first work; this shell vocabulary is local-only UI composition.
 
 Targeted verification for shell changes:
 
@@ -80,6 +90,13 @@ corepack pnpm lint
 corepack pnpm typecheck
 corepack pnpm test --run
 corepack pnpm build
+corepack pnpm test:e2e:ci
+corepack pnpm test:e2e:visual
+$env:PYTHONUTF8 = '1'
+$env:PYTHONIOENCODING = 'utf-8'
+python .codex/skills/code-drift-sentinel/scripts/codedrift_sentinel.py --mode audit --repo . --config .codedrift.yml
 ```
+
+`test:e2e:ci` derives its route smoke matrix from `APP_ROUTE_REGISTRY` so a route cannot bypass desktop, mobile, narrow-mobile, overflow, and accessibility coverage by being omitted from a hardcoded test list. Visual snapshot updates are intentional review artifacts; group baseline updates by route family instead of committing a single unreviewable snapshot churn.
 
 `format:check` is diff-scoped against `main` by default so legacy formatting debt outside the current change set does not block admin-shell work. Override the comparison ref with `FORMAT_BASE_REF` when needed.

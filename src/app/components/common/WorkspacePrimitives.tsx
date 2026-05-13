@@ -3,13 +3,14 @@ import type { ComponentPropsWithoutRef, ReactNode } from 'react';
 import { cn } from '@/app/components/ui/utils';
 import { StatePanel } from './StatePanel';
 
-type DeskGridVariant = 'standard' | 'explorer' | 'portfolio';
+type WorkstationLayout = 'standard' | 'explorer' | 'portfolio';
+type StatusTone = 'default' | 'success' | 'warning' | 'danger' | 'focus';
 
 interface DeskGridProps extends ComponentPropsWithoutRef<'div'> {
-  variant?: DeskGridVariant;
+  variant?: WorkstationLayout;
 }
 
-const deskGridClassName: Record<DeskGridVariant, string> = {
+const deskGridClassName: Record<WorkstationLayout, string> = {
   standard: 'desk-grid-standard',
   explorer: 'desk-grid-explorer',
   portfolio: 'desk-grid-portfolio'
@@ -35,7 +36,7 @@ export function DeskPane({
 
   return (
     <Comp
-      className={cn('desk-pane flex min-h-0 flex-col', scrollable && 'overflow-auto', className)}
+      className={cn('dock-window flex min-h-0 flex-col', scrollable && 'overflow-auto', className)}
       {...props}
     >
       {children}
@@ -45,14 +46,126 @@ export function DeskPane({
 
 export function SubPanel({ className, ...props }: ComponentPropsWithoutRef<'div'>) {
   return (
-    <div
-      className={cn(
-        'rounded-sm border border-border/70 bg-background/45 p-3 shadow-none',
-        className
-      )}
-      {...props}
-    />
+    <div className={cn('exception-item bg-background/45 p-3 shadow-none', className)} {...props} />
   );
+}
+
+interface CommandStripMetric {
+  label: ReactNode;
+  value: ReactNode;
+  detail?: ReactNode;
+  icon?: ReactNode;
+  valueClassName?: string;
+  tone?: StatusTone;
+}
+
+interface CommandStripProps extends Omit<ComponentPropsWithoutRef<'section'>, 'title'> {
+  kicker: ReactNode;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  metrics?: CommandStripMetric[];
+  contentClassName?: string;
+  sideClassName?: string;
+  metricsClassName?: string;
+}
+
+export function CommandStrip({
+  kicker,
+  title,
+  subtitle,
+  actions,
+  metrics,
+  className,
+  contentClassName,
+  sideClassName,
+  metricsClassName,
+  ...props
+}: CommandStripProps) {
+  const hasSideContent = Boolean(actions) || Boolean(metrics?.length);
+
+  return (
+    <section className={cn('command-strip', className)} {...props}>
+      <div className={cn('command-strip-main', contentClassName)}>
+        <p className="command-strip-kicker">{kicker}</p>
+        <h1 className="command-strip-title">{title}</h1>
+        {subtitle ? <p className="command-strip-subtitle">{subtitle}</p> : null}
+      </div>
+
+      {hasSideContent ? (
+        <div className={cn('command-strip-side', sideClassName)}>
+          {actions ? <div className="command-strip-actions">{actions}</div> : null}
+          {metrics?.length ? (
+            <div className={cn('dense-metric-grid', metricsClassName)}>
+              {metrics.map((metric, index) => (
+                <DenseMetricCell
+                  key={`${String(metric.label)}-${index}`}
+                  label={metric.label}
+                  value={metric.value}
+                  detail={metric.detail}
+                  icon={metric.icon}
+                  valueClassName={metric.valueClassName}
+                  tone={metric.tone}
+                />
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+interface DockWindowProps extends Omit<ComponentPropsWithoutRef<'section'>, 'title'> {
+  as?: 'section' | 'aside' | 'div';
+  title?: ReactNode;
+  kicker?: ReactNode;
+  meta?: ReactNode;
+  actions?: ReactNode;
+  bodyClassName?: string;
+}
+
+export function DockWindow({
+  as = 'section',
+  title,
+  kicker,
+  meta,
+  actions,
+  bodyClassName,
+  className,
+  children,
+  ...props
+}: DockWindowProps) {
+  const Comp = as === 'aside' ? 'aside' : as === 'div' ? 'div' : 'section';
+  const hasTitlebar = Boolean(title) || Boolean(kicker) || Boolean(meta) || Boolean(actions);
+
+  return (
+    <Comp className={cn('dock-window', className)} {...props}>
+      {hasTitlebar ? (
+        <div className="dock-titlebar">
+          <div className="dock-titlebar-main">
+            {kicker ? <div className="dock-titlebar-kicker">{kicker}</div> : null}
+            {title ? <h2 className="dock-titlebar-title">{title}</h2> : null}
+            {meta ? <div className="dock-titlebar-meta">{meta}</div> : null}
+          </div>
+          {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
+        </div>
+      ) : null}
+      <div className={cn('dock-body', bodyClassName)}>{children}</div>
+    </Comp>
+  );
+}
+
+interface StatusChipProps extends ComponentPropsWithoutRef<'span'> {
+  tone?: StatusTone;
+}
+
+export function StatusChip({ tone = 'default', className, ...props }: StatusChipProps) {
+  return <span className={cn('status-chip', className)} data-tone={tone} {...props} />;
+}
+
+export function StatusStrip({ className, ...props }: ComponentPropsWithoutRef<'div'>) {
+  return <div className={cn('status-strip', className)} {...props} />;
 }
 
 interface MetricTileProps extends ComponentPropsWithoutRef<'div'> {
@@ -61,32 +174,35 @@ interface MetricTileProps extends ComponentPropsWithoutRef<'div'> {
   detail?: ReactNode;
   icon?: ReactNode;
   valueClassName?: string;
+  tone?: StatusTone;
 }
 
-export function MetricTile({
+export function DenseMetricCell({
   label,
   value,
   detail,
   icon,
   className,
   valueClassName,
+  tone = 'default',
   ...props
 }: MetricTileProps) {
   return (
-    <div
-      className={cn('rounded-sm border border-border bg-card p-3 shadow-none', className)}
-      {...props}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="text-[10px] font-bold uppercase text-muted-foreground">{label}</div>
+    <div className={cn('dense-metric-cell', className)} data-tone={tone} {...props}>
+      <div className="dense-metric-label">
+        <span>{label}</span>
         {icon ? <div className="text-muted-foreground">{icon}</div> : null}
       </div>
-      <div className={cn('mt-1 break-words font-mono text-base font-semibold', valueClassName)}>
-        {value}
-      </div>
-      {detail ? <div className="mt-1 text-xs text-muted-foreground">{detail}</div> : null}
+      <div className={cn('dense-metric-value', valueClassName)}>{value}</div>
+      {detail ? <div className="dense-metric-detail">{detail}</div> : null}
     </div>
   );
+}
+
+export const MetricTile = DenseMetricCell;
+
+export function ExceptionQueue({ className, ...props }: ComponentPropsWithoutRef<'div'>) {
+  return <div className={cn('exception-queue', className)} {...props} />;
 }
 
 interface PersistentStatusBannerProps {

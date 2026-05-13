@@ -67,7 +67,13 @@ export function BacktestRunRail({
             </p>
             <h2 className="text-lg">Backtests</h2>
           </div>
-          <Button type="button" variant="outline" size="icon" aria-label="Refresh backtest runs" onClick={onRefresh}>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="Refresh backtest runs"
+            onClick={onRefresh}
+          >
             <RefreshCcw className="h-4 w-4" />
           </Button>
         </div>
@@ -90,12 +96,14 @@ export function BacktestRunRail({
 
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
           <div className="grid gap-2">
-            <Label>Status</Label>
+            <Label htmlFor="backtest-filter-status">Status</Label>
             <Select
               value={filters.status}
-              onValueChange={(value) => updateFilter('status', value as BacktestRunFilters['status'])}
+              onValueChange={(value) =>
+                updateFilter('status', value as BacktestRunFilters['status'])
+              }
             >
-              <SelectTrigger>
+              <SelectTrigger id="backtest-filter-status" aria-label="Backtest status filter">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -209,7 +217,9 @@ export function BacktestRunRail({
                 </div>
                 <div className="mt-3 grid gap-1 text-xs text-muted-foreground">
                   <span>{formatWindow(run)}</span>
-                  <span>{run.bar_size || 'bar n/a'} · {formatTimestamp(run.submitted_at)}</span>
+                  <span>
+                    {run.bar_size || 'bar n/a'} · {formatTimestamp(run.submitted_at)}
+                  </span>
                 </div>
               </button>
             ))}

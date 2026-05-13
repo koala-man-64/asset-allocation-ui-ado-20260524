@@ -10,7 +10,7 @@ import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
-import { Tabs, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import {
   buildEmptyPortfolioDetail,
   getPortfolioSearchText,
@@ -905,22 +905,23 @@ export function PortfolioWorkspacePage() {
           }}
         />
 
-        <section className="mcm-panel min-h-[720px] overflow-hidden">
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => setActiveTab(value as PortfolioWorkspaceTab)}
+          className="mcm-panel min-h-[720px] gap-0 overflow-hidden"
+        >
           <div className="border-b border-border/40 px-5 py-4">
-            <Tabs
-              value={activeTab}
-              onValueChange={(value) => setActiveTab(value as PortfolioWorkspaceTab)}
-            >
-              <TabsList className="w-full justify-start">
-                <TabsTrigger value="overview">Overview</TabsTrigger>
-                <TabsTrigger value="construction">Construction</TabsTrigger>
-                <TabsTrigger value="performance">Performance</TabsTrigger>
-                <TabsTrigger value="trading">Trading</TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <TabsList className="w-full justify-start">
+              <TabsTrigger value="overview">Overview</TabsTrigger>
+              <TabsTrigger value="construction">Construction</TabsTrigger>
+              <TabsTrigger value="performance">Performance</TabsTrigger>
+              <TabsTrigger value="trading">Trading</TabsTrigger>
+            </TabsList>
           </div>
-          <div className="p-5">{renderTabContent()}</div>
-        </section>
+          <div className="p-5">
+            <TabsContent value={activeTab}>{renderTabContent()}</TabsContent>
+          </div>
+        </Tabs>
 
         <ContextRail
           activeTab={activeTab}

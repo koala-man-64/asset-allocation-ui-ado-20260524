@@ -26,7 +26,7 @@
   background: var(--dq-panel);
   border: 2px solid var(--dq-border);
   border-radius: var(--dq-radius);
-  box-shadow: var(--dq-shadow);
+  box-shadow: var(--desk-shadow-pane);
 }
 
 .dq-panel-pad {
@@ -79,14 +79,14 @@
 
 .dq-hero-health {
   border: 1px solid var(--dq-border);
-  border-radius: 14px;
+  border-radius: var(--desk-radius-pane);
   padding: 0.7rem 0.85rem;
   background: color-mix(in srgb, var(--mcm-paper) 82%, transparent);
 }
 
 .dq-hero-controls {
   border: 1px solid var(--dq-border);
-  border-radius: 14px;
+  border-radius: var(--desk-radius-pane);
   padding: 0.65rem 0.85rem 0.8rem;
   background: color-mix(in srgb, var(--mcm-cream) 84%, transparent);
   display: grid;
@@ -151,7 +151,7 @@
 
 .dq-stamp {
   border: 1px solid var(--dq-border);
-  border-radius: 999px;
+  border-radius: var(--desk-radius-control);
   padding: 0.35rem 0.75rem;
   font-family: var(--font-display);
   font-size: 12px;
@@ -216,7 +216,7 @@
   align-items: center;
   gap: 0.35rem;
   border: 1px solid var(--dq-border);
-  border-radius: 999px;
+  border-radius: var(--desk-radius-control);
   background: color-mix(in srgb, var(--mcm-cream) 88%, transparent);
   padding: 0.16rem 0.45rem;
 }
@@ -251,14 +251,14 @@
 
 .dq-metric {
   border: 1px solid var(--dq-border);
-  border-radius: 8px;
+  border-radius: var(--desk-radius-pane);
   padding: 0.6rem 0.75rem;
   background: color-mix(in srgb, var(--mcm-cream) 85%, transparent);
 }
 
 .dq-scorecard-grid-compact .dq-metric {
   padding: 0.42rem 0.55rem;
-  border-radius: 10px;
+  border-radius: var(--desk-radius-pane);
 }
 
 .dq-metric-label {
@@ -296,7 +296,7 @@
 .dq-btn,
 .dq-btn-primary,
 .dq-btn-icon {
-  border-radius: 999px;
+  border-radius: var(--desk-radius-control);
 }
 
 .dq-btn-primary {
@@ -338,7 +338,7 @@
   letter-spacing: 0.22em;
   text-transform: uppercase;
   padding: 0.5rem 0.75rem;
-  border-radius: 999px;
+  border-radius: var(--desk-radius-control);
   border: 2px solid var(--mcm-walnut);
   background: var(--mcm-cream);
   color: var(--mcm-walnut);
@@ -360,7 +360,7 @@
 }
 
 .dq-input {
-  border-radius: 12px;
+  border-radius: var(--desk-radius-pane);
   background: var(--mcm-cream);
   border: 2px solid var(--mcm-walnut);
 }
@@ -371,7 +371,7 @@
 }
 
 .dq-pill-btn {
-  border-radius: 10px;
+  border-radius: var(--desk-radius-pane);
   border: 2px solid var(--mcm-walnut);
   background: var(--mcm-cream);
   padding: 0.55rem 0.65rem;
@@ -403,7 +403,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   border: 2px solid var(--mcm-walnut);
-  border-radius: 12px;
+  border-radius: var(--desk-radius-pane);
   padding: 0.7rem 0.8rem;
   background: var(--mcm-paper);
 }
@@ -424,14 +424,14 @@
   align-items: center;
   gap: 0.6rem;
   border: 2px dashed color-mix(in srgb, var(--mcm-walnut) 45%, transparent);
-  border-radius: 12px;
+  border-radius: var(--desk-radius-pane);
   padding: 0.85rem;
   background: var(--mcm-cream);
 }
 
 .dq-ledger-table {
   overflow: auto;
-  border-radius: 12px;
+  border-radius: var(--desk-radius-pane);
   border: 2px solid var(--mcm-walnut);
 }
 
@@ -488,8 +488,8 @@
 }
 
 .dq-badge {
-  border-radius: 999px;
-  font-size: 12px;
+  border-radius: var(--desk-radius-control);
+  font-size: 11px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
 }
@@ -529,7 +529,7 @@
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 12px;
+  border-radius: var(--desk-radius-pane);
   border: 2px solid var(--mcm-walnut);
   background: var(--mcm-cream);
   transition:

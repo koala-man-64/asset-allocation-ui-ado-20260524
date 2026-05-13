@@ -28,6 +28,8 @@ type Props = {
 
 export function SymbolPurgeCriteriaPanel({ controller }: Props) {
   const { criteria, columns, derived, candidate, actions } = controller;
+  const valueInputId = 'symbol-purge-rule-value';
+  const recentRowsInputId = 'symbol-purge-recent-rows';
 
   return (
     <section className="mcm-panel p-4 sm:p-5">
@@ -49,7 +51,11 @@ export function SymbolPurgeCriteriaPanel({ controller }: Props) {
             value={criteria.layer}
             onValueChange={(value) => actions.setLayer(value as typeof criteria.layer)}
           >
-            <SelectTrigger id="symbol-purge-layer" className={formSelectClass}>
+            <SelectTrigger
+              id="symbol-purge-layer"
+              aria-label="Medallion layer"
+              className={formSelectClass}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -61,7 +67,7 @@ export function SymbolPurgeCriteriaPanel({ controller }: Props) {
             </SelectContent>
           </Select>
           {derived.showBronzeWarning ? (
-            <p className="text-[11px] leading-relaxed text-amber-600">
+            <p className="text-[11px] leading-relaxed text-foreground">
               Bronze-wide criteria are approximated from the silver preview layer. Silver/gold is
               recommended.
             </p>
@@ -76,7 +82,7 @@ export function SymbolPurgeCriteriaPanel({ controller }: Props) {
             value={criteria.domain}
             onValueChange={(value) => actions.setDomain(value as typeof criteria.domain)}
           >
-            <SelectTrigger id="symbol-purge-domain" className={formSelectClass}>
+            <SelectTrigger id="symbol-purge-domain" aria-label="Domain" className={formSelectClass}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -98,7 +104,7 @@ export function SymbolPurgeCriteriaPanel({ controller }: Props) {
             disabled={columns.columnsLoading}
             onValueChange={actions.setColumn}
           >
-            <SelectTrigger id="symbol-purge-column" className={formSelectClass}>
+            <SelectTrigger id="symbol-purge-column" aria-label="Column" className={formSelectClass}>
               <SelectValue
                 placeholder={columns.columnsLoading ? 'Loading columns...' : 'Select a column'}
               />
@@ -130,7 +136,7 @@ export function SymbolPurgeCriteriaPanel({ controller }: Props) {
             <p className="text-[11px] text-muted-foreground">Source: common ADLS cache</p>
           </div>
           {columns.columnsRequireRetrieve ? (
-            <p className="text-[11px] text-amber-600">
+            <p className="text-[11px] text-foreground">
               Columns are not cached for this layer/domain yet.
             </p>
           ) : null}
@@ -148,7 +154,11 @@ export function SymbolPurgeCriteriaPanel({ controller }: Props) {
               value={criteria.operator}
               onValueChange={(value) => actions.setOperator(value as typeof criteria.operator)}
             >
-              <SelectTrigger id="symbol-purge-operator" className={formSelectClass}>
+              <SelectTrigger
+                id="symbol-purge-operator"
+                aria-label="Rule type"
+                className={formSelectClass}
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -161,10 +171,11 @@ export function SymbolPurgeCriteriaPanel({ controller }: Props) {
             </Select>
           </div>
           <div className={formFieldClass}>
-            <label className={formLabelClass}>
+            <label htmlFor={valueInputId} className={formLabelClass}>
               {derived.isPercentMode ? 'Percent (1-100)' : 'Numeric value'}
             </label>
             <Input
+              id={valueInputId}
               type="text"
               value={criteria.value}
               onChange={(event) => actions.setValue(event.target.value)}
@@ -192,7 +203,11 @@ export function SymbolPurgeCriteriaPanel({ controller }: Props) {
                 actions.setAggregation(value as typeof criteria.aggregation)
               }
             >
-              <SelectTrigger id="symbol-purge-aggregation" className={formSelectClass}>
+              <SelectTrigger
+                id="symbol-purge-aggregation"
+                aria-label="Aggregation"
+                className={formSelectClass}
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -206,8 +221,11 @@ export function SymbolPurgeCriteriaPanel({ controller }: Props) {
           </div>
 
           <div className={formFieldClass}>
-            <label className={formLabelClass}>Recent Row Count</label>
+            <label htmlFor={recentRowsInputId} className={formLabelClass}>
+              Recent Row Count
+            </label>
             <Input
+              id={recentRowsInputId}
               type="number"
               min={1}
               value={criteria.recentRows}
@@ -230,7 +248,7 @@ export function SymbolPurgeCriteriaPanel({ controller }: Props) {
           <p className="text-[11px] text-destructive">{candidate.validationError}</p>
         ) : null}
 
-        <div className="rounded-xl border border-border/70 bg-muted/30 p-2.5 text-xs text-muted-foreground">
+        <div className="rounded-sm border border-border/70 bg-muted/30 p-2.5 text-xs text-foreground">
           <p className="font-semibold text-foreground">Rule summary</p>
           <p className="mt-1 break-words font-mono">
             {derived.previewExpression || 'No valid rule yet.'}
