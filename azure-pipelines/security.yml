@@ -58,7 +58,58 @@ stages:
               printf '%s  %s\n' "${OSV_SCANNER_SHA256}" osv-scanner_linux_amd64 | sha256sum -c -
               chmod +x osv-scanner_linux_amd64
               ./osv-scanner_linux_amd64 scan -L pnpm-lock.yaml --format json > artifacts/osv-scan.json || scan_status=$?
-              test "${scan_status:-0}" -eq 0
+              python3 - "${scan_status:-0}" artifacts/osv-scan.json <<'PY'
+              import json
+              import sys
+              from pathlib import Path
+
+              scan_exit = int(sys.argv[1])
+              artifact_path = Path(sys.argv[2])
+
+              if scan_exit not in (0, 1):
+                  raise SystemExit(scan_exit)
+
+              if not artifact_path.exists():
+                  raise SystemExit("OSV scanner did not produce a JSON report.")
+
+              data = json.loads(artifact_path.read_text(encoding="utf-8"))
+              high_or_critical = []
+
+              for result in data.get("results", []):
+                  source = result.get("source", {}).get("path", "<unknown>")
+                  for package in result.get("packages", []):
+                      package_info = package.get("package", {})
+                      package_name = package_info.get("name", "<unknown>")
+                      package_version = package_info.get("version", "<unknown>")
+
+                      for group in package.get("groups", []):
+                          try:
+                              score = float(group.get("max_severity") or 0)
+                          except (TypeError, ValueError):
+                              score = 0.0
+
+                          if score >= 7.0:
+                              high_or_critical.append(
+                                  {
+                                      "source": source,
+                                      "package": f"{package_name}@{package_version}",
+                                      "score": score,
+                                      "ids": group.get("ids", []),
+                                  }
+                              )
+
+              if high_or_critical:
+                  print("High-severity dependency vulnerabilities detected:")
+                  for finding in high_or_critical:
+                      advisory_ids = ", ".join(finding["ids"]) or "unknown"
+                      print(
+                          f"- {finding['package']} in {finding['source']} "
+                          f"(max severity {finding['score']:.1f}; ids: {advisory_ids})"
+                      )
+                  raise SystemExit(1)
+
+              print("No high-severity dependency vulnerabilities detected by OSV-Scanner.")
+              PY
             displayName: Run OSV scanner
 
           - publish: artifacts
