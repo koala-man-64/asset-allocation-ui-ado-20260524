@@ -22,9 +22,17 @@ PROD_RUNTIME_ALWAYS_REQUIRED = (
     "UI_OIDC_AUTHORITY",
     "UI_OIDC_CLIENT_ID",
     "UI_OIDC_SCOPES",
+    "UI_OAUTH2_PROXY_CLIENT_ID",
+    "UI_OAUTH2_PROXY_REDIRECT_URL",
+    "UI_OAUTH2_PROXY_OIDC_ISSUER_URL",
+    "UI_OAUTH2_PROXY_SCOPE",
+    "UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE",
+    "UI_OAUTH2_PROXY_CLIENT_SECRET",
+    "UI_OAUTH2_PROXY_COOKIE_SECRET",
 )
 
 OPTIONAL_BARE_HOSTNAME_VARS = ("UI_PUBLIC_HOSTNAME",)
+OAUTH2_CALLBACK_PATH = "/oauth2/callback"
 BARE_HOSTNAME_PATTERN = re.compile(
     r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
     r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
@@ -96,6 +104,30 @@ def validate_repo_variables(variable_map: Mapping[str, str], mode: str) -> None:
             )
         if not BARE_HOSTNAME_PATTERN.match(value):
             raise ValidationError(f"{name} must be a valid DNS hostname.")
+
+    redirect_url = normalize_text(variable_map.get("UI_OAUTH2_PROXY_REDIRECT_URL", ""))
+    parsed_redirect_url = urlparse(redirect_url)
+    if parsed_redirect_url.scheme != "https" or not parsed_redirect_url.netloc:
+        raise ValidationError(
+            "UI_OAUTH2_PROXY_REDIRECT_URL must be an absolute https URL."
+        )
+    if parsed_redirect_url.path.rstrip("/") != OAUTH2_CALLBACK_PATH:
+        raise ValidationError(
+            f"UI_OAUTH2_PROXY_REDIRECT_URL must end with {OAUTH2_CALLBACK_PATH}."
+        )
+
+    issuer_url = normalize_text(variable_map.get("UI_OAUTH2_PROXY_OIDC_ISSUER_URL", ""))
+    parsed_issuer_url = urlparse(issuer_url)
+    if parsed_issuer_url.scheme != "https" or not parsed_issuer_url.netloc:
+        raise ValidationError(
+            "UI_OAUTH2_PROXY_OIDC_ISSUER_URL must be an absolute https issuer URL."
+        )
+
+    scope = normalize_text(variable_map.get("UI_OAUTH2_PROXY_SCOPE", ""))
+    if "openid" not in {
+        chunk.strip().lower() for chunk in scope.replace(",", " ").split()
+    }:
+        raise ValidationError("UI_OAUTH2_PROXY_SCOPE must include openid.")
 
 
 def build_argument_parser() -> argparse.ArgumentParser:

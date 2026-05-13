@@ -9,6 +9,11 @@ properties:
   managedEnvironmentId: ${CONTAINER_APPS_ENVIRONMENT_ID}
   configuration:
     activeRevisionsMode: Single
+    secrets:
+    - name: oauth2-proxy-client-secret
+      value: "${UI_OAUTH2_PROXY_CLIENT_SECRET}"
+    - name: oauth2-proxy-cookie-secret
+      value: "${UI_OAUTH2_PROXY_COOKIE_SECRET}"
     ingress:
       external: true
       targetPort: 80
@@ -65,6 +70,76 @@ __UI_IP_SECURITY_RESTRICTIONS__
         initialDelaySeconds: 5
         periodSeconds: 5
         failureThreshold: 30
+        timeoutSeconds: 5
+    - image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.2@sha256:aa0bd8dd5ab0c78e4c91c92755ad573a5f92241f88138b4141b8ec803463b4fd
+      imageType: ContainerImage
+      name: oauth2-proxy
+      env:
+      - name: OAUTH2_PROXY_PROVIDER
+        value: "entra-id"
+      - name: OAUTH2_PROXY_OIDC_ISSUER_URL
+        value: "${UI_OAUTH2_PROXY_OIDC_ISSUER_URL}"
+      - name: OAUTH2_PROXY_CLIENT_ID
+        value: "${UI_OAUTH2_PROXY_CLIENT_ID}"
+      - name: OAUTH2_PROXY_CLIENT_SECRET
+        secretRef: oauth2-proxy-client-secret
+      - name: OAUTH2_PROXY_COOKIE_SECRET
+        secretRef: oauth2-proxy-cookie-secret
+      - name: OAUTH2_PROXY_SCOPE
+        value: "${UI_OAUTH2_PROXY_SCOPE}"
+      - name: OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE
+        value: "${UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE}"
+      - name: OAUTH2_PROXY_REDIRECT_URL
+        value: "${UI_OAUTH2_PROXY_REDIRECT_URL}"
+      - name: OAUTH2_PROXY_HTTP_ADDRESS
+        value: "0.0.0.0:4180"
+      - name: OAUTH2_PROXY_UPSTREAMS
+        value: "static://202"
+      - name: OAUTH2_PROXY_REVERSE_PROXY
+        value: "true"
+      - name: OAUTH2_PROXY_EMAIL_DOMAINS
+        value: "*"
+      - name: OAUTH2_PROXY_PASS_ACCESS_TOKEN
+        value: "true"
+      - name: OAUTH2_PROXY_SET_XAUTHREQUEST
+        value: "true"
+      - name: OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER
+        value: "false"
+      - name: OAUTH2_PROXY_SKIP_AUTH_STRIP_HEADERS
+        value: "false"
+      - name: OAUTH2_PROXY_COOKIE_NAME
+        value: "__Host-aa_edge_session"
+      - name: OAUTH2_PROXY_COOKIE_PATH
+        value: "/"
+      - name: OAUTH2_PROXY_COOKIE_SECURE
+        value: "true"
+      - name: OAUTH2_PROXY_COOKIE_HTTPONLY
+        value: "true"
+      - name: OAUTH2_PROXY_COOKIE_SAMESITE
+        value: "lax"
+      - name: OAUTH2_PROXY_COOKIE_REFRESH
+        value: "1h"
+      - name: OAUTH2_PROXY_COOKIE_EXPIRE
+        value: "8h"
+      resources:
+        cpu: 0.25
+        memory: 0.5Gi
+      probes:
+      - type: Liveness
+        httpGet:
+          path: /ping
+          port: 4180
+        initialDelaySeconds: 15
+        periodSeconds: 30
+        failureThreshold: 3
+        timeoutSeconds: 5
+      - type: Readiness
+        httpGet:
+          path: /ping
+          port: 4180
+        initialDelaySeconds: 10
+        periodSeconds: 10
+        failureThreshold: 3
         timeoutSeconds: 5
     scale:
       minReplicas: 1

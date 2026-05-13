@@ -12,11 +12,6 @@ import {
 import { ApiError } from '@/services/apiService';
 import { DataService } from '@/services/DataService';
 import { storePostLoginRedirectPath } from '@/services/authRedirectStorage';
-import {
-  consumeOidcRedirectAccessToken,
-  disposeOidcClient,
-  startOidcLogin
-} from '@/services/oidcClient';
 import { logUiDiagnostic } from '@/services/uiDiagnostics';
 
 export type AuthPageMode = 'login' | 'callback' | 'logout-complete';
@@ -87,15 +82,6 @@ function getMisconfigurationMessage(): string | null {
   if (config.authSessionMode !== 'cookie') {
     return `This deployment requires cookie auth for OIDC, but the runtime advertised authSessionMode=${config.authSessionMode}.`;
   }
-  if (
-    !config.oidcConfigured ||
-    !config.oidcAuthority ||
-    !config.oidcClientId ||
-    !config.oidcRedirectUri ||
-    config.oidcScopes.length === 0
-  ) {
-    return 'This deployment requires OIDC runtime configuration, but the browser config is incomplete.';
-  }
   return null;
 }
 
@@ -106,7 +92,11 @@ function defaultMessage(mode: AuthPageMode, busy: boolean): string {
   if (busy) {
     return 'The login page is validating or establishing your secure session before protected routes load.';
   }
-  return 'Continue to Microsoft Entra to establish a backend session cookie for the protected UI.';
+  return 'Continue to Microsoft Entra to establish the protected UI edge session.';
+}
+
+function buildOauth2StartUrl(returnTo: string): string {
+  return `/oauth2/start?rd=${encodeURIComponent(returnTo)}`;
 }
 
 export function AuthPage({ mode }: { mode: AuthPageMode }) {
@@ -134,16 +124,11 @@ export function AuthPage({ mode }: { mode: AuthPageMode }) {
         returnTo,
         source
       });
-      try {
-        await startOidcLogin();
-        setState('ready');
-        setMessage('Continue sign-in to complete authentication.');
-      } catch (oidcError) {
-        setState('error');
-        setMessage(
-          oidcError instanceof Error ? oidcError.message : String(oidcError ?? 'Unknown error')
-        );
+      if (typeof window !== 'undefined') {
+        window.location.assign(buildOauth2StartUrl(returnTo));
       }
+      setState('ready');
+      setMessage('Continue sign-in to complete authentication.');
     },
     [mode, returnTo]
   );
@@ -167,12 +152,6 @@ export function AuthPage({ mode }: { mode: AuthPageMode }) {
 
     void (async () => {
       try {
-        const accessToken = await consumeOidcRedirectAccessToken();
-        try {
-          await DataService.createOidcAuthSession(accessToken);
-        } finally {
-          disposeOidcClient();
-        }
         const session = await checkSession();
         if (cancelled) {
           return;
@@ -184,7 +163,6 @@ export function AuthPage({ mode }: { mode: AuthPageMode }) {
         });
         navigate(sanitizeReturnTo(consumePostLoginRedirectPath()), { replace: true });
       } catch (callbackError) {
-        disposeOidcClient();
         if (cancelled) {
           return;
         }

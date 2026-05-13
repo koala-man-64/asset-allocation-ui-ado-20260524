@@ -29,7 +29,6 @@ const SUBSCRIPTION_TOPICS = [
 
 const CONTAINER_APPS_QUERY_KEY = ['system', 'container-apps'] as const;
 const REALTIME_TICKET_TIMEOUT_MS = 5_000;
-const CSRF_COOKIE_NAMES = ['__Host-aa_csrf', 'aa_csrf_dev'] as const;
 
 type RealtimeEvent = {
   type?: unknown;
@@ -56,27 +55,6 @@ function createRealtimeRequestId(): string {
     return crypto.randomUUID();
   }
   return `realtime-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function readCookie(name: string): string {
-  const target = `${name}=`;
-  return (
-    document.cookie
-      .split(';')
-      .map((part) => part.trim())
-      .find((part) => part.startsWith(target))
-      ?.slice(target.length) ?? ''
-  );
-}
-
-function readCsrfToken(): string {
-  for (const name of CSRF_COOKIE_NAMES) {
-    const token = readCookie(name);
-    if (token) {
-      return decodeURIComponent(token);
-    }
-  }
-  return '';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -233,10 +211,6 @@ export function useRealtime({ enabled = true }: { enabled?: boolean } = {}) {
 
     async function fetchRealtimeTicket(): Promise<string> {
       const headers = new Headers({ 'X-Request-ID': createRealtimeRequestId() });
-      const csrfToken = readCsrfToken();
-      if (csrfToken) {
-        headers.set('X-CSRF-Token', csrfToken);
-      }
 
       const response = await fetchWithOptionalTimeout(
         `${httpBase}/realtime/ticket`,

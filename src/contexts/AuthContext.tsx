@@ -12,7 +12,6 @@ import {
   storePostLoginRedirectPath,
   storePostLogoutRestartPath
 } from '@/services/authRedirectStorage';
-import { startOidcLogout } from '@/services/oidcClient';
 import type { AuthSessionStatus } from '@/services/apiService';
 import { logUiDiagnostic } from '@/services/uiDiagnostics';
 
@@ -72,6 +71,14 @@ function sessionUserLabel(status: AuthSessionStatus | null): string | null {
     return null;
   }
   return status.displayName || status.username || status.subject || null;
+}
+
+function redirectToOauth2SignOut(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const rd = new URL('/auth/logout-complete', window.location.origin).toString();
+  window.location.assign(`/oauth2/sign_out?rd=${encodeURIComponent(rd)}`);
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -161,56 +168,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useMemo(
     () => async () => {
-      let shouldFinalize = true;
       setBusy(true);
       setPhase('signing-out');
       setError(null);
       clearStoredAuthRedirects();
-      try {
-        await DataService.deleteAuthSession();
-      } catch (logoutError) {
-        if (mountedRef.current) {
-          setError(logoutError instanceof Error ? logoutError.message : String(logoutError ?? 'Unknown error'));
-        }
-      } finally {
-        if (!mountedRef.current) {
-          shouldFinalize = false;
-        }
-      }
-      if (!shouldFinalize) {
-        return;
-      }
       setAuthenticated(false);
       setUserLabel(null);
-      if (config.oidcConfigured) {
-        try {
-          await startOidcLogout();
-          if (mountedRef.current) {
-            setBusy(false);
-            setPhase('signed-out');
-            navigate('/auth/logout-complete', { replace: true });
-          }
-          return;
-        } catch (logoutRedirectError) {
-          if (mountedRef.current) {
-            setError(
-              logoutRedirectError instanceof Error
-                ? logoutRedirectError.message
-                : String(logoutRedirectError ?? 'Unknown error')
-            );
-          }
-        }
-      }
+      redirectToOauth2SignOut();
       setBusy(false);
       setPhase('signed-out');
-      navigate(buildLoginPath(undefined, { loggedOut: true }), { replace: true });
+      navigate('/auth/logout-complete', { replace: true });
     },
     [navigate]
   );
 
   const signOutAndRestart = useMemo(
     () => async (returnPath?: string) => {
-      let shouldFinalize = true;
       const nextReturnPath = resolveReturnPath(returnPath);
       storePostLogoutRestartPath(nextReturnPath);
       setBusy(true);
@@ -218,44 +191,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setError(null);
       clearStoredAuthRedirects();
       storePostLogoutRestartPath(nextReturnPath);
-      try {
-        await DataService.deleteAuthSession();
-      } catch (logoutError) {
-        if (mountedRef.current) {
-          setError(logoutError instanceof Error ? logoutError.message : String(logoutError ?? 'Unknown error'));
-        }
-      } finally {
-        if (!mountedRef.current) {
-          shouldFinalize = false;
-        }
-      }
-      if (!shouldFinalize) {
-        return;
-      }
       setAuthenticated(false);
       setUserLabel(null);
-      if (config.oidcConfigured) {
-        try {
-          await startOidcLogout();
-          if (mountedRef.current) {
-            setBusy(false);
-            setPhase('signed-out');
-            navigate('/auth/logout-complete', { replace: true });
-          }
-          return;
-        } catch (logoutRedirectError) {
-          if (mountedRef.current) {
-            setError(
-              logoutRedirectError instanceof Error
-                ? logoutRedirectError.message
-                : String(logoutRedirectError ?? 'Unknown error')
-            );
-          }
-        }
-      }
+      redirectToOauth2SignOut();
       setBusy(false);
       setPhase('signed-out');
-      navigate(buildLoginPath(nextReturnPath), { replace: true });
+      navigate('/auth/logout-complete', { replace: true });
     },
     [navigate]
   );

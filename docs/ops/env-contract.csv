@@ -18,4 +18,11 @@ UI_OIDC_AUTHORITY,deploy_var,variable,deploy_config,true,OIDC authority publishe
 UI_OIDC_CLIENT_ID,deploy_var,variable,deploy_config,true,OIDC client id published by the UI-owned /ui-config.js bootstrap.
 UI_OIDC_SCOPES,deploy_var,variable,deploy_config,true,Space- or comma-delimited OIDC scopes published by the UI-owned /ui-config.js bootstrap.
 UI_OIDC_AUDIENCE,deploy_var,variable,deploy_config,true,Optional OIDC audience or audiences published by the UI-owned /ui-config.js bootstrap.
+UI_OAUTH2_PROXY_CLIENT_ID,deploy_var,variable,deploy_config,true,Confidential Entra client id used only by the oauth2-proxy sidecar; do not publish as the browser SPA client id.
+UI_OAUTH2_PROXY_REDIRECT_URL,deploy_var,variable,deploy_config,true,Public oauth2-proxy callback URL ending in /oauth2/callback for the UI edge session.
+UI_OAUTH2_PROXY_OIDC_ISSUER_URL,deploy_var,variable,deploy_config,true,Microsoft Entra OIDC issuer URL used by oauth2-proxy; normally the tenant v2.0 issuer.
+UI_OAUTH2_PROXY_SCOPE,deploy_var,variable,deploy_config,true,OAuth2-proxy requested scopes including openid/profile/email plus the control-plane API delegated scope.
+UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE,deploy_var,variable,deploy_config,true,Control-plane API audience accepted in oauth2-proxy OIDC validation and matched to the API bearer-token audience.
+UI_OAUTH2_PROXY_CLIENT_SECRET,deploy_secret,secret,deploy_config,true,OAuth2 proxy Entra app client secret injected as a Container Apps secret; never publish in /ui-config.js.
+UI_OAUTH2_PROXY_COOKIE_SECRET,deploy_secret,secret,deploy_config,true,OAuth2 proxy cookie encryption secret injected as a Container Apps secret; never publish in /ui-config.js.
 NPMRC,deploy_secret,feed,deploy_config,false,Deprecated GitHub package-auth secret. Azure DevOps pipelines use the repo .npmrc plus npmAuthenticate@0 against asset-allocation-packages.

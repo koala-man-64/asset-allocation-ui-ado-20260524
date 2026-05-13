@@ -26,7 +26,8 @@ escaped_ui_oidc_post_logout_redirect_uri=$(escape_json_string "${ui_oidc_post_lo
 
 cat > "${output_path}" <<EOF
 // Runtime UI bootstrap injected by the UI container.
-// This file must not contain secrets.
+// This file must not contain secrets. authSessionMode=cookie means the
+// UI-edge oauth2-proxy cookie session; secrets live in Container Apps refs.
 /* global window */
 
 window.__API_UI_CONFIG__ = {

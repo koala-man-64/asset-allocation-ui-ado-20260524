@@ -40,7 +40,14 @@ jobs:
                     "UI_ALLOWED_INGRESS_CIDRS": "$(UI_ALLOWED_INGRESS_CIDRS)",
                     "UI_OIDC_AUTHORITY": "$(UI_OIDC_AUTHORITY)",
                     "UI_OIDC_CLIENT_ID": "$(UI_OIDC_CLIENT_ID)",
-                    "UI_OIDC_SCOPES": "$(UI_OIDC_SCOPES)"
+                    "UI_OIDC_SCOPES": "$(UI_OIDC_SCOPES)",
+                    "UI_OAUTH2_PROXY_CLIENT_ID": "$(UI_OAUTH2_PROXY_CLIENT_ID)",
+                    "UI_OAUTH2_PROXY_REDIRECT_URL": "$(UI_OAUTH2_PROXY_REDIRECT_URL)",
+                    "UI_OAUTH2_PROXY_OIDC_ISSUER_URL": "$(UI_OAUTH2_PROXY_OIDC_ISSUER_URL)",
+                    "UI_OAUTH2_PROXY_SCOPE": "$(UI_OAUTH2_PROXY_SCOPE)",
+                    "UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE": "$(UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE)",
+                    "UI_OAUTH2_PROXY_CLIENT_SECRET": "$(UI_OAUTH2_PROXY_CLIENT_SECRET)",
+                    "UI_OAUTH2_PROXY_COOKIE_SECRET": "$(UI_OAUTH2_PROXY_COOKIE_SECRET)"
                   }
               displayName: Validate deploy variables
 
@@ -77,6 +84,13 @@ jobs:
                   export ACR_LOGIN_SERVER="${acr_login_server}"
                   export ACR_PULL_IDENTITY_RESOURCE_ID="${identity_id}"
                   export CONTAINER_APPS_ENVIRONMENT_ID="${env_id}"
+                  export UI_OAUTH2_PROXY_CLIENT_ID="${UI_OAUTH2_PROXY_CLIENT_ID}"
+                  export UI_OAUTH2_PROXY_REDIRECT_URL="${UI_OAUTH2_PROXY_REDIRECT_URL}"
+                  export UI_OAUTH2_PROXY_OIDC_ISSUER_URL="${UI_OAUTH2_PROXY_OIDC_ISSUER_URL}"
+                  export UI_OAUTH2_PROXY_SCOPE="${UI_OAUTH2_PROXY_SCOPE}"
+                  export UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE="${UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE}"
+                  export UI_OAUTH2_PROXY_CLIENT_SECRET="${UI_OAUTH2_PROXY_CLIENT_SECRET}"
+                  export UI_OAUTH2_PROXY_COOKIE_SECRET="${UI_OAUTH2_PROXY_COOKIE_SECRET}"
                   rendered_manifest_path="${AGENT_TEMPDIRECTORY:-${TMPDIR:-/tmp}}/app_ui.rendered.yaml"
                   mkdir -p "$(dirname "${rendered_manifest_path}")"
                   export RENDERED_MANIFEST_PATH="${rendered_manifest_path}"
@@ -236,6 +250,13 @@ jobs:
               env:
                 IMAGE_DIGEST: ${{ parameters.imageDigest }}
                 ROLLBACK_REASON: ${{ parameters.rollbackReason }}
+                UI_OAUTH2_PROXY_CLIENT_ID: $(UI_OAUTH2_PROXY_CLIENT_ID)
+                UI_OAUTH2_PROXY_REDIRECT_URL: $(UI_OAUTH2_PROXY_REDIRECT_URL)
+                UI_OAUTH2_PROXY_OIDC_ISSUER_URL: $(UI_OAUTH2_PROXY_OIDC_ISSUER_URL)
+                UI_OAUTH2_PROXY_SCOPE: $(UI_OAUTH2_PROXY_SCOPE)
+                UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE: $(UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE)
+                UI_OAUTH2_PROXY_CLIENT_SECRET: $(UI_OAUTH2_PROXY_CLIENT_SECRET)
+                UI_OAUTH2_PROXY_COOKIE_SECRET: $(UI_OAUTH2_PROXY_COOKIE_SECRET)
 
             - script: |
                 set -euo pipefail

@@ -6,8 +6,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  Cookie,
   GripVertical,
+  LogOut,
   Pin,
   PinOff
 } from 'lucide-react';
@@ -39,8 +39,8 @@ import { useUIStore } from '@/stores/useUIStore';
 import { prefetchNavigationData } from '@/app/components/layout/prefetchNavigationData';
 import { useLegacyPinnedNavMigration } from '@/app/components/layout/useLegacyPinnedNavMigration';
 import { useNavigationClock } from '@/app/components/layout/useNavigationClock';
+import { useAuth } from '@/contexts/AuthContext';
 import { clearAssociatedAuthCookies } from '@/services/authCookieCleanup';
-import { DataService } from '@/services/DataService';
 
 interface DragState {
   index: number;
@@ -59,6 +59,7 @@ export function LeftNavigation() {
   const [authCookieStatus, setAuthCookieStatus] = useState('');
   const location = useLocation();
   const queryClient = useQueryClient();
+  const auth = useAuth();
   const pinnedPaths = useUIStore((store) => store.pinnedNavPaths);
   const navOrderBySection = useUIStore((store) => store.navOrderBySection);
   const togglePinnedNavItem = useUIStore((store) => store.togglePinnedNavItem);
@@ -87,31 +88,17 @@ export function LeftNavigation() {
     setDropTargetPath(null);
   };
 
-  const handleClearAuthCookies = async () => {
+  const handleClearAuthCookies = () => {
     setIsClearingAuthCookies(true);
     setAuthCookieStatus('');
 
-    let serverSessionCleared = true;
-    try {
-      await DataService.deleteAuthSession();
-    } catch (error) {
-      serverSessionCleared = false;
-      console.warn('[LeftNavigation] failed to clear server auth session', error);
-    } finally {
-      clearAssociatedAuthCookies();
-      setIsClearingAuthCookies(false);
-    }
+    clearAssociatedAuthCookies();
+    setIsClearingAuthCookies(false);
 
-    const message = serverSessionCleared
-      ? 'Auth cookies cleared.'
-      : 'Local auth cookies cleared; server session reset failed.';
+    const message = 'Starting sign-out.';
     setAuthCookieStatus(message);
-
-    if (serverSessionCleared) {
-      toast.success(message);
-    } else {
-      toast.warning(message);
-    }
+    toast.success(message);
+    auth.signOut();
   };
 
   const handleDragStart = (item: NavItem, zoneKey: NavZoneKey, index: number) => {
@@ -436,13 +423,13 @@ export function LeftNavigation() {
               <button
                 type="button"
                 onClick={() => {
-                  void handleClearAuthCookies();
+                  handleClearAuthCookies();
                 }}
                 disabled={isClearingAuthCookies}
                 className="inline-flex items-center gap-1.5 text-[11px] font-medium text-sidebar-foreground/75 underline-offset-4 transition-colors hover:text-sidebar-primary hover:underline disabled:cursor-not-allowed disabled:opacity-55"
               >
-                <Cookie className="h-3 w-3" />
-                {isClearingAuthCookies ? 'Clearing cookies...' : 'Clear auth cookies'}
+                <LogOut className="h-3 w-3" />
+                {isClearingAuthCookies ? 'Signing out...' : 'Sign out'}
               </button>
               {authCookieStatus ? (
                 <p

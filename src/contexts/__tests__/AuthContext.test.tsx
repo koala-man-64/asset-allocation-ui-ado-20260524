@@ -24,18 +24,12 @@ const mockDataService = vi.hoisted(() => ({
   getAuthSessionStatusWithMeta: vi.fn()
 }));
 
-const mockStartOidcLogout = vi.hoisted(() => vi.fn());
-
 vi.mock('@/config', () => ({
   config: mockConfig
 }));
 
 vi.mock('@/services/DataService', () => ({
   DataService: mockDataService
-}));
-
-vi.mock('@/services/oidcClient', () => ({
-  startOidcLogout: mockStartOidcLogout
 }));
 
 function Harness() {
@@ -62,7 +56,6 @@ describe('AuthProvider', () => {
     window.sessionStorage.clear();
     mockConfig.authSessionMode = 'cookie';
     mockConfig.oidcConfigured = true;
-    mockStartOidcLogout.mockReset();
     mockDataService.createPasswordAuthSession.mockReset();
     mockDataService.deleteAuthSession.mockReset();
     mockDataService.getAuthSessionStatusWithMeta.mockReset();
@@ -128,14 +121,13 @@ describe('AuthProvider', () => {
     expect(new URLSearchParams(window.location.search).get('returnTo')).toBe('/system-status');
   });
 
-  it('clears the cookie session and starts OIDC logout on sign-out', async () => {
+  it('starts oauth2-proxy sign-out without sending a browser bearer token', async () => {
     renderHarness();
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 
     await waitFor(() => {
-      expect(mockDataService.deleteAuthSession).toHaveBeenCalledTimes(1);
-      expect(mockStartOidcLogout).toHaveBeenCalledTimes(1);
+      expect(mockDataService.deleteAuthSession).not.toHaveBeenCalled();
       expect(window.location.pathname).toBe('/auth/logout-complete');
     });
   });

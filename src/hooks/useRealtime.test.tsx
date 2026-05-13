@@ -222,7 +222,7 @@ describe('useRealtime', () => {
     view.unmount();
   });
 
-  it('fetches a websocket ticket before connecting with cookie credentials and csrf', async () => {
+  it('fetches a websocket ticket before connecting with cookie credentials only', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ ticket: 'ticket-123', expiresAt: '2026-03-15T12:00:00Z' })
@@ -247,7 +247,7 @@ describe('useRealtime', () => {
     expect(request[1]?.credentials).toBe('include');
     expect(request[1]?.headers).toBeInstanceOf(Headers);
     expect((request[1]?.headers as Headers).get('Authorization')).toBeNull();
-    expect((request[1]?.headers as Headers).get('X-CSRF-Token')).toBe('csrf-token');
+    expect((request[1]?.headers as Headers).get('X-CSRF-Token')).toBeNull();
     expect(MockWebSocket.instances[0]?.url).toBe(
       'ws://localhost:3000/api/ws/updates?ticket=ticket-123'
     );

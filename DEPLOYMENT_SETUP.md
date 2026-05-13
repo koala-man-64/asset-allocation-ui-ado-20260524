@@ -85,12 +85,20 @@ Azure DevOps variables:
 - `UI_OIDC_CLIENT_ID`
 - `UI_OIDC_SCOPES`
 - `UI_OIDC_AUDIENCE`
+- `UI_OAUTH2_PROXY_CLIENT_ID`
+- `UI_OAUTH2_PROXY_REDIRECT_URL`
+- `UI_OAUTH2_PROXY_OIDC_ISSUER_URL`
+- `UI_OAUTH2_PROXY_SCOPE`
+- `UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE`
+- `UI_OAUTH2_PROXY_CLIENT_SECRET`
+- `UI_OAUTH2_PROXY_COOKIE_SECRET`
 
 `API_UPSTREAM` must point to the control-plane host that serves `/healthz`, `/readyz`, and `/api/*`. Store the host or host:port only. In production, use the internal control-plane host or internal ACA FQDN.
 `API_UPSTREAM_SCHEME` controls how the UI proxy reaches that host. Use the scheme required by the internal control-plane route and avoid the public API origin on the normal UI path.
 Browser auth is always required, and OIDC is the only supported browser auth path.
-`UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES` are required because the UI now owns its runtime auth bootstrap.
+`UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES` remain non-secret browser bootstrap values.
 `UI_OIDC_AUDIENCE` is optional and is passed through when present.
+`UI_OAUTH2_PROXY_*` values configure the confidential oauth2-proxy sidecar that owns the browser cookie and forwards only the Entra access token to the control-plane API.
 
 Package registry access uses the Azure Artifacts feed `asset-allocation-packages`, the repo `.npmrc`, and `npmAuthenticate@0`. Do not configure `NPMRC` or GitHub package tokens after cutover.
 
@@ -98,8 +106,8 @@ Package registry access uses the Azure Artifacts feed `asset-allocation-packages
 
 1. Publish the contracts repo first and pin the version consumed here.
 2. Deploy the control-plane first. The UI still depends on the API, `/api/auth/session`, realtime ticketing, and health endpoints, but not on control-plane `/config.js`.
-   - After the UI Container App has a stable public FQDN, update the control-plane `UI_OIDC_REDIRECT_URI` to `https://<ui-fqdn>/auth/callback`.
-   - Do not leave `UI_OIDC_REDIRECT_URI` pointed at the API Container App. That produces the exact first-run failure where Microsoft Entra returns to `https://<api-fqdn>/auth/callback` and the browser sees `{"detail":"Not Found"}`.
+   - After the UI Container App has a stable public FQDN, register the oauth2-proxy callback as `https://<ui-fqdn>/oauth2/callback`.
+   - Do not leave any browser callback pointed at the API Container App. That produces the first-run failure where Microsoft Entra returns to an API hostname and the browser sees `{"detail":"Not Found"}`.
 3. Run `powershell -ExecutionPolicy Bypass -File scripts\setup-env.ps1` to refresh both `.env.web` and `.env.local`.
    - The UI OIDC values in `.env.web` should match the sibling `asset-allocation-control-plane` Entra provisioning output. If `provision_entra_oidc.ps1` changed the UI app registration, refresh those values here before syncing.
 4. Run `powershell -ExecutionPolicy Bypass -File scripts\sync-all-to-azure-devops.ps1`.
@@ -115,7 +123,7 @@ Package registry access uses the Azure Artifacts feed `asset-allocation-packages
 8. Verify:
    - `/`
    - `/ui-config.js`
-   - `python scripts/validate_deployed_ui_oidc.py --ui-origin https://<ui-fqdn> --ui-auth-enabled true --ui-auth-provider oidc`
+   - `python scripts/validate_deployed_ui_oidc.py --ui-origin https://<ui-fqdn>`
    - `/system-status` loads without `System Link Failure`
    - DevTools show same-origin `/api/...` requests without `301` redirects or CORS/preflight failures
    - DevTools show the UI proxy talking only to the internal control-plane route, not the public API origin
@@ -136,7 +144,7 @@ Use the UI custom domain as the public broker callback origin. Do not give Schwa
    - `BROKER_CONNECTION_AUTH_LINK_BASE_URL=https://app.<owned-domain>`
    - `SCHWAB_APP_CALLBACK_URL=https://app.<owned-domain>/api/providers/schwab/connect/callback`
    - `ETRADE_CALLBACK_URL=https://app.<owned-domain>/api/providers/etrade/connect/callback`
-5. Rerun the control-plane Entra provisioning so `/auth/callback` and `/auth/logout-complete` are registered for the custom UI host.
+5. Rerun the Entra provisioning so `/oauth2/callback` is registered for the custom UI host and the oauth2-proxy client can request the control-plane API scope.
 6. Deploy the UI. The deploy pipeline binds the hostname, requests the managed certificate, then validates `/`, `/ui-config.js`, and UI auth from both the generated ACA FQDN and custom host.
 
 Keep `API_UPSTREAM` pointed at the private control-plane route until a private API custom hostname is bound and validated. Broker callbacks must remain on the UI custom domain.
@@ -153,28 +161,29 @@ Keep `API_UPSTREAM` pointed at the private control-plane route until a private A
 - If `ci.yml`, `security.yml`, or `release.yml` fails with `404` for `@asset-allocation/contracts`, verify `npmAuthenticate@0`, `.npmrc`, and the `asset-allocation-packages` feed permissions.
 - If local lockfile refresh fails with `404` for `@asset-allocation/contracts`, set `NPM_CONFIG_USERCONFIG` to a valid `.npmrc` file and rerun `corepack pnpm install --lockfile-only --no-frozen-lockfile`.
 - If Docker build fails before install, verify the build was invoked with `--secret id=npmrc,src=<path-to-npmrc>`.
-- If `release.yml`, `deploy-prod.yml`, or `rollback-prod.yml` fails during variable preflight, refresh `.env.web`, rerun `powershell -ExecutionPolicy Bypass -File scripts\sync-all-to-azure-devops.ps1`, and verify the `vg-aa-prod-ui` and Key Vault-backed groups expose `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES`.
-- If `deploy-prod.yml` fails before apply after repo-variable preflight succeeds, verify the selected release uploaded the `ui-release` artifact, then verify `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `RESOURCE_GROUP`, `ACR_NAME`, `CONTAINER_APPS_ENVIRONMENT_NAME`, `API_UPSTREAM`, `API_UPSTREAM_SCHEME`, `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES`.
+- If `release.yml`, `deploy-prod.yml`, or `rollback-prod.yml` fails during variable preflight, refresh `.env.web`, rerun `powershell -ExecutionPolicy Bypass -File scripts\sync-all-to-azure-devops.ps1`, and verify the `vg-aa-prod-ui` and Key Vault-backed groups expose the required `UI_OIDC_*` and `UI_OAUTH2_PROXY_*` values.
+- If `deploy-prod.yml` fails before apply after repo-variable preflight succeeds, verify the selected release uploaded the `ui-release` artifact, then verify `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `RESOURCE_GROUP`, `ACR_NAME`, `CONTAINER_APPS_ENVIRONMENT_NAME`, `API_UPSTREAM`, `API_UPSTREAM_SCHEME`, `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, `UI_OIDC_SCOPES`, `UI_OAUTH2_PROXY_CLIENT_ID`, `UI_OAUTH2_PROXY_OIDC_ISSUER_URL`, `UI_OAUTH2_PROXY_SCOPE`, and `UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE`.
 - If `deploy-prod.yml` fails verification, inspect the public FQDN, `/`, `/ui-config.js`, `/api/system/status-view`, and `/api/realtime/ticket`, then confirm the proxied control-plane host is reachable without redirecting the browser cross-origin.
 - Browser health probes stay rooted at `/healthz` and `/readyz`. The UI no longer proxies `/config.js` or prefixed `/asset-allocation/api/*` routes.
 - If `python scripts/validate_deployed_ui_oidc.py --ui-origin https://<ui-fqdn>` fails, inspect the deployed `/ui-config.js` payload first, then verify the Entra app registration still allows the active UI callback origin.
-- If the first sign-in hop lands on `https://<api-fqdn>/auth/callback` and returns `{"detail":"Not Found"}`, the control-plane `UI_OIDC_REDIRECT_URI` is pointed at the API app instead of the UI app. Fix that value in `asset-allocation-control-plane` and redeploy the control plane auth configuration.
-- If Microsoft Entra still returns `AADSTS50011` after the control-plane redirect URI is corrected, rerun `powershell -ExecutionPolicy Bypass -File ..\asset-allocation-control-plane\scripts\ops\provision\provision_entra_oidc.ps1` so the UI SPA app registration is updated with the UI callback URI.
-- The UI container now owns the browser bootstrap in `/ui-config.js` and always derives `/auth/callback` and `/auth/logout-complete` from the current browser origin. The Entra app registration still has to allow that origin.
+- If the first sign-in hop lands on an API hostname or any `/auth/callback` URL, the oauth2-proxy redirect/callback configuration is stale. Fix `UI_OAUTH2_PROXY_REDIRECT_URL`, register `/oauth2/callback` on the public UI origin, and redeploy.
+- If Microsoft Entra still returns `AADSTS50011` after the redirect URL is corrected, rerun the Entra provisioning so the oauth2-proxy app registration is updated with the UI callback URI.
+- The UI container now owns the browser bootstrap in `/ui-config.js`; `authSessionMode=cookie` means the browser uses the UI-edge oauth2-proxy HttpOnly cookie only. `/ui-config.js` must stay non-secret: keep client secrets and cookie secrets in Container Apps secret refs, not browser config.
+- Browser sign-in starts at `/oauth2/start` and the Entra app registration callback must be the public UI origin plus `/oauth2/callback`. Browser JavaScript must not store, exchange, or forward API bearer tokens.
 - The normal UI deploy path is OIDC-only. Do not try to revive shared-password login by changing only the UI repo variables.
 
 ## Dependencies
 
 - Published `@asset-allocation/contracts` package in Azure Artifacts
 - Control-plane host and transport exposed via `API_UPSTREAM` and `API_UPSTREAM_SCHEME`
-- UI OIDC authority, client id, scopes, and optional audience in Azure DevOps variable groups
+- UI browser OIDC bootstrap values plus oauth2-proxy confidential-client id, issuer, scopes, audience, client secret, and cookie secret in Azure DevOps variable groups or Key Vault-backed secrets
 - Azure DevOps `prod-ui` and `prod-rollback` environments for deploy workflows
 - Standalone `asset-allocation-ui` Container App in `AssetAllocationRG`
 
 ## Notes
 
-- `API_UPSTREAM`, `API_UPSTREAM_SCHEME`, `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, `UI_OIDC_SCOPES`, and `UI_OIDC_AUDIENCE` are Azure DevOps variables consumed directly by the prod deploy and rollback pipelines; there is no workflow input override.
-- The authoritative source for `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES` is the sibling `asset-allocation-control-plane` Entra provisioning flow. Re-sync this repo after Entra reprovisioning or UI app-registration changes.
+- `API_UPSTREAM`, `API_UPSTREAM_SCHEME`, `UI_OIDC_*`, and `UI_OAUTH2_PROXY_*` values are Azure DevOps variables consumed directly by the prod deploy and rollback pipelines; there is no workflow input override.
+- The authoritative source for Entra issuer, client, scope, and audience values is the sibling `asset-allocation-control-plane` Entra provisioning flow. Re-sync this repo after Entra reprovisioning or UI app-registration changes.
 - Manual `deploy-prod.yml` and `rollback-prod.yml` runs must be started from `main`.
 - Azure DevOps feed auth is handled by `npmAuthenticate@0` and normal install paths use `--frozen-lockfile`.
 - This repo does not own shared Azure provisioning scripts.

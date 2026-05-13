@@ -24,13 +24,6 @@ vi.mock('@/config', () => ({
   config: mockConfig
 }));
 
-vi.mock('@/services/oidcClient', () => ({
-  consumeOidcRedirectAccessToken: vi.fn(),
-  disposeOidcClient: vi.fn(),
-  startOidcLogin: vi.fn(),
-  startOidcLogout: vi.fn()
-}));
-
 vi.mock('@/services/DataService', () => ({
   DataService: {
     createOidcAuthSession: vi.fn(),

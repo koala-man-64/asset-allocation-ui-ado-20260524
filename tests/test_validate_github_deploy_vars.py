@@ -42,6 +42,13 @@ def base_vars() -> dict[str, str]:
         "API_UPSTREAM": "asset-allocation-api.example.com",
         "API_UPSTREAM_SCHEME": "https",
         "UI_ALLOWED_INGRESS_CIDRS": "203.0.113.10/32,198.51.100.0/24",
+        "UI_OAUTH2_PROXY_CLIENT_ID": "confidential-client-id",
+        "UI_OAUTH2_PROXY_REDIRECT_URL": "https://asset-allocation-ui.example.com/oauth2/callback",
+        "UI_OAUTH2_PROXY_OIDC_ISSUER_URL": "https://login.microsoftonline.com/example/v2.0",
+        "UI_OAUTH2_PROXY_SCOPE": "openid profile email api://asset-allocation-api/user_impersonation",
+        "UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE": "api://asset-allocation-api",
+        "UI_OAUTH2_PROXY_CLIENT_SECRET": "client-secret",
+        "UI_OAUTH2_PROXY_COOKIE_SECRET": "0123456789abcdef0123456789abcdef",
     }
 
 

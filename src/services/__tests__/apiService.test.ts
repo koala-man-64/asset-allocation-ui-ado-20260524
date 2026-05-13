@@ -93,7 +93,7 @@ describe('apiService cookie auth transport', () => {
     expect(primaryCalls).toHaveLength(1);
   });
 
-  it('sends cookie credentials and csrf without Authorization headers', async () => {
+  it('sends cookie credentials without Authorization or browser bearer headers', async () => {
     Object.defineProperty(document, 'cookie', {
       configurable: true,
       value: 'aa_csrf_dev=csrf-token'
@@ -114,49 +114,32 @@ describe('apiService cookie auth transport', () => {
     const headers = init.headers as Headers;
     expect(init.credentials).toBe('include');
     expect(headers.get('Authorization')).toBeNull();
-    expect(headers.get('X-CSRF-Token')).toBe('csrf-token');
+    expect(headers.get('X-CSRF-Token')).toBeNull();
   });
 
-  it('posts the password session request body to /auth/session', async () => {
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({
-        authMode: 'password',
-        subject: 'shared-password',
-        requiredRoles: [],
-        grantedRoles: []
-      })
-    );
-
+  it('retires the password session bootstrap public API without sending a request', async () => {
     const { apiService } = await importApiService();
 
-    await apiService.createPasswordAuthSession('shared-password');
-
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    expect(init.method).toBe('POST');
-    expect(init.credentials).toBe('include');
-    expect(init.body).toBe(JSON.stringify({ password: 'shared-password' }));
+    await expect(apiService.createPasswordAuthSession('shared-password')).rejects.toThrow(
+      /oauth2-proxy edge cookie session/
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('posts the OIDC bootstrap bearer exactly once to /auth/session', async () => {
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({
-        authMode: 'oidc',
-        subject: 'user-123',
-        requiredRoles: [],
-        grantedRoles: ['AssetAllocation.System.Read']
-      })
-    );
-
+  it('retires the browser OIDC bearer bootstrap public API without sending Authorization', async () => {
     const { apiService } = await importApiService();
 
-    await apiService.createOidcAuthSession('oidc-access-token');
+    await expect(apiService.createOidcAuthSession('oidc-access-token')).rejects.toThrow(
+      /oauth2-proxy edge cookie session/
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    const headers = init.headers as Headers;
-    expect(init.method).toBe('POST');
-    expect(init.credentials).toBe('include');
-    expect(init.body).toBeUndefined();
-    expect(headers.get('Authorization')).toBe('Bearer oidc-access-token');
+  it('retires browser API session deletion in favor of oauth2-proxy sign-out', async () => {
+    const { apiService } = await importApiService();
+
+    await expect(apiService.deleteAuthSession()).rejects.toThrow(/oauth2-proxy sign-out/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('encodes job log names and normalizes missing log arrays', async () => {

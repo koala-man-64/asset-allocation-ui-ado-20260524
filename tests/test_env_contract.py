@@ -97,6 +97,13 @@ SYNTHETIC_ENV_VALUES = {
     "UI_OIDC_CLIENT_ID": "example-client-id",
     "UI_OIDC_SCOPES": "openid profile api://asset-allocation-api/user_impersonation",
     "UI_OIDC_AUDIENCE": "api://asset-allocation-api",
+    "UI_OAUTH2_PROXY_CLIENT_ID": "example-confidential-client-id",
+    "UI_OAUTH2_PROXY_REDIRECT_URL": "https://asset-allocation.example.com/oauth2/callback",
+    "UI_OAUTH2_PROXY_OIDC_ISSUER_URL": "https://login.microsoftonline.com/example-tenant/v2.0",
+    "UI_OAUTH2_PROXY_SCOPE": "openid profile email api://asset-allocation-api/user_impersonation",
+    "UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE": "api://asset-allocation-api",
+    "UI_OAUTH2_PROXY_CLIENT_SECRET": "example-client-secret",
+    "UI_OAUTH2_PROXY_COOKIE_SECRET": "0123456789abcdef0123456789abcdef",
 }
 
 
@@ -176,6 +183,19 @@ def test_ui_runtime_deploy_workflow_uses_repo_var_only() -> None:
     assert '"UI_OIDC_AUTHORITY": "$(UI_OIDC_AUTHORITY)"' in text
     assert '"UI_OIDC_CLIENT_ID": "$(UI_OIDC_CLIENT_ID)"' in text
     assert '"UI_OIDC_SCOPES": "$(UI_OIDC_SCOPES)"' in text
+    assert '"UI_OAUTH2_PROXY_CLIENT_ID": "$(UI_OAUTH2_PROXY_CLIENT_ID)"' in text
+    assert '"UI_OAUTH2_PROXY_REDIRECT_URL": "$(UI_OAUTH2_PROXY_REDIRECT_URL)"' in text
+    assert (
+        '"UI_OAUTH2_PROXY_OIDC_ISSUER_URL": "$(UI_OAUTH2_PROXY_OIDC_ISSUER_URL)"'
+        in text
+    )
+    assert '"UI_OAUTH2_PROXY_SCOPE": "$(UI_OAUTH2_PROXY_SCOPE)"' in text
+    assert (
+        '"UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE": "$(UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE)"'
+        in text
+    )
+    assert '"UI_OAUTH2_PROXY_CLIENT_SECRET": "$(UI_OAUTH2_PROXY_CLIENT_SECRET)"' in text
+    assert '"UI_OAUTH2_PROXY_COOKIE_SECRET": "$(UI_OAUTH2_PROXY_COOKIE_SECRET)"' in text
     assert "contracts_version" not in text
 
 
@@ -253,6 +273,33 @@ def test_ui_manifest_carries_upstream_and_auth_runtime_env() -> None:
     assert 'value: "${UI_OIDC_AUTHORITY}"' in text
     assert "- name: UI_OIDC_CLIENT_ID" in text
     assert "- name: UI_OIDC_SCOPES" in text
+    assert "oauth2-proxy-client-secret" in text
+    assert "oauth2-proxy-cookie-secret" in text
+    assert (
+        "quay.io/oauth2-proxy/oauth2-proxy:v7.15.2@sha256:aa0bd8dd5ab0c78e4c91c92755ad573a5f92241f88138b4141b8ec803463b4fd"
+        in text
+    )
+    assert "- name: OAUTH2_PROXY_PROVIDER" in text
+    assert 'value: "entra-id"' in text
+    assert "- name: OAUTH2_PROXY_OIDC_ISSUER_URL" in text
+    assert 'value: "${UI_OAUTH2_PROXY_OIDC_ISSUER_URL}"' in text
+    assert "- name: OAUTH2_PROXY_CLIENT_ID" in text
+    assert 'value: "${UI_OAUTH2_PROXY_CLIENT_ID}"' in text
+    assert "- name: OAUTH2_PROXY_CLIENT_SECRET" in text
+    assert "secretRef: oauth2-proxy-client-secret" in text
+    assert "- name: OAUTH2_PROXY_COOKIE_SECRET" in text
+    assert "secretRef: oauth2-proxy-cookie-secret" in text
+    assert "- name: OAUTH2_PROXY_SCOPE" in text
+    assert 'value: "${UI_OAUTH2_PROXY_SCOPE}"' in text
+    assert "- name: OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE" in text
+    assert 'value: "${UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE}"' in text
+    assert "- name: OAUTH2_PROXY_REDIRECT_URL" in text
+    assert 'value: "${UI_OAUTH2_PROXY_REDIRECT_URL}"' in text
+    assert "- name: OAUTH2_PROXY_PASS_ACCESS_TOKEN" in text
+    assert "- name: OAUTH2_PROXY_SET_XAUTHREQUEST" in text
+    assert "- name: OAUTH2_PROXY_COOKIE_SECURE" in text
+    assert "- name: OAUTH2_PROXY_COOKIE_HTTPONLY" in text
+    assert "- name: OAUTH2_PROXY_COOKIE_SAMESITE" in text
 
 
 def test_nginx_https_proxying_enables_sni() -> None:
@@ -260,8 +307,36 @@ def test_nginx_https_proxying_enables_sni() -> None:
     assert "proxy_ssl_server_name on;" in text
     assert "proxy_ssl_name $proxy_host;" in text
     assert "proxy_set_header Host $proxy_host;" in text
-    assert "proxy_set_header Host $http_host;" not in text
     assert "proxy_set_header X-Forwarded-Host $http_host;" in text
+
+    api_location = text[text.index("location /api/ {") :]
+    assert "proxy_set_header Host $http_host;" not in api_location
+
+
+def test_nginx_uses_oauth2_proxy_auth_request_for_api() -> None:
+    text = (repo_root() / "nginx.conf").read_text(encoding="utf-8")
+    assert "location /oauth2/ {" in text
+    assert "proxy_pass http://127.0.0.1:4180;" in text
+    assert "location = /oauth2/auth {" in text
+    assert "internal;" in text
+    assert "proxy_pass_request_body off;" in text
+    assert "location /api/ {" in text
+    assert "auth_request /oauth2/auth;" in text
+    assert "error_page 401 = /oauth2/start" not in text
+    assert (
+        "auth_request_set $auth_access_token "
+        "$upstream_http_x_auth_request_access_token;"
+    ) in text
+    assert "proxy_set_header Authorization $auth_bearer;" in text
+    assert "proxy_set_header X-Request-ID $request_id;" in text
+    assert "proxy_set_header X-Forwarded-Host $http_host;" in text
+    assert "proxy_set_header X-Forwarded-Proto $scheme;" in text
+    assert "proxy_set_header Upgrade $http_upgrade;" in text
+    assert "proxy_set_header Connection $connection_upgrade;" in text
+    assert "$reject_cross_site_unsafe" in text
+    assert "$http_sec_fetch_site" in text
+    assert "$http_origin|$scheme://$http_host" in text
+    assert "return 403;" in text
 
 
 def test_nginx_static_asset_requests_do_not_fall_back_to_spa_shell() -> None:
@@ -321,6 +396,17 @@ def test_ui_runtime_deploy_workflow_verifies_ui_owned_runtime_contract() -> None
     assert '"UI_OIDC_AUTHORITY": "$(UI_OIDC_AUTHORITY)"' in text
     assert '"UI_OIDC_CLIENT_ID": "$(UI_OIDC_CLIENT_ID)"' in text
     assert '"UI_OIDC_SCOPES": "$(UI_OIDC_SCOPES)"' in text
+    assert '"UI_OAUTH2_PROXY_CLIENT_ID": "$(UI_OAUTH2_PROXY_CLIENT_ID)"' in text
+    assert '"UI_OAUTH2_PROXY_REDIRECT_URL": "$(UI_OAUTH2_PROXY_REDIRECT_URL)"' in text
+    assert (
+        '"UI_OAUTH2_PROXY_OIDC_ISSUER_URL": "$(UI_OAUTH2_PROXY_OIDC_ISSUER_URL)"'
+        in text
+    )
+    assert '"UI_OAUTH2_PROXY_SCOPE": "$(UI_OAUTH2_PROXY_SCOPE)"' in text
+    assert (
+        '"UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE": "$(UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE)"'
+        in text
+    )
     assert "python scripts/validate_deployed_ui_oidc.py \\" in text
     assert "python scripts/validate_deployed_ui_assets.py \\" in text
     assert 'expected_prefix="${acr_login_server}/asset-allocation-ui@sha256:"' in text

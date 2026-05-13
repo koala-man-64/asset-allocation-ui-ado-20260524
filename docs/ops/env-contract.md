@@ -18,7 +18,11 @@ Rules:
 - `API_UPSTREAM_SCHEME` is a first-class repo variable that controls how the UI proxy connects to `API_UPSTREAM`. Use the scheme required by the internal control-plane route and avoid the public API origin on the normal UI path.
 - Browser authentication is always required in deployed UI environments.
 - OIDC is the only supported browser auth path; `UI_AUTH_ENABLED` and `UI_AUTH_PROVIDER` are not deployment variables.
-- `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES` are required repo variables in deployed environments because `/ui-config.js` is now the only pre-main bootstrap surface.
+- `UI_OIDC_AUTHORITY`, `UI_OIDC_CLIENT_ID`, and `UI_OIDC_SCOPES` are required repo variables in deployed environments because `/ui-config.js` is now the only pre-main bootstrap surface. They are non-secret browser config.
+- `UI_OAUTH2_PROXY_CLIENT_ID`, `UI_OAUTH2_PROXY_OIDC_ISSUER_URL`, `UI_OAUTH2_PROXY_SCOPE`, `UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE`, and `UI_OAUTH2_PROXY_REDIRECT_URL` are required sidecar variables for the confidential oauth2-proxy Entra client. Do not reuse the browser SPA client id when a separate confidential proxy app registration is provisioned.
+- `UI_OAUTH2_PROXY_REDIRECT_URL` must be the public UI HTTPS origin plus `/oauth2/callback`.
+- `UI_OAUTH2_PROXY_CLIENT_SECRET` and `UI_OAUTH2_PROXY_COOKIE_SECRET` are required deployment secrets. They are injected into the oauth2-proxy sidecar through Container Apps secret refs and must never appear in `/ui-config.js`, build artifacts, or deployment evidence.
+- `authSessionMode=cookie` means UI-edge oauth2-proxy cookie mode. Browser JavaScript uses same-origin `/api/*` calls with credentials and must not store, exchange, or forward Entra access tokens.
 - The authoritative source for those UI OIDC values is the sibling `asset-allocation-control-plane` provisioning flow. After any Entra reprovision or UI app-registration change, refresh `.env.web` here and re-run `scripts/sync-all-to-azure-devops.ps1` so the UI repo variables stay aligned.
 - `UI_OIDC_AUDIENCE` is optional and is passed through to the runtime bootstrap when present.
 - `UI_PUBLIC_HOSTNAME` is optional until custom-domain cutover. When set, `deploy-ui-runtime.yml` binds that bare hostname directly to the UI Container App, requests an ACA-managed certificate through `az containerapp hostname bind --validation-method CNAME`, and verifies the deployed UI through both the generated ACA FQDN and the stable public hostname. Do not include `https://`, a path, query, or fragment.

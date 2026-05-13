@@ -7,17 +7,12 @@ import App from '../App';
 import { renderWithProviders } from '@/test/utils';
 import { DataService } from '@/services/DataService';
 import { ApiError } from '@/services/apiService';
-import {
-  consumeOidcRedirectAccessToken,
-  disposeOidcClient,
-  startOidcLogin
-} from '@/services/oidcClient';
 
 const mockUseRealtime = vi.hoisted(() => vi.fn());
 const mockConfig = vi.hoisted(() => ({
   apiBaseUrl: '/api',
   authProvider: 'oidc' as const,
-  authSessionMode: 'cookie' as const,
+  authSessionMode: 'cookie' as 'cookie' | 'bearer',
   oidcConfigured: true,
   oidcAuthority: 'https://login.microsoftonline.com/example',
   oidcClientId: 'spa-client-id',
@@ -79,12 +74,6 @@ vi.mock('@/config', () => ({
   config: mockConfig
 }));
 
-vi.mock('@/services/oidcClient', () => ({
-  startOidcLogin: vi.fn(),
-  consumeOidcRedirectAccessToken: vi.fn(),
-  disposeOidcClient: vi.fn()
-}));
-
 vi.mock('@/services/DataService', () => ({
   DataService: {
     createOidcAuthSession: vi.fn(),
@@ -139,11 +128,6 @@ describe('App OIDC auth flow', () => {
     consumePostLogoutRestartPath.mockReturnValue(null);
     peekPostLoginRedirectPath.mockReset();
     peekPostLoginRedirectPath.mockReturnValue('/postgres-explorer?foo=1#bar');
-    vi.mocked(startOidcLogin).mockReset();
-    vi.mocked(startOidcLogin).mockResolvedValue(undefined);
-    vi.mocked(consumeOidcRedirectAccessToken).mockReset();
-    vi.mocked(consumeOidcRedirectAccessToken).mockResolvedValue('oidc-access-token');
-    vi.mocked(disposeOidcClient).mockReset();
     vi.mocked(DataService.createOidcAuthSession).mockReset();
     vi.mocked(DataService.createOidcAuthSession).mockResolvedValue(validSessionResponse());
     vi.mocked(DataService.getAuthSessionStatusWithMeta).mockReset();
@@ -195,35 +179,31 @@ describe('App OIDC auth flow', () => {
 
     renderWithProviders(<App />);
 
-    await waitFor(() => {
-      expect(startOidcLogin).toHaveBeenCalledTimes(1);
-    });
     expect(await screen.findByText('Continue sign-in to complete authentication.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue to sign in' })).toBeInTheDocument();
+    expect(DataService.createOidcAuthSession).not.toHaveBeenCalled();
   });
 
-  it('completes the callback bootstrap and navigates to the stored return path', async () => {
+  it('completes the edge callback session check and navigates to the stored return path', async () => {
     window.history.pushState({}, 'Callback', '/auth/callback');
 
     renderWithProviders(<App />);
 
     await waitFor(() => {
-      expect(consumeOidcRedirectAccessToken).toHaveBeenCalledTimes(1);
-      expect(DataService.createOidcAuthSession).toHaveBeenCalledWith('oidc-access-token');
       expect(mockAuth.checkSession).toHaveBeenCalledTimes(1);
-      expect(disposeOidcClient).toHaveBeenCalledTimes(1);
+      expect(DataService.createOidcAuthSession).not.toHaveBeenCalled();
       expect(window.location.pathname).toBe('/system-status');
     });
   });
 
-  it('renders a misconfiguration screen when OIDC bootstrap is incomplete', async () => {
-    mockConfig.oidcConfigured = false;
+  it('renders a misconfiguration screen when the runtime stops advertising edge cookie mode', async () => {
+    mockConfig.authSessionMode = 'bearer';
     window.history.pushState({}, 'Login', '/login');
 
     renderWithProviders(<App />);
 
     expect(await screen.findByText('Deployment auth misconfigured')).toBeInTheDocument();
-    expect(screen.getByText(/OIDC runtime configuration/i)).toBeInTheDocument();
+    expect(screen.getByText(/authSessionMode=bearer/i)).toBeInTheDocument();
   });
 
   it('renders protected content only after the API session probe succeeds', async () => {

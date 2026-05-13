@@ -18,6 +18,7 @@ vi.mock('lucide-react', () => ({
   Landmark: () => <div data-testid="icon-landmark" />,
   Library: () => <div data-testid="icon-library" />,
   LogIn: () => <div data-testid="icon-login" />,
+  LogOut: () => <div data-testid="icon-logout" />,
   Target: () => <div data-testid="icon-target" />,
   Folder: () => <div data-testid="icon-folder" />,
   Globe: () => <div data-testid="icon-globe" />,
@@ -38,6 +39,12 @@ vi.mock('lucide-react', () => ({
   Pin: () => <div data-testid="icon-pin" />,
   PinOff: () => <div data-testid="icon-pinoff" />,
   GripVertical: () => <div data-testid="icon-grip" />
+}));
+
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({
+    signOut: vi.fn()
+  })
 }));
 
 function createTestQueryClient() {

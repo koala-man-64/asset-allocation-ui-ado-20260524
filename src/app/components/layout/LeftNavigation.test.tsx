@@ -5,11 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LeftNavigation } from '@/app/components/layout/LeftNavigation';
 import { SidebarProvider } from '@/app/components/ui/sidebar';
-import { DataService } from '@/services/DataService';
 import { clearAssociatedAuthCookies } from '@/services/authCookieCleanup';
 
 const toastSuccess = vi.hoisted(() => vi.fn());
 const toastWarning = vi.hoisted(() => vi.fn());
+const mockSignOut = vi.hoisted(() => vi.fn());
 
 vi.mock('sonner', () => ({
   toast: {
@@ -18,10 +18,10 @@ vi.mock('sonner', () => ({
   }
 }));
 
-vi.mock('@/services/DataService', () => ({
-  DataService: {
-    deleteAuthSession: vi.fn()
-  }
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({
+    signOut: mockSignOut
+  })
 }));
 
 vi.mock('@/services/authCookieCleanup', () => ({
@@ -51,20 +51,20 @@ function renderLeftNavigation() {
 describe('LeftNavigation auth cookie utility', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(DataService.deleteAuthSession).mockResolvedValue({});
     vi.mocked(clearAssociatedAuthCookies).mockReturnValue(6);
   });
 
-  it('clears server session and browser auth cookies from the footer link', async () => {
+  it('starts oauth2-proxy sign-out from the footer link', async () => {
     renderLeftNavigation();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear auth cookies' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 
     await waitFor(() => {
-      expect(DataService.deleteAuthSession).toHaveBeenCalledTimes(1);
       expect(clearAssociatedAuthCookies).toHaveBeenCalledTimes(1);
+      expect(mockSignOut).toHaveBeenCalledTimes(1);
     });
-    expect(screen.getByText('Auth cookies cleared.')).toBeInTheDocument();
-    expect(toastSuccess).toHaveBeenCalledWith('Auth cookies cleared.');
+    expect(screen.getByText('Starting sign-out.')).toBeInTheDocument();
+    expect(toastSuccess).toHaveBeenCalledWith('Starting sign-out.');
+    expect(toastWarning).not.toHaveBeenCalled();
   });
 });
