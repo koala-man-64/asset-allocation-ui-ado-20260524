@@ -143,6 +143,7 @@ const FINANCE_SUBFOLDER_ITEMS = [
   { key: 'cash_flow', label: 'Cash Flow' },
   { key: 'valuation', label: 'Valuation' }
 ] as const;
+const ROW_PRIMARY_METADATA_DOMAINS = new Set(['economic-catalyst', 'quiver', 'quiver-data']);
 const LAYER_VISUALS: Record<LayerKey, LayerVisualConfig> = {
   bronze: {
     accent: '#ffbf86',
@@ -327,6 +328,58 @@ function formatInt(value: number | null | undefined): string {
 function formatSymbolCount(value: number | null | undefined): string {
   if (!hasFiniteNumber(value)) return 'N/A';
   return `${numberFormatter.format(value)} symbols`;
+}
+
+function formatRowCount(value: number | null | undefined): string {
+  if (!hasFiniteNumber(value)) return 'rows n/a';
+  return `${numberFormatter.format(value)} ${value === 1 ? 'row' : 'rows'}`;
+}
+
+function formatFileCount(value: number | null | undefined): string {
+  if (!hasFiniteNumber(value)) return 'files n/a';
+  return `${numberFormatter.format(value)} ${value === 1 ? 'file' : 'files'}`;
+}
+
+function formatPrimaryMetadataCount(metadata?: DomainMetadata | null): {
+  text: string;
+  title?: string;
+} {
+  if (!metadata) {
+    return { text: 'N/A' };
+  }
+  const domainKey = normalizeDomainKey(metadata.domain);
+  const prefersRows = ROW_PRIMARY_METADATA_DOMAINS.has(domainKey);
+  if (prefersRows && hasFiniteNumber(metadata.totalRows)) {
+    return {
+      text: formatRowCount(metadata.totalRows),
+      title: 'Total rows'
+    };
+  }
+  if (prefersRows && hasFiniteNumber(metadata.fileCount)) {
+    return {
+      text: formatFileCount(metadata.fileCount),
+      title: 'Storage files'
+    };
+  }
+  if (hasFiniteNumber(metadata.symbolCount)) {
+    return {
+      text: formatSymbolCount(metadata.symbolCount),
+      title: 'Distinct symbols'
+    };
+  }
+  if (hasFiniteNumber(metadata.totalRows)) {
+    return {
+      text: formatRowCount(metadata.totalRows),
+      title: 'Total rows'
+    };
+  }
+  if (hasFiniteNumber(metadata.fileCount)) {
+    return {
+      text: formatFileCount(metadata.fileCount),
+      title: 'Storage files'
+    };
+  }
+  return { text: 'N/A' };
 }
 
 function resolveColumnCount(metadata?: DomainMetadata | null): number | null {
@@ -2148,12 +2201,16 @@ export function DomainLayerComparisonPanel({
                         : { text: 'blacklist n/a', className: 'text-mcm-walnut/70' };
                       const retrySymbolsSummary = summarizeRetrySymbols(run);
                       const columnCount = resolveColumnCount(metadata);
+                      const primaryMetadataSummary = formatPrimaryMetadataCount(metadata);
+                      const fileCount = metadata?.fileCount;
+                      const totalRows = metadata?.totalRows;
                       const storageBytes = metadata?.totalBytes;
                       const dateRangeDisplay = formatMetadataDateRange(metadata);
                       const dateRangeTooltip = describeMetadataDateRange(metadata);
                       const columnStorageSummary =
                         [
                           columnCount !== null ? formatColumnCount(columnCount) : null,
+                          hasFiniteNumber(fileCount) ? formatFileCount(fileCount) : null,
                           hasFiniteNumber(storageBytes) ? formatStorageBytes(storageBytes) : null
                         ]
                           .filter((value): value is string => Boolean(value))
@@ -2223,7 +2280,10 @@ export function DomainLayerComparisonPanel({
                         previousLabel,
                         blacklistSummary,
                         retrySymbolsSummary,
+                        primaryMetadataSummary,
                         liveUsageDisplay,
+                        totalRows,
+                        fileCount,
                         financeSubfolderCounts,
                         showFinanceSubfolders,
                         layerVisual,
@@ -2379,8 +2439,9 @@ export function DomainLayerComparisonPanel({
                                   <div className="min-w-0 space-y-2">
                                     <span
                                       className={`${StatusTypos.MONO} block tabular-nums text-base font-bold text-mcm-walnut`}
+                                      title={model.primaryMetadataSummary.title}
                                     >
-                                      {formatSymbolCount(model.metadata?.symbolCount)}
+                                      {model.primaryMetadataSummary.text}
                                     </span>
                                     <div className="flex flex-wrap gap-1.5">
                                       {model.columnStorageSummary ? (
@@ -2535,6 +2596,22 @@ export function DomainLayerComparisonPanel({
                                             title={model.retrySymbolsSummary.title}
                                           >
                                             {model.retrySymbolsSummary.text}
+                                          </dd>
+                                        </>
+                                      ) : null}
+                                      {hasFiniteNumber(model.totalRows) ? (
+                                        <>
+                                          <dt className="text-mcm-walnut/70">rows:</dt>
+                                          <dd className="min-w-0 truncate text-right text-mcm-walnut/90">
+                                            {formatInt(model.totalRows)}
+                                          </dd>
+                                        </>
+                                      ) : null}
+                                      {hasFiniteNumber(model.fileCount) ? (
+                                        <>
+                                          <dt className="text-mcm-walnut/70">files:</dt>
+                                          <dd className="min-w-0 truncate text-right text-mcm-walnut/90">
+                                            {formatInt(model.fileCount)}
                                           </dd>
                                         </>
                                       ) : null}

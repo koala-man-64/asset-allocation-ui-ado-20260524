@@ -631,6 +631,59 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
     expect(screen.queryByText('NO RUN')).not.toBeInTheDocument();
   });
 
+  it('renders row and file metadata for catalog-backed event domains without symbol counts', async () => {
+    const user = userEvent.setup();
+
+    renderPanel({
+      dataLayers: makeCatalogBackedDataLayers(),
+      recentJobs: makeCatalogBackedJobs(),
+      metadataSnapshot: {
+        version: 1,
+        updatedAt: NOW,
+        entries: {
+          'bronze/economic-catalyst': {
+            layer: 'bronze',
+            domain: 'economic-catalyst',
+            container: 'bronze',
+            type: 'blob',
+            computedAt: NOW,
+            metadataSource: 'scan',
+            symbolCount: 0,
+            totalRows: 12800,
+            fileCount: 6,
+            totalBytes: 1048576,
+            warnings: []
+          },
+          'bronze/quiver-data': {
+            layer: 'bronze',
+            domain: 'quiver-data',
+            container: 'bronze',
+            type: 'blob',
+            computedAt: NOW,
+            metadataSource: 'scan',
+            symbolCount: 0,
+            totalRows: 8140,
+            fileCount: 24,
+            totalBytes: 2097152,
+            warnings: []
+          }
+        },
+        warnings: []
+      }
+    });
+
+    expect(await screen.findByText('12,800 rows')).toBeInTheDocument();
+    expect(screen.getByText('8,140 rows')).toBeInTheDocument();
+    expect(screen.getByText(/6 files/)).toBeInTheDocument();
+    expect(screen.getByText(/24 files/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Expand economic-catalyst details' }));
+    expect(screen.getByText('rows:')).toBeInTheDocument();
+    expect(screen.getByText('12,800')).toBeInTheDocument();
+    expect(screen.getByText('files:')).toBeInTheDocument();
+    expect(screen.getByText('6')).toBeInTheDocument();
+  });
+
   it('keeps the last run status visible while a refresh has no run telemetry yet', async () => {
     const view = renderPanel({
       recentJobs: makeJobs('failed')
