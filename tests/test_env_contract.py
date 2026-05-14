@@ -231,6 +231,22 @@ def test_ui_runtime_deploy_stamps_container_app_release_provenance_tags() -> Non
     assert "--operation Merge \\" in text
     assert 'oauth2_proxy_image="$(az containerapp show' in text
     assert 'redis_sidecar_image="$(az containerapp show' in text
+    assert (
+        "--query \"properties.template.containers[?name=='oauth2-proxy'].image | [0]\""
+        in text
+    )
+    assert (
+        "--query \"properties.template.containers[?name=='oauth2-redis'].image | [0]\""
+        in text
+    )
+    assert (
+        "\\\"properties.template.containers[?name=='oauth2-proxy'].image | [0]\\\""
+        not in text
+    )
+    assert (
+        "\\\"properties.template.containers[?name=='oauth2-redis'].image | [0]\\\""
+        not in text
+    )
     assert 'if [ "${latest_ready_revision}" != "${latest_revision}" ]; then' in text
     assert 'if [ "${revision_health_state}" != "Healthy" ]; then' in text
     assert '"release_source_sha": os.environ["RELEASE_SOURCE_SHA"]' in text

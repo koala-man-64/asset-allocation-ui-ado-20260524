@@ -164,8 +164,8 @@ jobs:
 
                   actual_image="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.template.containers[0].image' -o tsv)"
                   test "${actual_image}" = "${image_digest}"
-                  oauth2_proxy_image="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query \"properties.template.containers[?name=='oauth2-proxy'].image | [0]\" -o tsv)"
-                  redis_sidecar_image="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query \"properties.template.containers[?name=='oauth2-redis'].image | [0]\" -o tsv)"
+                  oauth2_proxy_image="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query "properties.template.containers[?name=='oauth2-proxy'].image | [0]" -o tsv)"
+                  redis_sidecar_image="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query "properties.template.containers[?name=='oauth2-redis'].image | [0]" -o tsv)"
                   : "${oauth2_proxy_image:?Failed to resolve oauth2-proxy sidecar image.}"
                   : "${redis_sidecar_image:?Failed to resolve oauth2-redis sidecar image.}"
                   latest_revision="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.latestRevisionName' -o tsv)"
