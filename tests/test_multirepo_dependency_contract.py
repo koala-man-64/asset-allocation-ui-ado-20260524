@@ -23,6 +23,17 @@ def contracts_version() -> str:
     return package_json["dependencies"]["@asset-allocation/contracts"]
 
 
+def runtime_common_version() -> str:
+    release_text = workflow_text("release.yml")
+    match = re.search(
+        r"- name: RUNTIME_COMMON_VERSION\s+value: \"([0-9]+\.[0-9]+\.[0-9]+)\"",
+        release_text,
+        re.MULTILINE,
+    )
+    assert match is not None
+    return match.group(1)
+
+
 def workflow_text(name: str) -> str:
     return (repo_root() / "azure-pipelines" / name).read_text(encoding="utf-8")
 
@@ -121,8 +132,11 @@ def test_azure_release_build_uses_repo_root_docker_context() -> None:
 
 def test_release_manifest_tracks_runtime_common_version() -> None:
     release_text = workflow_text("release.yml")
+    version = runtime_common_version()
+
     assert "name: RUNTIME_COMMON_VERSION" in release_text
-    assert 'value: "3.7.1"' in release_text
+    assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+    assert f'value: "{version}"' in release_text
     assert '"runtime_common": os.environ["RUNTIME_COMMON_VERSION"]' in release_text
     assert '"runtime_common": None' not in release_text
 
