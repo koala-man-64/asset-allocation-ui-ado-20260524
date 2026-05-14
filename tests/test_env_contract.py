@@ -59,6 +59,14 @@ def workflow_text(name: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def nginx_location_block(text: str, marker: str) -> str:
+    start = text.index(marker)
+    next_location = text.find("\n  location ", start + len(marker))
+    if next_location == -1:
+        next_location = text.find("\n}", start)
+    return text[start:next_location]
+
+
 def powershell_exe() -> str:
     for candidate in ("pwsh", "powershell"):
         try:
@@ -365,6 +373,16 @@ def test_nginx_uses_oauth2_proxy_auth_request_for_api() -> None:
     assert "$http_sec_fetch_site" in text
     assert "$http_origin|$scheme://$http_host" in text
     assert "return 403;" in text
+
+
+def test_nginx_oauth2_proxy_paths_allow_large_auth_headers() -> None:
+    text = (repo_root() / "nginx.conf").read_text(encoding="utf-8")
+
+    for marker in ("location /oauth2/ {", "location = /oauth2/auth {"):
+        location = nginx_location_block(text, marker)
+        assert "proxy_buffer_size 32k;" in location
+        assert "proxy_buffers 8 32k;" in location
+        assert "proxy_busy_buffers_size 64k;" in location
 
 
 def test_nginx_static_asset_requests_do_not_fall_back_to_spa_shell() -> None:
