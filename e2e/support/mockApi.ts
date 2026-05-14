@@ -264,8 +264,119 @@ const systemStatusViewPayload = {
     },
     warnings: []
   },
+  deploymentProvenance: {
+    checkedAt: NOW,
+    status: 'available',
+    result: 'consistent',
+    summary: {
+      totalResources: 2,
+      consistent: 2,
+      stale: 0,
+      mismatch: 0,
+      running: 0,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    resources: [
+      {
+        resourceName: 'asset-allocation-ui',
+        resourceType: 'Microsoft.App/containerApps',
+        environment: 'prod',
+        repo: 'asset-allocation-ui',
+        artifactDigest: 'mcr.example.test/ui@sha256:1111222233334444',
+        sourceSha: 'abcdef1234567890abcdef1234567890abcdef12',
+        releaseRun: {
+          pipelineId: 17,
+          pipelineName: 'asset-allocation-ui-release',
+          runId: 1701,
+          runNumber: '20260514.1',
+          status: 'completed',
+          result: 'succeeded',
+          sourceSha: 'abcdef1234567890abcdef1234567890abcdef12',
+          sourceBranch: 'refs/heads/main',
+          queuedAt: NOW,
+          startedAt: NOW,
+          finishedAt: NOW,
+          links: [
+            { label: 'release', href: 'https://dev.azure.com/example/_build/results?buildId=1701' }
+          ],
+          warnings: []
+        },
+        deployRun: {
+          pipelineId: 18,
+          pipelineName: 'asset-allocation-ui-deploy-prod',
+          runId: 1801,
+          runNumber: '20260514.2',
+          status: 'completed',
+          result: 'succeeded',
+          sourceSha: 'abcdef1234567890abcdef1234567890abcdef12',
+          sourceBranch: 'refs/heads/main',
+          queuedAt: NOW,
+          startedAt: NOW,
+          finishedAt: NOW,
+          links: [
+            { label: 'deploy', href: 'https://dev.azure.com/example/_build/results?buildId=1801' }
+          ],
+          warnings: []
+        },
+        latestSuccessfulRun: {
+          pipelineId: 18,
+          pipelineName: 'asset-allocation-ui-deploy-prod',
+          runId: 1801,
+          runNumber: '20260514.2',
+          status: 'completed',
+          result: 'succeeded',
+          sourceSha: 'abcdef1234567890abcdef1234567890abcdef12',
+          sourceBranch: 'refs/heads/main',
+          queuedAt: NOW,
+          startedAt: NOW,
+          finishedAt: NOW,
+          links: [
+            { label: 'latest', href: 'https://dev.azure.com/example/_build/results?buildId=1801' }
+          ],
+          warnings: []
+        },
+        status: 'available',
+        result: 'consistent',
+        checkedAt: NOW,
+        links: [
+          {
+            label: 'Azure resource',
+            href: 'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-ui/overview'
+          }
+        ],
+        warnings: []
+      },
+      {
+        resourceName: 'aca-job-backtest-runner',
+        resourceType: 'Microsoft.App/jobs',
+        environment: 'prod',
+        repo: 'asset-allocation-jobs',
+        artifactDigest: 'mcr.example.test/jobs@sha256:9999888877776666',
+        sourceSha: '1234567890abcdef1234567890abcdef12345678',
+        releaseRun: null,
+        deployRun: null,
+        latestSuccessfulRun: null,
+        status: 'available',
+        result: 'consistent',
+        checkedAt: NOW,
+        links: [
+          {
+            label: 'Azure resource',
+            href: 'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner/overview'
+          }
+        ],
+        warnings: []
+      }
+    ],
+    links: [],
+    warnings: [],
+    errors: []
+  },
   sources: {
     systemHealth: 'live-refresh',
+    deploymentProvenance: 'live-refresh',
     metadataSnapshot: 'persisted-snapshot'
   }
 };

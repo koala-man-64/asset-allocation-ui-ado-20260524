@@ -57,7 +57,9 @@ stages:
     dependsOn: Resolve
     variables:
       imageDigest: $[ stageDependencies.Resolve.ResolveImage.outputs['manifest.imageDigest'] ]
+      releaseSourceSha: $[ stageDependencies.Resolve.ResolveImage.outputs['manifest.releaseSourceSha'] ]
     jobs:
       - template: templates/deploy-ui-runtime.yml
         parameters:
           imageDigest: $(imageDigest)
+          releaseSourceSha: $(releaseSourceSha)

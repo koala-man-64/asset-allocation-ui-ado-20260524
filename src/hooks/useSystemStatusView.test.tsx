@@ -36,6 +36,25 @@ const systemStatusView: SystemStatusViewResponse = {
   version: 1,
   generatedAt: '2026-04-27T06:09:32.000Z',
   systemHealth,
+  deploymentProvenance: {
+    checkedAt: '2026-04-27T06:09:32.000Z',
+    status: 'available',
+    result: 'consistent',
+    summary: {
+      totalResources: 0,
+      consistent: 0,
+      stale: 0,
+      mismatch: 0,
+      running: 0,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    resources: [],
+    links: [],
+    warnings: [],
+    errors: []
+  },
   metadataSnapshot: {
     version: 1,
     updatedAt: null,
@@ -44,6 +63,7 @@ const systemStatusView: SystemStatusViewResponse = {
   },
   sources: {
     systemHealth: 'cache',
+    deploymentProvenance: 'live-refresh',
     metadataSnapshot: 'persisted-snapshot'
   }
 };

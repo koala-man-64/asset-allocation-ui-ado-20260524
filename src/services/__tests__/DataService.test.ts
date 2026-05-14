@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { DomainMetadataSnapshotResponse } from '@/services/apiService';
+import type {
+  DeploymentProvenanceView,
+  DomainMetadataSnapshotResponse
+} from '@/services/apiService';
 import type { SystemHealth } from '@/types/strategy';
 
 const { MockApiError, mockApiService, mockLogUiDiagnostic } = vi.hoisted(() => {
@@ -53,13 +56,35 @@ const metadataSnapshot: DomainMetadataSnapshotResponse = {
   warnings: []
 };
 
+const deploymentProvenance: DeploymentProvenanceView = {
+  checkedAt: '2026-04-30T14:02:35.000Z',
+  status: 'available',
+  result: 'consistent',
+  summary: {
+    totalResources: 0,
+    consistent: 0,
+    stale: 0,
+    mismatch: 0,
+    running: 0,
+    unknown: 0,
+    unavailable: 0,
+    error: 0
+  },
+  resources: [],
+  links: [],
+  warnings: [],
+  errors: []
+};
+
 const systemStatusView = {
   version: 1,
   generatedAt: '2026-04-30T14:02:35.000Z',
   systemHealth,
+  deploymentProvenance,
   metadataSnapshot,
   sources: {
     systemHealth: 'cache',
+    deploymentProvenance: 'live-refresh',
     metadataSnapshot: 'persisted-snapshot'
   }
 };

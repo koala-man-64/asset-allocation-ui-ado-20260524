@@ -42,6 +42,8 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
 
   await expect(page).toHaveURL(/\/system-status$/);
   await expect(page.getByRole('heading', { name: 'Operations Command Deck' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Deployed Versions' })).toBeVisible();
+  await expect(page.getByText('asset-allocation-ui').first()).toBeVisible();
   const operationalJobsHeading = 'Operational Workflows and Control Jobs';
   await expect(page.getByRole('heading', { name: operationalJobsHeading })).toBeVisible();
   const operationalJobs = page.getByRole('region', {

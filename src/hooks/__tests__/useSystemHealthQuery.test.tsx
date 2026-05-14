@@ -49,6 +49,25 @@ describe('useSystemHealthQuery', () => {
           version: 1,
           generatedAt: '2026-05-01T12:00:00Z',
           systemHealth: healthPayload,
+          deploymentProvenance: {
+            checkedAt: '2026-05-01T12:00:00Z',
+            status: 'available',
+            result: 'consistent',
+            summary: {
+              totalResources: 0,
+              consistent: 0,
+              stale: 0,
+              mismatch: 0,
+              running: 0,
+              unknown: 0,
+              unavailable: 0,
+              error: 0
+            },
+            resources: [],
+            links: [],
+            warnings: [],
+            errors: []
+          },
           metadataSnapshot: {
             version: 1,
             updatedAt: null,
@@ -57,6 +76,7 @@ describe('useSystemHealthQuery', () => {
           },
           sources: {
             systemHealth: 'cache',
+            deploymentProvenance: 'live-refresh',
             metadataSnapshot: 'persisted-snapshot'
           }
         },

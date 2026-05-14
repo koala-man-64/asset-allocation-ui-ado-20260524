@@ -170,6 +170,11 @@ def test_ui_deploy_workflow_is_release_driven_and_uses_repo_var() -> None:
     assert "source: asset-allocation-control-plane-deploy-prod" in text
     assert "download: uiRelease" in text
     assert "release-manifest.json" in text
+    assert (
+        "releaseSourceSha: $[ stageDependencies.Resolve.ResolveImage.outputs['manifest.releaseSourceSha'] ]"
+        in text
+    )
+    assert "releaseSourceSha: $(releaseSourceSha)" in text
     assert "templates/deploy-ui-runtime.yml" in text
     assert "az acr repository show-manifests" not in text
 
@@ -178,6 +183,7 @@ def test_ui_runtime_deploy_workflow_uses_repo_var_only() -> None:
     text = workflow_text("deploy-ui-runtime.yml")
     assert "parameters:" in text
     assert "imageDigest" in text
+    assert "releaseSourceSha" in text
     assert '"UI_PUBLIC_HOSTNAME": "$(UI_PUBLIC_HOSTNAME)"' in text
     assert '"API_UPSTREAM": "$(API_UPSTREAM)"' in text
     assert '"API_UPSTREAM_SCHEME": "$(API_UPSTREAM_SCHEME)"' in text
@@ -199,6 +205,24 @@ def test_ui_runtime_deploy_workflow_uses_repo_var_only() -> None:
     assert '"UI_OAUTH2_PROXY_CLIENT_SECRET": "$(UI_OAUTH2_PROXY_CLIENT_SECRET)"' in text
     assert '"UI_OAUTH2_PROXY_COOKIE_SECRET": "$(UI_OAUTH2_PROXY_COOKIE_SECRET)"' in text
     assert "contracts_version" not in text
+
+
+def test_ui_runtime_deploy_stamps_container_app_release_provenance_tags() -> None:
+    text = workflow_text("deploy-ui-runtime.yml")
+
+    assert ': "${release_source_sha:?releaseSourceSha parameter is required.}"' in text
+    assert (
+        'release_pipeline_name="${RESOURCES_PIPELINE_UIRELEASE_DEFINITIONNAME:-asset-allocation-ui-release}"'
+        in text
+    )
+    assert '"aa_repo=asset-allocation-ui"' in text
+    assert '"aa_source_sha=${release_source_sha}"' in text
+    assert '"aa_image_digest=${image_digest}"' in text
+    assert "az tag update \\" in text
+    assert "--operation Merge \\" in text
+    assert '"release_source_sha": os.environ["RELEASE_SOURCE_SHA"]' in text
+    assert '"release_run_id": os.environ["DEPLOY_RELEASE_RUN_ID"]' in text
+    assert '"deploy_run_id": os.environ["DEPLOY_DEPLOY_RUN_ID"]' in text
 
 
 def test_ui_runtime_deploy_binds_optional_custom_domain() -> None:

@@ -46,6 +46,11 @@ const OperationalJobMonitorPanel = lazy(() =>
     default: m.OperationalJobMonitorPanel
   }))
 );
+const DeploymentProvenancePanel = lazy(() =>
+  import('@/features/system-status/components/DeploymentProvenancePanel').then((m) => ({
+    default: m.DeploymentProvenancePanel
+  }))
+);
 
 import {
   effectiveJobStatus,
@@ -267,11 +272,11 @@ export function SystemStatusPage() {
     for (const resource of jobResourcesByKey.values()) {
       const hasStructuredMetadata = Boolean(
         resource.jobCategory ||
-          resource.jobKey ||
-          resource.jobRole ||
-          resource.metadataSource ||
-          resource.metadataStatus ||
-          resource.metadataErrors?.length
+        resource.jobKey ||
+        resource.jobRole ||
+        resource.metadataSource ||
+        resource.metadataStatus ||
+        resource.metadataErrors?.length
       );
       if (!hasStructuredMetadata) continue;
       const rawJobName = String(resource.name || '').trim();
@@ -299,11 +304,11 @@ export function SystemStatusPage() {
     for (const run of latestJobRuns.values()) {
       const hasStructuredMetadata = Boolean(
         run.jobCategory ||
-          run.jobKey ||
-          run.jobRole ||
-          run.metadataSource ||
-          run.metadataStatus ||
-          run.metadataErrors?.length
+        run.jobKey ||
+        run.jobRole ||
+        run.metadataSource ||
+        run.metadataStatus ||
+        run.metadataErrors?.length
       );
       if (!hasStructuredMetadata) continue;
       const rawJobName = String(run.jobName || '').trim();
@@ -495,6 +500,17 @@ export function SystemStatusPage() {
               isRefreshing={isRefreshing}
               isFetching={isFetching}
               autoRefreshStaleMetadata
+            />
+          </Suspense>
+        </ErrorBoundary>
+
+        <ErrorBoundary>
+          <Suspense fallback={<Skeleton className="h-[260px] w-full rounded-xl bg-muted/20" />}>
+            <DeploymentProvenancePanel
+              deploymentProvenance={systemStatusView?.deploymentProvenance}
+              onRefresh={handleRefresh}
+              isRefreshing={isRefreshing}
+              isFetching={isFetching}
             />
           </Suspense>
         </ErrorBoundary>

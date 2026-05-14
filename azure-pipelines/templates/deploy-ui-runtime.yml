@@ -1,6 +1,8 @@
 parameters:
   - name: imageDigest
     type: string
+  - name: releaseSourceSha
+    type: string
   - name: rollbackReason
     type: string
     default: ""
@@ -60,7 +62,9 @@ jobs:
                 inlineScript: |
                   set -euo pipefail
                   image_digest="${IMAGE_DIGEST}"
+                  release_source_sha="${RELEASE_SOURCE_SHA}"
                   : "${image_digest:?imageDigest parameter is required.}"
+                  : "${release_source_sha:?releaseSourceSha parameter is required.}"
                   case "${image_digest}" in
                     *@sha256:*) ;;
                     *) echo "imageDigest must be an immutable image@sha256 digest." >&2; exit 1 ;;
@@ -131,6 +135,32 @@ jobs:
                   else
                     az containerapp create --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --yaml "${rendered_manifest_path}"
                   fi
+                  release_pipeline_name="${RESOURCES_PIPELINE_UIRELEASE_DEFINITIONNAME:-asset-allocation-ui-release}"
+                  release_run_id="${RESOURCES_PIPELINE_UIRELEASE_RUNID:-}"
+                  release_run_number="${RESOURCES_PIPELINE_UIRELEASE_RUNNAME:-}"
+                  deploy_pipeline_name="${BUILD_DEFINITIONNAME:-asset-allocation-ui-deploy-prod}"
+                  deploy_run_id="${BUILD_BUILDID:-}"
+                  deploy_run_number="${BUILD_BUILDNUMBER:-}"
+                  provenance_tags=(
+                    "aa_repo=asset-allocation-ui"
+                    "aa_environment=prod"
+                    "aa_source_sha=${release_source_sha}"
+                    "aa_release_source_sha=${release_source_sha}"
+                    "aa_image_digest=${image_digest}"
+                    "aa_release_pipeline=${release_pipeline_name}"
+                    "aa_deploy_pipeline=${deploy_pipeline_name}"
+                  )
+                  if [ -n "${release_run_id}" ]; then provenance_tags+=("aa_release_run_id=${release_run_id}"); fi
+                  if [ -n "${release_run_number}" ]; then provenance_tags+=("aa_release_run_number=${release_run_number}"); fi
+                  if [ -n "${deploy_run_id}" ]; then provenance_tags+=("aa_deploy_run_id=${deploy_run_id}"); fi
+                  if [ -n "${deploy_run_number}" ]; then provenance_tags+=("aa_deploy_run_number=${deploy_run_number}"); fi
+                  ui_resource_id="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query id -o tsv)"
+                  : "${ui_resource_id:?Failed to resolve UI Container App resource id.}"
+                  az tag update \
+                    --resource-id "${ui_resource_id}" \
+                    --operation Merge \
+                    --tags "${provenance_tags[@]}" \
+                    --only-show-errors
 
                   actual_image="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.template.containers[0].image' -o tsv)"
                   test "${actual_image}" = "${image_digest}"
@@ -221,6 +251,12 @@ jobs:
                   export DEPLOY_FQDN="${fqdn}"
                   export DEPLOY_UI_PUBLIC_HOSTNAME="${ui_public_hostname}"
                   export DEPLOY_CUSTOM_UI_ORIGIN="${custom_ui_origin}"
+                  export DEPLOY_RELEASE_PIPELINE="${release_pipeline_name}"
+                  export DEPLOY_RELEASE_RUN_ID="${release_run_id}"
+                  export DEPLOY_RELEASE_RUN_NUMBER="${release_run_number}"
+                  export DEPLOY_DEPLOY_PIPELINE="${deploy_pipeline_name}"
+                  export DEPLOY_DEPLOY_RUN_ID="${deploy_run_id}"
+                  export DEPLOY_DEPLOY_RUN_NUMBER="${deploy_run_number}"
                   python - <<'PY'
                   import json
                   import os
@@ -228,6 +264,16 @@ jobs:
 
                   payload = {
                       "image_digest": os.environ["IMAGE_DIGEST"],
+                      "release_source_sha": os.environ["RELEASE_SOURCE_SHA"],
+                      "repo": "asset-allocation-ui",
+                      "environment": "prod",
+                      "release_pipeline": os.environ["DEPLOY_RELEASE_PIPELINE"],
+                      "release_run_id": os.environ["DEPLOY_RELEASE_RUN_ID"],
+                      "release_run_number": os.environ["DEPLOY_RELEASE_RUN_NUMBER"],
+                      "deploy_pipeline": os.environ["DEPLOY_DEPLOY_PIPELINE"],
+                      "deploy_run_id": os.environ["DEPLOY_DEPLOY_RUN_ID"],
+                      "deploy_run_number": os.environ["DEPLOY_DEPLOY_RUN_NUMBER"],
+                      "resource_name": os.environ["UI_APP_NAME"],
                       "rollback_reason": os.environ.get("ROLLBACK_REASON") or "",
                       "build_id": os.environ["BUILD_BUILDID"],
                       "build_number": os.environ["BUILD_BUILDNUMBER"],
@@ -249,6 +295,7 @@ jobs:
                   PY
               env:
                 IMAGE_DIGEST: ${{ parameters.imageDigest }}
+                RELEASE_SOURCE_SHA: ${{ parameters.releaseSourceSha }}
                 ROLLBACK_REASON: ${{ parameters.rollbackReason }}
                 UI_OAUTH2_PROXY_CLIENT_ID: $(UI_OAUTH2_PROXY_CLIENT_ID)
                 UI_OAUTH2_PROXY_REDIRECT_URL: $(UI_OAUTH2_PROXY_REDIRECT_URL)

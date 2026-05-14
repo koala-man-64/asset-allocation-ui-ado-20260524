@@ -125,6 +125,31 @@ function buildEmptyMetadataSnapshot(error: unknown): DomainMetadataSnapshotRespo
   };
 }
 
+function buildUnavailableDeploymentProvenance(
+  cause: unknown
+): SystemStatusViewResponse['deploymentProvenance'] {
+  const errorMessage = cause instanceof Error ? cause.message : String(cause ?? 'Unknown error');
+  return {
+    checkedAt: new Date().toISOString(),
+    status: 'unavailable',
+    result: 'unavailable',
+    summary: {
+      totalResources: 0,
+      consistent: 0,
+      stale: 0,
+      mismatch: 0,
+      running: 0,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    resources: [],
+    links: [],
+    warnings: [],
+    errors: [`Deployment provenance is unavailable in fallback mode: ${errorMessage}`]
+  };
+}
+
 async function buildFallbackSystemStatusView(
   params: { refresh?: boolean },
   cause: unknown,
@@ -146,9 +171,11 @@ async function buildFallbackSystemStatusView(
     version: 1,
     generatedAt: new Date().toISOString(),
     systemHealth,
+    deploymentProvenance: buildUnavailableDeploymentProvenance(cause),
     metadataSnapshot,
     sources: {
       systemHealth: params.refresh ? 'live-refresh' : 'cache',
+      deploymentProvenance: 'cache',
       metadataSnapshot: 'persisted-snapshot'
     }
   };

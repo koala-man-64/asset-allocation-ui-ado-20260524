@@ -50,6 +50,7 @@ stages:
       - template: templates/deploy-ui-runtime.yml
         parameters:
           imageDigest: ${{ parameters.imageDigest }}
+          releaseSourceSha: ${{ parameters.releaseSourceSha }}
           rollbackReason: ${{ parameters.rollbackReason }}
           dependsOn:
             - ApproveRollback

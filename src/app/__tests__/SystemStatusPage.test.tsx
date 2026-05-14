@@ -10,19 +10,25 @@ import { queryKeys } from '@/hooks/useDataQueries';
 import { upsertRunningJobOverride } from '@/hooks/useSystemHealthJobOverrides';
 import { DataService } from '@/services/DataService';
 import { REALTIME_STATUS_EVENT } from '@/services/realtimeBus';
-import type { SystemStatusViewResponse } from '@/services/apiService';
+import type { DeploymentProvenanceView, SystemStatusViewResponse } from '@/services/apiService';
 import type { DataLayer } from '@/types/strategy';
 
-const { MOCK_RUN_TIMESTAMPS, domainLayerCoverageSpy, jobLogStreamSpy, operationalJobSpy } =
-  vi.hoisted(() => ({
-    MOCK_RUN_TIMESTAMPS: {
-      latest: '2026-03-11T12:00:00.000Z',
-      older: '2026-03-10T12:00:00.000Z'
-    },
-    domainLayerCoverageSpy: vi.fn(),
-    jobLogStreamSpy: vi.fn(),
-    operationalJobSpy: vi.fn()
-  }));
+const {
+  MOCK_RUN_TIMESTAMPS,
+  deploymentProvenanceSpy,
+  domainLayerCoverageSpy,
+  jobLogStreamSpy,
+  operationalJobSpy
+} = vi.hoisted(() => ({
+  MOCK_RUN_TIMESTAMPS: {
+    latest: '2026-03-11T12:00:00.000Z',
+    older: '2026-03-10T12:00:00.000Z'
+  },
+  deploymentProvenanceSpy: vi.fn(),
+  domainLayerCoverageSpy: vi.fn(),
+  jobLogStreamSpy: vi.fn(),
+  operationalJobSpy: vi.fn()
+}));
 
 vi.mock('@/services/DataService', () => ({
   DataService: {
@@ -59,10 +65,62 @@ vi.mock('@/features/system-status/components/OperationalJobMonitorPanel', () => 
   }
 }));
 
+vi.mock('@/features/system-status/components/DeploymentProvenancePanel', () => ({
+  DeploymentProvenancePanel: (props: unknown) => {
+    deploymentProvenanceSpy(props);
+    return (
+      <div data-testid="mock-deployment-provenance-panel">Mock Deployment Provenance Panel</div>
+    );
+  }
+}));
+
 const BACKTEST_JOB_AZURE_ID =
   '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner';
 const BROKER_MAINTAINER_AZURE_ID =
   '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-broker-connection-maintainer';
+
+function buildDeploymentProvenanceView(
+  overrides: Partial<DeploymentProvenanceView> = {}
+): DeploymentProvenanceView {
+  const checkedAt = new Date().toISOString();
+  return {
+    checkedAt,
+    status: 'available',
+    result: 'consistent',
+    summary: {
+      totalResources: 1,
+      consistent: 1,
+      stale: 0,
+      mismatch: 0,
+      running: 0,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    resources: [
+      {
+        resourceName: 'vg-aa-prod-ui',
+        resourceType: 'Microsoft.App/containerApps',
+        environment: 'prod',
+        repo: 'asset-allocation-ui',
+        artifactDigest: 'sha256:1234567890abcdef',
+        sourceSha: 'abcdef1234567890',
+        releaseRun: null,
+        deployRun: null,
+        latestSuccessfulRun: null,
+        status: 'available',
+        result: 'consistent',
+        checkedAt,
+        links: [],
+        warnings: []
+      }
+    ],
+    links: [],
+    warnings: [],
+    errors: [],
+    ...overrides
+  };
+}
 
 function buildSystemStatusView(
   overrides: Partial<SystemStatusViewResponse> = {}
@@ -73,8 +131,10 @@ function buildSystemStatusView(
     generatedAt,
     sources: {
       systemHealth: 'live-refresh',
+      deploymentProvenance: 'live-refresh',
       metadataSnapshot: 'persisted-snapshot'
     },
+    deploymentProvenance: buildDeploymentProvenanceView({ checkedAt: generatedAt }),
     metadataSnapshot: {
       version: 1,
       updatedAt: generatedAt,
@@ -305,6 +365,7 @@ describe('SystemStatusPage', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     domainLayerCoverageSpy.mockClear();
+    deploymentProvenanceSpy.mockClear();
     jobLogStreamSpy.mockClear();
     operationalJobSpy.mockClear();
   });
@@ -352,8 +413,46 @@ describe('SystemStatusPage', () => {
     expect(screen.queryByText('Metadata Review')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Strategy Workspace/i })).not.toBeInTheDocument();
     expect(await screen.findByTestId('mock-operational-job-monitor')).toBeInTheDocument();
+    expect(await screen.findByTestId('mock-deployment-provenance-panel')).toBeInTheDocument();
     expect(await screen.findByTestId('mock-container-apps-panel')).toBeInTheDocument();
     expect(await screen.findByTestId('mock-job-log-stream-panel')).toBeInTheDocument();
+  });
+
+  it('passes deployment provenance to the deployed versions panel', async () => {
+    const payload = buildSystemStatusView({
+      deploymentProvenance: buildDeploymentProvenanceView({
+        resources: [
+          {
+            resourceName: 'aca-job-bronze-market',
+            resourceType: 'Microsoft.App/jobs',
+            environment: 'prod',
+            repo: 'asset-allocation-jobs',
+            artifactDigest: 'sha256:fedcba9876543210',
+            sourceSha: '1111222233334444',
+            releaseRun: null,
+            deployRun: null,
+            latestSuccessfulRun: null,
+            status: 'available',
+            result: 'stale',
+            checkedAt: '2026-05-13T12:00:00.000Z',
+            links: [],
+            warnings: ['Live source SHA differs from latest successful deploy run.']
+          }
+        ]
+      })
+    });
+    vi.mocked(DataService.getSystemStatusView).mockResolvedValue(payload);
+
+    renderWithProviders(<SystemStatusPage />);
+
+    await waitFor(() => {
+      expect(deploymentProvenanceSpy).toHaveBeenCalled();
+    });
+    expect(deploymentProvenanceSpy.mock.calls.at(-1)?.[0]).toMatchObject({
+      deploymentProvenance: payload.deploymentProvenance,
+      isFetching: expect.any(Boolean),
+      isRefreshing: false
+    });
   });
 
   it('keeps rendering cached status data while a background refresh is unauthorized', async () => {

@@ -1047,14 +1047,109 @@ export interface DomainMetadataSnapshotResponse {
   warnings?: string[];
 }
 
+export type ConsistencyStatus =
+  | 'consistent'
+  | 'stale'
+  | 'mismatch'
+  | 'running'
+  | 'unknown'
+  | 'unavailable'
+  | 'error';
+
+export type DeploymentProvenanceStatus = 'available' | 'partial' | 'unavailable' | 'error';
+
+export interface DeploymentProvenanceLink {
+  label: string;
+  href: string;
+}
+
+export interface PipelineRunSummary {
+  pipelineId?: number | null;
+  pipelineName: string;
+  runId?: number | null;
+  runNumber?: string | null;
+  status: 'notStarted' | 'inProgress' | 'completed' | 'cancelling' | 'postponed' | 'unknown';
+  result: 'succeeded' | 'partiallySucceeded' | 'failed' | 'canceled' | 'skipped' | 'unknown';
+  sourceSha?: string | null;
+  sourceBranch?: string | null;
+  queuedAt?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  links: DeploymentProvenanceLink[];
+  warnings: string[];
+}
+
+export interface ResourceDeploymentVersion {
+  resourceName: string;
+  resourceType: string;
+  environment: string;
+  repo: string;
+  artifactDigest?: string | null;
+  sourceSha?: string | null;
+  releaseRun?: PipelineRunSummary | null;
+  deployRun?: PipelineRunSummary | null;
+  latestSuccessfulRun?: PipelineRunSummary | null;
+  status: DeploymentProvenanceStatus;
+  result: ConsistencyStatus;
+  checkedAt: string;
+  links: DeploymentProvenanceLink[];
+  warnings: string[];
+}
+
+export interface DeploymentProvenanceSummary {
+  totalResources: number;
+  consistent: number;
+  stale: number;
+  mismatch: number;
+  running: number;
+  unknown: number;
+  unavailable: number;
+  error: number;
+}
+
+export interface DeploymentProvenanceView {
+  checkedAt: string;
+  status: DeploymentProvenanceStatus;
+  result: ConsistencyStatus;
+  summary: DeploymentProvenanceSummary;
+  resources: ResourceDeploymentVersion[];
+  links: DeploymentProvenanceLink[];
+  warnings: string[];
+  errors: string[];
+}
+
 export interface SystemStatusViewResponse {
   version: number;
   generatedAt: string;
   systemHealth: SystemHealth;
+  deploymentProvenance: DeploymentProvenanceView;
   metadataSnapshot: DomainMetadataSnapshotResponse;
   sources: {
     systemHealth: 'cache' | 'live-refresh';
+    deploymentProvenance: 'cache' | 'live-refresh';
     metadataSnapshot: 'persisted-snapshot';
+  };
+}
+
+function emptyDeploymentProvenanceView(checkedAt: string): DeploymentProvenanceView {
+  return {
+    checkedAt,
+    status: 'unavailable',
+    result: 'unavailable',
+    summary: {
+      totalResources: 0,
+      consistent: 0,
+      stale: 0,
+      mismatch: 0,
+      running: 0,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    resources: [],
+    links: [],
+    warnings: [],
+    errors: ['Deployment provenance is not present in the status-view payload.']
   };
 }
 
@@ -1116,7 +1211,9 @@ export const apiService = {
   createOidcAuthSession(accessToken: string): Promise<ResponseWithMeta<AuthSessionStatus>> {
     void accessToken;
     return Promise.reject(
-      new Error('Browser OIDC bearer bootstrap is retired; use the oauth2-proxy edge cookie session.')
+      new Error(
+        'Browser OIDC bearer bootstrap is retired; use the oauth2-proxy edge cookie session.'
+      )
     );
   },
 
@@ -1160,20 +1257,35 @@ export const apiService = {
       params,
       signal,
       timeoutMs: SYSTEM_STATUS_VIEW_TIMEOUT_MS
-    }).then((response) => ({
-      ...response,
-      systemHealth: {
-        ...response.systemHealth,
-        dataLayers: normalizeArrayField(response.systemHealth.dataLayers, []),
-        recentJobs: normalizeArrayField(response.systemHealth.recentJobs, []),
-        alerts: normalizeArrayField(response.systemHealth.alerts, []),
-        resources: normalizeArrayField(response.systemHealth.resources, [])
-      },
-      metadataSnapshot: {
-        ...response.metadataSnapshot,
-        warnings: normalizeArrayField(response.metadataSnapshot.warnings, [])
-      }
-    }));
+    }).then((response) => {
+      const deploymentProvenance =
+        response.deploymentProvenance ?? emptyDeploymentProvenanceView(response.generatedAt);
+      return {
+        ...response,
+        systemHealth: {
+          ...response.systemHealth,
+          dataLayers: normalizeArrayField(response.systemHealth.dataLayers, []),
+          recentJobs: normalizeArrayField(response.systemHealth.recentJobs, []),
+          alerts: normalizeArrayField(response.systemHealth.alerts, []),
+          resources: normalizeArrayField(response.systemHealth.resources, [])
+        },
+        deploymentProvenance: {
+          ...deploymentProvenance,
+          resources: normalizeArrayField(deploymentProvenance.resources, []),
+          links: normalizeArrayField(deploymentProvenance.links, []),
+          warnings: normalizeArrayField(deploymentProvenance.warnings, []),
+          errors: normalizeArrayField(deploymentProvenance.errors, [])
+        },
+        metadataSnapshot: {
+          ...response.metadataSnapshot,
+          warnings: normalizeArrayField(response.metadataSnapshot.warnings, [])
+        },
+        sources: {
+          ...response.sources,
+          deploymentProvenance: response.sources?.deploymentProvenance ?? 'live-refresh'
+        }
+      };
+    });
   },
 
   getPersistedDomainMetadataSnapshotCache(): Promise<DomainMetadataSnapshotResponse> {
