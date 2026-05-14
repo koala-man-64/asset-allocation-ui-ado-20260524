@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IntradayMonitorPage } from '@/features/intraday-monitor/IntradayMonitorPage';
 import { renderWithProviders } from '@/test/utils';
 import type {
+  IntradayOnDemandSymbolConfig,
   IntradayRefreshBatchSummary,
   IntradayStatusResponse,
   IntradayWatchlistDetail,
@@ -19,6 +20,9 @@ vi.mock('@/services/intradayMonitorApi', () => ({
     createWatchlist: vi.fn(),
     updateWatchlist: vi.fn(),
     deleteWatchlist: vi.fn(),
+    listOnDemandSymbols: vi.fn(),
+    upsertOnDemandSymbol: vi.fn(),
+    deleteOnDemandSymbol: vi.fn(),
     appendSymbols: vi.fn(),
     runWatchlist: vi.fn(),
     getStatus: vi.fn(),
@@ -35,6 +39,7 @@ vi.mock('@/services/intradayMonitorApi', () => ({
       'detail',
       watchlistId ?? 'new'
     ],
+    onDemandSymbols: () => ['intraday-monitor', 'on-demand-symbols'],
     status: (watchlistId?: string | null, q?: string | null) => [
       'intraday-monitor',
       'status',
@@ -155,6 +160,18 @@ const REFRESH_BATCH: IntradayRefreshBatchSummary = {
   lastError: null
 };
 
+const ON_DEMAND_SYMBOL: IntradayOnDemandSymbolConfig = {
+  symbol: 'AAPL',
+  enabled: true,
+  reason: 'Earnings watch',
+  requestedBy: 'operator@example.com',
+  createdAt: '2026-04-19T14:00:00Z',
+  updatedAt: '2026-04-19T14:30:00Z',
+  lastEnqueuedAt: '2026-04-19T14:31:00Z',
+  lastRefreshCompletedAt: '2026-04-19T14:32:00Z',
+  lastError: null
+};
+
 describe('IntradayMonitorPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -168,6 +185,15 @@ describe('IntradayMonitorPage', () => {
     });
     vi.mocked(intradayMonitorApi.updateWatchlist).mockResolvedValue(WATCHLIST_DETAIL);
     vi.mocked(intradayMonitorApi.deleteWatchlist).mockResolvedValue({ status: 'deleted' });
+    vi.mocked(intradayMonitorApi.listOnDemandSymbols).mockResolvedValue({
+      total: 1,
+      items: [ON_DEMAND_SYMBOL]
+    });
+    vi.mocked(intradayMonitorApi.upsertOnDemandSymbol).mockResolvedValue(ON_DEMAND_SYMBOL);
+    vi.mocked(intradayMonitorApi.deleteOnDemandSymbol).mockResolvedValue({
+      status: 'deleted',
+      symbol: 'AAPL'
+    });
     vi.mocked(intradayMonitorApi.appendSymbols).mockResolvedValue({
       watchlist: {
         ...WATCHLIST_DETAIL,
@@ -221,7 +247,8 @@ describe('IntradayMonitorPage', () => {
     await waitFor(() => {
       expect(intradayMonitorApi.getWatchlist).toHaveBeenCalledWith('wl-1', expect.anything());
     });
-    expect(await screen.findByText('AAPL')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText('AAPL').length).toBeGreaterThan(0));
+    expect(await screen.findByRole('heading', { name: 'On-Demand Symbols' })).toBeInTheDocument();
     expect(screen.getAllByText('Open Job Stream').length).toBeGreaterThan(0);
     expect(requestRealtimeSubscription).toHaveBeenCalledWith([
       'intraday-monitor',
@@ -244,9 +271,14 @@ describe('IntradayMonitorPage', () => {
     fireEvent.change(await screen.findByLabelText(/^Name$/i), {
       target: { value: 'AI Momentum' }
     });
-    fireEvent.change(screen.getByLabelText(/^Symbols$/i), {
-      target: { value: 'AMD\nNVDA' }
-    });
+    fireEvent.change(
+      screen.getByLabelText(/^Symbols$/i, {
+        selector: 'textarea#intraday-watchlist-symbols'
+      }),
+      {
+        target: { value: 'AMD\nNVDA' }
+      }
+    );
     fireEvent.click(screen.getByRole('button', { name: /create watchlist/i }));
 
     await waitFor(() => {
@@ -299,6 +331,48 @@ describe('IntradayMonitorPage', () => {
         symbols: ['AMD', 'TSLA', 'AAPL'],
         queueRun: true
       });
+    });
+  });
+
+  it('adds, pauses, and deletes on-demand symbols', async () => {
+    renderWithProviders(<IntradayMonitorPage />);
+
+    const onDemandInput = await screen.findByLabelText(/^Symbols$/i, {
+      selector: '#intraday-on-demand-symbols'
+    });
+    fireEvent.change(onDemandInput, { target: { value: 'msft nvda' } });
+    fireEvent.change(screen.getByLabelText(/^Reason$/i), {
+      target: { value: 'Desk watch' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
+
+    await waitFor(() => {
+      expect(intradayMonitorApi.upsertOnDemandSymbol).toHaveBeenCalledWith({
+        symbol: 'MSFT',
+        enabled: true,
+        reason: 'Desk watch'
+      });
+      expect(intradayMonitorApi.upsertOnDemandSymbol).toHaveBeenCalledWith({
+        symbol: 'NVDA',
+        enabled: true,
+        reason: 'Desk watch'
+      });
+    });
+
+    fireEvent.click(screen.getByLabelText(/Toggle AAPL on-demand refresh/i));
+
+    await waitFor(() => {
+      expect(intradayMonitorApi.upsertOnDemandSymbol).toHaveBeenCalledWith({
+        symbol: 'AAPL',
+        enabled: false,
+        reason: 'Earnings watch'
+      });
+    });
+
+    fireEvent.click(screen.getByLabelText(/Delete AAPL on-demand refresh/i));
+
+    await waitFor(() => {
+      expect(intradayMonitorApi.deleteOnDemandSymbol).toHaveBeenCalledWith('AAPL');
     });
   });
 

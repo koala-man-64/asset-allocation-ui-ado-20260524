@@ -1,7 +1,7 @@
 import { request } from '@/services/apiService';
 
 export type IntradayMarketSession = 'us_equities_regular';
-export type IntradayMonitorTriggerKind = 'scheduled' | 'manual';
+export type IntradayMonitorTriggerKind = 'scheduled' | 'manual' | 'on_demand';
 export type IntradayMonitorRunStatus = 'queued' | 'claimed' | 'completed' | 'failed';
 export type IntradayRefreshBatchStatus = 'queued' | 'claimed' | 'completed' | 'failed';
 export type IntradayEventSeverity = 'info' | 'warning' | 'error';
@@ -72,6 +72,29 @@ export interface IntradaySymbolStatus {
   lastRunId?: string | null;
   lastError?: string | null;
   updatedAt?: string | null;
+}
+
+export interface IntradayOnDemandSymbolConfig {
+  symbol: string;
+  enabled: boolean;
+  reason?: string | null;
+  requestedBy?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  lastEnqueuedAt?: string | null;
+  lastRefreshCompletedAt?: string | null;
+  lastError?: string | null;
+}
+
+export interface IntradayOnDemandSymbolUpsertRequest {
+  symbol: string;
+  enabled: boolean;
+  reason?: string | null;
+}
+
+export interface IntradayOnDemandSymbolListResponse {
+  total: number;
+  items: IntradayOnDemandSymbolConfig[];
 }
 
 export interface IntradayMonitorRunSummary {
@@ -145,6 +168,7 @@ export const intradayMonitorKeys = {
   watchlists: () => [...intradayMonitorKeys.all(), 'watchlists'] as const,
   watchlist: (watchlistId: string | null) =>
     [...intradayMonitorKeys.watchlists(), 'detail', watchlistId ?? 'new'] as const,
+  onDemandSymbols: () => [...intradayMonitorKeys.all(), 'on-demand-symbols'] as const,
   status: (watchlistId?: string | null, q?: string | null) =>
     [...intradayMonitorKeys.all(), 'status', watchlistId ?? 'all', q?.trim() || 'all'] as const,
   runs: (watchlistId?: string | null) =>
@@ -160,10 +184,47 @@ export const intradayMonitorApi = {
     return request<IntradayWatchlistSummary[]>('/intraday/watchlists', { signal });
   },
 
-  async getWatchlist(watchlistId: string, signal?: AbortSignal): Promise<IntradayWatchlistDetail> {
-    return request<IntradayWatchlistDetail>(`/intraday/watchlists/${encodeURIComponent(watchlistId)}`, {
+  async listOnDemandSymbols(
+    params: { enabledOnly?: boolean; limit?: number; offset?: number } = {},
+    signal?: AbortSignal
+  ): Promise<IntradayOnDemandSymbolListResponse> {
+    return request<IntradayOnDemandSymbolListResponse>('/intraday/on-demand-symbols', {
+      params,
       signal
     });
+  },
+
+  async upsertOnDemandSymbol(
+    payload: IntradayOnDemandSymbolUpsertRequest,
+    signal?: AbortSignal
+  ): Promise<IntradayOnDemandSymbolConfig> {
+    return request<IntradayOnDemandSymbolConfig>('/intraday/on-demand-symbols', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal
+    });
+  },
+
+  async deleteOnDemandSymbol(
+    symbol: string,
+    signal?: AbortSignal
+  ): Promise<{ status: string; symbol: string }> {
+    return request<{ status: string; symbol: string }>(
+      `/intraday/on-demand-symbols/${encodeURIComponent(symbol)}`,
+      {
+        method: 'DELETE',
+        signal
+      }
+    );
+  },
+
+  async getWatchlist(watchlistId: string, signal?: AbortSignal): Promise<IntradayWatchlistDetail> {
+    return request<IntradayWatchlistDetail>(
+      `/intraday/watchlists/${encodeURIComponent(watchlistId)}`,
+      {
+        signal
+      }
+    );
   },
 
   async createWatchlist(
@@ -182,17 +243,17 @@ export const intradayMonitorApi = {
     payload: IntradayWatchlistUpsertRequest,
     signal?: AbortSignal
   ): Promise<IntradayWatchlistDetail> {
-    return request<IntradayWatchlistDetail>(`/intraday/watchlists/${encodeURIComponent(watchlistId)}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-      signal
-    });
+    return request<IntradayWatchlistDetail>(
+      `/intraday/watchlists/${encodeURIComponent(watchlistId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+        signal
+      }
+    );
   },
 
-  async deleteWatchlist(
-    watchlistId: string,
-    signal?: AbortSignal
-  ): Promise<{ status: string }> {
+  async deleteWatchlist(watchlistId: string, signal?: AbortSignal): Promise<{ status: string }> {
     return request<{ status: string }>(`/intraday/watchlists/${encodeURIComponent(watchlistId)}`, {
       method: 'DELETE',
       signal
@@ -214,7 +275,10 @@ export const intradayMonitorApi = {
     );
   },
 
-  async runWatchlist(watchlistId: string, signal?: AbortSignal): Promise<IntradayMonitorRunSummary> {
+  async runWatchlist(
+    watchlistId: string,
+    signal?: AbortSignal
+  ): Promise<IntradayMonitorRunSummary> {
     return request<IntradayMonitorRunSummary>(
       `/intraday/watchlists/${encodeURIComponent(watchlistId)}/run`,
       {

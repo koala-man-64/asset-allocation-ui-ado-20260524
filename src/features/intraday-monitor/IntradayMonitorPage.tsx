@@ -38,6 +38,7 @@ import {
   type IntradayMarketSession,
   type IntradayMonitorEvent,
   type IntradayMonitorRunSummary,
+  type IntradayOnDemandSymbolConfig,
   type IntradayRefreshBatchSummary,
   type IntradaySymbolStatus,
   type IntradayWatchlistDetail,
@@ -224,6 +225,8 @@ export function IntradayMonitorPage() {
   const [isCreatingWatchlist, setIsCreatingWatchlist] = useState(false);
   const [draft, setDraft] = useState<WatchlistDraft>(createEmptyDraft);
   const [appendSymbolsText, setAppendSymbolsText] = useState('');
+  const [onDemandSymbolsText, setOnDemandSymbolsText] = useState('');
+  const [onDemandReason, setOnDemandReason] = useState('');
   const [statusSearch, setStatusSearch] = useState('');
   const deferredStatusSearch = useDeferredValue(statusSearch.trim());
 
@@ -238,7 +241,15 @@ export function IntradayMonitorPage() {
     refetchInterval: WATCHLIST_REFETCH_INTERVAL_MS
   });
 
-  const selectedFilterWatchlistId = isCreatingWatchlist ? undefined : selectedWatchlistId || undefined;
+  const onDemandSymbolsQuery = useQuery({
+    queryKey: intradayMonitorKeys.onDemandSymbols(),
+    queryFn: ({ signal }) => intradayMonitorApi.listOnDemandSymbols({ limit: 500 }, signal),
+    refetchInterval: STATUS_REFETCH_INTERVAL_MS
+  });
+
+  const selectedFilterWatchlistId = isCreatingWatchlist
+    ? undefined
+    : selectedWatchlistId || undefined;
 
   const watchlistDetailQuery = useQuery({
     queryKey: intradayMonitorKeys.watchlist(selectedWatchlistId),
@@ -293,7 +304,10 @@ export function IntradayMonitorPage() {
       setSelectedWatchlistId(null);
       return;
     }
-    if (!selectedWatchlistId || !watchlists.some((item) => item.watchlistId === selectedWatchlistId)) {
+    if (
+      !selectedWatchlistId ||
+      !watchlists.some((item) => item.watchlistId === selectedWatchlistId)
+    ) {
       setSelectedWatchlistId(watchlists[0].watchlistId);
     }
   }, [isCreatingWatchlist, selectedWatchlistId, watchlistsQuery.data]);
@@ -401,6 +415,65 @@ export function IntradayMonitorPage() {
     }
   });
 
+  const addOnDemandSymbolsMutation = useMutation({
+    mutationFn: async () => {
+      const symbols = parseSymbols(onDemandSymbolsText);
+      if (!symbols.length) {
+        throw new Error('Add at least one symbol.');
+      }
+      const reason = onDemandReason.trim() || null;
+      return Promise.all(
+        symbols.map((symbol) =>
+          intradayMonitorApi.upsertOnDemandSymbol({
+            symbol,
+            enabled: true,
+            reason
+          })
+        )
+      );
+    },
+    onSuccess: async (items) => {
+      setOnDemandSymbolsText('');
+      setOnDemandReason('');
+      toast.success(
+        `Enabled ${items.length} on-demand intraday symbol${items.length === 1 ? '' : 's'}.`
+      );
+      await refreshAllQueries();
+    },
+    onError: (error) => {
+      toast.error(`Failed to save on-demand symbols: ${formatSystemStatusText(error)}`);
+    }
+  });
+
+  const toggleOnDemandSymbolMutation = useMutation({
+    mutationFn: async (input: { config: IntradayOnDemandSymbolConfig; enabled: boolean }) =>
+      intradayMonitorApi.upsertOnDemandSymbol({
+        symbol: input.config.symbol,
+        enabled: input.enabled,
+        reason: input.config.reason || null
+      }),
+    onSuccess: async (config) => {
+      toast.success(
+        `${config.enabled ? 'Enabled' : 'Paused'} on-demand refresh for ${config.symbol}.`
+      );
+      await refreshAllQueries();
+    },
+    onError: (error) => {
+      toast.error(`Failed to update on-demand symbol: ${formatSystemStatusText(error)}`);
+    }
+  });
+
+  const deleteOnDemandSymbolMutation = useMutation({
+    mutationFn: async (symbol: string) => intradayMonitorApi.deleteOnDemandSymbol(symbol),
+    onSuccess: async (result) => {
+      toast.success(`Removed ${result.symbol} from on-demand intraday refresh.`);
+      await refreshAllQueries();
+    },
+    onError: (error) => {
+      toast.error(`Failed to delete on-demand symbol: ${formatSystemStatusText(error)}`);
+    }
+  });
+
   const runWatchlistMutation = useMutation({
     mutationFn: async () => {
       if (!selectedWatchlistId) {
@@ -477,12 +550,17 @@ export function IntradayMonitorPage() {
   const runs = runsQuery.data || [];
   const events = eventsQuery.data || [];
   const refreshBatches = refreshBatchesQuery.data || [];
-  const selectedWatchlist = watchlists.find((item) => item.watchlistId === selectedWatchlistId) || null;
+  const onDemandSymbols = onDemandSymbolsQuery.data?.items || [];
+  const selectedWatchlist =
+    watchlists.find((item) => item.watchlistId === selectedWatchlistId) || null;
   const isMutating =
     saveWatchlistMutation.isPending ||
     appendSymbolsMutation.isPending ||
     deleteWatchlistMutation.isPending ||
-    runWatchlistMutation.isPending;
+    runWatchlistMutation.isPending ||
+    addOnDemandSymbolsMutation.isPending ||
+    toggleOnDemandSymbolMutation.isPending ||
+    deleteOnDemandSymbolMutation.isPending;
 
   return (
     <div className="page-shell">
@@ -557,7 +635,8 @@ export function IntradayMonitorPage() {
               />
             ) : null}
             {watchlists.map((watchlist) => {
-              const isSelected = !isCreatingWatchlist && selectedWatchlistId === watchlist.watchlistId;
+              const isSelected =
+                !isCreatingWatchlist && selectedWatchlistId === watchlist.watchlistId;
               return (
                 <button
                   key={watchlist.watchlistId}
@@ -601,7 +680,9 @@ export function IntradayMonitorPage() {
         <Card className="mcm-panel border-mcm-walnut/15">
           <CardHeader className="border-b border-mcm-walnut/10 pb-4">
             <CardTitle className="font-display text-xl tracking-[0.04em] text-foreground">
-              {isCreatingWatchlist ? 'New Watchlist' : selectedWatchlist?.name || 'Watchlist Configuration'}
+              {isCreatingWatchlist
+                ? 'New Watchlist'
+                : selectedWatchlist?.name || 'Watchlist Configuration'}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-6 pt-5">
@@ -795,6 +876,142 @@ export function IntradayMonitorPage() {
         </Card>
       </section>
 
+      <section>
+        <Card className="mcm-panel border-mcm-walnut/15">
+          <CardHeader className="border-b border-mcm-walnut/10 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle className="font-display text-xl tracking-[0.04em] text-foreground">
+                  On-Demand Symbols
+                </CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {formatInteger(onDemandSymbolsQuery.data?.total)} configured,{' '}
+                  {formatInteger(onDemandSymbols.filter((item) => item.enabled).length)} enabled.
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                onClick={() => void onDemandSymbolsQuery.refetch()}
+                disabled={onDemandSymbolsQuery.isFetching}
+              >
+                <RefreshCw
+                  className={`mr-2 h-4 w-4 ${onDemandSymbolsQuery.isFetching ? 'animate-spin' : ''}`}
+                />
+                Refresh
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-5 pt-5">
+            <div className="grid gap-3 lg:grid-cols-[minmax(12rem,1fr)_minmax(16rem,1.4fr)_auto] lg:items-end">
+              <div className="space-y-2">
+                <Label htmlFor="intraday-on-demand-symbols">Symbols</Label>
+                <Input
+                  id="intraday-on-demand-symbols"
+                  value={onDemandSymbolsText}
+                  onChange={(event) => setOnDemandSymbolsText(event.target.value)}
+                  placeholder="AAPL MSFT"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="intraday-on-demand-reason">Reason</Label>
+                <Input
+                  id="intraday-on-demand-reason"
+                  value={onDemandReason}
+                  onChange={(event) => setOnDemandReason(event.target.value)}
+                  placeholder="Earnings watch"
+                />
+              </div>
+              <Button
+                onClick={() => addOnDemandSymbolsMutation.mutate()}
+                disabled={isMutating || !onDemandSymbolsText.trim()}
+              >
+                {addOnDemandSymbolsMutation.isPending ? (
+                  <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="mr-2 h-4 w-4" />
+                )}
+                Add
+              </Button>
+            </div>
+
+            {onDemandSymbolsQuery.error ? (
+              <StatePanel
+                tone="error"
+                title="On-Demand Symbols Unavailable"
+                message={formatSystemStatusText(onDemandSymbolsQuery.error)}
+              />
+            ) : onDemandSymbolsQuery.isLoading ? (
+              <PageLoader text="Loading on-demand symbols..." variant="panel" />
+            ) : !onDemandSymbols.length ? (
+              <StatePanel
+                tone="info"
+                title="No On-Demand Symbols"
+                message="Add symbols here when they need continuous intraday market refresh while enabled."
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Symbol</TableHead>
+                      <TableHead>Enabled</TableHead>
+                      <TableHead>Reason</TableHead>
+                      <TableHead>Last Queued</TableHead>
+                      <TableHead>Last Refresh</TableHead>
+                      <TableHead>Last Error</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {onDemandSymbols.map((item) => (
+                      <TableRow key={item.symbol}>
+                        <TableCell>
+                          <div className="font-mono text-sm font-semibold text-foreground">
+                            {item.symbol}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Switch
+                            aria-label={`Toggle ${item.symbol} on-demand refresh`}
+                            checked={item.enabled}
+                            disabled={isMutating}
+                            onCheckedChange={(checked) =>
+                              toggleOnDemandSymbolMutation.mutate({
+                                config: item,
+                                enabled: checked
+                              })
+                            }
+                          />
+                        </TableCell>
+                        <TableCell className="max-w-[18rem] text-sm text-muted-foreground">
+                          {item.reason || 'No reason recorded'}
+                        </TableCell>
+                        <TableCell>{formatDateTime(item.lastEnqueuedAt)}</TableCell>
+                        <TableCell>{formatDateTime(item.lastRefreshCompletedAt)}</TableCell>
+                        <TableCell className="max-w-[22rem] text-sm text-muted-foreground">
+                          {item.lastError || 'None'}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            aria-label={`Delete ${item.symbol} on-demand refresh`}
+                            variant="outline"
+                            size="icon"
+                            onClick={() => deleteOnDemandSymbolMutation.mutate(item.symbol)}
+                            disabled={isMutating}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </section>
+
       <section className="grid gap-6">
         <Card className="mcm-panel border-mcm-walnut/15">
           <CardHeader className="border-b border-mcm-walnut/10 pb-4">
@@ -902,12 +1119,18 @@ export function IntradayMonitorPage() {
                       </div>
                       <div className="mt-4 grid gap-2 text-sm text-muted-foreground">
                         <div>
-                          Observed {formatInteger(run.observedSymbolCount)} / {formatInteger(run.symbolCount)} symbols, queued{' '}
+                          Observed {formatInteger(run.observedSymbolCount)} /{' '}
+                          {formatInteger(run.symbolCount)} symbols, queued{' '}
                           {formatInteger(run.refreshBatchCount)} refresh batches.
                         </div>
-                        <div>Eligible refresh symbols: {formatInteger(run.eligibleRefreshCount)}</div>
+                        <div>
+                          Eligible refresh symbols: {formatInteger(run.eligibleRefreshCount)}
+                        </div>
                         <div>{executionLink(run.executionName)}</div>
-                        <div>Completed {formatDateTime(run.completedAt || run.claimedAt || run.queuedAt)}</div>
+                        <div>
+                          Completed{' '}
+                          {formatDateTime(run.completedAt || run.claimedAt || run.queuedAt)}
+                        </div>
                         {run.lastError ? (
                           <div className="text-destructive">{run.lastError}</div>
                         ) : null}
@@ -953,7 +1176,10 @@ export function IntradayMonitorPage() {
                       <div className="mt-4 grid gap-2 text-sm text-muted-foreground">
                         <div>{formatInteger(batch.symbolCount)} symbols in batch.</div>
                         <div>{executionLink(batch.executionName)}</div>
-                        <div>Updated {formatDateTime(batch.updatedAt || batch.completedAt || batch.createdAt)}</div>
+                        <div>
+                          Updated{' '}
+                          {formatDateTime(batch.updatedAt || batch.completedAt || batch.createdAt)}
+                        </div>
                         <div className="font-mono text-xs text-muted-foreground">
                           {batch.symbols.slice(0, 6).join(', ')}
                           {batch.symbols.length > 6 ? ` +${batch.symbols.length - 6} more` : ''}
@@ -987,7 +1213,10 @@ export function IntradayMonitorPage() {
                   {events.map((event) => (
                     <div
                       className="rounded-[1.2rem] border border-mcm-walnut/15 bg-mcm-paper/70 p-4"
-                      key={event.eventId || `${event.runId || 'run'}-${event.createdAt || event.message}`}
+                      key={
+                        event.eventId ||
+                        `${event.runId || 'run'}-${event.createdAt || event.message}`
+                      }
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>
@@ -997,7 +1226,9 @@ export function IntradayMonitorPage() {
                             {event.symbol ? ` · ${event.symbol}` : ''}
                           </div>
                         </div>
-                        <Badge variant={eventSeverityVariant(event.severity)}>{event.severity}</Badge>
+                        <Badge variant={eventSeverityVariant(event.severity)}>
+                          {event.severity}
+                        </Badge>
                       </div>
                       <div className="mt-3 text-sm text-muted-foreground">
                         {formatDateTime(event.createdAt)}
