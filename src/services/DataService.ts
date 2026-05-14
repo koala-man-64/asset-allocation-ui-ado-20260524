@@ -15,6 +15,8 @@ import type {
   DomainMetadataSnapshotResponse,
   DomainColumnsResponse,
   DebugSymbolsResponse,
+  JobLockClearRequest,
+  JobLockClearResponse,
   JobLogsResponse,
   PurgeCandidatesRequest,
   PurgeBlacklistSymbolsResponse,
@@ -476,6 +478,14 @@ export const DataService = {
 
   purgeData(payload: PurgeRequest): Promise<PurgeOperationResponse> {
     return apiService.purgeData(payload);
+  },
+
+  clearJobLock(
+    jobName: string,
+    payload: JobLockClearRequest,
+    signal?: AbortSignal
+  ): Promise<JobLockClearResponse> {
+    return apiService.clearJobLock(jobName, payload, signal);
   },
 
   resetDomainLists(payload: DomainListResetRequest): Promise<DomainListResetResponse> {

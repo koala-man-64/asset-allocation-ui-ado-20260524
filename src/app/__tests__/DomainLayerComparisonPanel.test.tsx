@@ -7,6 +7,7 @@ import { DomainLayerComparisonPanel } from '@/features/system-status/domain-laye
 import { DataService } from '@/services/DataService';
 import { renderWithProviders } from '@/test/utils';
 import type { DataLayer, DomainMetadata, JobRun } from '@/types/strategy';
+import { toast } from 'sonner';
 
 const setJobSuspendedMock = vi.fn().mockResolvedValue(undefined);
 const stopJobMock = vi.fn().mockResolvedValue(undefined);
@@ -46,7 +47,8 @@ vi.mock('@/features/system-status/components/JobKillSwitchPanel', () => ({
 vi.mock('@/services/DataService', () => ({
   DataService: {
     getDomainMetadata: vi.fn(),
-    invalidateSystemHealth: vi.fn()
+    invalidateSystemHealth: vi.fn(),
+    clearJobLock: vi.fn()
   }
 }));
 
@@ -401,6 +403,11 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
     overrides: Partial<ComponentProps<typeof DomainLayerComparisonPanel>> = {}
   ) => renderWithProviders(panelElement(overrides));
 
+  async function openMarketActions(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: 'Expand market details' }));
+    await user.click(await screen.findByRole('button', { name: 'More Bronze actions for market' }));
+  }
+
   it('refreshes both status and metadata from the layer header action', async () => {
     const onRefresh = vi.fn().mockResolvedValue(undefined);
     const user = userEvent.setup();
@@ -419,6 +426,147 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
       });
     });
     expect((await screen.findAllByText(/updated Mar 3,?\s+06:00 CST/)).length).toBeGreaterThan(0);
+  });
+
+  it('renders clear job lock beside the existing cell actions', async () => {
+    const user = userEvent.setup();
+
+    renderPanel();
+    await openMarketActions(user);
+
+    expect(screen.getByRole('menuitem', { name: 'Refresh' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Suspend job' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Clear job lock' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Reset lists' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Purge data' })).toBeInTheDocument();
+  });
+
+  it('clears a stale job lock from the cell action dialog', async () => {
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    vi.mocked(DataService.clearJobLock).mockResolvedValueOnce({
+      jobName: 'aca-job-market',
+      path: 'locks/aca-job-market.lock',
+      existed: true,
+      cleared: true,
+      forced: false,
+      updatedAt: NOW
+    });
+
+    renderPanel({ onRefresh });
+    await openMarketActions(user);
+    await user.click(screen.getByRole('menuitem', { name: 'Clear job lock' }));
+    await user.click(await screen.findByRole('button', { name: 'Clear lock' }));
+
+    await waitFor(() => {
+      expect(DataService.clearJobLock).toHaveBeenCalledWith('aca-job-market', { confirm: true });
+    });
+    await waitFor(() => {
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
+    expect(toast.success).toHaveBeenCalledWith('Cleared lock for aca-job-market.');
+  });
+
+  it('sends force when the clear job lock acknowledgement is checked', async () => {
+    const user = userEvent.setup();
+    vi.mocked(DataService.clearJobLock).mockResolvedValueOnce({
+      jobName: 'aca-job-market',
+      path: 'locks/aca-job-market.lock',
+      existed: true,
+      cleared: true,
+      forced: true,
+      updatedAt: NOW
+    });
+
+    renderPanel();
+    await openMarketActions(user);
+    await user.click(screen.getByRole('menuitem', { name: 'Clear job lock' }));
+    await user.click(
+      await screen.findByRole('checkbox', {
+        name: /Force clear the lock if the backend reports an active or leased lock/
+      })
+    );
+    await user.click(screen.getByRole('button', { name: 'Force clear lock' }));
+
+    await waitFor(() => {
+      expect(DataService.clearJobLock).toHaveBeenCalledWith('aca-job-market', {
+        confirm: true,
+        force: true
+      });
+    });
+    expect(toast.success).toHaveBeenCalledWith('Force cleared lock for aca-job-market.');
+  });
+
+  it('surfaces missing job lock responses as non-error warnings', async () => {
+    const user = userEvent.setup();
+    vi.mocked(DataService.clearJobLock).mockResolvedValueOnce({
+      jobName: 'aca-job-market',
+      path: 'locks/aca-job-market.lock',
+      existed: false,
+      cleared: false,
+      forced: false,
+      updatedAt: NOW,
+      note: 'No lock file found.'
+    });
+
+    renderPanel();
+    await openMarketActions(user);
+    await user.click(screen.getByRole('menuitem', { name: 'Clear job lock' }));
+    await user.click(await screen.findByRole('button', { name: 'Clear lock' }));
+
+    await waitFor(() => {
+      expect(toast.warning).toHaveBeenCalledWith('No lock file found.');
+    });
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('surfaces backend clear job lock failures without pretending success', async () => {
+    const user = userEvent.setup();
+    vi.mocked(DataService.clearJobLock).mockRejectedValueOnce(
+      new Error('API Error: 409 Conflict - lock is active')
+    );
+
+    renderPanel();
+    await openMarketActions(user);
+    await user.click(screen.getByRole('menuitem', { name: 'Clear job lock' }));
+    await user.click(await screen.findByRole('button', { name: 'Clear lock' }));
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        'Job lock clear failed (API Error: 409 Conflict - lock is active)'
+      );
+    });
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('disables clear job lock when the cell has no runnable job', async () => {
+    const user = userEvent.setup();
+
+    renderPanel({
+      dataLayers: [
+        {
+          name: 'Bronze',
+          description: 'Raw ingestion',
+          status: 'healthy',
+          lastUpdated: NOW,
+          refreshFrequency: 'daily',
+          domains: [
+            {
+              name: 'market',
+              type: 'delta',
+              path: 'market-data',
+              lastUpdated: NOW,
+              status: 'healthy'
+            }
+          ]
+        }
+      ]
+    });
+    await openMarketActions(user);
+
+    expect(screen.getByRole('menuitem', { name: 'Job lock unavailable' })).toHaveAttribute(
+      'data-disabled'
+    );
   });
 
   it('auto-refreshes stale cached metadata when enabled', async () => {

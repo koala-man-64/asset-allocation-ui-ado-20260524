@@ -178,6 +178,44 @@ describe('apiService cookie auth transport', () => {
     ]);
   });
 
+  it('clears job locks with encoded job names and force payloads', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'ok' })).mockResolvedValueOnce(
+      jsonResponse({
+        jobName: 'job/name with spaces',
+        path: 'locks/job-name.lock',
+        existed: true,
+        cleared: true,
+        forced: true,
+        updatedAt: '2026-05-14T12:00:00Z'
+      })
+    );
+    const controller = new AbortController();
+
+    const { apiService } = await importApiService();
+    const response = await apiService.clearJobLock(
+      'job/name with spaces',
+      { confirm: true, force: true },
+      controller.signal
+    );
+
+    const clearCall = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes('/system/jobs/')
+    );
+    expect(String(clearCall?.[0])).toContain(
+      '/api/system/jobs/job%2Fname%20with%20spaces/lock/clear'
+    );
+    const init = clearCall?.[1] as RequestInit;
+    expect(init.method).toBe('POST');
+    expect(init.body).toBe(JSON.stringify({ confirm: true, force: true }));
+    expect(init.signal).toBe(controller.signal);
+    expect(response).toMatchObject({
+      jobName: 'job/name with spaces',
+      existed: true,
+      cleared: true,
+      forced: true
+    });
+  });
+
   it('serializes stock screener filters with the contract query names', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))

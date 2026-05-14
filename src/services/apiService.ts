@@ -690,6 +690,22 @@ export interface DomainCheckpointResetResponse {
   note?: string | null;
 }
 
+export interface JobLockClearRequest {
+  confirm: boolean;
+  force?: boolean;
+}
+
+export interface JobLockClearResponse {
+  jobName: string;
+  container?: string | null;
+  path?: string | null;
+  existed: boolean;
+  cleared: boolean;
+  forced?: boolean;
+  updatedAt: string;
+  note?: string | null;
+}
+
 export interface DomainListFilePreview {
   listType: 'whitelist' | 'blacklist';
   path: string;
@@ -1217,6 +1233,21 @@ export const apiService = {
           }))
         : []
     }));
+  },
+
+  clearJobLock(
+    jobName: string,
+    payload: JobLockClearRequest,
+    signal?: AbortSignal
+  ): Promise<JobLockClearResponse> {
+    return request<JobLockClearResponse>(
+      `/system/jobs/${encodeURIComponent(jobName)}/lock/clear`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        signal
+      }
+    );
   },
 
   getContainerApps(

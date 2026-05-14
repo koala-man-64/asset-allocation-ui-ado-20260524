@@ -20,7 +20,8 @@ const { MockApiError, mockApiService, mockLogUiDiagnostic } = vi.hoisted(() => {
       getSystemStatusView: vi.fn(),
       getSystemHealth: vi.fn(),
       getDomainMetadataSnapshot: vi.fn(),
-      getAuthSessionStatusWithMeta: vi.fn()
+      getAuthSessionStatusWithMeta: vi.fn(),
+      clearJobLock: vi.fn()
     },
     mockLogUiDiagnostic: vi.fn()
   };
@@ -261,6 +262,34 @@ describe('DataService.getSystemStatusView', () => {
     expect(mockApiService.getAuthSessionStatusWithMeta).toHaveBeenCalledTimes(1);
     expect(mockApiService.getSystemHealth).not.toHaveBeenCalled();
     expect(mockApiService.getDomainMetadataSnapshot).not.toHaveBeenCalled();
+  });
+});
+
+describe('DataService.clearJobLock', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('delegates job lock clear requests to apiService', async () => {
+    const response = {
+      jobName: 'bronze-quiver-job',
+      path: 'locks/bronze-quiver-job.lock',
+      existed: true,
+      cleared: true,
+      forced: false,
+      updatedAt: '2026-05-14T12:00:00Z'
+    };
+    const signal = new AbortController().signal;
+    mockApiService.clearJobLock.mockResolvedValueOnce(response);
+
+    await expect(
+      DataService.clearJobLock('bronze-quiver-job', { confirm: true }, signal)
+    ).resolves.toBe(response);
+    expect(mockApiService.clearJobLock).toHaveBeenCalledWith(
+      'bronze-quiver-job',
+      { confirm: true },
+      signal
+    );
   });
 });
 

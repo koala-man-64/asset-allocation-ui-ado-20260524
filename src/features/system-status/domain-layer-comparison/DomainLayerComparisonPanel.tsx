@@ -18,6 +18,7 @@ import {
   ExternalLink,
   FolderOpen,
   Loader2,
+  LockOpen,
   Play,
   RefreshCw,
   RotateCcw,
@@ -27,6 +28,7 @@ import {
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
+import { Checkbox } from '@/app/components/ui/checkbox';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -804,12 +806,22 @@ export function DomainLayerComparisonPanel({
     domainKey: string;
     domainLabel: string;
   } | null>(null);
+  const [jobLockClearTarget, setJobLockClearTarget] = useState<{
+    layerKey: LayerKey;
+    layerLabel: string;
+    domainKey: string;
+    domainLabel: string;
+    jobName: string;
+  } | null>(null);
+  const [forceClearJobLock, setForceClearJobLock] = useState(false);
+  const [isClearingJobLock, setIsClearingJobLock] = useState(false);
   const [isResetAllDialogOpen, setIsResetAllDialogOpen] = useState(false);
   const [isResettingLists, setIsResettingLists] = useState(false);
   const [isResettingAllLists, setIsResettingAllLists] = useState(false);
   const [isResettingCheckpoints, setIsResettingCheckpoints] = useState(false);
   const [resettingCellKey, setResettingCellKey] = useState<string | null>(null);
   const [resettingCheckpointCellKey, setResettingCheckpointCellKey] = useState<string | null>(null);
+  const [clearingLockCellKey, setClearingLockCellKey] = useState<string | null>(null);
   const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -986,9 +998,14 @@ export function DomainLayerComparisonPanel({
     Boolean(isFetching) ||
     isRefreshingPanelCounts ||
     isResettingCheckpoints ||
+    isClearingJobLock ||
     refreshingCells.size > 0;
   const isPanelActionBusy =
-    isAnyRefreshInProgress || isResettingAllLists || isResettingLists || isResettingCheckpoints;
+    isAnyRefreshInProgress ||
+    isResettingAllLists ||
+    isResettingLists ||
+    isResettingCheckpoints ||
+    isClearingJobLock;
 
   const filteredDomainRows = useMemo(() => {
     return domainRows.filter((row) => Boolean(domainsByLayer.get(row.key)));
@@ -1211,13 +1228,15 @@ export function DomainLayerComparisonPanel({
         isRefreshingPanelCounts ||
         isResettingAllLists ||
         isResettingLists ||
-        isResettingCheckpoints
+        isResettingCheckpoints ||
+        isClearingJobLock
       )
         return;
       const targets = queryPairsByLayer.get(layerKey) || [];
       await refreshDomainMetadataAndStatus(targets);
     },
     [
+      isClearingJobLock,
       isRefreshingPanelCounts,
       isResettingAllLists,
       isResettingCheckpoints,
@@ -1238,6 +1257,7 @@ export function DomainLayerComparisonPanel({
         isResettingAllLists ||
         isResettingLists ||
         isResettingCheckpoints ||
+        isClearingJobLock ||
         Boolean(jobControl) ||
         Boolean(triggeringJob) ||
         triggeringLayerKeys.has(layerKey)
@@ -1269,6 +1289,7 @@ export function DomainLayerComparisonPanel({
     },
     [
       isRefreshingPanelCounts,
+      isClearingJobLock,
       isResettingAllLists,
       isResettingCheckpoints,
       isResettingLists,
@@ -1459,13 +1480,49 @@ export function DomainLayerComparisonPanel({
     }
   }, [checkpointResetTarget, clearDomainMetadataCache, handleCellRefresh, refreshStatus]);
 
+  const confirmJobLockClear = useCallback(async () => {
+    const target = jobLockClearTarget;
+    if (!target) return;
+    const targetCellKey = makeCellKey(target.layerKey, target.domainKey);
+    setIsClearingJobLock(true);
+    setClearingLockCellKey(targetCellKey);
+    try {
+      const result = await DataService.clearJobLock(target.jobName, {
+        confirm: true,
+        force: forceClearJobLock || undefined
+      });
+      const resolvedJobName = result.jobName || target.jobName;
+      if (result.cleared) {
+        toast.success(
+          `${result.forced ? 'Force cleared' : 'Cleared'} lock for ${resolvedJobName}.`
+        );
+      } else if (!result.existed) {
+        toast.warning(result.note || `No lock file found for ${resolvedJobName}.`);
+      } else {
+        toast.warning(result.note || `Lock for ${resolvedJobName} was not cleared.`);
+      }
+      await handleCellRefresh(target.layerKey, target.domainKey);
+      await refreshStatus();
+    } catch (error) {
+      const detail =
+        error instanceof Error ? error.message : formatSystemStatusText(error) || 'Unknown error';
+      toast.error(`Job lock clear failed (${detail})`);
+    } finally {
+      setIsClearingJobLock(false);
+      setClearingLockCellKey(null);
+      setForceClearJobLock(false);
+      setJobLockClearTarget(null);
+    }
+  }, [forceClearJobLock, handleCellRefresh, jobLockClearTarget, refreshStatus]);
+
   const refreshAllPanelCounts = useCallback(async () => {
     if (
       queryPairs.length === 0 ||
       isRefreshingPanelCounts ||
       isResettingAllLists ||
       isResettingLists ||
-      isResettingCheckpoints
+      isResettingCheckpoints ||
+      isClearingJobLock
     ) {
       return;
     }
@@ -1533,6 +1590,7 @@ export function DomainLayerComparisonPanel({
     }
   }, [
     isRefreshingPanelCounts,
+    isClearingJobLock,
     isResettingAllLists,
     isResettingCheckpoints,
     isResettingLists,
@@ -1567,7 +1625,8 @@ export function DomainLayerComparisonPanel({
       isRefreshingPanelCounts ||
       isResettingAllLists ||
       isResettingLists ||
-      isResettingCheckpoints
+      isResettingCheckpoints ||
+      isClearingJobLock
     ) {
       return;
     }
@@ -1621,6 +1680,7 @@ export function DomainLayerComparisonPanel({
   }, [
     clearDomainMetadataCache,
     handleCellRefresh,
+    isClearingJobLock,
     isRefreshingPanelCounts,
     isResettingAllLists,
     isResettingCheckpoints,
@@ -1715,6 +1775,72 @@ export function DomainLayerComparisonPanel({
                 </span>
               ) : (
                 'Reset Checkpoints'
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={Boolean(jobLockClearTarget)}
+        onOpenChange={(open) => {
+          if (open || isClearingJobLock) return;
+          setForceClearJobLock(false);
+          setJobLockClearTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-600" />
+              Confirm job lock clear
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Remove the job lock file for{' '}
+              <span className="font-semibold text-foreground">
+                {jobLockClearTarget?.jobName || 'this job'}
+              </span>{' '}
+              backing{' '}
+              <span className="font-semibold text-foreground">
+                {jobLockClearTarget
+                  ? `${jobLockClearTarget.layerLabel} â€¢ ${jobLockClearTarget.domainLabel}`
+                  : 'this cell'}
+              </span>
+              . This does not stop active executions or delete data.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <label className="flex items-start gap-3 rounded-md border border-amber-500/30 bg-amber-50/70 p-3 text-xs font-semibold text-amber-950">
+            <Checkbox
+              aria-labelledby="domain-layer-force-clear-job-lock-label"
+              checked={forceClearJobLock}
+              disabled={isClearingJobLock}
+              onCheckedChange={(next) => setForceClearJobLock(Boolean(next))}
+            />
+            <span id="domain-layer-force-clear-job-lock-label" className="leading-snug">
+              Force clear the lock if the backend reports an active or leased lock. Using force
+              incorrectly can allow overlapping job execution.
+            </span>
+          </label>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isClearingJobLock}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className={
+                forceClearJobLock
+                  ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                  : undefined
+              }
+              onClick={() => void confirmJobLockClear()}
+              disabled={isClearingJobLock}
+            >
+              {isClearingJobLock ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Clearing...
+                </>
+              ) : forceClearJobLock ? (
+                'Force clear lock'
+              ) : (
+                'Clear lock'
               )}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -1928,7 +2054,8 @@ export function DomainLayerComparisonPanel({
                         isRefreshingPanelCounts ||
                         isResettingAllLists ||
                         isResettingLists ||
-                        isResettingCheckpoints;
+                        isResettingCheckpoints ||
+                        isClearingJobLock;
                       const isLayerTriggerDisabled =
                         !layerJobGroup?.jobNames.length ||
                         isLayerBusy ||
@@ -2080,6 +2207,7 @@ export function DomainLayerComparisonPanel({
                       const isResettingThisCell = resettingCellKey === key && isResettingLists;
                       const isResettingThisCheckpointCell =
                         resettingCheckpointCellKey === key && isResettingCheckpoints;
+                      const isClearingThisLock = clearingLockCellKey === key && isClearingJobLock;
 
                       const domainConfig = isConfigured
                         ? domainConfigByLayer.get(layerColumn.key)?.get(row.key)
@@ -2160,6 +2288,7 @@ export function DomainLayerComparisonPanel({
                         isResettingLists ||
                         isResettingAllLists ||
                         isResettingCheckpoints ||
+                        isClearingJobLock ||
                         isRefreshingPanelCounts;
 
                       const executionsUrl = getAzureJobExecutionsUrl(domainConfig?.jobUrl);
@@ -2240,6 +2369,7 @@ export function DomainLayerComparisonPanel({
                         isCellBusy,
                         isResettingThisCell,
                         isResettingThisCheckpointCell,
+                        isClearingThisLock,
                         domainConfig,
                         baseFolderUrl,
                         jobName,
@@ -2748,7 +2878,8 @@ export function DomainLayerComparisonPanel({
                                             disabled={
                                               model.isCellBusy ||
                                               isResettingAllLists ||
-                                              isResettingCheckpoints
+                                              isResettingCheckpoints ||
+                                              isClearingJobLock
                                             }
                                             onSelect={(event) => {
                                               event.preventDefault();
@@ -2829,10 +2960,38 @@ export function DomainLayerComparisonPanel({
                                           </DropdownMenuItem>
                                           <DropdownMenuItem
                                             disabled={
+                                              !model.actionJobName || model.isJobControlBlocked
+                                            }
+                                            onSelect={() => {
+                                              if (!model.actionJobName) return;
+                                              setForceClearJobLock(false);
+                                              setJobLockClearTarget({
+                                                layerKey: model.layerColumn.key,
+                                                layerLabel: model.layerColumn.label,
+                                                domainKey: row.key,
+                                                domainLabel: row.label,
+                                                jobName: model.actionJobName
+                                              });
+                                            }}
+                                          >
+                                            {model.isClearingThisLock ? (
+                                              <Loader2 className="h-4 w-4 animate-spin" />
+                                            ) : (
+                                              <LockOpen className="h-4 w-4" />
+                                            )}
+                                            {model.isClearingThisLock
+                                              ? 'Clearing job lock...'
+                                              : model.actionJobName
+                                                ? 'Clear job lock'
+                                                : 'Job lock unavailable'}
+                                          </DropdownMenuItem>
+                                          <DropdownMenuItem
+                                            disabled={
                                               !model.supportsCheckpointReset ||
                                               model.isCellBusy ||
                                               isResettingCheckpoints ||
                                               isResettingLists ||
+                                              isClearingJobLock ||
                                               isRefreshingPanelCounts ||
                                               isResettingAllLists
                                             }
@@ -2857,6 +3016,7 @@ export function DomainLayerComparisonPanel({
                                               model.isCellBusy ||
                                               isResettingCheckpoints ||
                                               isResettingLists ||
+                                              isClearingJobLock ||
                                               isRefreshingPanelCounts ||
                                               isResettingAllLists
                                             }
@@ -2882,6 +3042,7 @@ export function DomainLayerComparisonPanel({
                                               isResettingCheckpoints ||
                                               isResettingLists ||
                                               isResettingAllLists ||
+                                              isClearingJobLock ||
                                               isRefreshingPanelCounts
                                             }
                                             onSelect={() =>
