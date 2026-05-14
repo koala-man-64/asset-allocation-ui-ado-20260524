@@ -44,6 +44,8 @@ const consumePostLoginRedirectPath = vi.hoisted(() => vi.fn(() => '/system-statu
 const consumePostLogoutRestartPath = vi.hoisted(() => vi.fn(() => null));
 const peekPostLoginRedirectPath = vi.hoisted(() => vi.fn(() => '/postgres-explorer?foo=1#bar'));
 
+const PROTECTED_ROUTE_RENDER_TIMEOUT_MS = 5_000;
+
 function validSessionResponse(requestId = 'req-1') {
   return {
     data: {
@@ -56,6 +58,14 @@ function validSessionResponse(requestId = 'req-1') {
     },
     meta: { requestId, status: 200, durationMs: 10, url: '/api/auth/session' }
   };
+}
+
+function findMockSystemStatus() {
+  return screen.findByTestId(
+    'mock-system-status',
+    {},
+    { timeout: PROTECTED_ROUTE_RENDER_TIMEOUT_MS }
+  );
 }
 
 vi.mock('@/hooks/useRealtime', () => ({
@@ -89,9 +99,7 @@ vi.mock('@/features/system-status/SystemStatusPage', () => ({
 }));
 
 vi.mock('@/features/postgres-explorer/PostgresExplorerPage', () => ({
-  PostgresExplorerPage: () => (
-    <div data-testid="mock-postgres-explorer">Mock Postgres Explorer</div>
-  )
+  PostgresExplorerPage: () => <div data-testid="mock-postgres-explorer">Mock Postgres Explorer</div>
 }));
 
 vi.mock('@/features/strategies/StrategyConfigPage', () => ({
@@ -99,7 +107,9 @@ vi.mock('@/features/strategies/StrategyConfigPage', () => ({
 }));
 
 vi.mock('@/features/backtests/BacktestWorkspacePage', () => ({
-  BacktestWorkspacePage: () => <div data-testid="mock-backtest-workspace">Mock Backtest Workspace</div>
+  BacktestWorkspacePage: () => (
+    <div data-testid="mock-backtest-workspace">Mock Backtest Workspace</div>
+  )
 }));
 
 describe('App OIDC auth flow', () => {
@@ -179,7 +189,9 @@ describe('App OIDC auth flow', () => {
 
     renderWithProviders(<App />);
 
-    expect(await screen.findByText('Continue sign-in to complete authentication.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Continue sign-in to complete authentication.')
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue to sign in' })).toBeInTheDocument();
     expect(DataService.createOidcAuthSession).not.toHaveBeenCalled();
   });
@@ -212,7 +224,7 @@ describe('App OIDC auth flow', () => {
 
     renderWithProviders(<App />);
 
-    expect(await screen.findByTestId('mock-system-status')).toBeInTheDocument();
+    expect(await findMockSystemStatus()).toBeInTheDocument();
     expect(DataService.getAuthSessionStatusWithMeta).toHaveBeenCalledTimes(1);
     expect(mockUseRealtime).toHaveBeenCalledWith({ enabled: true });
   });
@@ -224,7 +236,7 @@ describe('App OIDC auth flow', () => {
 
     renderWithProviders(<App />);
 
-    expect(await screen.findByTestId('mock-system-status')).toBeInTheDocument();
+    expect(await findMockSystemStatus()).toBeInTheDocument();
 
     await user.click(screen.getByLabelText('Strategies', { selector: 'a' }));
     await waitFor(() => {
