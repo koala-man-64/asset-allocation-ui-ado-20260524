@@ -168,22 +168,28 @@ jobs:
                   redis_sidecar_image="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query "properties.template.containers[?name=='oauth2-redis'].image | [0]" -o tsv)"
                   : "${oauth2_proxy_image:?Failed to resolve oauth2-proxy sidecar image.}"
                   : "${redis_sidecar_image:?Failed to resolve oauth2-redis sidecar image.}"
-                  latest_revision="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.latestRevisionName' -o tsv)"
-                  latest_ready_revision="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.latestReadyRevisionName' -o tsv)"
+                  revision_wait_attempts=36
+                  revision_wait_delay_seconds=10
+                  latest_revision=""
+                  latest_ready_revision=""
                   revision_health_state=""
-                  if [ -n "${latest_revision}" ]; then
-                    revision_health_state="$(az containerapp revision show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --revision "${latest_revision}" --query 'properties.healthState' -o tsv 2>/dev/null || true)"
-                  fi
-                  : "${latest_revision:?Failed to resolve latest UI Container App revision.}"
-                  : "${latest_ready_revision:?Failed to resolve latest ready UI Container App revision.}"
-                  if [ "${latest_ready_revision}" != "${latest_revision}" ]; then
-                    echo "Latest ready revision (${latest_ready_revision}) does not match latest revision (${latest_revision})." >&2
-                    exit 1
-                  fi
-                  if [ "${revision_health_state}" != "Healthy" ]; then
-                    echo "Latest UI revision ${latest_revision} is not Healthy: ${revision_health_state:-unknown}." >&2
-                    exit 1
-                  fi
+                  for revision_wait_attempt in $(seq 1 "${revision_wait_attempts}"); do
+                    latest_revision="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.latestRevisionName' -o tsv)"
+                    latest_ready_revision="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.latestReadyRevisionName' -o tsv)"
+                    revision_health_state=""
+                    if [ -n "${latest_revision}" ]; then
+                      revision_health_state="$(az containerapp revision show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --revision "${latest_revision}" --query 'properties.healthState' -o tsv 2>/dev/null || true)"
+                    fi
+                    if [ -n "${latest_revision}" ] && [ -n "${latest_ready_revision}" ] && [ "${latest_ready_revision}" = "${latest_revision}" ] && [ "${revision_health_state}" = "Healthy" ]; then
+                      break
+                    fi
+                    if [ "${revision_wait_attempt}" -eq "${revision_wait_attempts}" ]; then
+                      echo "Timed out waiting for latest UI revision to become ready and Healthy. latestRevision=${latest_revision:-unknown}; latestReadyRevision=${latest_ready_revision:-unknown}; healthState=${revision_health_state:-unknown}." >&2
+                      exit 1
+                    fi
+                    echo "Waiting for latest UI revision to become ready and Healthy (attempt ${revision_wait_attempt}/${revision_wait_attempts}). latestRevision=${latest_revision:-unknown}; latestReadyRevision=${latest_ready_revision:-unknown}; healthState=${revision_health_state:-unknown}."
+                    sleep "${revision_wait_delay_seconds}"
+                  done
                   fqdn="$(az containerapp show --name "${UI_APP_NAME}" --resource-group "${RESOURCE_GROUP}" --query 'properties.configuration.ingress.fqdn' -o tsv)"
                   ui_public_hostname="${UI_PUBLIC_HOSTNAME:-}"
                   if [[ "${ui_public_hostname}" == \$\(*\) ]]; then

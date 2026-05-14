@@ -247,8 +247,19 @@ def test_ui_runtime_deploy_stamps_container_app_release_provenance_tags() -> Non
         "\\\"properties.template.containers[?name=='oauth2-redis'].image | [0]\\\""
         not in text
     )
-    assert 'if [ "${latest_ready_revision}" != "${latest_revision}" ]; then' in text
-    assert 'if [ "${revision_health_state}" != "Healthy" ]; then' in text
+    assert "revision_wait_attempts=36" in text
+    assert "revision_wait_delay_seconds=10" in text
+    assert (
+        'for revision_wait_attempt in $(seq 1 "${revision_wait_attempts}"); do' in text
+    )
+    assert (
+        '[ "${latest_ready_revision}" = "${latest_revision}" ] && '
+        '[ "${revision_health_state}" = "Healthy" ]' in text
+    )
+    assert (
+        "Timed out waiting for latest UI revision to become ready and Healthy" in text
+    )
+    assert "Waiting for latest UI revision to become ready and Healthy" in text
     assert '"release_source_sha": os.environ["RELEASE_SOURCE_SHA"]' in text
     assert '"release_run_id": os.environ["DEPLOY_RELEASE_RUN_ID"]' in text
     assert '"deploy_run_id": os.environ["DEPLOY_DEPLOY_RUN_ID"]' in text
