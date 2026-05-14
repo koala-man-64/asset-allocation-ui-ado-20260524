@@ -155,6 +155,7 @@ def test_ui_repo_has_bootstrap_scripts_and_no_shared_provisioner() -> None:
     assert (scripts_dir / "sync-all-to-azure-devops.ps1").exists()
     assert (scripts_dir / "validate_deployed_ui_assets.py").exists()
     assert (scripts_dir / "validate_deployed_ui_oidc.py").exists()
+    assert (scripts_dir / "validate_nginx_large_cookie_header.py").exists()
     assert (scripts_dir / "validate_azure_devops_deploy_vars.py").exists()
     assert not (scripts_dir / "provision_azure.ps1").exists()
 
@@ -228,9 +229,15 @@ def test_ui_runtime_deploy_stamps_container_app_release_provenance_tags() -> Non
     assert '"aa_image_digest=${image_digest}"' in text
     assert "az tag update \\" in text
     assert "--operation Merge \\" in text
+    assert 'oauth2_proxy_image="$(az containerapp show' in text
+    assert 'redis_sidecar_image="$(az containerapp show' in text
+    assert 'if [ "${latest_ready_revision}" != "${latest_revision}" ]; then' in text
+    assert 'if [ "${revision_health_state}" != "Healthy" ]; then' in text
     assert '"release_source_sha": os.environ["RELEASE_SOURCE_SHA"]' in text
     assert '"release_run_id": os.environ["DEPLOY_RELEASE_RUN_ID"]' in text
     assert '"deploy_run_id": os.environ["DEPLOY_DEPLOY_RUN_ID"]' in text
+    assert '"oauth2_proxy_image": os.environ["DEPLOY_OAUTH2_PROXY_IMAGE"]' in text
+    assert '"redis_sidecar_image": os.environ["DEPLOY_REDIS_SIDECAR_IMAGE"]' in text
 
 
 def test_ui_runtime_deploy_binds_optional_custom_domain() -> None:
@@ -336,6 +343,25 @@ def test_ui_manifest_carries_upstream_and_auth_runtime_env() -> None:
     assert "- name: OAUTH2_PROXY_COOKIE_SECURE" in text
     assert "- name: OAUTH2_PROXY_COOKIE_HTTPONLY" in text
     assert "- name: OAUTH2_PROXY_COOKIE_SAMESITE" in text
+    assert "- name: OAUTH2_PROXY_TRUSTED_PROXY_IPS" in text
+    assert 'value: "127.0.0.1/32,::1/128"' in text
+    assert "- name: OAUTH2_PROXY_SESSION_STORE_TYPE" in text
+    assert 'value: "redis"' in text
+    assert "- name: OAUTH2_PROXY_REDIS_CONNECTION_URL" in text
+    assert 'value: "redis://127.0.0.1:6379/0"' in text
+    assert (
+        "redis:7.4-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99"
+        in text
+    )
+    assert "name: oauth2-redis" in text
+    assert "maxReplicas: 1" in text
+
+
+def test_ui_manifest_container_resource_total_matches_aca_consumption_pair() -> None:
+    text = (repo_root() / "deploy" / "app_ui.yaml").read_text(encoding="utf-8")
+
+    assert text.count("cpu: 0.25") == 3
+    assert text.count("memory: 0.5Gi") == 3
 
 
 def test_nginx_https_proxying_enables_sni() -> None:
@@ -366,19 +392,26 @@ def test_nginx_uses_oauth2_proxy_auth_request_for_api() -> None:
     assert "proxy_set_header Authorization $auth_bearer;" in text
     assert "proxy_set_header X-Request-ID $request_id;" in text
     assert "proxy_set_header X-Forwarded-Host $http_host;" in text
-    assert "proxy_set_header X-Forwarded-Proto $scheme;" in text
+    assert "proxy_set_header X-Forwarded-Proto $client_forwarded_proto;" in text
     assert "proxy_set_header Upgrade $http_upgrade;" in text
     assert "proxy_set_header Connection $connection_upgrade;" in text
     assert "$reject_cross_site_unsafe" in text
     assert "$http_sec_fetch_site" in text
-    assert "$http_origin|$scheme://$http_host" in text
+    assert "$http_origin|$client_forwarded_proto://$http_host" in text
     assert "return 403;" in text
 
 
 def test_nginx_oauth2_proxy_paths_allow_large_auth_headers() -> None:
     text = (repo_root() / "nginx.conf").read_text(encoding="utf-8")
 
-    for marker in ("location /oauth2/ {", "location = /oauth2/auth {"):
+    assert "client_header_buffer_size 16k;" in text
+    assert "large_client_header_buffers 8 64k;" in text
+
+    for marker in (
+        "location /oauth2/ {",
+        "location = /oauth2/auth {",
+        "location /api/ {",
+    ):
         location = nginx_location_block(text, marker)
         assert "proxy_buffer_size 32k;" in location
         assert "proxy_buffers 8 32k;" in location
@@ -455,6 +488,8 @@ def test_ui_runtime_deploy_workflow_verifies_ui_owned_runtime_contract() -> None
     )
     assert "python scripts/validate_deployed_ui_oidc.py \\" in text
     assert "python scripts/validate_deployed_ui_assets.py \\" in text
+    assert "python scripts/validate_nginx_large_cookie_header.py \\" in text
+    assert "/oauth2/start" in text
     assert 'expected_prefix="${acr_login_server}/asset-allocation-ui@sha256:"' in text
     assert 'test "${actual_image}" = "${image_digest}"' in text
     assert '--ui-origin "https://${fqdn}"' in text
