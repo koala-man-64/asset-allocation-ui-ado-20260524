@@ -78,8 +78,16 @@ vi.mock('@/features/strategies/StrategyConfigPage', () => ({
   StrategyConfigPage: () => <div data-testid="mock-strategy-config">Mock Strategy Workbench</div>
 }));
 
+vi.mock('@/features/configurations/StrategyConfigurationHubPage', () => ({
+  StrategyConfigurationHubPage: () => (
+    <div data-testid="mock-configuration-library">Configuration Library</div>
+  )
+}));
+
 vi.mock('@/features/backtests/BacktestWorkspacePage', () => ({
-  BacktestWorkspacePage: () => <div data-testid="mock-backtest-workspace">Mock Backtest Workspace</div>
+  BacktestWorkspacePage: () => (
+    <div data-testid="mock-backtest-workspace">Mock Backtest Workspace</div>
+  )
 }));
 
 vi.mock('@/features/portfolios/PortfolioWorkspacePage', () => ({
@@ -171,7 +179,9 @@ describe('App Smoke Test', () => {
 
     expect(await screen.findByText('Configuration Library')).toBeInTheDocument();
     scrollTo.mockClear();
-    const scrollContainer = document.querySelector<HTMLElement>('[data-app-scroll-container="true"]');
+    const scrollContainer = document.querySelector<HTMLElement>(
+      '[data-app-scroll-container="true"]'
+    );
     expect(scrollContainer).toBeTruthy();
     scrollContainer!.scrollTop = 300;
 
@@ -252,7 +262,11 @@ describe('App Smoke Test', () => {
     window.history.pushState({}, 'Rankings', '/rankings');
     renderWithProviders(<App />);
 
-    expect(await screen.findByTestId('mock-ranking-config')).toBeInTheDocument();
+    expect(await screen.findByTestId('mock-configuration-library')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/strategy-configurations');
+      expect(window.location.search).toBe('?tab=ranking');
+    });
   });
 
   it('renders the portfolio workspace route through the application shell', async () => {
@@ -301,7 +315,11 @@ describe('App Smoke Test', () => {
     window.history.pushState({}, 'Universes', '/universes');
     renderWithProviders(<App />);
 
-    expect(await screen.findByTestId('mock-universe-config')).toBeInTheDocument();
+    expect(await screen.findByTestId('mock-configuration-library')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/strategy-configurations');
+      expect(window.location.search).toBe('?tab=universe');
+    });
   });
 
   it.each([

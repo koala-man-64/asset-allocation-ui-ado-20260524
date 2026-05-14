@@ -73,12 +73,19 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
   await page.getByRole('button', { name: 'Expand navigation' }).click();
 
   const dataProfilingLink = page.getByRole('link', { name: 'Data Profiling' });
+  const routeTransitionIndicator = page.getByTestId('route-transition-indicator');
+  await expect(routeTransitionIndicator).toHaveAttribute('data-state', 'idle');
+  const routeTransitionActivated = page.waitForFunction(() => {
+    const indicator = document.querySelector('[data-testid="route-transition-indicator"]');
+    return indicator?.getAttribute('data-state') !== 'idle';
+  });
+
   await dataProfilingLink.focus();
   await page.keyboard.press('Enter');
 
+  await routeTransitionActivated;
   await expect(page).toHaveURL(/\/data-profiling$/);
   await expect(page.getByRole('heading', { name: 'Data Profiling' })).toBeVisible();
-  await expect(page.getByTestId('route-transition-indicator')).toBeVisible();
 
   await page.getByRole('link', { name: 'System Status' }).click();
   await expect(page).toHaveURL(/\/system-status$/);

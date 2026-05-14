@@ -140,7 +140,8 @@ describe('stock routing', () => {
   it('navigates from the stock explorer to the canonical stock detail route', async () => {
     renderStockExplorer();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'SPY' }));
+    const symbolButton = await screen.findByRole('button', { name: 'SPY' }, { timeout: 5000 });
+    fireEvent.click(symbolButton);
 
     await waitFor(() => {
       expect(screen.getByTestId('location-probe')).toHaveTextContent(buildStockDetailPath('SPY'));

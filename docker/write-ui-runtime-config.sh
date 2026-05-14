@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-output_path='/usr/share/nginx/html/ui-config.js'
+output_path="${UI_CONFIG_OUTPUT_PATH:-/usr/share/nginx/html/ui-config.js}"
 ui_oidc_authority="${UI_OIDC_AUTHORITY:-}"
 ui_oidc_client_id="${UI_OIDC_CLIENT_ID:-}"
 ui_oidc_scopes="${UI_OIDC_SCOPES:-}"
@@ -16,6 +16,21 @@ ui_oidc_post_logout_redirect_uri="${UI_OIDC_POST_LOGOUT_REDIRECT_URI:-}"
 escape_json_string() {
   printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
 }
+
+is_unresolved_placeholder() {
+  case "$1" in
+    \$\(*\)|\$\{*\})
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+if is_unresolved_placeholder "${ui_oidc_audience}"; then
+  ui_oidc_audience=""
+fi
 
 escaped_ui_oidc_authority=$(escape_json_string "${ui_oidc_authority}")
 escaped_ui_oidc_client_id=$(escape_json_string "${ui_oidc_client_id}")

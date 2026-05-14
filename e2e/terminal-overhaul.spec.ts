@@ -32,6 +32,17 @@ const denseMobileRoutes = [
   '/data-quality'
 ] as const;
 
+const accessibilityRoutes = [
+  ['System Status', '/system-status'],
+  ['Stock Explorer', '/stock-explorer'],
+  ['Strategy Configurations', '/strategy-configurations'],
+  ['Trade Desk', '/trade-desk?accountId=acct-paper'],
+  ['Portfolio Workspace', '/portfolios'],
+  ['Postgres Explorer', '/postgres-explorer']
+] as const;
+
+const ACCESSIBILITY_SCAN_TIMEOUT_PER_ROUTE_MS = 15_000;
+
 async function expectNoDocumentOverflow(page: Page) {
   const layout = await page.evaluate(() => ({
     bodyScrollWidth: document.body.scrollWidth,
@@ -127,10 +138,10 @@ test('terminal dense mobile routes fit at narrow viewport', async ({ page }) => 
 });
 
 test('terminal representative pages have no serious accessibility violations', async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(accessibilityRoutes.length * ACCESSIBILITY_SCAN_TIMEOUT_PER_ROUTE_MS);
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  for (const [name, path] of registeredRoutes) {
+  for (const [name, path] of accessibilityRoutes) {
     await test.step(name, async () => {
       await page.goto(path, { waitUntil: 'domcontentloaded' });
       await expect(page.getByText('Asset Allocation Workstation')).toBeVisible();

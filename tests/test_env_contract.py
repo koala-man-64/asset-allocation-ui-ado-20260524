@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import csv
+import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -295,6 +297,8 @@ def test_ui_manifest_carries_upstream_and_auth_runtime_env() -> None:
     assert 'value: "${UI_OAUTH2_PROXY_OIDC_EXTRA_AUDIENCE}"' in text
     assert "- name: OAUTH2_PROXY_REDIRECT_URL" in text
     assert 'value: "${UI_OAUTH2_PROXY_REDIRECT_URL}"' in text
+    assert "- name: OAUTH2_PROXY_SKIP_CLAIMS_FROM_PROFILE_URL" in text
+    assert 'value: "true"' in text
     assert "- name: OAUTH2_PROXY_PASS_ACCESS_TOKEN" in text
     assert "- name: OAUTH2_PROXY_SET_XAUTHREQUEST" in text
     assert "- name: OAUTH2_PROXY_COOKIE_SECURE" in text
@@ -435,12 +439,14 @@ def test_ui_runtime_config_sources_publish_same_origin_api_bootstrap_and_auth_pr
             "oidcScopes: []",
         ],
         "docker/write-ui-runtime-config.sh": [
+            "UI_CONFIG_OUTPUT_PATH",
             '"apiBaseUrl": "/api"',
             '"authProvider": "oidc"',
             '"authSessionMode": "cookie"',
             "UI_OIDC_AUTHORITY is required",
             "UI_OIDC_CLIENT_ID is required",
             "UI_OIDC_SCOPES is required",
+            "is_unresolved_placeholder",
         ],
     }
     for relative_path, fragments in required_fragments.items():
@@ -449,6 +455,49 @@ def test_ui_runtime_config_sources_publish_same_origin_api_bootstrap_and_auth_pr
         assert not missing, (
             f"{relative_path} is missing auth bootstrap fragments: {missing}"
         )
+
+
+def test_ui_runtime_config_writer_suppresses_unresolved_optional_audience(
+    tmp_path: Path,
+) -> None:
+    sh_path = shutil.which("sh")
+    if sh_path is None:
+        return
+
+    output_path = tmp_path / "ui-config.js"
+    env = {
+        **os.environ,
+        "UI_CONFIG_OUTPUT_PATH": str(output_path),
+        "UI_OIDC_AUTHORITY": "https://login.microsoftonline.com/example-tenant",
+        "UI_OIDC_CLIENT_ID": "example-client-id",
+        "UI_OIDC_SCOPES": "openid profile api://asset-allocation-api/user_impersonation",
+        "UI_OIDC_AUDIENCE": "${UI_OIDC_AUDIENCE}",
+    }
+
+    result = subprocess.run(
+        [sh_path, str(repo_root() / "docker" / "write-ui-runtime-config.sh")],
+        check=False,
+        capture_output=True,
+        env=env,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "oidcAudience" not in output_path.read_text(encoding="utf-8")
+
+    env["UI_OIDC_AUDIENCE"] = "api://asset-allocation-api"
+    result = subprocess.run(
+        [sh_path, str(repo_root() / "docker" / "write-ui-runtime-config.sh")],
+        check=False,
+        capture_output=True,
+        env=env,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert '"oidcAudience": "api://asset-allocation-api"' in output_path.read_text(
+        encoding="utf-8"
+    )
 
 
 def test_ui_deploy_template_fails_fast_when_required_ado_vars_are_missing() -> None:
