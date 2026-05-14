@@ -2607,11 +2607,16 @@ export function DomainLayerComparisonPanel({
                                     {model.isCellRefreshing ? (
                                       <span
                                         data-testid={`cell-refresh-icon-summary-${row.key}-${model.layerColumn.key}`}
-                                        aria-label={`${model.layerColumn.label} ${row.label} refreshing`}
                                         title="Refreshing metadata and job state"
                                         className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-mcm-teal/35 bg-mcm-teal/10 text-mcm-teal shadow-[0_0_0_1px_rgba(34,138,126,0.08)]"
                                       >
-                                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                                        <RefreshCw
+                                          aria-hidden="true"
+                                          className="h-3.5 w-3.5 animate-spin"
+                                        />
+                                        <span className="sr-only">
+                                          {model.layerColumn.label} {row.label} refreshing
+                                        </span>
                                       </span>
                                     ) : null}
                                     <div className="flex max-w-[8.5rem] flex-wrap justify-end gap-1.5">

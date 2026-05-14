@@ -20,8 +20,25 @@ variables:
   PYTHON_VERSION: '3.14'
 
 stages:
+  - stage: ContractsPrerequisite
+    displayName: Contracts package prerequisite
+    jobs:
+      - job: VerifyContractsPackage
+        displayName: Verify @asset-allocation/contracts package
+        steps:
+          - checkout: self
+
+          - template: templates/ui-node-auth.yml
+
+          - script: |
+              set -euo pipefail
+              contracts_version="$(node -e "const pkg = require('./package.json'); const version = pkg.dependencies['@asset-allocation/contracts']; if (!version) { throw new Error('@asset-allocation/contracts must be pinned in package.json'); } console.log(version);")"
+              npm view "@asset-allocation/contracts@${contracts_version}" version --userconfig .npmrc
+            displayName: Verify contracts package availability
+
   - stage: Validate
     displayName: Validate UI
+    dependsOn: ContractsPrerequisite
     jobs:
       - job: Python
         displayName: Python tests

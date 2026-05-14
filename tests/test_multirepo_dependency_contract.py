@@ -105,13 +105,15 @@ def test_ci_workflow_uses_registry_auth_without_contracts_checkout() -> None:
 
 def test_security_workflow_scans_lockfile_without_registry_auth() -> None:
     text = workflow_text("security.yml")
+    security_stage = text.split("- stage: Security", 1)[1]
+
     assert "Checkout contracts repository" not in text
     assert "file:/workspace/asset-allocation-contracts/ts" not in text
     assert "file:../asset-allocation-contracts/ts" not in text
     assert "pnpm-lock.yaml" in text
     assert "OSV_SCANNER_VERSION" in text
-    assert "npmAuthenticate@0" not in text
-    assert "pnpm install --frozen-lockfile" not in text
+    assert "npmAuthenticate@0" in workflow_text("templates/ui-node-auth.yml")
+    assert "pnpm install --frozen-lockfile" not in security_stage
 
 
 def test_release_workflow_uses_registry_auth_without_contracts_checkout() -> None:

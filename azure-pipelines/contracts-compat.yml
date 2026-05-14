@@ -23,8 +23,29 @@ variables:
   PYTHON_VERSION: "3.14"
 
 stages:
+  - stage: ContractsPrerequisite
+    displayName: Contracts package prerequisite
+    jobs:
+      - job: VerifyContractsPackage
+        displayName: Verify latest @asset-allocation/contracts package
+        steps:
+          - checkout: self
+
+          - template: templates/ui-node-auth.yml
+
+          - script: |
+              set -euo pipefail
+              contracts_version="$(npm view @asset-allocation/contracts version --userconfig .npmrc)"
+              if [ -z "${contracts_version}" ]; then
+                echo "Unable to resolve @asset-allocation/contracts version" >&2
+                exit 1
+              fi
+              echo "Verified latest @asset-allocation/contracts package version: ${contracts_version}"
+            displayName: Verify contracts package availability
+
   - stage: Compatibility
     displayName: Validate UI against contracts
+    dependsOn: ContractsPrerequisite
     jobs:
       - job: ContractsCompat
         displayName: Contracts compatibility

@@ -49,3 +49,34 @@ def test_control_plane_deploy_resource_is_not_a_trigger() -> None:
 
     assert "source: asset-allocation-control-plane-deploy-prod" in control_plane
     assert "      trigger: none" in control_plane
+
+
+def test_contracts_prerequisite_stage_precedes_dependent_workflows() -> None:
+    workflows = {
+        "azure-pipelines/ci.yml": "Validate",
+        "azure-pipelines/contracts-compat.yml": "Compatibility",
+        "azure-pipelines/security.yml": "Security",
+        "azure-pipelines/release.yml": "Release",
+    }
+
+    for path, dependent_stage in workflows.items():
+        text = read(path)
+        assert "- stage: ContractsPrerequisite" in text
+        assert f"- stage: {dependent_stage}" in text
+        assert "dependsOn: ContractsPrerequisite" in text
+        assert "@asset-allocation/contracts" in text
+        assert "template: templates/ui-node-auth.yml" in text
+        assert text.index("- stage: ContractsPrerequisite") < text.index(
+            f"- stage: {dependent_stage}"
+        )
+
+
+def test_ui_does_not_add_runtime_common_prerequisite_stage() -> None:
+    for path in (
+        "azure-pipelines/ci.yml",
+        "azure-pipelines/contracts-compat.yml",
+        "azure-pipelines/security.yml",
+        "azure-pipelines/release.yml",
+        "azure-pipelines/deploy-prod.yml",
+    ):
+        assert "- stage: RuntimeCommonPrerequisite" not in read(path)

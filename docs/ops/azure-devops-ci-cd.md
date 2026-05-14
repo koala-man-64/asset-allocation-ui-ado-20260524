@@ -16,6 +16,12 @@ UI CI/CD now targets Azure Pipelines and the project-scoped Azure Artifacts feed
 
 The UI uses `.npmrc` plus `npmAuthenticate@0`. Do not store or require `NPMRC`, `npm.pkg.github.com`, or GitHub package tokens after cutover.
 
+## Package Prerequisites
+
+UI depends on `@asset-allocation/contracts`, but it does not directly consume `asset-allocation-runtime-common`. CI, contracts compatibility, security, and release now expose a visible `ContractsPrerequisite` stage before dependent work starts.
+
+Do not add a `RuntimeCommonPrerequisite` stage to UI unless UI gains a direct runtime-common package dependency. Control-plane remains a non-triggering deploy gate only for production sequencing; it is not a UI package prerequisite.
+
 ## Deploy Contract
 
 Deploy and rollback accept only immutable image digests. The deploy template verifies the live Container App image, `/`, `/ui-config.js`, OIDC runtime config, static asset routing, and publishes deployment evidence.

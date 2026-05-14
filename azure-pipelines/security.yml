@@ -29,8 +29,25 @@ variables:
   OSV_SCANNER_SHA256: "bb30c580afe5e757d3e959f4afd08a4795ea505ef84c46962b9a738aa573b41b"
 
 stages:
+  - stage: ContractsPrerequisite
+    displayName: Contracts package prerequisite
+    jobs:
+      - job: VerifyContractsPackage
+        displayName: Verify @asset-allocation/contracts package
+        steps:
+          - checkout: self
+
+          - template: templates/ui-node-auth.yml
+
+          - script: |
+              set -euo pipefail
+              contracts_version="$(node -e "const pkg = require('./package.json'); const version = pkg.dependencies['@asset-allocation/contracts']; if (!version) { throw new Error('@asset-allocation/contracts must be pinned in package.json'); } console.log(version);")"
+              npm view "@asset-allocation/contracts@${contracts_version}" version --userconfig .npmrc
+            displayName: Verify contracts package availability
+
   - stage: Security
     displayName: UI security
+    dependsOn: ContractsPrerequisite
     jobs:
       - job: OsvScan
         displayName: OSV lockfile scan

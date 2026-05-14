@@ -27,8 +27,25 @@ variables:
     value: "3.7.1"
 
 stages:
+  - stage: ContractsPrerequisite
+    displayName: Contracts package prerequisite
+    jobs:
+      - job: VerifyContractsPackage
+        displayName: Verify @asset-allocation/contracts package
+        steps:
+          - checkout: self
+
+          - template: templates/ui-node-auth.yml
+
+          - script: |
+              set -euo pipefail
+              contracts_version="$(node -e "const pkg = require('./package.json'); const version = pkg.dependencies['@asset-allocation/contracts']; if (!version) { throw new Error('@asset-allocation/contracts must be pinned in package.json'); } console.log(version);")"
+              npm view "@asset-allocation/contracts@${contracts_version}" version --userconfig .npmrc
+            displayName: Verify contracts package availability
+
   - stage: Release
     displayName: Build and publish UI image
+    dependsOn: ContractsPrerequisite
     condition: eq(variables['Build.SourceBranch'], 'refs/heads/main')
     jobs:
       - deployment: PublishUiImage
