@@ -42,8 +42,14 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
 
   await expect(page).toHaveURL(/\/system-status$/);
   await expect(page.getByRole('heading', { name: 'Operations Command Deck' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Workflows' })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  );
+  await page.getByRole('tab', { name: 'Deployments' }).click();
   await expect(page.getByRole('heading', { name: 'Deployed Versions' })).toBeVisible();
   await expect(page.getByText('asset-allocation-ui').first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Workflows' }).click();
   const operationalJobsHeading = 'Operational Workflows and Control Jobs';
   await expect(page.getByRole('heading', { name: operationalJobsHeading })).toBeVisible();
   const operationalJobs = page.getByRole('region', {
@@ -67,6 +73,7 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
       'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner/overview'
     );
   await azurePopup.close();
+  await page.getByRole('tab', { name: 'Coverage' }).click();
   await expect(page.getByRole('button', { name: 'Expand market details' })).toBeVisible();
 
   const collapseButton = page.getByRole('button', { name: 'Collapse navigation' });

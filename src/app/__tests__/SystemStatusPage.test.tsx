@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
 
@@ -393,10 +394,16 @@ describe('SystemStatusPage', () => {
     }
   };
 
-  it('renders the page layout and lazy loaded components', async () => {
+  it('renders the page layout with clickable status section tabs', async () => {
+    const user = userEvent.setup();
+
     renderWithProviders(<SystemStatusPage />);
 
-    await screen.findByTestId('mock-domain-layer-coverage-panel');
+    const workflowsTab = await screen.findByRole('tab', { name: 'Workflows' });
+    const coverageTab = screen.getByRole('tab', { name: 'Coverage' });
+    const deploymentsTab = screen.getByRole('tab', { name: 'Deployments' });
+    const runtimeTab = screen.getByRole('tab', { name: 'Runtime' });
+    const logsTab = screen.getByRole('tab', { name: 'Logs' });
 
     expect(screen.queryByText('Risk Readout')).not.toBeInTheDocument();
     expect(screen.queryByText('Configured Coverage')).not.toBeInTheDocument();
@@ -412,10 +419,34 @@ describe('SystemStatusPage', () => {
     expect(screen.queryByText('Runtime Workflow Groups')).not.toBeInTheDocument();
     expect(screen.queryByText('Metadata Review')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Strategy Workspace/i })).not.toBeInTheDocument();
-    expect(await screen.findByTestId('mock-operational-job-monitor')).toBeInTheDocument();
-    expect(await screen.findByTestId('mock-deployment-provenance-panel')).toBeInTheDocument();
-    expect(await screen.findByTestId('mock-container-apps-panel')).toBeInTheDocument();
-    expect(await screen.findByTestId('mock-job-log-stream-panel')).toBeInTheDocument();
+
+    expect(workflowsTab).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByTestId('mock-operational-job-monitor')).toBeVisible();
+
+    await user.click(coverageTab);
+    await waitFor(() => {
+      expect(coverageTab).toHaveAttribute('aria-selected', 'true');
+    });
+    expect(await screen.findByTestId('mock-domain-layer-coverage-panel')).toBeVisible();
+    expect(screen.getByTestId('mock-operational-job-monitor')).not.toBeVisible();
+
+    await user.click(deploymentsTab);
+    await waitFor(() => {
+      expect(deploymentsTab).toHaveAttribute('aria-selected', 'true');
+    });
+    expect(await screen.findByTestId('mock-deployment-provenance-panel')).toBeVisible();
+
+    await user.click(runtimeTab);
+    await waitFor(() => {
+      expect(runtimeTab).toHaveAttribute('aria-selected', 'true');
+    });
+    expect(await screen.findByTestId('mock-container-apps-panel')).toBeVisible();
+
+    await user.click(logsTab);
+    await waitFor(() => {
+      expect(logsTab).toHaveAttribute('aria-selected', 'true');
+    });
+    expect(await screen.findByTestId('mock-job-log-stream-panel')).toBeVisible();
   });
 
   it('passes deployment provenance to the deployed versions panel', async () => {

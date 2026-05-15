@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, lazy, Suspense } from 'react';
+import { useCallback, useEffect, useMemo, useState, lazy, Suspense, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { queryKeys } from '@/hooks/useDataQueries';
@@ -11,6 +11,7 @@ import type {
 import { ErrorBoundary } from '@/app/components/common/ErrorBoundary';
 import { Alert, AlertDescription, AlertTitle } from '@/app/components/ui/alert';
 import { Skeleton } from '@/app/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { PageLoader } from '@/app/components/common/PageLoader';
 import { addRealtimeStatusListener, type RealtimeStatusDetail } from '@/services/realtimeBus';
 import type { ManagedContainerJob } from '@/features/system-status/types';
@@ -91,6 +92,37 @@ const JOB_CATEGORY_LABELS = new Map<JobCategory, string>([
   ['operational-support', 'Operational Support']
 ]);
 
+type SystemStatusTabPanelProps = {
+  active: boolean;
+  children: ReactNode;
+  fallbackClassName: string;
+  value: string;
+};
+
+function SystemStatusTabPanel({
+  active,
+  children,
+  fallbackClassName,
+  value
+}: SystemStatusTabPanelProps) {
+  return (
+    <TabsContent
+      value={value}
+      forceMount
+      hidden={!active}
+      className="mt-0 data-[state=inactive]:hidden"
+    >
+      <ErrorBoundary>
+        <Suspense
+          fallback={<Skeleton className={`${fallbackClassName} w-full rounded-xl bg-muted/20`} />}
+        >
+          {children}
+        </Suspense>
+      </ErrorBoundary>
+    </TabsContent>
+  );
+}
+
 function buildOperationalJobConsoleTargets(
   operationalJobs: OperationalJobTarget[]
 ): JobLogStreamTarget[] {
@@ -123,6 +155,7 @@ export function SystemStatusPage() {
   const queryClient = useQueryClient();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatusDetail | null>(null);
+  const [activeSection, setActiveSection] = useState('workflows');
   const systemStatusView = data;
   const systemHealth = systemStatusView?.systemHealth;
   const jobStatuses = useJobStatuses({ autoRefresh: false });
@@ -472,20 +505,35 @@ export function SystemStatusPage() {
           </Alert>
         ) : null}
 
-        <ErrorBoundary>
-          <Suspense fallback={<Skeleton className="h-[360px] w-full rounded-xl bg-muted/20" />}>
+        <Tabs value={activeSection} onValueChange={setActiveSection} className="gap-4">
+          <div className="overflow-x-auto pb-1">
+            <TabsList aria-label="System status sections" className="h-10 min-w-max">
+              <TabsTrigger value="workflows">Workflows</TabsTrigger>
+              <TabsTrigger value="coverage">Coverage</TabsTrigger>
+              <TabsTrigger value="deployments">Deployments</TabsTrigger>
+              <TabsTrigger value="runtime">Runtime</TabsTrigger>
+              <TabsTrigger value="logs">Logs</TabsTrigger>
+            </TabsList>
+          </div>
+
+          <SystemStatusTabPanel
+            value="workflows"
+            fallbackClassName="h-[360px]"
+            active={activeSection === 'workflows'}
+          >
             <OperationalJobMonitorPanel
               jobs={operationalJobs}
               onRefresh={handleRefresh}
               isRefreshing={isRefreshing}
               isFetching={isFetching}
             />
-          </Suspense>
-        </ErrorBoundary>
+          </SystemStatusTabPanel>
 
-        {/* Domain Layer Coverage Comparison */}
-        <ErrorBoundary>
-          <Suspense fallback={<Skeleton className="h-[280px] w-full rounded-xl bg-muted/20" />}>
+          <SystemStatusTabPanel
+            value="coverage"
+            fallbackClassName="h-[280px]"
+            active={activeSection === 'coverage'}
+          >
             <DomainLayerComparisonPanel
               overall={overall}
               dataLayers={displayDataLayers}
@@ -501,33 +549,37 @@ export function SystemStatusPage() {
               isFetching={isFetching}
               autoRefreshStaleMetadata
             />
-          </Suspense>
-        </ErrorBoundary>
+          </SystemStatusTabPanel>
 
-        <ErrorBoundary>
-          <Suspense fallback={<Skeleton className="h-[260px] w-full rounded-xl bg-muted/20" />}>
+          <SystemStatusTabPanel
+            value="deployments"
+            fallbackClassName="h-[260px]"
+            active={activeSection === 'deployments'}
+          >
             <DeploymentProvenancePanel
               deploymentProvenance={systemStatusView?.deploymentProvenance}
               onRefresh={handleRefresh}
               isRefreshing={isRefreshing}
               isFetching={isFetching}
             />
-          </Suspense>
-        </ErrorBoundary>
-      </div>
+          </SystemStatusTabPanel>
 
-      <div className="grid gap-6">
-        <ErrorBoundary>
-          <Suspense fallback={<Skeleton className="h-[220px] w-full rounded-xl bg-muted/20" />}>
+          <SystemStatusTabPanel
+            value="runtime"
+            fallbackClassName="h-[220px]"
+            active={activeSection === 'runtime'}
+          >
             <ContainerAppsPanel />
-          </Suspense>
-        </ErrorBoundary>
+          </SystemStatusTabPanel>
 
-        <ErrorBoundary>
-          <Suspense fallback={<Skeleton className="h-[260px] w-full rounded-xl bg-muted/20" />}>
+          <SystemStatusTabPanel
+            value="logs"
+            fallbackClassName="h-[260px]"
+            active={activeSection === 'logs'}
+          >
             <JobLogStreamPanel jobs={jobConsoleStreamJobs} />
-          </Suspense>
-        </ErrorBoundary>
+          </SystemStatusTabPanel>
+        </Tabs>
       </div>
       <JobStatusDebugOverlay />
     </div>
