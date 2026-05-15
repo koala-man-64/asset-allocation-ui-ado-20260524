@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch, type FieldPath } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CopyPlus, ExternalLink, RefreshCw, Save } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -34,6 +34,7 @@ import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
 import { regimePolicyApi } from '@/services/regimePolicyApi';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyApi } from '@/services/strategyApi';
+import { strategyKeys } from '@/services/queryKeyFactories';
 import { universeApi } from '@/services/universeApi';
 import type {
   ExitRuleSetSummary,
@@ -43,12 +44,14 @@ import type {
   RiskPolicyConfigSummary,
   StrategyDetail,
   StrategyComponentRefs,
+  StrategySummary,
   UniverseConfigSummary
 } from '@/types/strategy';
 import {
   buildEmptyStrategy,
   buildStrategyDraft,
   normalizeStrategyComponentRefs,
+  normalizeStrategyDetail,
   type StrategyEditorMode
 } from '@/features/strategies/lib/strategyDraft';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
@@ -80,6 +83,28 @@ const SECTION_LABELS: Record<(typeof SECTION_IDS)[number], string> = {
   execution: 'Execution Shape'
 };
 
+const PROGRAMMATIC_FORM_FIELDS = [
+  'type',
+  'config.componentRefs',
+  'config.universeConfigName',
+  'config.universeConfigVersion',
+  'config.rankingSchemaName',
+  'config.rankingSchemaVersion',
+  'config.regimePolicyConfigName',
+  'config.regimePolicyConfigVersion',
+  'config.riskPolicyName',
+  'config.riskPolicyVersion',
+  'config.exitRuleSetName',
+  'config.exitRuleSetVersion',
+  'config.rebalance',
+  'config.rebalancePolicy',
+  'config.longOnly',
+  'config.regimePolicy',
+  'config.riskPolicy',
+  'config.strategyRiskPolicy',
+  'config.exits'
+] as const satisfies readonly FieldPath<StrategyDetail>[];
+
 function getEditorTitle(mode: StrategyEditorMode): string {
   if (mode === 'create') {
     return 'New Strategy';
@@ -90,7 +115,10 @@ function getEditorTitle(mode: StrategyEditorMode): string {
   return 'Edit Strategy';
 }
 
-function getEditorDescription(mode: StrategyEditorMode, sourceStrategyName?: string | null): string {
+function getEditorDescription(
+  mode: StrategyEditorMode,
+  sourceStrategyName?: string | null
+): string {
   if (mode === 'create') {
     return 'Author a new strategy record by pinning reusable configuration revisions.';
   }
@@ -111,7 +139,10 @@ function formatVersion(version?: number | null): string {
   return typeof version === 'number' && Number.isFinite(version) ? `v${version}` : 'Unpinned';
 }
 
-function getPinnedRef(refs: StrategyComponentRefs | null | undefined, key: keyof StrategyComponentRefs) {
+function getPinnedRef(
+  refs: StrategyComponentRefs | null | undefined,
+  key: keyof StrategyComponentRefs
+) {
   return refs?.[key] || null;
 }
 
@@ -139,8 +170,15 @@ function VersionPinSelector({
   onRepinLatest: () => void;
 }) {
   const latestVersion = getLatestVersion(items, selectedName);
-  const stale = Boolean(selectedName && selectedVersion && latestVersion && selectedVersion < latestVersion);
+  const stale = Boolean(
+    selectedName && selectedVersion && latestVersion && selectedVersion < latestVersion
+  );
   const errorMessage = formatSystemStatusText(error);
+  const controlId = `strategy-pin-${tab}`;
+  const [hasUserOpenedSelect, setHasUserOpenedSelect] = useState(false);
+  const selectedItemAvailable = Boolean(
+    selectedName && items.some((item) => item.name === selectedName)
+  );
 
   return (
     <div className="rounded-[1.4rem] border border-mcm-walnut/25 bg-mcm-cream/65 p-4">
@@ -158,7 +196,7 @@ function VersionPinSelector({
           </p>
         </div>
         <Button asChild type="button" variant="ghost" size="sm">
-          <Link to={`/strategy-configurations?tab=${tab}`}>
+          <Link to={`/strategy-configurations?tab=${tab}`} aria-label={`Open ${label} library`}>
             <ExternalLink className="h-4 w-4" />
             Open Library
           </Link>
@@ -173,17 +211,35 @@ function VersionPinSelector({
 
       <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_140px_auto] md:items-end">
         <div className="grid gap-2">
-          <Label>{label} Name</Label>
+          <Label htmlFor={`${controlId}-name`}>{label} Name</Label>
           <Select
             value={selectedName || NO_SELECTION}
             disabled={isLoading || Boolean(errorMessage)}
-            onValueChange={(value) => onNameChange(value === NO_SELECTION ? undefined : value)}
+            onOpenChange={(open) => {
+              if (open) {
+                setHasUserOpenedSelect(true);
+              }
+            }}
+            onValueChange={(value) => {
+              const isEmptySelection = value === NO_SELECTION || value === '';
+              if (isEmptySelection && selectedName && !hasUserOpenedSelect) {
+                return;
+              }
+              onNameChange(isEmptySelection ? undefined : value);
+            }}
           >
-            <SelectTrigger>
-              <SelectValue placeholder={isLoading ? 'Loading configs...' : `Select ${label.toLowerCase()}`} />
+            <SelectTrigger id={`${controlId}-name`} aria-label={`${label} name`}>
+              <SelectValue
+                placeholder={isLoading ? 'Loading configs...' : `Select ${label.toLowerCase()}`}
+              />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={NO_SELECTION}>No {label.toLowerCase()}</SelectItem>
+              {selectedName && !selectedItemAvailable ? (
+                <SelectItem value={selectedName}>
+                  {selectedName} {selectedVersion ? `v${selectedVersion}` : ''}
+                </SelectItem>
+              ) : null}
               {items.map((item) => (
                 <SelectItem key={item.name} value={item.name}>
                   {item.name} v{item.version}
@@ -194,12 +250,14 @@ function VersionPinSelector({
         </div>
 
         <div className="grid gap-2">
-          <Label>{label} Version</Label>
+          <Label htmlFor={`${controlId}-version`}>{label} Version</Label>
           <Input
+            id={`${controlId}-version`}
             type="number"
             min={1}
             value={selectedVersion ?? ''}
             disabled={!selectedName}
+            aria-label={`${label} version`}
             onChange={(event) => {
               const parsed = Number(event.target.value);
               onVersionChange(Number.isFinite(parsed) && parsed > 0 ? parsed : undefined);
@@ -211,6 +269,7 @@ function VersionPinSelector({
           type="button"
           variant={stale ? 'secondary' : 'outline'}
           disabled={!selectedName || !latestVersion || selectedVersion === latestVersion}
+          aria-label={`Repin ${label} to latest available revision`}
           onClick={onRepinLatest}
         >
           <RefreshCw className="h-4 w-4" />
@@ -232,6 +291,9 @@ export function StrategyEditorWorkspace({
 }: StrategyEditorWorkspaceProps) {
   const queryClient = useQueryClient();
   const [isDiscardDialogOpen, setIsDiscardDialogOpen] = useState(false);
+  const [loadedDraft, setLoadedDraft] = useState<StrategyDetail>(() => buildEmptyStrategy());
+  const [hasUserOpenedTypeSelect, setHasUserOpenedTypeSelect] = useState(false);
+  const [hasUserOpenedRebalanceSelect, setHasUserOpenedRebalanceSelect] = useState(false);
   const baselineRef = useRef<StrategyDetail>(buildEmptyStrategy());
 
   const rankingSchemasQuery = useQuery({
@@ -260,16 +322,20 @@ export function StrategyEditorWorkspace({
   });
 
   const {
+    control,
     formState: { errors, isDirty },
     getValues,
     handleSubmit,
     register,
     reset,
-    setValue,
-    watch
+    setValue
   } = useForm<StrategyDetail>({
     defaultValues: buildEmptyStrategy()
   });
+
+  useEffect(() => {
+    PROGRAMMATIC_FORM_FIELDS.forEach((field) => register(field));
+  }, [register]);
 
   useEffect(() => {
     if (mode !== 'create' && !strategy) {
@@ -277,32 +343,56 @@ export function StrategyEditorWorkspace({
     }
     const nextDraft = buildStrategyDraft(mode, strategy);
     baselineRef.current = nextDraft;
+    setLoadedDraft(nextDraft);
     reset(nextDraft);
   }, [mode, reset, strategy]);
 
   const saveMutation = useMutation({
     mutationFn: (payload: StrategyDetail) => strategyApi.saveStrategy(payload),
     onSuccess: async (_, savedStrategy) => {
-      queryClient.setQueryData(['strategies', 'detail', savedStrategy.name], savedStrategy);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['strategies'] }),
-        queryClient.invalidateQueries({ queryKey: ['strategies', 'detail', savedStrategy.name] })
-      ]);
+      const normalizedSavedStrategy = normalizeStrategyDetail(savedStrategy);
+      queryClient.setQueryData(strategyKeys.detail(savedStrategy.name), normalizedSavedStrategy);
+      queryClient.setQueryData<StrategySummary[]>(strategyKeys.all(), (current) =>
+        current?.map((strategy) =>
+          strategy.name === savedStrategy.name
+            ? {
+                ...strategy,
+                description: normalizedSavedStrategy.description,
+                type: normalizedSavedStrategy.type,
+                updated_at: normalizedSavedStrategy.updated_at
+              }
+            : strategy
+        )
+      );
+      void queryClient.invalidateQueries({ queryKey: strategyKeys.all(), exact: true });
       toast.success(`Strategy ${mode === 'edit' ? 'updated' : 'saved'} in Postgres`);
-      baselineRef.current = savedStrategy;
-      reset(savedStrategy);
-      onSaved(savedStrategy);
+      baselineRef.current = normalizedSavedStrategy;
+      setLoadedDraft(normalizedSavedStrategy);
+      reset(normalizedSavedStrategy);
+      onSaved(normalizedSavedStrategy);
     },
     onError: (error) => {
       toast.error(`Failed to save strategy: ${formatSystemStatusText(error)}`);
     }
   });
 
-  const watchedType = watch('type');
-  const watchedRebalance = watch('config.rebalance');
-  const watchedComponentRefs = watch('config.componentRefs');
-  const watchedLongOnly = watch('config.longOnly');
-  const draftName = watch('name');
+  const watchedDraft = useWatch({ control }) as StrategyDetail;
+  const watchedConfig = loadedDraft.config;
+  const watchedType = loadedDraft.type;
+  const watchedRebalance = watchedConfig.rebalance;
+  const watchedComponentRefs = watchedConfig.componentRefs;
+  const watchedLongOnly = watchedConfig.longOnly;
+  const draftName = watchedDraft.name ?? loadedDraft.name;
+
+  const updateLoadedConfig = (updates: Partial<StrategyDetail['config']>) => {
+    setLoadedDraft((current) => ({
+      ...current,
+      config: {
+        ...current.config,
+        ...updates
+      }
+    }));
+  };
 
   const watchedUniverseRef = getPinnedRef(watchedComponentRefs, 'universe');
   const watchedRankingRef = getPinnedRef(watchedComponentRefs, 'ranking');
@@ -310,18 +400,18 @@ export function StrategyEditorWorkspace({
   const watchedRegimeRef = getPinnedRef(watchedComponentRefs, 'regimePolicy');
   const watchedRiskRef = getPinnedRef(watchedComponentRefs, 'riskPolicy');
   const watchedExitRef = getPinnedRef(watchedComponentRefs, 'exitPolicy');
-  const watchedUniverseName = watchedUniverseRef?.name ?? watch('config.universeConfigName');
-  const watchedUniverseVersion = watchedUniverseRef?.version ?? watch('config.universeConfigVersion');
-  const watchedRankingName = watchedRankingRef?.name ?? watch('config.rankingSchemaName');
-  const watchedRankingVersion = watchedRankingRef?.version ?? watch('config.rankingSchemaVersion');
+  const watchedUniverseName = watchedUniverseRef?.name ?? watchedConfig.universeConfigName;
+  const watchedUniverseVersion = watchedUniverseRef?.version ?? watchedConfig.universeConfigVersion;
+  const watchedRankingName = watchedRankingRef?.name ?? watchedConfig.rankingSchemaName;
+  const watchedRankingVersion = watchedRankingRef?.version ?? watchedConfig.rankingSchemaVersion;
   const watchedRebalanceName = watchedRebalanceRef?.name ?? null;
   const watchedRebalanceVersion = watchedRebalanceRef?.version ?? null;
-  const watchedRegimeName = watchedRegimeRef?.name ?? watch('config.regimePolicyConfigName');
-  const watchedRegimeVersion = watchedRegimeRef?.version ?? watch('config.regimePolicyConfigVersion');
-  const watchedRiskName = watchedRiskRef?.name ?? watch('config.riskPolicyName');
-  const watchedRiskVersion = watchedRiskRef?.version ?? watch('config.riskPolicyVersion');
-  const watchedExitName = watchedExitRef?.name ?? watch('config.exitRuleSetName');
-  const watchedExitVersion = watchedExitRef?.version ?? watch('config.exitRuleSetVersion');
+  const watchedRegimeName = watchedRegimeRef?.name ?? watchedConfig.regimePolicyConfigName;
+  const watchedRegimeVersion = watchedRegimeRef?.version ?? watchedConfig.regimePolicyConfigVersion;
+  const watchedRiskName = watchedRiskRef?.name ?? watchedConfig.riskPolicyName;
+  const watchedRiskVersion = watchedRiskRef?.version ?? watchedConfig.riskPolicyVersion;
+  const watchedExitName = watchedExitRef?.name ?? watchedConfig.exitRuleSetName;
+  const watchedExitVersion = watchedExitRef?.version ?? watchedConfig.exitRuleSetVersion;
 
   const headerBadge = useMemo(() => {
     if (mode === 'create') {
@@ -339,14 +429,12 @@ export function StrategyEditorWorkspace({
     version: number | null | undefined
   ) => {
     const currentRefs = getValues('config.componentRefs') || {};
-    setValue(
-      'config.componentRefs',
-      {
-        ...currentRefs,
-        [key]: name && version ? { name, version } : undefined
-      },
-      { shouldDirty: true, shouldTouch: true }
-    );
+    const nextRefs = {
+      ...currentRefs,
+      [key]: name && version ? { name, version } : undefined
+    };
+    setValue('config.componentRefs', nextRefs, { shouldDirty: true, shouldTouch: true });
+    updateLoadedConfig({ componentRefs: nextRefs });
   };
 
   const setUniversePin = (name: string | undefined) => {
@@ -357,6 +445,10 @@ export function StrategyEditorWorkspace({
       shouldDirty: true,
       shouldTouch: true
     });
+    updateLoadedConfig({
+      universeConfigName: name,
+      universeConfigVersion: version ?? undefined
+    });
   };
 
   const setRankingPin = (name: string | undefined) => {
@@ -366,6 +458,10 @@ export function StrategyEditorWorkspace({
     setValue('config.rankingSchemaVersion', version ?? undefined, {
       shouldDirty: true,
       shouldTouch: true
+    });
+    updateLoadedConfig({
+      rankingSchemaName: name,
+      rankingSchemaVersion: version ?? undefined
     });
   };
 
@@ -378,6 +474,11 @@ export function StrategyEditorWorkspace({
       shouldTouch: true
     });
     setValue('config.regimePolicy', undefined, { shouldDirty: true, shouldTouch: true });
+    updateLoadedConfig({
+      regimePolicyConfigName: name,
+      regimePolicyConfigVersion: version ?? undefined,
+      regimePolicy: undefined
+    });
   };
 
   const setRiskPin = (name: string | undefined) => {
@@ -390,6 +491,12 @@ export function StrategyEditorWorkspace({
     });
     setValue('config.riskPolicy', undefined, { shouldDirty: true, shouldTouch: true });
     setValue('config.strategyRiskPolicy', undefined, { shouldDirty: true, shouldTouch: true });
+    updateLoadedConfig({
+      riskPolicyName: name,
+      riskPolicyVersion: version ?? undefined,
+      riskPolicy: undefined,
+      strategyRiskPolicy: undefined
+    });
   };
 
   const setExitPin = (name: string | undefined) => {
@@ -401,12 +508,18 @@ export function StrategyEditorWorkspace({
       shouldTouch: true
     });
     setValue('config.exits', [], { shouldDirty: true, shouldTouch: true });
+    updateLoadedConfig({
+      exitRuleSetName: name,
+      exitRuleSetVersion: version ?? undefined,
+      exits: []
+    });
   };
 
   const setRebalancePin = (name: string | undefined) => {
     const version = getLatestVersion(rebalancePoliciesQuery.data, name);
     setComponentRef('rebalance', name, version);
     setValue('config.rebalancePolicy', undefined, { shouldDirty: true, shouldTouch: true });
+    updateLoadedConfig({ rebalancePolicy: undefined });
   };
 
   const onSubmit = (data: StrategyDetail) => {
@@ -417,6 +530,7 @@ export function StrategyEditorWorkspace({
   };
 
   const discardChanges = () => {
+    setLoadedDraft(baselineRef.current);
     reset(baselineRef.current);
   };
 
@@ -504,7 +618,8 @@ export function StrategyEditorWorkspace({
                 <div>
                   <h3 className="font-display text-lg text-foreground">Metadata</h3>
                   <p className="text-sm text-muted-foreground">
-                    Desk naming and strategy identity are independent from reusable library revisions.
+                    Desk naming and strategy identity are independent from reusable library
+                    revisions.
                   </p>
                 </div>
 
@@ -530,9 +645,21 @@ export function StrategyEditorWorkspace({
                     <Label htmlFor="type">Strategy Type</Label>
                     <Select
                       value={watchedType}
-                      onValueChange={(value) =>
-                        setValue('type', value, { shouldDirty: true, shouldTouch: true })
-                      }
+                      onOpenChange={(open) => {
+                        if (open) {
+                          setHasUserOpenedTypeSelect(true);
+                        }
+                      }}
+                      onValueChange={(value) => {
+                        if (!value && watchedType && !hasUserOpenedTypeSelect) {
+                          return;
+                        }
+                        setValue('type', value, { shouldDirty: true, shouldTouch: true });
+                        setLoadedDraft((current) => ({
+                          ...current,
+                          type: value as StrategyDetail['type']
+                        }));
+                      }}
                     >
                       <SelectTrigger id="type">
                         <SelectValue placeholder="Select type" />
@@ -563,7 +690,8 @@ export function StrategyEditorWorkspace({
                   <div>
                     <h3 className="font-display text-lg text-foreground">Pinned Assembly</h3>
                     <p className="text-sm text-muted-foreground">
-                      Each selector stores a config name plus exact revision. Repinning and saving creates a new strategy revision.
+                      Each selector stores a config name plus exact revision. Repinning and saving
+                      creates a new strategy revision.
                     </p>
                   </div>
                   <Badge variant="outline">Control-plane resolved snapshots</Badge>
@@ -585,15 +713,20 @@ export function StrategyEditorWorkspace({
                         shouldDirty: true,
                         shouldTouch: true
                       });
+                      updateLoadedConfig({ universeConfigVersion: version });
                     }}
                     onRepinLatest={() => {
-                      const version = getLatestVersion(universeConfigsQuery.data, watchedUniverseName);
+                      const version = getLatestVersion(
+                        universeConfigsQuery.data,
+                        watchedUniverseName
+                      );
                       if (version) {
                         setComponentRef('universe', watchedUniverseName || undefined, version);
                         setValue('config.universeConfigVersion', version, {
                           shouldDirty: true,
                           shouldTouch: true
                         });
+                        updateLoadedConfig({ universeConfigVersion: version });
                       }
                     }}
                   />
@@ -613,15 +746,20 @@ export function StrategyEditorWorkspace({
                         shouldDirty: true,
                         shouldTouch: true
                       });
+                      updateLoadedConfig({ rankingSchemaVersion: version });
                     }}
                     onRepinLatest={() => {
-                      const version = getLatestVersion(rankingSchemasQuery.data, watchedRankingName);
+                      const version = getLatestVersion(
+                        rankingSchemasQuery.data,
+                        watchedRankingName
+                      );
                       if (version) {
                         setComponentRef('ranking', watchedRankingName || undefined, version);
                         setValue('config.rankingSchemaVersion', version, {
                           shouldDirty: true,
                           shouldTouch: true
                         });
+                        updateLoadedConfig({ rankingSchemaVersion: version });
                       }
                     }}
                   />
@@ -641,6 +779,7 @@ export function StrategyEditorWorkspace({
                         shouldDirty: true,
                         shouldTouch: true
                       });
+                      updateLoadedConfig({ regimePolicyConfigVersion: version });
                     }}
                     onRepinLatest={() => {
                       const version = getLatestVersion(regimePoliciesQuery.data, watchedRegimeName);
@@ -650,6 +789,7 @@ export function StrategyEditorWorkspace({
                           shouldDirty: true,
                           shouldTouch: true
                         });
+                        updateLoadedConfig({ regimePolicyConfigVersion: version });
                       }
                     }}
                   />
@@ -667,7 +807,10 @@ export function StrategyEditorWorkspace({
                       setComponentRef('rebalance', watchedRebalanceName || undefined, version);
                     }}
                     onRepinLatest={() => {
-                      const version = getLatestVersion(rebalancePoliciesQuery.data, watchedRebalanceName);
+                      const version = getLatestVersion(
+                        rebalancePoliciesQuery.data,
+                        watchedRebalanceName
+                      );
                       if (version) {
                         setComponentRef('rebalance', watchedRebalanceName || undefined, version);
                       }
@@ -689,6 +832,7 @@ export function StrategyEditorWorkspace({
                         shouldDirty: true,
                         shouldTouch: true
                       });
+                      updateLoadedConfig({ riskPolicyVersion: version });
                     }}
                     onRepinLatest={() => {
                       const version = getLatestVersion(riskPoliciesQuery.data, watchedRiskName);
@@ -698,6 +842,7 @@ export function StrategyEditorWorkspace({
                           shouldDirty: true,
                           shouldTouch: true
                         });
+                        updateLoadedConfig({ riskPolicyVersion: version });
                       }
                     }}
                   />
@@ -718,6 +863,7 @@ export function StrategyEditorWorkspace({
                           shouldDirty: true,
                           shouldTouch: true
                         });
+                        updateLoadedConfig({ exitRuleSetVersion: version });
                       }}
                       onRepinLatest={() => {
                         const version = getLatestVersion(exitRuleSetsQuery.data, watchedExitName);
@@ -727,6 +873,7 @@ export function StrategyEditorWorkspace({
                             shouldDirty: true,
                             shouldTouch: true
                           });
+                          updateLoadedConfig({ exitRuleSetVersion: version });
                         }
                       }}
                     />
@@ -741,7 +888,8 @@ export function StrategyEditorWorkspace({
                 <div>
                   <h3 className="font-display text-lg text-foreground">Execution Shape</h3>
                   <p className="text-sm text-muted-foreground">
-                    These strategy-local fields remain on the strategy revision. Library configs carry selection, risk, regime, and exit behavior.
+                    These strategy-local fields remain on the strategy revision. Library configs
+                    carry selection, risk, regime, and exit behavior.
                   </p>
                 </div>
 
@@ -750,12 +898,23 @@ export function StrategyEditorWorkspace({
                     <Label htmlFor="rebalance">Rebalance Frequency</Label>
                     <Select
                       value={watchedRebalance}
-                      onValueChange={(value) =>
+                      onOpenChange={(open) => {
+                        if (open) {
+                          setHasUserOpenedRebalanceSelect(true);
+                        }
+                      }}
+                      onValueChange={(value) => {
+                        if (!value && watchedRebalance && !hasUserOpenedRebalanceSelect) {
+                          return;
+                        }
                         setValue('config.rebalance', value, {
                           shouldDirty: true,
                           shouldTouch: true
-                        })
-                      }
+                        });
+                        updateLoadedConfig({
+                          rebalance: value as StrategyDetail['config']['rebalance']
+                        });
+                      }}
                     >
                       <SelectTrigger id="rebalance">
                         <SelectValue placeholder="Select frequency" />
@@ -771,15 +930,30 @@ export function StrategyEditorWorkspace({
 
                   <div className="grid gap-2">
                     <Label htmlFor="top-n">Top N</Label>
-                    <Input id="top-n" type="number" min={1} {...register('config.topN', { valueAsNumber: true })} />
+                    <Input
+                      id="top-n"
+                      type="number"
+                      min={1}
+                      {...register('config.topN', { valueAsNumber: true })}
+                    />
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="lookback">Lookback Bars</Label>
-                    <Input id="lookback" type="number" min={1} {...register('config.lookbackWindow', { valueAsNumber: true })} />
+                    <Input
+                      id="lookback"
+                      type="number"
+                      min={1}
+                      {...register('config.lookbackWindow', { valueAsNumber: true })}
+                    />
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="holding">Holding Bars</Label>
-                    <Input id="holding" type="number" min={1} {...register('config.holdingPeriod', { valueAsNumber: true })} />
+                    <Input
+                      id="holding"
+                      type="number"
+                      min={1}
+                      {...register('config.holdingPeriod', { valueAsNumber: true })}
+                    />
                   </div>
                 </div>
 
@@ -797,21 +971,26 @@ export function StrategyEditorWorkspace({
                       <Switch
                         aria-label="Toggle long only strategy"
                         checked={Boolean(watchedLongOnly)}
-                        onCheckedChange={(checked) =>
+                        onCheckedChange={(checked) => {
                           setValue('config.longOnly', Boolean(checked), {
                             shouldDirty: true,
                             shouldTouch: true
-                          })
-                        }
+                          });
+                          updateLoadedConfig({ longOnly: Boolean(checked) });
+                        }}
                       />
                     </div>
                   </div>
                 </div>
 
                 <div className="rounded-[1.5rem] border border-border/60 bg-background p-4 text-sm text-muted-foreground">
-                  Current resolved snapshot fields: regime {currentConfig.regimePolicy ? 'present' : 'absent'}, risk{' '}
-                  {currentConfig.strategyRiskPolicy || currentConfig.riskPolicy ? 'present' : 'absent'}, exits{' '}
-                  {currentConfig.exits?.length || 0}. The control plane refreshes these from the pinned revisions on save.
+                  Current resolved snapshot fields: regime{' '}
+                  {currentConfig.regimePolicy ? 'present' : 'absent'}, risk{' '}
+                  {currentConfig.strategyRiskPolicy || currentConfig.riskPolicy
+                    ? 'present'
+                    : 'absent'}
+                  , exits {currentConfig.exits?.length || 0}. The control plane refreshes these from
+                  the pinned revisions on save.
                 </div>
               </section>
             </div>
@@ -819,11 +998,18 @@ export function StrategyEditorWorkspace({
             <div className="border-t border-border/40 bg-mcm-paper/95 px-5 py-4">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div className="text-sm text-muted-foreground">
-                  {isDirty ? 'Draft has unsaved changes.' : 'Draft matches the last loaded baseline.'}
+                  {isDirty
+                    ? 'Draft has unsaved changes.'
+                    : 'Draft matches the last loaded baseline.'}
                 </div>
 
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  <Button type="button" variant="outline" onClick={requestCancel} disabled={saveMutation.isPending}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={requestCancel}
+                    disabled={saveMutation.isPending}
+                  >
                     Cancel
                   </Button>
                   <Button
@@ -836,7 +1022,11 @@ export function StrategyEditorWorkspace({
                   </Button>
                   <Button type="submit" disabled={saveMutation.isPending}>
                     <Save className="h-4 w-4" />
-                    {saveMutation.isPending ? 'Saving...' : mode === 'edit' ? 'Save Strategy Revision' : 'Save New Strategy'}
+                    {saveMutation.isPending
+                      ? 'Saving...'
+                      : mode === 'edit'
+                        ? 'Save Strategy Revision'
+                        : 'Save New Strategy'}
                   </Button>
                 </div>
               </div>
@@ -848,9 +1038,12 @@ export function StrategyEditorWorkspace({
       <AlertDialog open={isDiscardDialogOpen} onOpenChange={setIsDiscardDialogOpen}>
         <AlertDialogContent className="border-2 border-mcm-walnut bg-mcm-paper">
           <AlertDialogHeader>
-            <AlertDialogTitle className="font-display text-2xl text-foreground">Discard Draft Changes</AlertDialogTitle>
+            <AlertDialogTitle className="font-display text-2xl text-foreground">
+              Discard Draft Changes
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Close the editor and abandon unsaved strategy changes. The saved strategy record stays unchanged until you explicitly save.
+              Close the editor and abandon unsaved strategy changes. The saved strategy record stays
+              unchanged until you explicitly save.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

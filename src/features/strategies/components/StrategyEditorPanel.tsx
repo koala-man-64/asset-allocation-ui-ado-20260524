@@ -112,7 +112,7 @@ function PinnedConfigCard({
       </div>
       <p className="mt-3 text-sm text-muted-foreground">{detail}</p>
       <Button asChild type="button" variant="ghost" size="sm" className="mt-3 px-0">
-        <Link to={`/strategy-configurations?tab=${tab}`}>
+        <Link to={`/strategy-configurations?tab=${tab}`} aria-label={`Open ${label} library`}>
           <ExternalLink className="h-4 w-4" />
           Open Library
         </Link>

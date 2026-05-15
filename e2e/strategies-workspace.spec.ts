@@ -29,6 +29,19 @@ test('strategies workspace owns editor, explorer, hidden legacy nav, and analyti
   await expect(page.getByText('Core Paper Portfolio').first()).toBeVisible();
   await expect(page.getByText('portfolio_ledger')).toBeVisible();
 
+  await expect(page.getByRole('link', { name: 'Open Universe library' })).toHaveAttribute(
+    'href',
+    '/strategy-configurations?tab=universe'
+  );
+  await page.getByRole('button', { name: 'Edit Pins' }).click();
+  await expect(page.getByRole('heading', { name: 'Edit Strategy' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Universe name' })).toBeEnabled();
+  await expect(page.getByRole('spinbutton', { name: 'Universe version' })).toBeEnabled();
+  await expect(
+    page.getByRole('button', { name: 'Repin Universe to latest available revision' })
+  ).toBeDisabled();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
   await page.getByRole('button', { name: 'Compare Strategies' }).click();
   await expect(page.getByText('Sharpe').first()).toBeVisible();
   await expect(page.getByText('winner quality-trend')).toBeVisible();

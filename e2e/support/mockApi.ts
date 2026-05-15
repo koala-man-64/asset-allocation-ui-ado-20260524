@@ -977,6 +977,48 @@ const rankingDetailPayload = {
   }
 };
 
+const regimePolicySummaries = [
+  {
+    name: 'observe_only_default',
+    description: 'Default observe-only regime policy',
+    version: 1,
+    updatedAt: NOW,
+    mode: 'observe_only',
+    modelName: 'default-regime'
+  }
+];
+
+const rebalancePolicySummaries = [
+  {
+    name: 'monthly_last_trading_day',
+    description: 'Monthly rebalance on the last trading day',
+    version: 1,
+    updatedAt: NOW,
+    cadence: 'monthly',
+    dayRule: 'last_trading_day',
+    anchor: 'calendar'
+  }
+];
+
+const riskPolicySummaries = [
+  {
+    name: 'balanced_long_only',
+    description: 'Balanced long-only risk envelope',
+    version: 1,
+    updatedAt: NOW
+  }
+];
+
+const exitRuleSetSummaries = [
+  {
+    name: 'rebalance_only',
+    description: 'Exit positions only through rebalance decisions',
+    version: 1,
+    updatedAt: NOW,
+    ruleCount: 0
+  }
+];
+
 const strategyComparisonPayload = {
   asOf: NOW,
   benchmarkSymbol: 'SPY',
@@ -2252,6 +2294,22 @@ async function handleApiRoute(route: Route) {
 
   if (apiPath === '/rankings/quality-momentum/detail') {
     return json(route, rankingDetailPayload);
+  }
+
+  if (apiPath === '/regime-policies') {
+    return json(route, { policies: regimePolicySummaries });
+  }
+
+  if (apiPath === '/rebalance-policies') {
+    return json(route, { policies: rebalancePolicySummaries });
+  }
+
+  if (apiPath === '/risk-policies') {
+    return json(route, { policies: riskPolicySummaries });
+  }
+
+  if (apiPath === '/exit-rule-sets') {
+    return json(route, { ruleSets: exitRuleSetSummaries });
   }
 
   if (apiPath === '/backtests') {

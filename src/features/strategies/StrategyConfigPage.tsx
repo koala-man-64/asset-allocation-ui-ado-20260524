@@ -196,6 +196,20 @@ export function StrategyConfigPage() {
   };
 
   const handleSaved = (strategy: StrategyDetail) => {
+    const normalizedStrategy = normalizeStrategyDetail(strategy);
+    queryClient.setQueryData(strategyKeys.detail(strategy.name), normalizedStrategy);
+    queryClient.setQueryData<StrategySummary[]>(strategyKeys.all(), (current) =>
+      current?.map((summary) =>
+        summary.name === strategy.name
+          ? {
+              ...summary,
+              description: normalizedStrategy.description,
+              type: normalizedStrategy.type,
+              updated_at: normalizedStrategy.updated_at
+            }
+          : summary
+      )
+    );
     setSelectedStrategyName(strategy.name);
     setEditorState(null);
   };

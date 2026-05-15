@@ -109,7 +109,12 @@ function buildStrategyDetail(name: string, overrides: Partial<Record<string, unk
     updated_at: '2026-04-15T12:00:00Z',
     output_table_name: `${name.replace(/[^a-z0-9]+/gi, '_')}_daily`,
     config: {
+      componentRefs: {
+        universe: { name: 'large-cap-quality', version: 1 },
+        ranking: { name: 'quality-momentum', version: 1 }
+      },
       universeConfigName: 'large-cap-quality',
+      universeConfigVersion: 1,
       rebalance: 'weekly',
       longOnly: true,
       topN: 25,
@@ -117,6 +122,7 @@ function buildStrategyDetail(name: string, overrides: Partial<Record<string, unk
       holdingPeriod: 30,
       costModel: 'default',
       rankingSchemaName: 'quality-momentum',
+      rankingSchemaVersion: 1,
       intrabarConflictPolicy: 'stop_first',
       regimePolicy: {
         modelName: 'default-regime',
@@ -392,7 +398,7 @@ describe('StrategyConfigPage', () => {
     expect(screen.getAllByText(/from quality-trend/i)).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
-    fireEvent.click(await screen.findByRole('button', { name: /discard draft/i }));
+    expect(await screen.findByRole('heading', { name: 'quality-trend' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /launch backtest/i }));
     expect(await screen.findByRole('heading', { name: /launch backtest/i })).toBeInTheDocument();
@@ -597,6 +603,49 @@ describe('StrategyConfigPage', () => {
 
     expect(await screen.findByText(/universe offline/i)).toBeInTheDocument();
     expect(screen.getByText(/ranking offline/i)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /universe name/i })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: /ranking name/i })).toBeDisabled();
+  });
+
+  it('exposes uniquely named pin controls for keyboard and assistive technology users', async () => {
+    (strategyApi.listStrategies as Mock).mockResolvedValue([
+      {
+        name: 'quality-trend',
+        type: 'configured',
+        description: 'quality',
+        updated_at: '2026-04-15T12:00:00Z'
+      }
+    ]);
+    (strategyApi.getStrategyDetail as Mock).mockResolvedValue(buildStrategyDetail('quality-trend'));
+
+    renderWithProviders(<StrategyConfigPage />);
+
+    expect(await screen.findByRole('heading', { name: 'quality-trend' })).toBeInTheDocument();
+    expect(await screen.findByText(/top 25 with 90-bar lookback/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /edit pins/i }));
+    expect(await screen.findByRole('heading', { name: /edit strategy/i })).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('quality-trend')).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: /universe name/i })).toBeEnabled();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('spinbutton', { name: /universe version/i })).toBeEnabled();
+    });
+    expect(screen.getByRole('link', { name: /open universe library/i })).toHaveAttribute(
+      'href',
+      '/strategy-configurations?tab=universe'
+    );
+    expect(
+      screen.getByRole('button', { name: /repin universe to latest available revision/i })
+    ).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
+    expect(
+      screen.queryByRole('heading', { name: /discard draft changes/i })
+    ).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'quality-trend' })).toBeInTheDocument();
   });
 
   it('prompts before closing a dirty editor and honors a rejected discard', async () => {
