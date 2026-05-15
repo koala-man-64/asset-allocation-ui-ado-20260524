@@ -81,7 +81,9 @@ describe('apiService cookie auth transport', () => {
   it('does not retry backend 500 responses for primary requests by default', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
-      .mockResolvedValueOnce(new Response('server bug', { status: 500, statusText: 'Server Error' }));
+      .mockResolvedValueOnce(
+        new Response('server bug', { status: 500, statusText: 'Server Error' })
+      );
 
     const { request } = await importApiService();
 
@@ -198,9 +200,7 @@ describe('apiService cookie auth transport', () => {
       controller.signal
     );
 
-    const clearCall = fetchMock.mock.calls.find(([url]) =>
-      String(url).includes('/system/jobs/')
-    );
+    const clearCall = fetchMock.mock.calls.find(([url]) => String(url).includes('/system/jobs/'));
     expect(String(clearCall?.[0])).toContain(
       '/api/system/jobs/job%2Fname%20with%20spaces/lock/clear'
     );
@@ -219,7 +219,9 @@ describe('apiService cookie auth transport', () => {
   it('serializes stock screener filters with the contract query names', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
-      .mockResolvedValueOnce(jsonResponse({ asOf: '2025-01-02', total: 0, limit: 25, offset: 0, rows: [] }));
+      .mockResolvedValueOnce(
+        jsonResponse({ asOf: '2025-01-02', total: 0, limit: 25, offset: 0, rows: [] })
+      );
 
     const { apiService } = await importApiService();
 
@@ -272,5 +274,108 @@ describe('apiService cookie auth transport', () => {
     await expect(request('/system/status-view')).resolves.toMatchObject({ ok: true });
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/healthz');
     expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/system/status-view');
+  });
+
+  it('normalizes missing pull request sync arrays from status-view responses', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'ok' })).mockResolvedValueOnce(
+      jsonResponse({
+        version: 1,
+        generatedAt: '2026-05-15T12:00:00.000Z',
+        systemHealth: {
+          overall: 'healthy',
+          dataLayers: null,
+          recentJobs: null,
+          alerts: null,
+          resources: null
+        },
+        deploymentProvenance: {
+          checkedAt: '2026-05-15T12:00:00.000Z',
+          status: 'available',
+          result: 'consistent',
+          summary: {
+            totalResources: 0,
+            consistent: 0,
+            stale: 0,
+            mismatch: 0,
+            running: 0,
+            unknown: 0,
+            unavailable: 0,
+            error: 0
+          },
+          resources: null,
+          links: null,
+          warnings: null,
+          errors: null
+        },
+        pullRequestSync: {
+          checkedAt: '2026-05-15T12:00:00.000Z',
+          status: 'available',
+          result: 'synced',
+          summary: {
+            totalPullRequests: 1,
+            drafts: 0,
+            ready: 1,
+            synced: 1,
+            targetStale: 0,
+            sourceStale: 0,
+            conflicts: 0,
+            unknown: 0,
+            unavailable: 0,
+            error: 0
+          },
+          pullRequests: [
+            {
+              repo: 'asset-allocation-ui',
+              pullRequestId: 280,
+              title: 'AB#863 Add PR sync tab',
+              status: 'active',
+              isDraft: false,
+              sourceRefName: 'refs/heads/codex/pr-sync',
+              targetRefName: 'refs/heads/main',
+              mergeStatus: 'succeeded',
+              result: 'synced',
+              workItems: null,
+              commits: [
+                {
+                  commitId: 'abcdef1234567890abcdef1234567890abcdef12',
+                  links: null,
+                  warnings: null
+                }
+              ],
+              links: null,
+              warnings: null,
+              errors: null
+            }
+          ],
+          links: null,
+          warnings: null,
+          errors: null
+        },
+        metadataSnapshot: {
+          version: 1,
+          updatedAt: null,
+          entries: {},
+          warnings: null
+        },
+        sources: {
+          systemHealth: 'live-refresh',
+          deploymentProvenance: 'live-refresh',
+          metadataSnapshot: 'persisted-snapshot'
+        }
+      })
+    );
+
+    const { apiService } = await importApiService();
+    const response = await apiService.getSystemStatusView();
+
+    expect(response.systemHealth.dataLayers).toEqual([]);
+    expect(response.deploymentProvenance.resources).toEqual([]);
+    expect(response.pullRequestSync.pullRequests[0]?.workItems).toEqual([]);
+    expect(response.pullRequestSync.pullRequests[0]?.commits[0]?.links).toEqual([]);
+    expect(response.pullRequestSync.pullRequests[0]?.commits[0]?.warnings).toEqual([]);
+    expect(response.pullRequestSync.links).toEqual([]);
+    expect(response.pullRequestSync.warnings).toEqual([]);
+    expect(response.pullRequestSync.errors).toEqual([]);
+    expect(response.sources.pullRequestSync).toBe('live-refresh');
   });
 });

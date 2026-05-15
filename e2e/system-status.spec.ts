@@ -49,6 +49,14 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
   await page.getByRole('tab', { name: 'Deployments' }).click();
   await expect(page.getByRole('heading', { name: 'Deployed Versions' })).toBeVisible();
   await expect(page.getByText('asset-allocation-ui').first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Pull Requests' }).click();
+  await expect(page.getByRole('heading', { name: 'Open Pull Requests' })).toBeVisible();
+  await expect(page.getByText('AB#178 Add system status deployment provenance')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open commit abcdef123456' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open AB#178' })).toHaveAttribute(
+    'href',
+    'https://dev.azure.com/example/_workitems/edit/178'
+  );
   await page.getByRole('tab', { name: 'Workflows' }).click();
   const operationalJobsHeading = 'Operational Workflows and Control Jobs';
   await expect(page.getByRole('heading', { name: operationalJobsHeading })).toBeVisible();

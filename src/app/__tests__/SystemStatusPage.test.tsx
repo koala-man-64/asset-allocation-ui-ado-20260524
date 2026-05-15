@@ -11,7 +11,11 @@ import { queryKeys } from '@/hooks/useDataQueries';
 import { upsertRunningJobOverride } from '@/hooks/useSystemHealthJobOverrides';
 import { DataService } from '@/services/DataService';
 import { REALTIME_STATUS_EVENT } from '@/services/realtimeBus';
-import type { DeploymentProvenanceView, SystemStatusViewResponse } from '@/services/apiService';
+import type {
+  DeploymentProvenanceView,
+  PullRequestSyncView,
+  SystemStatusViewResponse
+} from '@/services/apiService';
 import type { DataLayer } from '@/types/strategy';
 
 const {
@@ -19,7 +23,8 @@ const {
   deploymentProvenanceSpy,
   domainLayerCoverageSpy,
   jobLogStreamSpy,
-  operationalJobSpy
+  operationalJobSpy,
+  pullRequestSyncSpy
 } = vi.hoisted(() => ({
   MOCK_RUN_TIMESTAMPS: {
     latest: '2026-03-11T12:00:00.000Z',
@@ -28,7 +33,8 @@ const {
   deploymentProvenanceSpy: vi.fn(),
   domainLayerCoverageSpy: vi.fn(),
   jobLogStreamSpy: vi.fn(),
-  operationalJobSpy: vi.fn()
+  operationalJobSpy: vi.fn(),
+  pullRequestSyncSpy: vi.fn()
 }));
 
 vi.mock('@/services/DataService', () => ({
@@ -72,6 +78,13 @@ vi.mock('@/features/system-status/components/DeploymentProvenancePanel', () => (
     return (
       <div data-testid="mock-deployment-provenance-panel">Mock Deployment Provenance Panel</div>
     );
+  }
+}));
+
+vi.mock('@/features/system-status/components/PullRequestSyncPanel', () => ({
+  PullRequestSyncPanel: (props: unknown) => {
+    pullRequestSyncSpy(props);
+    return <div data-testid="mock-pull-request-sync-panel">Mock Pull Request Sync Panel</div>;
   }
 }));
 
@@ -123,6 +136,60 @@ function buildDeploymentProvenanceView(
   };
 }
 
+function buildPullRequestSyncView(
+  overrides: Partial<PullRequestSyncView> = {}
+): PullRequestSyncView {
+  const checkedAt = new Date().toISOString();
+  return {
+    checkedAt,
+    status: 'available',
+    result: 'synced',
+    summary: {
+      totalPullRequests: 1,
+      drafts: 0,
+      ready: 1,
+      synced: 1,
+      targetStale: 0,
+      sourceStale: 0,
+      conflicts: 0,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    pullRequests: [
+      {
+        repo: 'asset-allocation-ui',
+        repositoryId: 'repo-ui',
+        pullRequestId: 280,
+        title: 'AB#178 Add pull request sync visibility',
+        status: 'active',
+        isDraft: false,
+        createdByDisplayName: 'Rudy Prokes',
+        sourceRefName: 'refs/heads/codex/pr-sync',
+        targetRefName: 'refs/heads/main',
+        sourceHeadSha: 'abcdef1234567890abcdef1234567890abcdef12',
+        targetHeadSha: '1111222233334444555566667777888899990000',
+        lastMergeSourceCommit: 'abcdef1234567890abcdef1234567890abcdef12',
+        lastMergeTargetCommit: '1111222233334444555566667777888899990000',
+        lastMergeCommit: '2222333344445555666677778888999900001111',
+        mergeStatus: 'succeeded',
+        result: 'synced',
+        createdAt: checkedAt,
+        updatedAt: checkedAt,
+        workItems: [],
+        commits: [],
+        links: [],
+        warnings: [],
+        errors: []
+      }
+    ],
+    links: [],
+    warnings: [],
+    errors: [],
+    ...overrides
+  };
+}
+
 function buildSystemStatusView(
   overrides: Partial<SystemStatusViewResponse> = {}
 ): SystemStatusViewResponse {
@@ -133,9 +200,11 @@ function buildSystemStatusView(
     sources: {
       systemHealth: 'live-refresh',
       deploymentProvenance: 'live-refresh',
+      pullRequestSync: 'live-refresh',
       metadataSnapshot: 'persisted-snapshot'
     },
     deploymentProvenance: buildDeploymentProvenanceView({ checkedAt: generatedAt }),
+    pullRequestSync: buildPullRequestSyncView({ checkedAt: generatedAt }),
     metadataSnapshot: {
       version: 1,
       updatedAt: generatedAt,
@@ -369,6 +438,7 @@ describe('SystemStatusPage', () => {
     deploymentProvenanceSpy.mockClear();
     jobLogStreamSpy.mockClear();
     operationalJobSpy.mockClear();
+    pullRequestSyncSpy.mockClear();
   });
 
   const createQueryClient = () =>
@@ -402,6 +472,7 @@ describe('SystemStatusPage', () => {
     const workflowsTab = await screen.findByRole('tab', { name: 'Workflows' });
     const coverageTab = screen.getByRole('tab', { name: 'Coverage' });
     const deploymentsTab = screen.getByRole('tab', { name: 'Deployments' });
+    const pullRequestsTab = screen.getByRole('tab', { name: 'Pull Requests' });
     const runtimeTab = screen.getByRole('tab', { name: 'Runtime' });
     const logsTab = screen.getByRole('tab', { name: 'Logs' });
 
@@ -435,6 +506,12 @@ describe('SystemStatusPage', () => {
       expect(deploymentsTab).toHaveAttribute('aria-selected', 'true');
     });
     expect(await screen.findByTestId('mock-deployment-provenance-panel')).toBeVisible();
+
+    await user.click(pullRequestsTab);
+    await waitFor(() => {
+      expect(pullRequestsTab).toHaveAttribute('aria-selected', 'true');
+    });
+    expect(await screen.findByTestId('mock-pull-request-sync-panel')).toBeVisible();
 
     await user.click(runtimeTab);
     await waitFor(() => {
@@ -481,6 +558,65 @@ describe('SystemStatusPage', () => {
     });
     expect(deploymentProvenanceSpy.mock.calls.at(-1)?.[0]).toMatchObject({
       deploymentProvenance: payload.deploymentProvenance,
+      isFetching: expect.any(Boolean),
+      isRefreshing: false
+    });
+  });
+
+  it('passes pull request sync data to the pull requests panel', async () => {
+    const payload = buildSystemStatusView({
+      pullRequestSync: buildPullRequestSyncView({
+        result: 'target-stale',
+        summary: {
+          totalPullRequests: 1,
+          drafts: 0,
+          ready: 1,
+          synced: 0,
+          targetStale: 1,
+          sourceStale: 0,
+          conflicts: 0,
+          unknown: 0,
+          unavailable: 0,
+          error: 0
+        },
+        pullRequests: [
+          {
+            repo: 'asset-allocation-control-plane',
+            repositoryId: 'repo-control-plane',
+            pullRequestId: 281,
+            title: 'AB#179 Collect Azure DevOps pull request lineage',
+            status: 'active',
+            isDraft: false,
+            createdByDisplayName: 'Rudy Prokes',
+            sourceRefName: 'refs/heads/codex/pr-sync-collector',
+            targetRefName: 'refs/heads/main',
+            sourceHeadSha: 'bbbbccccddddeeeeffff00001111222233334444',
+            targetHeadSha: '9999000011112222333344445555666677778888',
+            lastMergeSourceCommit: 'bbbbccccddddeeeeffff00001111222233334444',
+            lastMergeTargetCommit: '1111222233334444555566667777888899990000',
+            lastMergeCommit: '3333444455556666777788889999000011112222',
+            mergeStatus: 'succeeded',
+            result: 'target-stale',
+            createdAt: '2026-05-15T12:00:00.000Z',
+            updatedAt: '2026-05-15T13:00:00.000Z',
+            workItems: [],
+            commits: [],
+            links: [],
+            warnings: ['Target branch moved after the last merge evaluation.'],
+            errors: []
+          }
+        ]
+      })
+    });
+    vi.mocked(DataService.getSystemStatusView).mockResolvedValue(payload);
+
+    renderWithProviders(<SystemStatusPage />);
+
+    await waitFor(() => {
+      expect(pullRequestSyncSpy).toHaveBeenCalled();
+    });
+    expect(pullRequestSyncSpy.mock.calls.at(-1)?.[0]).toMatchObject({
+      pullRequestSync: payload.pullRequestSync,
       isFetching: expect.any(Boolean),
       isRefreshing: false
     });

@@ -52,6 +52,11 @@ const DeploymentProvenancePanel = lazy(() =>
     default: m.DeploymentProvenancePanel
   }))
 );
+const PullRequestSyncPanel = lazy(() =>
+  import('@/features/system-status/components/PullRequestSyncPanel').then((m) => ({
+    default: m.PullRequestSyncPanel
+  }))
+);
 
 import {
   effectiveJobStatus,
@@ -511,6 +516,7 @@ export function SystemStatusPage() {
               <TabsTrigger value="workflows">Workflows</TabsTrigger>
               <TabsTrigger value="coverage">Coverage</TabsTrigger>
               <TabsTrigger value="deployments">Deployments</TabsTrigger>
+              <TabsTrigger value="pull-requests">Pull Requests</TabsTrigger>
               <TabsTrigger value="runtime">Runtime</TabsTrigger>
               <TabsTrigger value="logs">Logs</TabsTrigger>
             </TabsList>
@@ -558,6 +564,19 @@ export function SystemStatusPage() {
           >
             <DeploymentProvenancePanel
               deploymentProvenance={systemStatusView?.deploymentProvenance}
+              onRefresh={handleRefresh}
+              isRefreshing={isRefreshing}
+              isFetching={isFetching}
+            />
+          </SystemStatusTabPanel>
+
+          <SystemStatusTabPanel
+            value="pull-requests"
+            fallbackClassName="h-[260px]"
+            active={activeSection === 'pull-requests'}
+          >
+            <PullRequestSyncPanel
+              pullRequestSync={systemStatusView?.pullRequestSync}
               onRefresh={handleRefresh}
               isRefreshing={isRefreshing}
               isFetching={isFetching}

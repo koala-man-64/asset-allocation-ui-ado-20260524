@@ -89,6 +89,27 @@ function mockStatusView(systemHealth: SystemHealth): void {
       warnings: [],
       errors: []
     },
+    pullRequestSync: {
+      checkedAt: '2026-05-01T12:00:00Z',
+      status: 'available',
+      result: 'synced',
+      summary: {
+        totalPullRequests: 0,
+        drafts: 0,
+        ready: 0,
+        synced: 0,
+        targetStale: 0,
+        sourceStale: 0,
+        conflicts: 0,
+        unknown: 0,
+        unavailable: 0,
+        error: 0
+      },
+      pullRequests: [],
+      links: [],
+      warnings: [],
+      errors: []
+    },
     metadataSnapshot: {
       version: 1,
       updatedAt: null,
@@ -98,6 +119,7 @@ function mockStatusView(systemHealth: SystemHealth): void {
     sources: {
       systemHealth: 'cache',
       deploymentProvenance: 'live-refresh',
+      pullRequestSync: 'live-refresh',
       metadataSnapshot: 'persisted-snapshot'
     }
   });

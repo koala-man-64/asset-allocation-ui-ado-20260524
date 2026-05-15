@@ -1118,15 +1118,109 @@ export interface DeploymentProvenanceView {
   errors: string[];
 }
 
+export type PullRequestSyncViewStatus = 'available' | 'partial' | 'unavailable';
+export type PullRequestSyncStatus =
+  | 'synced'
+  | 'target-stale'
+  | 'source-stale'
+  | 'conflict'
+  | 'unknown'
+  | 'unavailable'
+  | 'error';
+export type PullRequestLifecycleStatus = 'active' | 'abandoned' | 'completed' | 'unknown';
+export type PullRequestMergeStatus =
+  | 'notSet'
+  | 'queued'
+  | 'conflicts'
+  | 'succeeded'
+  | 'rejectedByPolicy'
+  | 'failure'
+  | 'unknown';
+
+export interface PullRequestSyncLink {
+  label: string;
+  href: string;
+}
+
+export interface PullRequestWorkItemRef {
+  id: number;
+  title?: string | null;
+  workItemType?: string | null;
+  state?: string | null;
+  links: PullRequestSyncLink[];
+}
+
+export interface PullRequestCommitSummary {
+  commitId: string;
+  comment?: string | null;
+  authorName?: string | null;
+  authorEmail?: string | null;
+  authoredAt?: string | null;
+  links: PullRequestSyncLink[];
+  warnings: string[];
+}
+
+export interface PullRequestSyncRow {
+  repo: string;
+  repositoryId?: string | null;
+  pullRequestId: number;
+  title: string;
+  status: PullRequestLifecycleStatus;
+  isDraft: boolean;
+  createdByDisplayName?: string | null;
+  sourceRefName: string;
+  targetRefName: string;
+  sourceHeadSha?: string | null;
+  targetHeadSha?: string | null;
+  lastMergeSourceCommit?: string | null;
+  lastMergeTargetCommit?: string | null;
+  lastMergeCommit?: string | null;
+  mergeStatus: PullRequestMergeStatus;
+  result: PullRequestSyncStatus;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  workItems: PullRequestWorkItemRef[];
+  commits: PullRequestCommitSummary[];
+  links: PullRequestSyncLink[];
+  warnings: string[];
+  errors: string[];
+}
+
+export interface PullRequestSyncSummary {
+  totalPullRequests: number;
+  drafts: number;
+  ready: number;
+  synced: number;
+  targetStale: number;
+  sourceStale: number;
+  conflicts: number;
+  unknown: number;
+  unavailable: number;
+  error: number;
+}
+
+export interface PullRequestSyncView {
+  checkedAt: string;
+  status: PullRequestSyncViewStatus;
+  result: PullRequestSyncStatus;
+  summary: PullRequestSyncSummary;
+  pullRequests: PullRequestSyncRow[];
+  links: PullRequestSyncLink[];
+  warnings: string[];
+  errors: string[];
+}
+
 export interface SystemStatusViewResponse {
   version: number;
   generatedAt: string;
   systemHealth: SystemHealth;
   deploymentProvenance: DeploymentProvenanceView;
+  pullRequestSync: PullRequestSyncView;
   metadataSnapshot: DomainMetadataSnapshotResponse;
   sources: {
     systemHealth: 'cache' | 'live-refresh';
     deploymentProvenance: 'cache' | 'live-refresh';
+    pullRequestSync: 'cache' | 'live-refresh';
     metadataSnapshot: 'persisted-snapshot';
   };
 }
@@ -1150,6 +1244,30 @@ function emptyDeploymentProvenanceView(checkedAt: string): DeploymentProvenanceV
     links: [],
     warnings: [],
     errors: ['Deployment provenance is not present in the status-view payload.']
+  };
+}
+
+function emptyPullRequestSyncView(checkedAt: string): PullRequestSyncView {
+  return {
+    checkedAt,
+    status: 'unavailable',
+    result: 'unavailable',
+    summary: {
+      totalPullRequests: 0,
+      drafts: 0,
+      ready: 0,
+      synced: 0,
+      targetStale: 0,
+      sourceStale: 0,
+      conflicts: 0,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    pullRequests: [],
+    links: [],
+    warnings: [],
+    errors: ['Pull request sync is not present in the status-view payload.']
   };
 }
 
@@ -1260,6 +1378,8 @@ export const apiService = {
     }).then((response) => {
       const deploymentProvenance =
         response.deploymentProvenance ?? emptyDeploymentProvenanceView(response.generatedAt);
+      const pullRequestSync =
+        response.pullRequestSync ?? emptyPullRequestSyncView(response.generatedAt);
       return {
         ...response,
         systemHealth: {
@@ -1276,13 +1396,35 @@ export const apiService = {
           warnings: normalizeArrayField(deploymentProvenance.warnings, []),
           errors: normalizeArrayField(deploymentProvenance.errors, [])
         },
+        pullRequestSync: {
+          ...pullRequestSync,
+          pullRequests: normalizeArrayField(pullRequestSync.pullRequests, []).map((row) => ({
+            ...row,
+            workItems: normalizeArrayField(row.workItems, []).map((workItem) => ({
+              ...workItem,
+              links: normalizeArrayField(workItem.links, [])
+            })),
+            commits: normalizeArrayField(row.commits, []).map((commit) => ({
+              ...commit,
+              links: normalizeArrayField(commit.links, []),
+              warnings: normalizeArrayField(commit.warnings, [])
+            })),
+            links: normalizeArrayField(row.links, []),
+            warnings: normalizeArrayField(row.warnings, []),
+            errors: normalizeArrayField(row.errors, [])
+          })),
+          links: normalizeArrayField(pullRequestSync.links, []),
+          warnings: normalizeArrayField(pullRequestSync.warnings, []),
+          errors: normalizeArrayField(pullRequestSync.errors, [])
+        },
         metadataSnapshot: {
           ...response.metadataSnapshot,
           warnings: normalizeArrayField(response.metadataSnapshot.warnings, [])
         },
         sources: {
           ...response.sources,
-          deploymentProvenance: response.sources?.deploymentProvenance ?? 'live-refresh'
+          deploymentProvenance: response.sources?.deploymentProvenance ?? 'live-refresh',
+          pullRequestSync: response.sources?.pullRequestSync ?? 'live-refresh'
         }
       };
     });
@@ -1352,14 +1494,11 @@ export const apiService = {
     payload: JobLockClearRequest,
     signal?: AbortSignal
   ): Promise<JobLockClearResponse> {
-    return request<JobLockClearResponse>(
-      `/system/jobs/${encodeURIComponent(jobName)}/lock/clear`,
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        signal
-      }
-    );
+    return request<JobLockClearResponse>(`/system/jobs/${encodeURIComponent(jobName)}/lock/clear`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal
+    });
   },
 
   getContainerApps(

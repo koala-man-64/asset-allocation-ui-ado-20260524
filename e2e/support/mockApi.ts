@@ -374,9 +374,187 @@ const systemStatusViewPayload = {
     warnings: [],
     errors: []
   },
+  pullRequestSync: {
+    checkedAt: NOW,
+    status: 'partial',
+    result: 'target-stale',
+    summary: {
+      totalPullRequests: 3,
+      drafts: 1,
+      ready: 2,
+      synced: 1,
+      targetStale: 1,
+      sourceStale: 0,
+      conflicts: 0,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    pullRequests: [
+      {
+        repo: 'asset-allocation-ui',
+        repositoryId: 'repo-ui',
+        pullRequestId: 280,
+        title: 'AB#178 Add system status deployment provenance',
+        status: 'active',
+        isDraft: false,
+        createdByDisplayName: 'Rudy Prokes',
+        sourceRefName: 'refs/heads/codex/deployment-provenance',
+        targetRefName: 'refs/heads/main',
+        sourceHeadSha: 'abcdef1234567890abcdef1234567890abcdef12',
+        targetHeadSha: '1111222233334444555566667777888899990000',
+        lastMergeSourceCommit: 'abcdef1234567890abcdef1234567890abcdef12',
+        lastMergeTargetCommit: '1111222233334444555566667777888899990000',
+        lastMergeCommit: '2222333344445555666677778888999900001111',
+        mergeStatus: 'succeeded',
+        result: 'synced',
+        createdAt: NOW,
+        updatedAt: NOW,
+        workItems: [
+          {
+            id: 178,
+            title: 'Show deployment provenance in System Operations',
+            workItemType: 'User Story',
+            state: 'Active',
+            links: [
+              { label: 'Work item', href: 'https://dev.azure.com/example/_workitems/edit/178' }
+            ]
+          }
+        ],
+        commits: [
+          {
+            commitId: 'abcdef1234567890abcdef1234567890abcdef12',
+            comment: 'Add deployment provenance panel',
+            authorName: 'Rudy Prokes',
+            authorEmail: 'rdpro@example.com',
+            authoredAt: NOW,
+            links: [
+              {
+                label: 'Commit',
+                href: 'https://dev.azure.com/example/_git/asset-allocation-ui/commit/abcdef1234567890abcdef1234567890abcdef12'
+              }
+            ],
+            warnings: []
+          }
+        ],
+        links: [
+          {
+            label: 'Pull request',
+            href: 'https://dev.azure.com/example/_git/asset-allocation-ui/pullrequest/280'
+          }
+        ],
+        warnings: [],
+        errors: []
+      },
+      {
+        repo: 'asset-allocation-control-plane',
+        repositoryId: 'repo-control-plane',
+        pullRequestId: 281,
+        title: 'AB#179 Draft pull request sync collector',
+        status: 'active',
+        isDraft: true,
+        createdByDisplayName: 'Rudy Prokes',
+        sourceRefName: 'refs/heads/codex/pr-sync-collector',
+        targetRefName: 'refs/heads/main',
+        sourceHeadSha: 'bbbbccccddddeeeeffff00001111222233334444',
+        targetHeadSha: '1111222233334444555566667777888899990000',
+        lastMergeSourceCommit: 'bbbbccccddddeeeeffff00001111222233334444',
+        lastMergeTargetCommit: '1111222233334444555566667777888899990000',
+        lastMergeCommit: '3333444455556666777788889999000011112222',
+        mergeStatus: 'queued',
+        result: 'unknown',
+        createdAt: NOW,
+        updatedAt: NOW,
+        workItems: [
+          {
+            id: 179,
+            title: 'Collect Azure DevOps pull request lineage',
+            workItemType: 'Task',
+            state: 'Active',
+            links: [
+              { label: 'Work item', href: 'https://dev.azure.com/example/_workitems/edit/179' }
+            ]
+          }
+        ],
+        commits: [
+          {
+            commitId: 'bbbbccccddddeeeeffff00001111222233334444',
+            comment: 'Collect pull request commits and work items',
+            authorName: 'Rudy Prokes',
+            authorEmail: 'rdpro@example.com',
+            authoredAt: NOW,
+            links: [],
+            warnings: []
+          }
+        ],
+        links: [
+          {
+            label: 'Pull request',
+            href: 'https://dev.azure.com/example/_git/asset-allocation-control-plane/pullrequest/281'
+          }
+        ],
+        warnings: ['Pull request head or merge-basis evidence is incomplete.'],
+        errors: []
+      },
+      {
+        repo: 'asset-allocation-jobs',
+        repositoryId: 'repo-jobs',
+        pullRequestId: 282,
+        title: 'AB#180 Reconcile Bronze job release gate',
+        status: 'active',
+        isDraft: false,
+        createdByDisplayName: 'Rudy Prokes',
+        sourceRefName: 'refs/heads/codex/bronze-release-gate',
+        targetRefName: 'refs/heads/main',
+        sourceHeadSha: 'ccccddddeeeeffff000011112222333344445555',
+        targetHeadSha: '9999000011112222333344445555666677778888',
+        lastMergeSourceCommit: 'ccccddddeeeeffff000011112222333344445555',
+        lastMergeTargetCommit: '1111222233334444555566667777888899990000',
+        lastMergeCommit: '4444555566667777888899990000111122223333',
+        mergeStatus: 'succeeded',
+        result: 'target-stale',
+        createdAt: NOW,
+        updatedAt: NOW,
+        workItems: [
+          {
+            id: 180,
+            title: 'Reconcile Bronze release gate',
+            workItemType: 'Task',
+            state: 'Active',
+            links: [
+              { label: 'Work item', href: 'https://dev.azure.com/example/_workitems/edit/180' }
+            ]
+          }
+        ],
+        commits: [
+          {
+            commitId: 'ccccddddeeeeffff000011112222333344445555',
+            comment: 'Reconcile bronze release gate',
+            authorName: 'Rudy Prokes',
+            authorEmail: 'rdpro@example.com',
+            authoredAt: NOW,
+            links: [],
+            warnings: []
+          }
+        ],
+        links: [
+          {
+            label: 'Pull request',
+            href: 'https://dev.azure.com/example/_git/asset-allocation-jobs/pullrequest/282'
+          }
+        ],
+        warnings: ['Target branch moved after the last merge evaluation.'],
+        errors: []
+      }
+    ],
+    links: [],
+    warnings: [],
+    errors: []
+  },
   sources: {
     systemHealth: 'live-refresh',
     deploymentProvenance: 'live-refresh',
+    pullRequestSync: 'live-refresh',
     metadataSnapshot: 'persisted-snapshot'
   }
 };

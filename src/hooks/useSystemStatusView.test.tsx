@@ -55,6 +55,27 @@ const systemStatusView: SystemStatusViewResponse = {
     warnings: [],
     errors: []
   },
+  pullRequestSync: {
+    checkedAt: '2026-04-27T06:09:32.000Z',
+    status: 'available',
+    result: 'synced',
+    summary: {
+      totalPullRequests: 0,
+      drafts: 0,
+      ready: 0,
+      synced: 0,
+      targetStale: 0,
+      sourceStale: 0,
+      conflicts: 0,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    pullRequests: [],
+    links: [],
+    warnings: [],
+    errors: []
+  },
   metadataSnapshot: {
     version: 1,
     updatedAt: null,
@@ -64,6 +85,7 @@ const systemStatusView: SystemStatusViewResponse = {
   sources: {
     systemHealth: 'cache',
     deploymentProvenance: 'live-refresh',
+    pullRequestSync: 'live-refresh',
     metadataSnapshot: 'persisted-snapshot'
   }
 };

@@ -150,6 +150,33 @@ function buildUnavailableDeploymentProvenance(
   };
 }
 
+function buildUnavailablePullRequestSync(
+  cause: unknown
+): SystemStatusViewResponse['pullRequestSync'] {
+  const errorMessage = cause instanceof Error ? cause.message : String(cause ?? 'Unknown error');
+  return {
+    checkedAt: new Date().toISOString(),
+    status: 'unavailable',
+    result: 'unavailable',
+    summary: {
+      totalPullRequests: 0,
+      drafts: 0,
+      ready: 0,
+      synced: 0,
+      targetStale: 0,
+      sourceStale: 0,
+      conflicts: 0,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    pullRequests: [],
+    links: [],
+    warnings: [],
+    errors: [`Pull request sync is unavailable in fallback mode: ${errorMessage}`]
+  };
+}
+
 async function buildFallbackSystemStatusView(
   params: { refresh?: boolean },
   cause: unknown,
@@ -172,10 +199,12 @@ async function buildFallbackSystemStatusView(
     generatedAt: new Date().toISOString(),
     systemHealth,
     deploymentProvenance: buildUnavailableDeploymentProvenance(cause),
+    pullRequestSync: buildUnavailablePullRequestSync(cause),
     metadataSnapshot,
     sources: {
       systemHealth: params.refresh ? 'live-refresh' : 'cache',
       deploymentProvenance: 'cache',
+      pullRequestSync: 'cache',
       metadataSnapshot: 'persisted-snapshot'
     }
   };

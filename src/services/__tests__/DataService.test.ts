@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   DeploymentProvenanceView,
-  DomainMetadataSnapshotResponse
+  DomainMetadataSnapshotResponse,
+  PullRequestSyncView
 } from '@/services/apiService';
 import type { SystemHealth } from '@/types/strategy';
 
@@ -76,15 +77,39 @@ const deploymentProvenance: DeploymentProvenanceView = {
   errors: []
 };
 
+const pullRequestSync: PullRequestSyncView = {
+  checkedAt: '2026-04-30T14:02:35.000Z',
+  status: 'available',
+  result: 'synced',
+  summary: {
+    totalPullRequests: 0,
+    drafts: 0,
+    ready: 0,
+    synced: 0,
+    targetStale: 0,
+    sourceStale: 0,
+    conflicts: 0,
+    unknown: 0,
+    unavailable: 0,
+    error: 0
+  },
+  pullRequests: [],
+  links: [],
+  warnings: [],
+  errors: []
+};
+
 const systemStatusView = {
   version: 1,
   generatedAt: '2026-04-30T14:02:35.000Z',
   systemHealth,
   deploymentProvenance,
+  pullRequestSync,
   metadataSnapshot,
   sources: {
     systemHealth: 'cache',
     deploymentProvenance: 'live-refresh',
+    pullRequestSync: 'live-refresh',
     metadataSnapshot: 'persisted-snapshot'
   }
 };
