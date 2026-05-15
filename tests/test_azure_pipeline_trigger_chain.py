@@ -32,6 +32,14 @@ def test_release_is_triggered_by_ui_ci_only() -> None:
     assert MAIN_PIPELINE_TRIGGER in pipeline_resource_block(release, "uiCi")
 
 
+def test_release_build_does_not_require_environment_approval() -> None:
+    release = read("azure-pipelines/release.yml")
+
+    assert "- job: PublishUiImage" in release
+    assert "- deployment: PublishUiImage" not in release
+    assert "environment: prod-acr-release" not in release
+
+
 def test_deploy_is_triggered_by_ui_release_only() -> None:
     deploy = read("azure-pipelines/deploy-prod.yml")
 
@@ -49,6 +57,13 @@ def test_control_plane_deploy_resource_is_not_a_trigger() -> None:
 
     assert "source: asset-allocation-control-plane-deploy-prod" in control_plane
     assert "      trigger: none" in control_plane
+
+
+def test_production_deploy_remains_environment_approval_gated() -> None:
+    deploy_template = read("azure-pipelines/templates/deploy-ui-runtime.yml")
+
+    assert "- deployment: DeployUiRuntime" in deploy_template
+    assert "environment: prod-ui" in deploy_template
 
 
 def test_contracts_prerequisite_stage_precedes_dependent_workflows() -> None:

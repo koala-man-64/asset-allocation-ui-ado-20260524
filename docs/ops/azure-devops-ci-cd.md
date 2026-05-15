@@ -7,8 +7,8 @@ UI CI/CD now targets Azure Pipelines and the project-scoped Azure Artifacts feed
 - `azure-pipelines/ci.yml`: Python tests, npm-authenticated pnpm install, format, lint, typecheck, Vitest, build, and manual Playwright smoke.
 - `azure-pipelines/contracts-compat.yml`: pipeline-resource/manual contracts compatibility check.
 - `azure-pipelines/security.yml`: scheduled and PR lockfile vulnerability scan.
-- `azure-pipelines/release.yml`: gated ACR image release to `prod-acr-release`.
-- `azure-pipelines/deploy-prod.yml`: UI release-triggered production deploy, with a non-triggering latest successful control-plane deploy pipeline resource gate.
+- `azure-pipelines/release.yml`: ungated ACR image release and retained `ui-release` manifest publishing.
+- `azure-pipelines/deploy-prod.yml`: approval-gated UI production deploy, with a non-triggering latest successful control-plane deploy pipeline resource gate.
 - `azure-pipelines/rollback-prod.yml`: manual rollback through `prod-rollback`.
 - `azure-pipelines/templates/deploy-ui-runtime.yml`: reusable digest-only deploy implementation.
 
