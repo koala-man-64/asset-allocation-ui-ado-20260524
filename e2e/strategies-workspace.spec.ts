@@ -21,6 +21,8 @@ test('strategies workspace owns editor, explorer, hidden legacy nav, and analyti
 
   await expect(page.getByRole('heading', { name: 'Configuration Workspace' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Pinned Configuration Revisions' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Resolved Exit Rules' })).toBeVisible();
+  await expect(page.getByRole('img', { name: /fixed stop visual preview, 8%/i })).toBeVisible();
   await expect(page.getByText('large-cap-quality')).toBeVisible();
   await expect(page.getByText('quality-momentum')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Resolved Risk' })).toBeVisible();

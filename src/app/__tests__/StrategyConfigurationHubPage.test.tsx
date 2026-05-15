@@ -7,6 +7,7 @@ import { Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 
 import { StrategyConfigurationHubPage } from '@/features/configurations/StrategyConfigurationHubPage';
+import { exitRuleSetApi } from '@/services/exitRuleSetApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
 
 vi.mock('@/features/universes/UniverseConfigPage', () => ({
@@ -15,6 +16,15 @@ vi.mock('@/features/universes/UniverseConfigPage', () => ({
 
 vi.mock('@/features/rankings/RankingConfigPage', () => ({
   RankingConfigPage: () => <div data-testid="ranking-tab-body">Ranking configuration body</div>
+}));
+
+vi.mock('@/services/exitRuleSetApi', () => ({
+  exitRuleSetApi: {
+    listExitRuleSets: vi.fn(),
+    getExitRuleSetDetail: vi.fn(),
+    saveExitRuleSet: vi.fn(),
+    archiveExitRuleSet: vi.fn()
+  }
 }));
 
 vi.mock('@/services/rebalancePolicyApi', () => ({
@@ -98,6 +108,17 @@ function renderHub(initialEntry = '/strategy-configurations') {
 describe('StrategyConfigurationHubPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(exitRuleSetApi.listExitRuleSets).mockResolvedValue([]);
+    vi.mocked(exitRuleSetApi.getExitRuleSetDetail).mockRejectedValue(new Error('not mocked'));
+    vi.mocked(exitRuleSetApi.saveExitRuleSet).mockResolvedValue({
+      status: 'success',
+      message: 'saved',
+      version: 2
+    });
+    vi.mocked(exitRuleSetApi.archiveExitRuleSet).mockResolvedValue({
+      status: 'success',
+      message: 'archived'
+    });
     (rebalancePolicyApi.listRebalancePolicies as Mock).mockResolvedValue([
       {
         name: 'rp01_monthly_core_close',
@@ -167,6 +188,78 @@ describe('StrategyConfigurationHubPage', () => {
     expect(screen.getByRole('tab', { name: 'Ranking' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('ranking-tab-body')).toBeInTheDocument();
     expect(screen.queryByTestId('universe-tab-body')).not.toBeInTheDocument();
+  });
+
+  it('edits exit rule descriptions and preserves visual template keys in the save payload', async () => {
+    const user = userEvent.setup();
+    vi.mocked(exitRuleSetApi.listExitRuleSets).mockResolvedValue([
+      {
+        name: 'standard-exits',
+        description: 'Default exits',
+        version: 1,
+        ruleCount: 1
+      }
+    ]);
+    vi.mocked(exitRuleSetApi.getExitRuleSetDetail).mockResolvedValue({
+      ruleSet: {
+        name: 'standard-exits',
+        description: 'Default exits',
+        version: 1,
+        ruleCount: 1
+      },
+      activeRevision: {
+        name: 'standard-exits',
+        version: 1,
+        description: 'Default exits',
+        config: {
+          intrabarConflictPolicy: 'stop_first',
+          exits: [
+            {
+              id: 'stop-8',
+              type: 'stop_loss_fixed',
+              description: 'Original fixed stop desk note.',
+              visualKey: 'stop_loss_fixed',
+              scope: 'position',
+              action: 'exit_full',
+              minHoldBars: 0,
+              priceField: 'low',
+              reference: 'entry_price',
+              value: 0.08,
+              priority: 0
+            }
+          ]
+        }
+      },
+      revisions: []
+    });
+
+    renderHub('/strategy-configurations?tab=exit-rules');
+
+    const description = await screen.findByLabelText('Rule Description');
+    expect(description).toHaveValue('Original fixed stop desk note.');
+    expect(screen.getByRole('img', { name: /fixed stop visual preview, 8%/i })).toBeInTheDocument();
+
+    await user.clear(description);
+    await user.type(description, 'Updated stop-loss rationale for operator review.');
+    await user.click(screen.getByRole('button', { name: /save exit rule set/i }));
+
+    await waitFor(() => {
+      expect(exitRuleSetApi.saveExitRuleSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'standard-exits',
+          config: expect.objectContaining({
+            exits: [
+              expect.objectContaining({
+                id: 'stop-8',
+                description: 'Updated stop-loss rationale for operator review.',
+                visualKey: 'stop_loss_fixed',
+                priority: 0
+              })
+            ]
+          })
+        })
+      );
+    });
   });
 
   it('renders existing rebalance policy controls and revision metadata', async () => {

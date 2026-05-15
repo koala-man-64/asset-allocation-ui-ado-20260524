@@ -23,6 +23,19 @@ test('configuration library tabs keep rendering after visiting Universe', async 
   await expect(page.getByRole('heading', { name: 'Universe Library' })).toHaveCount(0);
 });
 
+test('exit rule editor renders persisted descriptions and inline visual previews', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/strategy-configurations?tab=exit-rules');
+
+  await expect(page.getByRole('heading', { name: 'Exit Rule Set Editor' })).toBeVisible();
+  await expect(page.getByLabel('Rule Description').first()).toHaveValue(
+    'Limit single-name downside when low price breaches the fixed stop from entry.'
+  );
+  await expect(page.getByRole('img', { name: /fixed stop visual preview, 8%/i })).toBeVisible();
+  await expect(page.getByRole('img', { name: /profit target visual preview, 15%/i })).toBeVisible();
+  await expect(page.getByRole('img', { name: /rank decay visual preview, rank 40/i })).toBeVisible();
+});
+
 test('plaintext universe generation applies an unsaved editor draft', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/strategy-configurations?tab=universe');

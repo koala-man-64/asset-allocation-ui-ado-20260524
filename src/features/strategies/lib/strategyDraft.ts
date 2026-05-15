@@ -3,6 +3,7 @@ import type {
   ExitRule,
   ExitRulePriceField,
   ExitRuleType,
+  ExitRuleVisualKey,
   IntrabarConflictPolicy,
   RegimePolicyWithVersion,
   RegimePolicyMode,
@@ -30,6 +31,39 @@ export const PRICE_FIELD_OPTIONS: Array<{ value: ExitRulePriceField; label: stri
   { value: 'low', label: 'Low' },
   { value: 'close', label: 'Close' }
 ];
+
+export const EXIT_RULE_VISUAL_OPTIONS: Array<{ value: ExitRuleVisualKey; label: string }> = [
+  { value: 'stop_loss_fixed', label: 'Fixed Stop' },
+  { value: 'take_profit_fixed', label: 'Profit Target' },
+  { value: 'trailing_stop_pct', label: 'Percent Trail' },
+  { value: 'trailing_stop_atr', label: 'ATR Trail' },
+  { value: 'time_stop', label: 'Time Window' },
+  { value: 'rank_decay', label: 'Rank Decay' }
+];
+
+const EXIT_RULE_DEFAULT_DESCRIPTIONS: Record<ExitRuleType, string> = {
+  stop_loss_fixed:
+    'Limits single-position drawdown by exiting when the selected price field breaches the fixed loss threshold from entry. Monitor stop clustering, gap risk, and whether stop-outs rise during broad market stress.',
+  take_profit_fixed:
+    'Crystallizes gains when the selected price field reaches the fixed upside target from entry. Monitor missed continuation after exits, same-bar stop/profit conflicts, and whether targets are too tight for the strategy horizon.',
+  trailing_stop_pct:
+    'Protects open gains with a percentage trail below the highest price since entry. Monitor anchor updates, late giveback before the trail catches up, and whether volatile names need a wider buffer.',
+  trailing_stop_atr:
+    'Protects open gains with a volatility-scaled trail below the high-water mark using the configured ATR feature. Monitor missing ATR inputs, volatility regime shifts, and whether the ATR multiple is consistent with expected holding period.',
+  time_stop:
+    'Releases stale capital after the configured number of bars when no price or rank exit has fired. Monitor high time-stop frequency, signal decay, and whether capital is being recycled before the original thesis can play out.',
+  rank_decay:
+    'Exits names whose current rank falls below the retained-rank cutoff. Monitor ranking refresh timing, turnover spikes near the threshold, and whether factor churn is forcing avoidable exits.'
+};
+
+const EXIT_RULE_VISUAL_LABELS: Record<ExitRuleVisualKey, string> = {
+  stop_loss_fixed: 'Fixed Stop',
+  take_profit_fixed: 'Profit Target',
+  trailing_stop_pct: 'Percent Trail',
+  trailing_stop_atr: 'ATR Trail',
+  time_stop: 'Time Window',
+  rank_decay: 'Rank Decay'
+};
 
 export const INTRABAR_OPTIONS: Array<{ value: IntrabarConflictPolicy; label: string }> = [
   { value: 'stop_first', label: 'Stop First' },
@@ -408,7 +442,7 @@ export function normalizeStrategyDetail(strategy: StrategyDetailDraftInput): Str
         : undefined,
       riskPolicy: normalizedRiskPolicy,
       strategyRiskPolicy: normalizedRiskPolicy,
-      exits: strategy.config.exits || []
+      exits: (strategy.config.exits || []).map(normalizeExitRuleMetadata)
     }
   };
 }
@@ -457,6 +491,8 @@ export function buildExitRule(
   const baseRule: ExitRule = {
     id,
     type,
+    description: getDefaultExitRuleDescription(type),
+    visualKey: type,
     scope: 'position',
     action: 'exit_full',
     minHoldBars: 0,
@@ -534,6 +570,30 @@ export function getRuleValueLabel(type: ExitRuleType): string {
   }
 
   return 'Value';
+}
+
+export function getDefaultExitRuleDescription(type: ExitRuleType): string {
+  return EXIT_RULE_DEFAULT_DESCRIPTIONS[type];
+}
+
+export function getExitRuleDescription(rule: ExitRule): string {
+  return String(rule.description || '').trim() || getDefaultExitRuleDescription(rule.type);
+}
+
+export function getExitRuleVisualKey(rule: ExitRule): ExitRuleVisualKey {
+  return rule.visualKey || rule.type;
+}
+
+export function getExitRuleVisualLabel(key: ExitRuleVisualKey): string {
+  return EXIT_RULE_VISUAL_LABELS[key];
+}
+
+export function normalizeExitRuleMetadata(rule: ExitRule): ExitRule {
+  return {
+    ...rule,
+    description: String(rule.description || ''),
+    visualKey: getExitRuleVisualKey(rule)
+  };
 }
 
 export function toOptionalNumber(value: string): number | undefined {

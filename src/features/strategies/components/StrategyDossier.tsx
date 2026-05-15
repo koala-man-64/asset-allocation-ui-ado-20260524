@@ -11,6 +11,8 @@ import { Badge } from '@/app/components/ui/badge';
 import { PageLoader } from '@/app/components/common/PageLoader';
 import type { RunRecordResponse, TradeResponse } from '@/services/backtestApi';
 import type { StrategyDetail } from '@/types/strategy';
+import { ExitRuleVisual } from '@/features/strategies/components/ExitRuleVisual';
+import { getExitRuleDescription } from '@/features/strategies/lib/strategyDraft';
 import {
   describeRegimePolicy,
   describeStrategyExecution,
@@ -234,21 +236,31 @@ export function StrategyDossier({
                     {strategy.config.exits.map((rule) => (
                       <div
                         key={rule.id}
-                        className="rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/65 p-4"
+                        className="grid gap-4 rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/65 p-4 lg:grid-cols-[minmax(0,1fr)_180px]"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <div className="font-display text-base text-foreground">{rule.id}</div>
-                            <div className="text-xs uppercase tracking-[0.16em] text-muted-foreground">
-                              {formatRuleType(rule.type)} | priority {rule.priority ?? 'auto'}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <div className="font-display text-base text-foreground">
+                                {rule.id}
+                              </div>
+                              <div className="text-xs uppercase tracking-[0.16em] text-muted-foreground">
+                                {formatRuleType(rule.type)} | priority {rule.priority ?? 'auto'}
+                              </div>
                             </div>
+                            <Badge variant="outline">Position scope</Badge>
                           </div>
-                          <Badge variant="outline">Position scope</Badge>
+                          <div className="mt-3 text-sm text-foreground">
+                            {summarizeExitRule(rule)}
+                            {rule.minHoldBars > 0
+                              ? ` | minimum hold ${rule.minHoldBars} bars`
+                              : ''}
+                          </div>
+                          <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                            {getExitRuleDescription(rule)}
+                          </p>
                         </div>
-                        <div className="mt-3 text-sm text-foreground">
-                          {summarizeExitRule(rule)}
-                          {rule.minHoldBars > 0 ? ` | minimum hold ${rule.minHoldBars} bars` : ''}
-                        </div>
+                        <ExitRuleVisual rule={rule} compact />
                       </div>
                     ))}
                   </div>

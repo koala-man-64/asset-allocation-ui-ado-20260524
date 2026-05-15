@@ -35,6 +35,8 @@ describe('strategySummary helpers', () => {
           {
             id: 'stop-8',
             type: 'stop_loss_fixed',
+            description: 'Exit on fixed downside breach.',
+            visualKey: 'stop_loss_fixed',
             scope: 'position',
             action: 'exit_full',
             minHoldBars: 0,

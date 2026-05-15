@@ -24,6 +24,7 @@ export type {
   ExitRuleReference,
   ExitRuleScope,
   ExitRuleType,
+  ExitRuleVisualKey,
   IntrabarConflictPolicy,
   RankingDirection,
   RankingFactor,

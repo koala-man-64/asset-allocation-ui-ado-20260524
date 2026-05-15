@@ -134,6 +134,8 @@ function buildStrategyDetail(name: string, overrides: Partial<Record<string, unk
         {
           id: 'stop-8',
           type: 'stop_loss_fixed',
+          description: 'Limit single-name downside when price breaches the fixed stop.',
+          visualKey: 'stop_loss_fixed',
           scope: 'position',
           action: 'exit_full',
           minHoldBars: 0,
@@ -388,6 +390,8 @@ describe('StrategyConfigPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'quality-trend' })).toBeInTheDocument();
     expect(screen.getByText(/top 25 with 90-bar lookback/i)).toBeInTheDocument();
+    expect(screen.getByText(/limit single-name downside when price breaches the fixed stop/i)).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /fixed stop visual preview, 8%/i })).toBeInTheDocument();
     expect(screen.getByText(/strategy editor panel/i)).toBeInTheDocument();
     expect(screen.getByText(/strategy explorer panel/i)).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: /trade history/i })).toBeInTheDocument();

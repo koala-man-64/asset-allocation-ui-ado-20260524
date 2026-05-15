@@ -999,7 +999,7 @@ const strategyDetails = {
         rebalance: { name: 'monthly_last_trading_day', version: 1 },
         regimePolicy: { name: 'observe_only_default', version: 1 },
         riskPolicy: { name: 'balanced_long_only', version: 1 },
-        exitPolicy: { name: 'rebalance_only', version: 1 }
+        exitPolicy: { name: 'standard-exits', version: 2 }
       },
       universeConfigName: 'large-cap-quality',
       universeConfigVersion: 1,
@@ -1023,7 +1023,32 @@ const strategyDetails = {
         notes: 'Desk risk envelope'
       },
       intrabarConflictPolicy: 'stop_first',
-      exits: []
+      exits: [
+        {
+          id: 'stop-loss-8pct',
+          type: 'stop_loss_fixed',
+          description: 'Limit single-name downside when low price breaches the fixed stop from entry.',
+          visualKey: 'stop_loss_fixed',
+          scope: 'position',
+          action: 'exit_full',
+          minHoldBars: 0,
+          priceField: 'low',
+          reference: 'entry_price',
+          value: 0.08,
+          priority: 0
+        },
+        {
+          id: 'rank-decay-40',
+          type: 'rank_decay',
+          description: 'Exit names whose current rank falls below the retained universe cutoff.',
+          visualKey: 'rank_decay',
+          scope: 'position',
+          action: 'exit_full',
+          minHoldBars: 0,
+          rankThreshold: 40,
+          priority: 1
+        }
+      ]
     }
   },
   'defensive-value': {
@@ -1189,6 +1214,13 @@ const riskPolicySummaries = [
 
 const exitRuleSetSummaries = [
   {
+    name: 'standard-exits',
+    description: 'Six-rule exit stack with operator descriptions and visual templates',
+    version: 2,
+    updatedAt: NOW,
+    ruleCount: 6
+  },
+  {
     name: 'rebalance_only',
     description: 'Exit positions only through rebalance decisions',
     version: 1,
@@ -1196,6 +1228,97 @@ const exitRuleSetSummaries = [
     ruleCount: 0
   }
 ];
+
+const exitRuleSetDetailPayload = {
+  ruleSet: exitRuleSetSummaries[0],
+  activeRevision: {
+    name: 'standard-exits',
+    version: 2,
+    description: 'Six-rule exit stack with operator descriptions and visual templates',
+    config: {
+      intrabarConflictPolicy: 'priority_order',
+      exits: [
+        {
+          id: 'stop-loss-8pct',
+          type: 'stop_loss_fixed',
+          description: 'Limit single-name downside when low price breaches the fixed stop from entry.',
+          visualKey: 'stop_loss_fixed',
+          scope: 'position',
+          action: 'exit_full',
+          minHoldBars: 0,
+          priceField: 'low',
+          reference: 'entry_price',
+          value: 0.08,
+          priority: 0
+        },
+        {
+          id: 'take-profit-15pct',
+          type: 'take_profit_fixed',
+          description: 'Crystallize gains when high price reaches the fixed profit target from entry.',
+          visualKey: 'take_profit_fixed',
+          scope: 'position',
+          action: 'exit_full',
+          minHoldBars: 0,
+          priceField: 'high',
+          reference: 'entry_price',
+          value: 0.15,
+          priority: 1
+        },
+        {
+          id: 'trail-10pct',
+          type: 'trailing_stop_pct',
+          description: 'Trail below the high-water mark to reduce late giveback after favorable movement.',
+          visualKey: 'trailing_stop_pct',
+          scope: 'position',
+          action: 'exit_full',
+          minHoldBars: 0,
+          priceField: 'low',
+          reference: 'highest_since_entry',
+          value: 0.1,
+          priority: 2
+        },
+        {
+          id: 'trail-2atr',
+          type: 'trailing_stop_atr',
+          description: 'Scale the trailing buffer with ATR so volatile names get a wider stop band.',
+          visualKey: 'trailing_stop_atr',
+          scope: 'position',
+          action: 'exit_full',
+          minHoldBars: 0,
+          priceField: 'low',
+          reference: 'highest_since_entry',
+          value: 2,
+          atrColumn: 'atr_14d',
+          priority: 3
+        },
+        {
+          id: 'time-stop-10-bars',
+          type: 'time_stop',
+          description: 'Release stale capital after ten bars when no price or rank exit has fired.',
+          visualKey: 'time_stop',
+          scope: 'position',
+          action: 'exit_full',
+          minHoldBars: 0,
+          priceField: 'close',
+          value: 10,
+          priority: 4
+        },
+        {
+          id: 'rank-decay-40',
+          type: 'rank_decay',
+          description: 'Exit names whose current rank falls below the retained universe cutoff.',
+          visualKey: 'rank_decay',
+          scope: 'position',
+          action: 'exit_full',
+          minHoldBars: 0,
+          rankThreshold: 40,
+          priority: 5
+        }
+      ]
+    }
+  },
+  revisions: []
+};
 
 const strategyComparisonPayload = {
   asOf: NOW,
@@ -2488,6 +2611,10 @@ async function handleApiRoute(route: Route) {
 
   if (apiPath === '/exit-rule-sets') {
     return json(route, { ruleSets: exitRuleSetSummaries });
+  }
+
+  if (apiPath === '/exit-rule-sets/standard-exits/detail') {
+    return json(route, exitRuleSetDetailPayload);
   }
 
   if (apiPath === '/backtests') {

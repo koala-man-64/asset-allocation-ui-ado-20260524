@@ -15,13 +15,17 @@ import {
 import { cn } from '@/app/components/ui/utils';
 import type { RunRecordResponse } from '@/services/backtestApi';
 import type { StrategyDetail, StrategyRiskPolicy, StrategySummary } from '@/types/strategy';
+import { ExitRuleVisual } from '@/features/strategies/components/ExitRuleVisual';
+import { getExitRuleDescription } from '@/features/strategies/lib/strategyDraft';
 import {
   describeRegimePolicy,
   describeStrategyExecution,
   describeStrategySelection,
+  formatRuleType,
   formatStrategyTimestamp,
   formatStrategyType,
   getStrategyComponentPin,
+  summarizeExitRule,
   summarizeExitStack
 } from '@/features/strategies/lib/strategySummary';
 
@@ -438,6 +442,47 @@ export function StrategyEditorPanel({
                   </EmptySection>
                 )}
               </div>
+            </section>
+
+            <section className="space-y-4 rounded-[2rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h4 className="font-display text-lg text-foreground">Resolved Exit Rules</h4>
+                  <p className="text-sm text-muted-foreground">
+                    Persisted descriptions and visual templates are shown with the resolved rule
+                    values.
+                  </p>
+                </div>
+                <Badge variant="secondary">{strategy.config.exits?.length || 0} rules</Badge>
+              </div>
+
+              {strategy.config.exits?.length ? (
+                <div className="grid gap-4 xl:grid-cols-2">
+                  {strategy.config.exits.map((rule) => (
+                    <div
+                      key={rule.id}
+                      className="grid gap-4 rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/65 p-4 md:grid-cols-[minmax(0,1fr)_170px]"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-display text-base text-foreground">{rule.id}</div>
+                        <div className="mt-1 text-xs uppercase tracking-[0.16em] text-muted-foreground">
+                          {formatRuleType(rule.type)} | priority {rule.priority ?? 'auto'}
+                        </div>
+                        <div className="mt-3 text-sm text-foreground">
+                          {summarizeExitRule(rule)}
+                          {rule.minHoldBars > 0 ? ` | minimum hold ${rule.minHoldBars} bars` : ''}
+                        </div>
+                        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                          {getExitRuleDescription(rule)}
+                        </p>
+                      </div>
+                      <ExitRuleVisual rule={rule} compact />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <EmptySection>No exit rules are resolved on this strategy revision.</EmptySection>
+              )}
             </section>
 
             <section className="space-y-4 rounded-[2rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-5">

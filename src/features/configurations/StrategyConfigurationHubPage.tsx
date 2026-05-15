@@ -29,18 +29,23 @@ import {
   SelectValue
 } from '@/app/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
+import { Textarea } from '@/app/components/ui/textarea';
 import { cn } from '@/app/components/ui/utils';
 import { RankingConfigPage } from '@/features/rankings/RankingConfigPage';
 import {
   buildDefaultRiskPolicy,
   buildExitRule,
   EXIT_RULE_OPTIONS,
+  EXIT_RULE_VISUAL_OPTIONS,
+  getDefaultExitRuleDescription,
+  getExitRuleVisualKey,
   getNextRuleId,
   getRuleValueLabel,
   INTRABAR_OPTIONS,
   PRICE_FIELD_OPTIONS,
   toOptionalNumber
 } from '@/features/strategies/lib/strategyDraft';
+import { ExitRuleVisual } from '@/features/strategies/components/ExitRuleVisual';
 import { UniverseConfigPage } from '@/features/universes/UniverseConfigPage';
 import { exitRuleSetApi } from '@/services/exitRuleSetApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
@@ -54,6 +59,7 @@ import type {
   ExitRuleSetDetail,
   ExitRuleSetSummary,
   ExitRuleType,
+  ExitRuleVisualKey,
   IntrabarConflictPolicy,
   RebalancePolicy,
   RebalancePolicyDetail,
@@ -2711,6 +2717,7 @@ function ExitRuleSetPanel() {
                 <div className="space-y-4">
                   {config.exits.map((rule, index) => {
                     const ruleType = rule.type;
+                    const visualKey = getExitRuleVisualKey(rule);
                     return (
                       <div
                         key={`${rule.id}-${index}`}
@@ -2788,6 +2795,48 @@ function ExitRuleSetPanel() {
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
+                          </div>
+                        </div>
+
+                        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
+                          <div className="grid gap-2">
+                            <Label htmlFor={`exit-rule-description-${index}`}>
+                              Rule Description
+                            </Label>
+                            <Textarea
+                              id={`exit-rule-description-${index}`}
+                              className="min-h-[124px] resize-y"
+                              value={
+                                rule.description ?? getDefaultExitRuleDescription(ruleType)
+                              }
+                              onChange={(event) =>
+                                updateRule(index, { ...rule, description: event.target.value })
+                              }
+                            />
+                          </div>
+                          <div className="grid gap-2">
+                            <Label htmlFor={`exit-rule-visual-${index}`}>Visual Template</Label>
+                            <Select
+                              value={visualKey}
+                              onValueChange={(value) =>
+                                updateRule(index, {
+                                  ...rule,
+                                  visualKey: value as ExitRuleVisualKey
+                                })
+                              }
+                            >
+                              <SelectTrigger id={`exit-rule-visual-${index}`}>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {EXIT_RULE_VISUAL_OPTIONS.map((option) => (
+                                  <SelectItem key={option.value} value={option.value}>
+                                    {option.label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <ExitRuleVisual rule={{ ...rule, visualKey }} />
                           </div>
                         </div>
 

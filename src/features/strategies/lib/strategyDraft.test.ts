@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type { ExitRule } from '@/types/strategy';
 import {
   buildDefaultRegimePolicy,
   buildEmptyStrategy,
   buildExitRule,
   buildStrategyDraft,
+  getExitRuleDescription,
+  getExitRuleVisualKey,
   normalizeStrategyComponentRefs,
   normalizeStrategyDetail
 } from '@/features/strategies/lib/strategyDraft';
@@ -97,8 +100,42 @@ describe('strategyDraft helpers', () => {
 
     expect(atrRule.atrColumn).toBe('atr_14d');
     expect(atrRule.reference).toBe('highest_since_entry');
+    expect(atrRule.description).toContain('volatility-scaled trail');
+    expect(atrRule.visualKey).toBe('trailing_stop_atr');
     expect(timeRule.priceField).toBe('close');
     expect(timeRule.value).toBe(40);
+    expect(timeRule.description).toContain('stale capital');
+    expect(timeRule.visualKey).toBe('time_stop');
+  });
+
+  it('normalizes missing exit display metadata for legacy payloads', () => {
+    const legacyRule = {
+      id: 'stop-8',
+      type: 'stop_loss_fixed',
+      scope: 'position',
+      action: 'exit_full',
+      minHoldBars: 0,
+      value: 0.08
+    } as unknown as ExitRule;
+
+    const strategy = normalizeStrategyDetail({
+      name: 'legacy-exits',
+      type: 'configured',
+      config: {
+        rebalance: 'weekly',
+        longOnly: true,
+        topN: 20,
+        lookbackWindow: 63,
+        holdingPeriod: 21,
+        costModel: 'default',
+        intrabarConflictPolicy: 'stop_first',
+        exits: [legacyRule]
+      }
+    });
+
+    expect(strategy.config.exits[0]?.description).toBe('');
+    expect(getExitRuleDescription(strategy.config.exits[0]!)).toContain('single-position drawdown');
+    expect(getExitRuleVisualKey(strategy.config.exits[0]!)).toBe('stop_loss_fixed');
   });
 
   it('creates an independent default regime policy snapshot', () => {
