@@ -428,6 +428,39 @@ def test_nginx_uses_oauth2_proxy_auth_request_for_api() -> None:
     assert "return 403;" in text
 
 
+def test_nginx_provider_callback_paths_bypass_edge_auth_request() -> None:
+    text = (repo_root() / "nginx.conf").read_text(encoding="utf-8")
+    marker = "location ~ ^/api/providers/(schwab|etrade)/connect/callback$ {"
+
+    assert marker in text
+    assert text.index(marker) < text.index("location /api/ {")
+
+    callback_location = nginx_location_block(text, marker)
+    assert "auth_request" not in callback_location
+    assert "proxy_set_header Authorization" not in callback_location
+    assert "proxy_pass ${API_UPSTREAM_SCHEME}://${API_UPSTREAM};" in callback_location
+    assert "proxy_set_header Host $proxy_host;" in callback_location
+    assert "proxy_set_header X-Request-ID $request_id;" in callback_location
+    assert "proxy_set_header X-Forwarded-Host $http_host;" in callback_location
+    assert (
+        "proxy_set_header X-Forwarded-Proto $client_forwarded_proto;"
+        in callback_location
+    )
+
+
+def test_nginx_access_log_redacts_query_strings() -> None:
+    text = (repo_root() / "nginx.conf").read_text(encoding="utf-8")
+    match = re.search(r"log_format access_redacted (?P<body>.*?);\n", text, re.S)
+
+    assert match
+    log_format = match.group("body")
+    assert "$request_method $uri $server_protocol" in log_format
+    assert re.search(r"\$request(?!_method)\b", log_format) is None
+    assert "$request_uri" not in log_format
+    assert "$args" not in log_format
+    assert "access_log /var/log/nginx/access.log access_redacted;" in text
+
+
 def test_nginx_oauth2_proxy_paths_allow_large_auth_headers() -> None:
     text = (repo_root() / "nginx.conf").read_text(encoding="utf-8")
 
@@ -437,6 +470,7 @@ def test_nginx_oauth2_proxy_paths_allow_large_auth_headers() -> None:
     for marker in (
         "location /oauth2/ {",
         "location = /oauth2/auth {",
+        "location ~ ^/api/providers/(schwab|etrade)/connect/callback$ {",
         "location /api/ {",
     ):
         location = nginx_location_block(text, marker)
