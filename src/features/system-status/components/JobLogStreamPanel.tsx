@@ -276,6 +276,21 @@ function jobStartEpoch(job: JobLogStreamTarget): number {
   return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
 }
 
+function compareJobsByLabel(left: JobLogStreamTarget, right: JobLogStreamTarget): number {
+  const labelComparison = left.label.localeCompare(right.label, undefined, {
+    numeric: true,
+    sensitivity: 'base'
+  });
+  if (labelComparison !== 0) {
+    return labelComparison;
+  }
+
+  return left.name.localeCompare(right.name, undefined, {
+    numeric: true,
+    sensitivity: 'base'
+  });
+}
+
 function sortJobsForDisplay(jobs: JobLogStreamTarget[]): JobLogStreamTarget[] {
   return [...jobs].sort((left, right) => {
     const rankDiff = jobDisplayRank(left) - jobDisplayRank(right);
@@ -288,19 +303,12 @@ function sortJobsForDisplay(jobs: JobLogStreamTarget[]): JobLogStreamTarget[] {
       return startDiff;
     }
 
-    const labelComparison = left.label.localeCompare(right.label, undefined, {
-      numeric: true,
-      sensitivity: 'base'
-    });
-    if (labelComparison !== 0) {
-      return labelComparison;
-    }
-
-    return left.name.localeCompare(right.name, undefined, {
-      numeric: true,
-      sensitivity: 'base'
-    });
+    return compareJobsByLabel(left, right);
   });
+}
+
+function sortJobsForSelectOptions(jobs: JobLogStreamTarget[]): JobLogStreamTarget[] {
+  return [...jobs].sort(compareJobsByLabel);
 }
 
 function normalizeLogLine(
@@ -518,6 +526,7 @@ export function JobLogStreamPanel({
   const manualSelectionRef = useRef(false);
   const monitoredJobSelectId = useId();
   const sortedJobs = useMemo(() => sortJobsForDisplay(jobs), [jobs]);
+  const selectOptionJobs = useMemo(() => sortJobsForSelectOptions(jobs), [jobs]);
   const updateSelectedJobName = useCallback(
     (jobName: string) => {
       if (!isSelectedJobControlled) {
@@ -847,7 +856,7 @@ export function JobLogStreamPanel({
                 <SelectValue placeholder="Select a job" />
               </SelectTrigger>
               <SelectContent>
-                {sortedJobs.map((job) => (
+                {selectOptionJobs.map((job) => (
                   <SelectItem key={job.name} value={job.name}>
                     {job.label}
                   </SelectItem>

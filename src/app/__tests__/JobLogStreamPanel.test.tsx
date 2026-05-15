@@ -182,8 +182,8 @@ describe('JobLogStreamPanel', () => {
 
     await user.click(screen.getByRole('combobox', { name: /monitored job/i }));
     expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
-      'Silver / finance / beta-job',
-      'Bronze / market / alpha-job'
+      'Bronze / market / alpha-job',
+      'Silver / finance / beta-job'
     ]);
     await user.click(await screen.findByRole('option', { name: 'Silver / finance / beta-job' }));
 
