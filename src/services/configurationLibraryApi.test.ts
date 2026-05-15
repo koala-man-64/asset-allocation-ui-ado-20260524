@@ -6,8 +6,12 @@ import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
 import { regimePolicyApi } from '@/services/regimePolicyApi';
 import { request } from '@/services/apiService';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
+import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
 import { universeApi } from '@/services/universeApi';
-import type { RiskPolicyConfigUpsertRequest } from '@/types/strategy';
+import type {
+  RiskPolicyConfigUpsertRequest,
+  StrategyRiskProfileUpsertRequest
+} from '@/types/strategy';
 
 vi.mock('@/services/apiService', () => ({
   request: vi.fn()
@@ -26,6 +30,7 @@ describe('configuration library APIs', () => {
       .mockResolvedValueOnce([{ name: 'ranking', version: 1 }])
       .mockResolvedValueOnce({ policies: [{ name: 'regime', version: 1 }] })
       .mockResolvedValueOnce({ policies: [{ name: 'risk', version: 2 }] })
+      .mockResolvedValueOnce([{ name: 'balanced', presetClass: 'balanced', version: 1 }])
       .mockResolvedValueOnce({ policies: [{ name: 'monthly-last', version: 1 }] })
       .mockResolvedValueOnce({ ruleSets: [{ name: 'exits', version: 3 }] });
 
@@ -39,6 +44,9 @@ describe('configuration library APIs', () => {
       { name: 'regime', version: 1 }
     ]);
     await expect(riskPolicyApi.listRiskPolicies()).resolves.toEqual([{ name: 'risk', version: 2 }]);
+    await expect(strategyRiskProfileApi.listStrategyRiskProfiles()).resolves.toEqual([
+      { name: 'balanced', presetClass: 'balanced', version: 1 }
+    ]);
     await expect(rebalancePolicyApi.listRebalancePolicies()).resolves.toEqual([
       { name: 'monthly-last', version: 1 }
     ]);
@@ -50,8 +58,11 @@ describe('configuration library APIs', () => {
     expect(mockedRequest).toHaveBeenNthCalledWith(2, '/rankings/', { signal: undefined });
     expect(mockedRequest).toHaveBeenNthCalledWith(3, '/regime-policies/', { signal: undefined });
     expect(mockedRequest).toHaveBeenNthCalledWith(4, '/risk-policies/', { signal: undefined });
-    expect(mockedRequest).toHaveBeenNthCalledWith(5, '/rebalance-policies/', { signal: undefined });
-    expect(mockedRequest).toHaveBeenNthCalledWith(6, '/exit-rule-sets/', { signal: undefined });
+    expect(mockedRequest).toHaveBeenNthCalledWith(5, '/strategy-risk-profiles/', {
+      signal: undefined
+    });
+    expect(mockedRequest).toHaveBeenNthCalledWith(6, '/rebalance-policies/', { signal: undefined });
+    expect(mockedRequest).toHaveBeenNthCalledWith(7, '/exit-rule-sets/', { signal: undefined });
   });
 
   it('uses revision-aware detail and archive endpoints', async () => {
@@ -59,6 +70,8 @@ describe('configuration library APIs', () => {
 
     await regimePolicyApi.getRegimePolicyRevision('regime/a', 4);
     await riskPolicyApi.archiveRiskPolicy('risk/a');
+    await strategyRiskProfileApi.getStrategyRiskProfileDetail('risk/profile');
+    await strategyRiskProfileApi.deleteStrategyRiskProfile('risk/profile');
     await rebalancePolicyApi.getRebalancePolicyRevision('monthly/a', 2);
     await exitRuleSetApi.getExitRuleSetDetail('exit/a');
 
@@ -69,10 +82,25 @@ describe('configuration library APIs', () => {
       method: 'DELETE',
       signal: undefined
     });
-    expect(mockedRequest).toHaveBeenNthCalledWith(3, '/rebalance-policies/monthly%2Fa/revisions/2', {
+    expect(mockedRequest).toHaveBeenNthCalledWith(
+      3,
+      '/strategy-risk-profiles/risk%2Fprofile/detail',
+      {
+        signal: undefined
+      }
+    );
+    expect(mockedRequest).toHaveBeenNthCalledWith(4, '/strategy-risk-profiles/risk%2Fprofile', {
+      method: 'DELETE',
       signal: undefined
     });
-    expect(mockedRequest).toHaveBeenNthCalledWith(4, '/exit-rule-sets/exit%2Fa/detail', {
+    expect(mockedRequest).toHaveBeenNthCalledWith(
+      5,
+      '/rebalance-policies/monthly%2Fa/revisions/2',
+      {
+        signal: undefined
+      }
+    );
+    expect(mockedRequest).toHaveBeenNthCalledWith(6, '/exit-rule-sets/exit%2Fa/detail', {
       signal: undefined
     });
   });
@@ -90,9 +118,9 @@ describe('configuration library APIs', () => {
             id: 'strategy-stop-loss',
             enabled: true,
             basis: 'strategy_nav_drawdown',
-            thresholdPct: 0.1,
+            thresholdPct: 10,
             action: 'reduce_exposure',
-            reductionPct: 0.5
+            reductionPct: 50
           },
           takeProfit: null,
           reentry: {
@@ -102,8 +130,23 @@ describe('configuration library APIs', () => {
         }
       }
     };
+    const riskProfilePayload: StrategyRiskProfileUpsertRequest = {
+      name: 'balanced-sizing',
+      description: '',
+      config: {
+        presetClass: 'balanced',
+        positionPolicy: {
+          targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
+          maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
+          maxOpenPositions: 20,
+          allowedAssetClasses: ['equity'],
+          requireOrderConfirmation: true
+        }
+      }
+    };
 
     await riskPolicyApi.saveRiskPolicy(riskPayload);
+    await strategyRiskProfileApi.saveStrategyRiskProfile(riskProfilePayload);
     await rebalancePolicyApi.saveRebalancePolicy({
       name: 'monthly-last-trading-day',
       description: '',
@@ -126,7 +169,12 @@ describe('configuration library APIs', () => {
       body: JSON.stringify(riskPayload),
       signal: undefined
     });
-    expect(mockedRequest).toHaveBeenNthCalledWith(2, '/rebalance-policies/', {
+    expect(mockedRequest).toHaveBeenNthCalledWith(2, '/strategy-risk-profiles/', {
+      method: 'POST',
+      body: JSON.stringify(riskProfilePayload),
+      signal: undefined
+    });
+    expect(mockedRequest).toHaveBeenNthCalledWith(3, '/rebalance-policies/', {
       method: 'POST',
       body: JSON.stringify({
         name: 'monthly-last-trading-day',

@@ -54,6 +54,14 @@ describe('strategyDraft helpers', () => {
       regimePolicyConfigVersion: 3,
       riskPolicyName: 'legacy-risk',
       riskPolicyVersion: 4,
+      riskProfileName: 'balanced-sizing',
+      positionPolicy: {
+        targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
+        maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
+        maxOpenPositions: 20,
+        allowedAssetClasses: ['equity'],
+        requireOrderConfirmation: true
+      },
       exitRuleSetName: 'legacy-exits',
       exitRuleSetVersion: 5,
       rebalance: 'monthly',
@@ -79,6 +87,8 @@ describe('strategyDraft helpers', () => {
     expect(config.universeConfigName).toBe('component-universe');
     expect(config.universeConfigVersion).toBe(7);
     expect(config.rankingSchemaName).toBe('legacy-ranking');
+    expect(config.riskProfileName).toBe('balanced-sizing');
+    expect(config.positionPolicy?.maxOpenPositions).toBe(20);
   });
 
   it('builds exit rules with type-specific defaults', () => {

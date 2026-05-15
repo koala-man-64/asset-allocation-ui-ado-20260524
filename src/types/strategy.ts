@@ -57,6 +57,36 @@ export type StrategyRiskStopLossBasis = 'strategy_nav_drawdown' | 'sleeve_nav_dr
 export type StrategyRiskTakeProfitBasis = 'strategy_nav_gain' | 'sleeve_nav_gain';
 export type StrategyRiskStopLossAction = 'reduce_exposure' | 'liquidate' | 'freeze_buys';
 export type StrategyRiskTakeProfitAction = 'reduce_exposure' | 'rebalance_to_target';
+export type RiskPolicyOperatingMode =
+  | 'research_observe_only'
+  | 'paper_controlled_pilot'
+  | 'core_diversified_long'
+  | 'balanced_long_short'
+  | 'liquidity_constrained_smid'
+  | 'catalyst_event_guarded'
+  | 'stress_de_risk_mode';
+export type StrategyRiskSide = 'long' | 'short';
+export type StrategyPositionAssetClass = 'equity' | 'option';
+export type StrategyPositionSizeMode = 'pct_of_allocatable_capital' | 'notional_base_ccy';
+export type StrategyRiskPresetClass = 'conservative' | 'balanced' | 'aggressive';
+export type StrategyRiskOptionMode =
+  | 'blocked'
+  | 'covered_only'
+  | 'defined_risk_only'
+  | 'approval_required';
+export type StrategyRiskOverlayAction =
+  | 'warn'
+  | 'reduce_exposure'
+  | 'freeze_buys'
+  | 'block_new_orders'
+  | 'reduce_only'
+  | 'liquidate';
+export type StrategyRiskCorporateActionPolicy = 'allow' | 'warn' | 'freeze';
+export type StrategyRiskAdjustmentStatus =
+  | 'raw_allowed'
+  | 'split_adjusted'
+  | 'dividend_adjusted'
+  | 'corporate_action_adjusted';
 
 export interface StrategyRiskStopLossPolicy {
   id: string;
@@ -81,12 +111,107 @@ export interface StrategyRiskReentryPolicy {
   requireApproval: boolean;
 }
 
+export interface StrategyPositionSizeLimit {
+  mode: StrategyPositionSizeMode;
+  value: number;
+}
+
+export interface StrategyPositionPolicy {
+  targetPositionSize?: StrategyPositionSizeLimit | null;
+  maxPositionSize?: StrategyPositionSizeLimit | null;
+  maxOpenPositions?: number | null;
+  allowedAssetClasses: StrategyPositionAssetClass[];
+  requireOrderConfirmation: boolean;
+}
+
+export interface StrategyRiskProfileConfig {
+  presetClass: StrategyRiskPresetClass;
+  positionPolicy: StrategyPositionPolicy;
+}
+
+export interface StrategyRiskExposureLimits {
+  maxGrossExposurePct?: number | null;
+  maxNetExposurePct?: number | null;
+  maxLongExposurePct?: number | null;
+  maxShortExposurePct?: number | null;
+  maxSingleNamePct?: number | null;
+  maxSectorPct?: number | null;
+  maxThemePct?: number | null;
+  maxCorrelatedClusterPct?: number | null;
+  maxLeverageMultiple?: number | null;
+  maxFactorBetaAbs?: number | null;
+  dailyLossLimitPct?: number | null;
+  weeklyLossLimitPct?: number | null;
+  drawdownReducePct?: number | null;
+  drawdownBlockPct?: number | null;
+}
+
+export interface StrategyRiskTradingPermissions {
+  allowedSides: StrategyRiskSide[];
+  allowedAssetClasses: StrategyPositionAssetClass[];
+  optionsMode: StrategyRiskOptionMode;
+  allowLiveOrders: boolean;
+  requireOrderConfirmation: boolean;
+  requireDifferentApprover: boolean;
+  requireBorrowLocate: boolean;
+  reduceOnly: boolean;
+}
+
+export interface StrategyRiskLiquidityLimits {
+  maxAdvParticipationPct?: number | null;
+  minLiquidityScore?: number | null;
+  maxExitHorizonDays?: number | null;
+  maxBidAskSpreadBps?: number | null;
+  maxSlippageBps?: number | null;
+}
+
+export interface StrategyRiskOverlayRule {
+  id: string;
+  enabled: boolean;
+  trigger: string;
+  action: StrategyRiskOverlayAction;
+  exposureReductionPct?: number | null;
+  cooldownBars: number;
+  requireApproval: boolean;
+}
+
+export interface StrategyRiskOverlaySet {
+  regime: StrategyRiskOverlayRule[];
+  event: StrategyRiskOverlayRule[];
+  liquidityStress: StrategyRiskOverlayRule[];
+  correlationShock: StrategyRiskOverlayRule[];
+  dataQuality: StrategyRiskOverlayRule[];
+}
+
+export interface StrategyRiskDataQualityGates {
+  maxQuoteAgeSeconds?: number | null;
+  maxSecurityMasterAgeSeconds?: number | null;
+  minVendorQuorum?: number | null;
+  requireSymbolIdentityLock: boolean;
+  corporateActionPolicy: StrategyRiskCorporateActionPolicy;
+  requiredAdjustmentStatuses: StrategyRiskAdjustmentStatus[];
+  minCoveragePct?: number | null;
+}
+
+export interface StrategyRiskAuditPolicy {
+  auditRetentionDays: number;
+  requirePolicySnapshotHash: boolean;
+  recordTriggeredOverlays: boolean;
+}
+
 export interface StrategyRiskPolicy {
   enabled: boolean;
+  operatingMode?: RiskPolicyOperatingMode | null;
   scope: StrategyRiskPolicyScope;
   stopLoss?: StrategyRiskStopLossPolicy | null;
   takeProfit?: StrategyRiskTakeProfitPolicy | null;
   reentry: StrategyRiskReentryPolicy;
+  exposureLimits?: StrategyRiskExposureLimits | null;
+  tradingPermissions?: StrategyRiskTradingPermissions | null;
+  liquidityLimits?: StrategyRiskLiquidityLimits | null;
+  overlays?: StrategyRiskOverlaySet | null;
+  dataQualityGates?: StrategyRiskDataQualityGates | null;
+  audit?: StrategyRiskAuditPolicy | null;
 }
 
 export type UniverseGroupOperator = 'and' | 'or';
@@ -98,6 +223,9 @@ export type StrategyConfigWithRiskPolicy = StrategyConfig & {
   regimePolicyConfigVersion?: number | null;
   riskPolicyName?: string | null;
   riskPolicyVersion?: number | null;
+  riskProfileName?: string | null;
+  riskProfileVersion?: number | null;
+  positionPolicy?: StrategyPositionPolicy | null;
   exitRuleSetName?: string | null;
   exitRuleSetVersion?: number | null;
   regimePolicy?: RegimePolicyWithVersion | null;
@@ -191,6 +319,26 @@ export interface RiskPolicyConfigUpsertRequest extends ReusableConfigMetadata {
   name: string;
   description?: string;
   config: RiskPolicyConfig;
+}
+
+export interface StrategyRiskProfileSummary {
+  name: string;
+  description?: string;
+  presetClass: StrategyRiskPresetClass;
+  version: number;
+  isSystem?: boolean;
+  usageCount?: number;
+  updatedAt?: string | null;
+}
+
+export interface StrategyRiskProfileDetail extends StrategyRiskProfileSummary {
+  config: StrategyRiskProfileConfig;
+}
+
+export interface StrategyRiskProfileUpsertRequest {
+  name: string;
+  description?: string;
+  config: StrategyRiskProfileConfig;
 }
 
 export interface ExitRuleSetConfig {

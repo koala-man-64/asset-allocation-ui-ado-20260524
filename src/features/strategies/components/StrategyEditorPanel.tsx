@@ -46,7 +46,7 @@ function formatRatio(value?: number | null): string {
   if (value === undefined || value === null) {
     return 'Unset';
   }
-  return `${(value * 100).toFixed(1)}%`;
+  return `${value.toFixed(1)}%`;
 }
 
 function formatRiskLabel(value?: string | null): string {

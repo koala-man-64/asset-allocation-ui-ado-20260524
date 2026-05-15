@@ -32,9 +32,16 @@ type PolicyDraft = {
   maxOpenPositions: string;
   exposureMode: BrokerPositionSizeMode;
   exposureValue: string;
+  maxGrossExposurePct: string;
+  maxNetExposurePct: string;
+  maxDailyLossPct: string;
+  maxAdvParticipationPct: string;
   allowedSides: BrokerPolicySide[];
   allowedAssetClasses: BrokerPolicyAssetClass[];
+  allowLiveOrders: boolean;
   requireOrderConfirmation: boolean;
+  requireBorrowLocate: boolean;
+  reduceOnly: boolean;
 };
 
 type AllocationRowDraft = {
@@ -91,7 +98,8 @@ function normalizeStringArray<T extends string>(values: readonly T[]): T[] {
 }
 
 function createPolicyDraft(configuration: BrokerAccountConfiguration): PolicyDraft {
-  const policy = configuration.requestedPolicy ?? configuration.effectivePolicy;
+  const policy = (configuration.requestedPolicy ?? configuration.effectivePolicy) as Record<string, unknown> &
+    typeof configuration.effectivePolicy;
   return {
     maxOpenPositions:
       policy.maxOpenPositions === null || policy.maxOpenPositions === undefined
@@ -103,9 +111,28 @@ function createPolicyDraft(configuration: BrokerAccountConfiguration): PolicyDra
       policy.maxSinglePositionExposure?.value === undefined
         ? ''
         : String(policy.maxSinglePositionExposure.value),
+    maxGrossExposurePct:
+      policy.maxGrossExposurePct === null || policy.maxGrossExposurePct === undefined
+        ? ''
+        : String(policy.maxGrossExposurePct),
+    maxNetExposurePct:
+      policy.maxNetExposurePct === null || policy.maxNetExposurePct === undefined
+        ? ''
+        : String(policy.maxNetExposurePct),
+    maxDailyLossPct:
+      policy.maxDailyLossPct === null || policy.maxDailyLossPct === undefined
+        ? ''
+        : String(policy.maxDailyLossPct),
+    maxAdvParticipationPct:
+      policy.maxAdvParticipationPct === null || policy.maxAdvParticipationPct === undefined
+        ? ''
+        : String(policy.maxAdvParticipationPct),
     allowedSides: normalizeStringArray(policy.allowedSides),
     allowedAssetClasses: normalizeStringArray(policy.allowedAssetClasses),
-    requireOrderConfirmation: policy.requireOrderConfirmation
+    allowLiveOrders: Boolean(policy.allowLiveOrders),
+    requireOrderConfirmation: policy.requireOrderConfirmation,
+    requireBorrowLocate: policy.requireBorrowLocate !== false,
+    reduceOnly: Boolean(policy.reduceOnly)
   };
 }
 
@@ -176,11 +203,18 @@ function buildPolicyPayload(
               mode: draft.exposureMode,
               value: exposureValue
             },
+      maxGrossExposurePct: parseOptionalNumber(draft.maxGrossExposurePct),
+      maxNetExposurePct: parseOptionalNumber(draft.maxNetExposurePct),
+      maxDailyLossPct: parseOptionalNumber(draft.maxDailyLossPct),
+      maxAdvParticipationPct: parseOptionalNumber(draft.maxAdvParticipationPct),
       allowedSides: normalizeStringArray(draft.allowedSides),
       allowedAssetClasses: normalizeStringArray(draft.allowedAssetClasses),
-      requireOrderConfirmation: draft.requireOrderConfirmation
+      allowLiveOrders: draft.allowLiveOrders,
+      requireOrderConfirmation: draft.requireOrderConfirmation,
+      requireBorrowLocate: draft.requireBorrowLocate,
+      reduceOnly: draft.reduceOnly
     }
-  };
+  } as BrokerTradingPolicyUpdateRequest;
 }
 
 function buildAllocationPayload(
@@ -230,6 +264,23 @@ function policyErrors(draft: PolicyDraft): string[] {
     } else if (draft.exposureMode === 'pct_of_allocatable_capital' && exposureValue > 100) {
       errors.push('Percent exposure cannot exceed 100%.');
     }
+  }
+  for (const [label, raw, max] of [
+    ['Gross exposure', draft.maxGrossExposurePct, 500],
+    ['Net exposure', draft.maxNetExposurePct, 500],
+    ['Daily loss', draft.maxDailyLossPct, 100],
+    ['ADV participation', draft.maxAdvParticipationPct, 100]
+  ] as const) {
+    const value = parseOptionalNumber(raw);
+    if (raw.trim() && (value === null || value <= 0 || value > max)) {
+      errors.push(`${label} must be greater than zero and at most ${max}.`);
+    }
+  }
+  if (draft.allowLiveOrders && !draft.requireOrderConfirmation) {
+    errors.push('Live orders require order confirmation.');
+  }
+  if (draft.allowedSides.includes('short') && !draft.requireBorrowLocate) {
+    errors.push('Short-enabled policy requires borrow/locate enforcement.');
   }
 
   return errors;
@@ -537,6 +588,9 @@ export function AccountConfigurationPanel({
     );
   }
 
+  const effectivePolicy = activeConfiguration.effectivePolicy as Record<string, unknown> &
+    typeof activeConfiguration.effectivePolicy;
+
   const saveLabel = policyDirty && allocationDirty
     ? 'Save Configuration'
     : policyDirty
@@ -643,22 +697,31 @@ export function AccountConfigurationPanel({
           <div className="flex max-w-full flex-wrap gap-2" aria-label="Effective trading policy">
             <Badge variant="secondary">Effective</Badge>
             <Badge variant="outline">
-              {activeConfiguration.effectivePolicy.maxOpenPositions === null ||
-              activeConfiguration.effectivePolicy.maxOpenPositions === undefined
+              {effectivePolicy.maxOpenPositions === null ||
+              effectivePolicy.maxOpenPositions === undefined
                 ? 'No position cap'
-                : `Max ${formatNumber(activeConfiguration.effectivePolicy.maxOpenPositions)} positions`}
+                : `Max ${formatNumber(effectivePolicy.maxOpenPositions as number)} positions`}
             </Badge>
             <Badge variant="outline">
-              {activeConfiguration.effectivePolicy.maxSinglePositionExposure
-                ? activeConfiguration.effectivePolicy.maxSinglePositionExposure.mode ===
+              {effectivePolicy.maxSinglePositionExposure
+                ? effectivePolicy.maxSinglePositionExposure.mode ===
                   'pct_of_allocatable_capital'
-                  ? `${formatPercent(activeConfiguration.effectivePolicy.maxSinglePositionExposure.value)} max exposure`
+                  ? `${formatPercent(effectivePolicy.maxSinglePositionExposure.value)} max exposure`
                   : `${formatCurrency(
-                      activeConfiguration.effectivePolicy.maxSinglePositionExposure.value,
+                      effectivePolicy.maxSinglePositionExposure.value,
                       account.baseCurrency
                     )} max exposure`
                 : 'No exposure cap'}
             </Badge>
+            {typeof effectivePolicy.maxGrossExposurePct === 'number' ? (
+              <Badge variant="outline">{formatPercent(effectivePolicy.maxGrossExposurePct)} gross</Badge>
+            ) : null}
+            {typeof effectivePolicy.maxNetExposurePct === 'number' ? (
+              <Badge variant="outline">{formatPercent(effectivePolicy.maxNetExposurePct)} net</Badge>
+            ) : null}
+            {typeof effectivePolicy.maxAdvParticipationPct === 'number' ? (
+              <Badge variant="outline">{formatPercent(effectivePolicy.maxAdvParticipationPct)} ADV</Badge>
+            ) : null}
             {activeConfiguration.effectivePolicy.allowedSides.map((side) => (
               <Badge key={side} variant="outline">
                 Side: {side}
@@ -670,10 +733,12 @@ export function AccountConfigurationPanel({
               </Badge>
             ))}
             <Badge variant="outline">
-              {activeConfiguration.effectivePolicy.requireOrderConfirmation
+              {effectivePolicy.requireOrderConfirmation
                 ? 'Confirmation required'
                 : 'Confirmation not required'}
             </Badge>
+            {effectivePolicy.allowLiveOrders ? <Badge variant="outline">Live enabled</Badge> : null}
+            {effectivePolicy.reduceOnly ? <Badge variant="secondary">Reduce only</Badge> : null}
           </div>
         </div>
 
@@ -732,6 +797,32 @@ export function AccountConfigurationPanel({
               ))}
             </div>
           </div>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {([
+            ['maxGrossExposurePct', 'Max gross exposure %'],
+            ['maxNetExposurePct', 'Max net exposure %'],
+            ['maxDailyLossPct', 'Max daily loss %'],
+            ['maxAdvParticipationPct', 'Max ADV participation %']
+          ] as const).map(([field, label]) => (
+            <div key={field} className="space-y-2">
+              <label htmlFor={field}>{label}</label>
+              <Input
+                id={field}
+                type="number"
+                min="0"
+                step="0.1"
+                value={policyDraft[field]}
+                disabled={!writeTradingPolicyEnabled || busy}
+                onChange={(event) =>
+                  setPolicyDraft((current) =>
+                    current ? { ...current, [field]: event.target.value } : current
+                  )
+                }
+              />
+            </div>
+          ))}
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
@@ -828,6 +919,30 @@ export function AccountConfigurationPanel({
               {policyDraft.requireOrderConfirmation ? 'Enabled' : 'Disabled'}
             </Button>
           </div>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-3">
+          {([
+            ['allowLiveOrders', 'Live orders'],
+            ['requireBorrowLocate', 'Borrow/locate'],
+            ['reduceOnly', 'Reduce only']
+          ] as const).map(([field, label]) => (
+            <Button
+              key={field}
+              type="button"
+              size="sm"
+              variant={policyDraft[field] ? 'default' : 'outline'}
+              aria-pressed={policyDraft[field]}
+              disabled={!writeTradingPolicyEnabled || busy}
+              onClick={() =>
+                setPolicyDraft((current) =>
+                  current ? { ...current, [field]: !current[field] } : current
+                )
+              }
+            >
+              {label}: {policyDraft[field] ? 'On' : 'Off'}
+            </Button>
+          ))}
         </div>
 
         {policyValidationErrors.length ? (

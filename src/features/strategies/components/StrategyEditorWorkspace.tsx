@@ -34,6 +34,7 @@ import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
 import { regimePolicyApi } from '@/services/regimePolicyApi';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyApi } from '@/services/strategyApi';
+import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
 import { strategyKeys } from '@/services/queryKeyFactories';
 import { universeApi } from '@/services/universeApi';
 import type {
@@ -44,6 +45,7 @@ import type {
   RiskPolicyConfigSummary,
   StrategyDetail,
   StrategyComponentRefs,
+  StrategyRiskProfileSummary,
   StrategySummary,
   UniverseConfigSummary
 } from '@/types/strategy';
@@ -94,6 +96,9 @@ const PROGRAMMATIC_FORM_FIELDS = [
   'config.regimePolicyConfigVersion',
   'config.riskPolicyName',
   'config.riskPolicyVersion',
+  'config.riskProfileName',
+  'config.riskProfileVersion',
+  'config.positionPolicy',
   'config.exitRuleSetName',
   'config.exitRuleSetVersion',
   'config.rebalance',
@@ -137,6 +142,16 @@ function getLatestVersion(items: ConfigSummary[] | undefined, name?: string | nu
 
 function formatVersion(version?: number | null): string {
   return typeof version === 'number' && Number.isFinite(version) ? `v${version}` : 'Unpinned';
+}
+
+function describeRiskProfile(profile?: StrategyRiskProfileSummary): string {
+  if (!profile) {
+    return 'No position sizing profile selected.';
+  }
+  const preset = profile.presetClass.replaceAll('_', ' ');
+  const usage =
+    typeof profile.usageCount === 'number' ? `${profile.usageCount} strategies` : 'usage unknown';
+  return `${preset} sizing profile, ${formatVersion(profile.version)}, ${usage}.`;
 }
 
 function getPinnedRef(
@@ -312,6 +327,10 @@ export function StrategyEditorWorkspace({
     queryKey: ['risk-policies'],
     queryFn: ({ signal }) => riskPolicyApi.listRiskPolicies(signal)
   });
+  const riskProfilesQuery = useQuery({
+    queryKey: ['strategy-risk-profiles'],
+    queryFn: ({ signal }) => strategyRiskProfileApi.listStrategyRiskProfiles(signal)
+  });
   const rebalancePoliciesQuery = useQuery({
     queryKey: ['rebalance-policies'],
     queryFn: ({ signal }) => rebalancePolicyApi.listRebalancePolicies(signal)
@@ -410,8 +429,12 @@ export function StrategyEditorWorkspace({
   const watchedRegimeVersion = watchedRegimeRef?.version ?? watchedConfig.regimePolicyConfigVersion;
   const watchedRiskName = watchedRiskRef?.name ?? watchedConfig.riskPolicyName;
   const watchedRiskVersion = watchedRiskRef?.version ?? watchedConfig.riskPolicyVersion;
+  const watchedRiskProfileName = watchedConfig.riskProfileName;
   const watchedExitName = watchedExitRef?.name ?? watchedConfig.exitRuleSetName;
   const watchedExitVersion = watchedExitRef?.version ?? watchedConfig.exitRuleSetVersion;
+  const selectedRiskProfile = riskProfilesQuery.data?.find(
+    (profile) => profile.name === watchedRiskProfileName
+  );
 
   const headerBadge = useMemo(() => {
     if (mode === 'create') {
@@ -496,6 +519,21 @@ export function StrategyEditorWorkspace({
       riskPolicyVersion: version ?? undefined,
       riskPolicy: undefined,
       strategyRiskPolicy: undefined
+    });
+  };
+
+  const setRiskProfilePin = (name: string | undefined) => {
+    const version = riskProfilesQuery.data?.find((profile) => profile.name === name)?.version;
+    setValue('config.riskProfileName', name, { shouldDirty: true, shouldTouch: true });
+    setValue('config.riskProfileVersion', version ?? undefined, {
+      shouldDirty: true,
+      shouldTouch: true
+    });
+    setValue('config.positionPolicy', undefined, { shouldDirty: true, shouldTouch: true });
+    updateLoadedConfig({
+      riskProfileName: name,
+      riskProfileVersion: version ?? undefined,
+      positionPolicy: undefined
     });
   };
 
@@ -846,6 +884,47 @@ export function StrategyEditorWorkspace({
                       }
                     }}
                   />
+
+                  <div className="space-y-3 rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/60 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <Label htmlFor="risk-profile">Risk Profile</Label>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          Position sizing and order-confirmation snapshot.
+                        </p>
+                      </div>
+                      <Button asChild type="button" variant="ghost" size="sm">
+                        <Link to="/strategy-configurations?tab=risk-policy">
+                          <ExternalLink className="h-4 w-4" />
+                          Manage
+                        </Link>
+                      </Button>
+                    </div>
+                    <Select
+                      value={watchedRiskProfileName || NO_SELECTION}
+                      disabled={riskProfilesQuery.isLoading || Boolean(riskProfilesQuery.error)}
+                      onValueChange={(value) =>
+                        setRiskProfilePin(value === NO_SELECTION ? undefined : value)
+                      }
+                    >
+                      <SelectTrigger id="risk-profile">
+                        <SelectValue placeholder="Select risk profile" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NO_SELECTION}>No risk profile</SelectItem>
+                        {(riskProfilesQuery.data || []).map((profile) => (
+                          <SelectItem key={profile.name} value={profile.name}>
+                            {profile.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      {riskProfilesQuery.error
+                        ? formatSystemStatusText(riskProfilesQuery.error)
+                        : describeRiskProfile(selectedRiskProfile)}
+                    </p>
+                  </div>
 
                   <div className="xl:col-span-2">
                     <VersionPinSelector

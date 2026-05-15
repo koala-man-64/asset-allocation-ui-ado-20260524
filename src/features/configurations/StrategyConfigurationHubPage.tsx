@@ -46,6 +46,7 @@ import { exitRuleSetApi } from '@/services/exitRuleSetApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
 import { regimePolicyApi } from '@/services/regimePolicyApi';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
+import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
 import type {
   ExitRule,
   ExitRulePriceField,
@@ -58,7 +59,17 @@ import type {
   RebalancePolicyDetail,
   RegimePolicyConfigDetail,
   RiskPolicyConfigDetail,
+  RiskPolicyOperatingMode,
+  StrategyPositionAssetClass,
+  StrategyPositionPolicy,
+  StrategyPositionSizeLimit,
+  StrategyPositionSizeMode,
+  StrategyRiskCorporateActionPolicy,
+  StrategyRiskOptionMode,
   StrategyRiskPolicy,
+  StrategyRiskProfileDetail,
+  StrategyRiskPresetClass,
+  StrategyRiskSide,
   StrategyRiskStopLossAction,
   StrategyRiskStopLossBasis,
   StrategyRiskTakeProfitAction,
@@ -81,7 +92,7 @@ const TAB_LABELS: Record<ConfigTab, string> = {
   ranking: 'Ranking',
   'rebalance-policy': 'Rebalance Policy',
   'regime-policy': 'Regime Policy',
-  'risk-policy': 'Risk Policy',
+  'risk-policy': 'Risk Controls',
   'exit-rules': 'Exit Rules'
 };
 
@@ -127,6 +138,34 @@ const TAKE_PROFIT_BASIS_OPTIONS: Array<{ value: StrategyRiskTakeProfitBasis; lab
 const TAKE_PROFIT_ACTION_OPTIONS: Array<{ value: StrategyRiskTakeProfitAction; label: string }> = [
   { value: 'reduce_exposure', label: 'Reduce Exposure' },
   { value: 'rebalance_to_target', label: 'Rebalance To Target' }
+];
+
+const RISK_OPERATING_MODE_OPTIONS: Array<{ value: RiskPolicyOperatingMode; label: string }> = [
+  { value: 'research_observe_only', label: 'Research Observe Only' },
+  { value: 'paper_controlled_pilot', label: 'Paper Controlled Pilot' },
+  { value: 'core_diversified_long', label: 'Core Diversified Long' },
+  { value: 'balanced_long_short', label: 'Balanced Long/Short' },
+  { value: 'liquidity_constrained_smid', label: 'Liquidity Constrained SMID' },
+  { value: 'catalyst_event_guarded', label: 'Catalyst Event Guarded' },
+  { value: 'stress_de_risk_mode', label: 'Stress De-risk Mode' }
+];
+
+const RISK_SIDE_OPTIONS: StrategyRiskSide[] = ['long', 'short'];
+const RISK_ASSET_CLASS_OPTIONS: StrategyPositionAssetClass[] = ['equity', 'option'];
+const RISK_PROFILE_PRESET_OPTIONS: Array<{ value: StrategyRiskPresetClass; label: string }> = [
+  { value: 'conservative', label: 'Conservative' },
+  { value: 'balanced', label: 'Balanced' },
+  { value: 'aggressive', label: 'Aggressive' }
+];
+const POSITION_SIZE_MODE_OPTIONS: Array<{ value: StrategyPositionSizeMode; label: string }> = [
+  { value: 'pct_of_allocatable_capital', label: 'Percent Of Allocatable Capital' },
+  { value: 'notional_base_ccy', label: 'Notional Base CCY' }
+];
+const RISK_OPTION_MODE_OPTIONS: Array<{ value: StrategyRiskOptionMode; label: string }> = [
+  { value: 'blocked', label: 'Blocked' },
+  { value: 'covered_only', label: 'Covered Only' },
+  { value: 'defined_risk_only', label: 'Defined Risk Only' },
+  { value: 'approval_required', label: 'Approval Required' }
 ];
 
 function isConfigTab(value: string | null): value is ConfigTab {
@@ -180,6 +219,70 @@ function validateName(name: string): string | null {
   return name.trim() ? null : 'Name is required.';
 }
 
+function buildDefaultPositionPolicy(): StrategyPositionPolicy {
+  return {
+    targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
+    maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
+    maxOpenPositions: 20,
+    allowedAssetClasses: ['equity'],
+    requireOrderConfirmation: true
+  };
+}
+
+function buildDefaultRiskProfileDetail(): StrategyRiskProfileDetail {
+  return {
+    name: '',
+    description: '',
+    presetClass: 'balanced',
+    version: 1,
+    isSystem: false,
+    usageCount: 0,
+    updatedAt: null,
+    config: {
+      presetClass: 'balanced',
+      positionPolicy: buildDefaultPositionPolicy()
+    }
+  };
+}
+
+function normalizeSizeLimit(
+  limit: StrategyPositionSizeLimit | null | undefined,
+  fallbackValue: number
+): StrategyPositionSizeLimit {
+  return {
+    mode: limit?.mode || 'pct_of_allocatable_capital',
+    value: typeof limit?.value === 'number' ? limit.value : fallbackValue
+  };
+}
+
+function validateRiskProfile(profile: StrategyRiskProfileDetail): string | null {
+  const policy = profile.config.positionPolicy;
+  const target = policy.targetPositionSize;
+  const max = policy.maxPositionSize;
+
+  if (!policy.allowedAssetClasses.length) {
+    return 'At least one allowed asset class is required.';
+  }
+  if (target && target.value <= 0) {
+    return 'Target position size must be positive.';
+  }
+  if (max && max.value <= 0) {
+    return 'Maximum position size must be positive.';
+  }
+  if (target && max && target.mode === max.mode && max.value < target.value) {
+    return 'Maximum position size must be greater than or equal to target position size.';
+  }
+  if (
+    policy.maxOpenPositions !== null &&
+    policy.maxOpenPositions !== undefined &&
+    (!Number.isInteger(policy.maxOpenPositions) || policy.maxOpenPositions < 1)
+  ) {
+    return 'Maximum open positions must be a positive integer.';
+  }
+
+  return null;
+}
+
 function validateRiskPolicy(policy: StrategyRiskPolicy): string | null {
   const ratioChecks: Array<[string, number | null | undefined]> = [
     ['stop-loss threshold', policy.stopLoss?.thresholdPct],
@@ -192,13 +295,42 @@ function validateRiskPolicy(policy: StrategyRiskPolicy): string | null {
     if (value === null || value === undefined) {
       continue;
     }
-    if (value < 0 || value > 1) {
-      return `${label} must be entered as a ratio between 0 and 1.`;
+    if (value < 0 || value > 100) {
+      return `${label} must be entered as a percentage between 0 and 100.`;
     }
   }
 
   if (!Number.isInteger(policy.reentry.cooldownBars) || policy.reentry.cooldownBars < 0) {
     return 'Reentry cooldown bars must be a nonnegative integer.';
+  }
+  if (policy.exposureLimits?.dailyLossLimitPct && policy.exposureLimits?.weeklyLossLimitPct) {
+    if (policy.exposureLimits.weeklyLossLimitPct < policy.exposureLimits.dailyLossLimitPct) {
+      return 'Weekly loss limit must be greater than or equal to daily loss limit.';
+    }
+  }
+  if (policy.exposureLimits?.drawdownReducePct && policy.exposureLimits?.drawdownBlockPct) {
+    if (policy.exposureLimits.drawdownBlockPct < policy.exposureLimits.drawdownReducePct) {
+      return 'Drawdown block must be greater than or equal to drawdown reduce.';
+    }
+  }
+  if (policy.tradingPermissions && !policy.tradingPermissions.allowedSides.length) {
+    return 'At least one allowed side is required.';
+  }
+  if (policy.tradingPermissions && !policy.tradingPermissions.allowedAssetClasses.length) {
+    return 'At least one allowed asset class is required.';
+  }
+  if (
+    policy.tradingPermissions?.optionsMode &&
+    policy.tradingPermissions.optionsMode !== 'blocked' &&
+    !policy.tradingPermissions.allowedAssetClasses.includes('option')
+  ) {
+    return 'Option modes require option in allowed asset classes.';
+  }
+  if (
+    policy.tradingPermissions?.allowLiveOrders &&
+    !policy.tradingPermissions.requireOrderConfirmation
+  ) {
+    return 'Live orders require order confirmation.';
   }
 
   return null;
@@ -228,6 +360,7 @@ function LibraryList<
     description?: string;
     version: number;
     archived?: boolean;
+    isSystem?: boolean;
     updatedAt?: string | null;
   }
 >({
@@ -300,6 +433,7 @@ function LibraryList<
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     <Badge variant={selected ? 'default' : 'outline'}>v{item.version}</Badge>
+                    {item.isSystem ? <Badge variant="secondary">System</Badge> : null}
                     {item.archived ? <Badge variant="secondary">Archived</Badge> : null}
                   </div>
                 </div>
@@ -871,7 +1005,394 @@ function RebalancePolicyPanel() {
   );
 }
 
+function RiskProfilePanel() {
+  const queryClient = useQueryClient();
+  const [selectedName, setSelectedName] = useState<string | null>(null);
+  const [draft, setDraft] = useState<StrategyRiskProfileDetail>(buildDefaultRiskProfileDetail);
+
+  const listQuery = useQuery({
+    queryKey: ['strategy-risk-profiles'],
+    queryFn: ({ signal }) => strategyRiskProfileApi.listStrategyRiskProfiles(signal)
+  });
+  const detailQuery = useQuery({
+    queryKey: ['strategy-risk-profiles', 'detail', selectedName],
+    queryFn: ({ signal }) =>
+      strategyRiskProfileApi.getStrategyRiskProfileDetail(String(selectedName), signal),
+    enabled: Boolean(selectedName)
+  });
+
+  useEffect(() => {
+    if (!selectedName && listQuery.data?.length) {
+      setSelectedName(listQuery.data[0].name);
+    }
+  }, [listQuery.data, selectedName]);
+
+  useEffect(() => {
+    if (detailQuery.data) {
+      setDraft(detailQuery.data);
+    }
+  }, [detailQuery.data]);
+
+  const createDraft = () => {
+    setSelectedName(null);
+    setDraft(buildDefaultRiskProfileDetail());
+  };
+
+  const rawPositionPolicy = draft.config.positionPolicy || buildDefaultPositionPolicy();
+  const positionPolicy: StrategyPositionPolicy = {
+    ...buildDefaultPositionPolicy(),
+    ...rawPositionPolicy,
+    allowedAssetClasses: rawPositionPolicy.allowedAssetClasses?.length
+      ? rawPositionPolicy.allowedAssetClasses
+      : buildDefaultPositionPolicy().allowedAssetClasses
+  };
+  const targetPositionSize = normalizeSizeLimit(positionPolicy.targetPositionSize, 5);
+  const maxPositionSize = normalizeSizeLimit(positionPolicy.maxPositionSize, 8);
+  const systemLocked = Boolean(selectedName && draft.isSystem);
+
+  const updateDraft = (updates: Partial<StrategyRiskProfileDetail>) => {
+    setDraft((current) => ({ ...current, ...updates }));
+  };
+  const updatePositionPolicy = (updates: Partial<StrategyPositionPolicy>) => {
+    setDraft((current) => ({
+      ...current,
+      config: {
+        ...current.config,
+        positionPolicy: {
+          ...(current.config.positionPolicy || buildDefaultPositionPolicy()),
+          ...updates
+        }
+      }
+    }));
+  };
+  const updateSizeLimit = (
+    field: 'targetPositionSize' | 'maxPositionSize',
+    updates: Partial<StrategyPositionSizeLimit>
+  ) => {
+    const currentLimit = normalizeSizeLimit(
+      positionPolicy[field],
+      field === 'targetPositionSize' ? 5 : 8
+    );
+    updatePositionPolicy({ [field]: { ...currentLimit, ...updates } });
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      const nameError = validateName(draft.name);
+      if (nameError) {
+        throw new Error(nameError);
+      }
+      const validationError = validateRiskProfile(draft);
+      if (validationError) {
+        throw new Error(validationError);
+      }
+
+      return strategyRiskProfileApi.saveStrategyRiskProfile({
+        name: draft.name.trim(),
+        description: draft.description || '',
+        config: {
+          presetClass: draft.config.presetClass,
+          positionPolicy
+        }
+      });
+    },
+    onSuccess: async (result) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['strategy-risk-profiles'] }),
+        queryClient.invalidateQueries({ queryKey: ['strategies'] })
+      ]);
+      setSelectedName(draft.name.trim());
+      setDraft((current) => ({ ...current, version: result.version, isSystem: false }));
+      toast.success(`Risk profile ${draft.name} saved`);
+    },
+    onError: (error) => toast.error(`Failed to save risk profile: ${formatSystemStatusText(error)}`)
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (name: string) => strategyRiskProfileApi.deleteStrategyRiskProfile(name),
+    onSuccess: async (_, name) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['strategy-risk-profiles'] }),
+        queryClient.invalidateQueries({ queryKey: ['strategies'] })
+      ]);
+      createDraft();
+      toast.success(`Risk profile ${name} deleted`);
+    },
+    onError: (error) =>
+      toast.error(`Failed to delete risk profile: ${formatSystemStatusText(error)}`)
+  });
+
+  return (
+    <div className="grid gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
+      <LibraryList
+        title="Risk Profile Library"
+        items={listQuery.data || []}
+        selectedName={selectedName}
+        isLoading={listQuery.isLoading}
+        error={listQuery.error}
+        emptyTitle="No Risk Profiles"
+        emptyMessage="Create a reusable position sizing profile for strategy revisions."
+        onCreate={createDraft}
+        onSelect={setSelectedName}
+      />
+
+      <Card className="mcm-panel border border-border/60 bg-card shadow-sm">
+        <CardHeader className="border-b border-border/60">
+          <div>
+            <CardTitle className="text-lg font-semibold">Position Sizing Profile</CardTitle>
+            <CardDescription>
+              Publish StrategyRiskProfileConfig snapshots for target size, maximum size, open
+              position count, allowed asset classes, and order confirmation.
+            </CardDescription>
+          </div>
+          <CardAction>
+            <Badge variant={draft.isSystem ? 'secondary' : 'outline'}>
+              {draft.isSystem ? 'System' : `v${draft.version || 1}`}
+            </Badge>
+          </CardAction>
+        </CardHeader>
+        <CardContent className="space-y-5 pt-6">
+          {detailQuery.isLoading && selectedName ? (
+            <PageLoader text="Loading risk profile..." variant="panel" />
+          ) : (
+            <>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="risk-profile-name">Profile Name</Label>
+                  <Input
+                    id="risk-profile-name"
+                    readOnly={Boolean(selectedName)}
+                    value={draft.name}
+                    onChange={(event) => updateDraft({ name: event.target.value })}
+                    placeholder="e.g. balanced-sizing"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="risk-profile-description">Description</Label>
+                  <Input
+                    id="risk-profile-description"
+                    disabled={systemLocked}
+                    value={draft.description || ''}
+                    onChange={(event) => updateDraft({ description: event.target.value })}
+                    placeholder="Describe sizing intent and desk use."
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-5">
+                <div className="grid gap-2">
+                  <Label htmlFor="risk-profile-preset">Preset Class</Label>
+                  <Select
+                    value={draft.config.presetClass}
+                    disabled={systemLocked}
+                    onValueChange={(value) =>
+                      setDraft((current) => ({
+                        ...current,
+                        presetClass: value as StrategyRiskPresetClass,
+                        config: {
+                          ...current.config,
+                          presetClass: value as StrategyRiskPresetClass
+                        }
+                      }))
+                    }
+                  >
+                    <SelectTrigger id="risk-profile-preset">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {RISK_PROFILE_PRESET_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="risk-profile-target-mode">Target Mode</Label>
+                  <Select
+                    value={targetPositionSize.mode}
+                    disabled={systemLocked}
+                    onValueChange={(value) =>
+                      updateSizeLimit('targetPositionSize', {
+                        mode: value as StrategyPositionSizeMode
+                      })
+                    }
+                  >
+                    <SelectTrigger id="risk-profile-target-mode">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {POSITION_SIZE_MODE_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="risk-profile-target-value">Target Size</Label>
+                  <Input
+                    id="risk-profile-target-value"
+                    type="number"
+                    min={0}
+                    step="0.1"
+                    disabled={systemLocked}
+                    value={String(targetPositionSize.value)}
+                    onChange={(event) =>
+                      updateSizeLimit('targetPositionSize', {
+                        value: normalizeNumber(event.target.value) ?? 0
+                      })
+                    }
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="risk-profile-max-mode">Max Mode</Label>
+                  <Select
+                    value={maxPositionSize.mode}
+                    disabled={systemLocked}
+                    onValueChange={(value) =>
+                      updateSizeLimit('maxPositionSize', {
+                        mode: value as StrategyPositionSizeMode
+                      })
+                    }
+                  >
+                    <SelectTrigger id="risk-profile-max-mode">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {POSITION_SIZE_MODE_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="risk-profile-max-value">Max Size</Label>
+                  <Input
+                    id="risk-profile-max-value"
+                    type="number"
+                    min={0}
+                    step="0.1"
+                    disabled={systemLocked}
+                    value={String(maxPositionSize.value)}
+                    onChange={(event) =>
+                      updateSizeLimit('maxPositionSize', {
+                        value: normalizeNumber(event.target.value) ?? 0
+                      })
+                    }
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="risk-profile-open-positions">Max Open Positions</Label>
+                  <Input
+                    id="risk-profile-open-positions"
+                    type="number"
+                    min={1}
+                    step={1}
+                    disabled={systemLocked}
+                    value={positionPolicy.maxOpenPositions ?? ''}
+                    onChange={(event) =>
+                      updatePositionPolicy({
+                        maxOpenPositions: normalizeNumber(event.target.value)
+                      })
+                    }
+                  />
+                </div>
+                <div className="space-y-2 md:col-span-2">
+                  <Label>Allowed Asset Classes</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {RISK_ASSET_CLASS_OPTIONS.map((assetClass) => {
+                      const selected = positionPolicy.allowedAssetClasses.includes(assetClass);
+                      return (
+                        <Button
+                          key={assetClass}
+                          type="button"
+                          size="sm"
+                          disabled={systemLocked}
+                          variant={selected ? 'default' : 'outline'}
+                          aria-pressed={selected}
+                          onClick={() => {
+                            const nextAssetClasses = selected
+                              ? positionPolicy.allowedAssetClasses.filter(
+                                  (value) => value !== assetClass
+                                )
+                              : [...positionPolicy.allowedAssetClasses, assetClass];
+                            updatePositionPolicy({
+                              allowedAssetClasses: Array.from(new Set(nextAssetClasses))
+                            });
+                          }}
+                        >
+                          {assetClass}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <label className="flex items-center gap-3 self-end rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
+                  <Checkbox
+                    checked={positionPolicy.requireOrderConfirmation}
+                    disabled={systemLocked}
+                    onCheckedChange={(checked) =>
+                      updatePositionPolicy({ requireOrderConfirmation: Boolean(checked) })
+                    }
+                  />
+                  <span>Require Order Confirmation</span>
+                </label>
+              </div>
+
+              <div className="flex flex-wrap justify-between gap-3 border-t border-border/60 pt-5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => selectedName && deleteMutation.mutate(selectedName)}
+                  disabled={!selectedName || systemLocked || deleteMutation.isPending}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => saveMutation.mutate()}
+                  disabled={systemLocked || saveMutation.isPending}
+                >
+                  <Save className="h-4 w-4" />
+                  {saveMutation.isPending ? 'Saving...' : 'Save Risk Profile'}
+                </Button>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 function RiskPolicyPanel() {
+  return (
+    <div className="space-y-6">
+      <Card className="mcm-panel border border-border/60 bg-card shadow-sm">
+        <CardHeader>
+          <div>
+            <CardTitle className="text-xl font-semibold">Strategy Risk Controls</CardTitle>
+            <CardDescription>
+              Manage position sizing profiles, NAV circuit breakers, rebalance guardrails, exit
+              rules, and diagnostics as separate reusable strategy controls.
+            </CardDescription>
+          </div>
+        </CardHeader>
+      </Card>
+
+      <RiskProfilePanel />
+      <RiskPolicyLibraryPanel />
+    </div>
+  );
+}
+
+function RiskPolicyLibraryPanel() {
   const queryClient = useQueryClient();
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [draft, setDraft] = useState<RiskPolicyConfigDetail>({
@@ -924,6 +1445,12 @@ function RiskPolicyPanel() {
   const policy = draft.activeRevision?.config.policy || buildDefaultRiskPolicy();
   const stopLoss = policy.stopLoss || buildDefaultRiskPolicy().stopLoss;
   const takeProfit = policy.takeProfit || buildDefaultRiskPolicy().takeProfit;
+  const exposureLimits = policy.exposureLimits || buildDefaultRiskPolicy().exposureLimits || {};
+  const tradingPermissions =
+    policy.tradingPermissions || buildDefaultRiskPolicy().tradingPermissions;
+  const liquidityLimits = policy.liquidityLimits || buildDefaultRiskPolicy().liquidityLimits || {};
+  const dataQualityGates = policy.dataQualityGates || buildDefaultRiskPolicy().dataQualityGates;
+  const auditPolicy = policy.audit || buildDefaultRiskPolicy().audit;
 
   const updatePolicy = (updater: (current: StrategyRiskPolicy) => StrategyRiskPolicy) => {
     setDraft((current) => ({
@@ -936,6 +1463,39 @@ function RiskPolicyPanel() {
       }
     }));
   };
+
+  const updateExposureLimit = (
+    field: keyof NonNullable<StrategyRiskPolicy['exposureLimits']>,
+    value: number | null
+  ) =>
+    updatePolicy((current) => ({
+      ...current,
+      exposureLimits: { ...(current.exposureLimits || exposureLimits), [field]: value }
+    }));
+  const updateLiquidityLimit = (
+    field: keyof NonNullable<StrategyRiskPolicy['liquidityLimits']>,
+    value: number | null
+  ) =>
+    updatePolicy((current) => ({
+      ...current,
+      liquidityLimits: { ...(current.liquidityLimits || liquidityLimits), [field]: value }
+    }));
+  const updateDataQualityGate = (
+    field: keyof NonNullable<StrategyRiskPolicy['dataQualityGates']>,
+    value: number | boolean | string | string[] | null
+  ) =>
+    updatePolicy((current) => ({
+      ...current,
+      dataQualityGates: {
+        ...(current.dataQualityGates ||
+          dataQualityGates || {
+            requireSymbolIdentityLock: true,
+            corporateActionPolicy: 'freeze',
+            requiredAdjustmentStatuses: []
+          }),
+        [field]: value
+      } as NonNullable<StrategyRiskPolicy['dataQualityGates']>
+    }));
 
   const saveMutation = useMutation({
     mutationFn: () => {
@@ -986,13 +1546,13 @@ function RiskPolicyPanel() {
   return (
     <div className="grid gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
       <LibraryList
-        title="Risk Policy Library"
+        title="NAV Circuit Breaker Library"
         items={listQuery.data || []}
         selectedName={selectedName}
         isLoading={listQuery.isLoading}
         error={listQuery.error}
         emptyTitle="No Risk Policies"
-        emptyMessage="Create a reusable policy for gross, concentration, turnover, and liquidity limits."
+        emptyMessage="Create reusable NAV tripwires for drawdown, take-profit, cooldown, and reentry approval."
         onCreate={createDraft}
         onSelect={setSelectedName}
       />
@@ -1000,9 +1560,9 @@ function RiskPolicyPanel() {
       <Card className="mcm-panel border border-border/60 bg-card shadow-sm">
         <CardHeader className="border-b border-border/60">
           <div>
-            <CardTitle className="text-lg font-semibold">Risk Policy Editor</CardTitle>
+            <CardTitle className="text-lg font-semibold">NAV Circuit Breaker Policy</CardTitle>
             <CardDescription>
-              Publish reusable StrategyRiskPolicy payloads that strategies pin by version.
+              Publish reusable StrategyRiskPolicy tripwires that strategies pin by version.
             </CardDescription>
           </div>
           <CardAction>
@@ -1078,6 +1638,298 @@ function RiskPolicyPanel() {
                 </div>
               </div>
 
+              <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-4">
+                <div className="grid gap-2 md:col-span-2">
+                  <Label htmlFor="risk-policy-operating-mode">Operating Mode</Label>
+                  <Select
+                    value={policy.operatingMode || 'core_diversified_long'}
+                    onValueChange={(value) =>
+                      updatePolicy((current) => ({
+                        ...current,
+                        operatingMode: value as RiskPolicyOperatingMode
+                      }))
+                    }
+                  >
+                    <SelectTrigger id="risk-policy-operating-mode">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {RISK_OPERATING_MODE_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {(
+                  [
+                    ['maxGrossExposurePct', 'Gross %'],
+                    ['maxNetExposurePct', 'Net %'],
+                    ['maxSingleNamePct', 'Single Name %'],
+                    ['maxSectorPct', 'Sector %'],
+                    ['maxCorrelatedClusterPct', 'Cluster %'],
+                    ['dailyLossLimitPct', 'Daily Loss %'],
+                    ['weeklyLossLimitPct', 'Weekly Loss %'],
+                    ['drawdownBlockPct', 'Drawdown Block %']
+                  ] as const
+                ).map(([field, label]) => (
+                  <div key={field} className="grid gap-2">
+                    <Label htmlFor={`risk-policy-${field}`}>{label}</Label>
+                    <Input
+                      id={`risk-policy-${field}`}
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      value={exposureLimits[field] ?? ''}
+                      onChange={(event) =>
+                        updateExposureLimit(field, normalizeNumber(event.target.value))
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {tradingPermissions ? (
+                <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 lg:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label>Allowed Sides</Label>
+                    <div className="flex flex-wrap gap-2">
+                      {RISK_SIDE_OPTIONS.map((side) => {
+                        const selected = tradingPermissions.allowedSides.includes(side);
+                        return (
+                          <Button
+                            key={side}
+                            type="button"
+                            size="sm"
+                            variant={selected ? 'default' : 'outline'}
+                            aria-pressed={selected}
+                            onClick={() =>
+                              updatePolicy((current) => {
+                                const currentPermissions =
+                                  current.tradingPermissions || tradingPermissions;
+                                const nextSides = selected
+                                  ? currentPermissions.allowedSides.filter(
+                                      (value) => value !== side
+                                    )
+                                  : [...currentPermissions.allowedSides, side];
+                                return {
+                                  ...current,
+                                  tradingPermissions: {
+                                    ...currentPermissions,
+                                    allowedSides: Array.from(new Set(nextSides))
+                                  }
+                                };
+                              })
+                            }
+                          >
+                            {side}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Allowed Asset Classes</Label>
+                    <div className="flex flex-wrap gap-2">
+                      {RISK_ASSET_CLASS_OPTIONS.map((assetClass) => {
+                        const selected =
+                          tradingPermissions.allowedAssetClasses.includes(assetClass);
+                        return (
+                          <Button
+                            key={assetClass}
+                            type="button"
+                            size="sm"
+                            variant={selected ? 'default' : 'outline'}
+                            aria-pressed={selected}
+                            onClick={() =>
+                              updatePolicy((current) => {
+                                const currentPermissions =
+                                  current.tradingPermissions || tradingPermissions;
+                                const nextAssetClasses = selected
+                                  ? currentPermissions.allowedAssetClasses.filter(
+                                      (value) => value !== assetClass
+                                    )
+                                  : [...currentPermissions.allowedAssetClasses, assetClass];
+                                return {
+                                  ...current,
+                                  tradingPermissions: {
+                                    ...currentPermissions,
+                                    allowedAssetClasses: Array.from(new Set(nextAssetClasses))
+                                  }
+                                };
+                              })
+                            }
+                          >
+                            {assetClass}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="risk-policy-options-mode">Options Mode</Label>
+                    <Select
+                      value={tradingPermissions.optionsMode}
+                      onValueChange={(value) =>
+                        updatePolicy((current) => ({
+                          ...current,
+                          tradingPermissions: {
+                            ...(current.tradingPermissions || tradingPermissions),
+                            optionsMode: value as StrategyRiskOptionMode
+                          }
+                        }))
+                      }
+                    >
+                      <SelectTrigger id="risk-policy-options-mode">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {RISK_OPTION_MODE_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="risk-policy-audit-retention">Audit Retention Days</Label>
+                    <Input
+                      id="risk-policy-audit-retention"
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={auditPolicy?.auditRetentionDays ?? 2555}
+                      onChange={(event) =>
+                        updatePolicy((current) => ({
+                          ...current,
+                          audit: {
+                            ...(current.audit ||
+                              auditPolicy || {
+                                requirePolicySnapshotHash: true,
+                                recordTriggeredOverlays: true
+                              }),
+                            auditRetentionDays: normalizeNumber(event.target.value) ?? 2555
+                          }
+                        }))
+                      }
+                    />
+                  </div>
+                  {(
+                    [
+                      ['allowLiveOrders', 'Allow Live Orders'],
+                      ['requireOrderConfirmation', 'Require Confirmation'],
+                      ['requireDifferentApprover', 'Different Approver'],
+                      ['requireBorrowLocate', 'Borrow/Locate Required'],
+                      ['reduceOnly', 'Reduce Only']
+                    ] as const
+                  ).map(([field, label]) => (
+                    <label
+                      key={field}
+                      className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm"
+                    >
+                      <Checkbox
+                        checked={Boolean(tradingPermissions[field])}
+                        onCheckedChange={(checked) =>
+                          updatePolicy((current) => ({
+                            ...current,
+                            tradingPermissions: {
+                              ...(current.tradingPermissions || tradingPermissions),
+                              [field]: Boolean(checked)
+                            }
+                          }))
+                        }
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+              ) : null}
+
+              <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-5">
+                {(
+                  [
+                    ['maxAdvParticipationPct', 'ADV %'],
+                    ['minLiquidityScore', 'Min Liquidity'],
+                    ['maxExitHorizonDays', 'Exit Days'],
+                    ['maxBidAskSpreadBps', 'Spread bps'],
+                    ['maxSlippageBps', 'Slippage bps']
+                  ] as const
+                ).map(([field, label]) => (
+                  <div key={field} className="grid gap-2">
+                    <Label htmlFor={`risk-policy-${field}`}>{label}</Label>
+                    <Input
+                      id={`risk-policy-${field}`}
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      value={liquidityLimits[field] ?? ''}
+                      onChange={(event) =>
+                        updateLiquidityLimit(field, normalizeNumber(event.target.value))
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {dataQualityGates ? (
+                <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-4">
+                  {(
+                    [
+                      ['maxQuoteAgeSeconds', 'Quote Age Seconds'],
+                      ['maxSecurityMasterAgeSeconds', 'Security Master Age Seconds'],
+                      ['minVendorQuorum', 'Vendor Quorum'],
+                      ['minCoveragePct', 'Coverage %']
+                    ] as const
+                  ).map(([field, label]) => (
+                    <div key={field} className="grid gap-2">
+                      <Label htmlFor={`risk-policy-${field}`}>{label}</Label>
+                      <Input
+                        id={`risk-policy-${field}`}
+                        type="number"
+                        min={0}
+                        step={1}
+                        value={dataQualityGates[field] ?? ''}
+                        onChange={(event) =>
+                          updateDataQualityGate(field, normalizeNumber(event.target.value))
+                        }
+                      />
+                    </div>
+                  ))}
+                  <div className="grid gap-2">
+                    <Label htmlFor="risk-policy-corporate-action">Corporate Action Policy</Label>
+                    <Select
+                      value={dataQualityGates.corporateActionPolicy}
+                      onValueChange={(value) =>
+                        updateDataQualityGate(
+                          'corporateActionPolicy',
+                          value as StrategyRiskCorporateActionPolicy
+                        )
+                      }
+                    >
+                      <SelectTrigger id="risk-policy-corporate-action">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="freeze">Freeze</SelectItem>
+                        <SelectItem value="warn">Warn</SelectItem>
+                        <SelectItem value="allow">Allow</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <label className="flex items-center gap-3 self-end rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
+                    <Checkbox
+                      checked={dataQualityGates.requireSymbolIdentityLock}
+                      onCheckedChange={(checked) =>
+                        updateDataQualityGate('requireSymbolIdentityLock', Boolean(checked))
+                      }
+                    />
+                    <span>Require Symbol Identity Lock</span>
+                  </label>
+                </div>
+              ) : null}
+
               {stopLoss ? (
                 <div className="rounded-lg border border-border/60 bg-background p-4">
                   <div className="mb-4 flex items-center justify-between gap-3">
@@ -1147,13 +1999,13 @@ function RiskPolicyPanel() {
                       </Select>
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="risk-policy-stop-threshold">Threshold</Label>
+                      <Label htmlFor="risk-policy-stop-threshold">Threshold %</Label>
                       <Input
                         id="risk-policy-stop-threshold"
                         type="number"
                         min={0}
-                        max={1}
-                        step="0.01"
+                        max={100}
+                        step="0.1"
                         value={String(stopLoss.thresholdPct)}
                         onChange={(event) =>
                           updatePolicy((current) => ({
@@ -1193,13 +2045,13 @@ function RiskPolicyPanel() {
                       </Select>
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="risk-policy-stop-reduction">Reduction</Label>
+                      <Label htmlFor="risk-policy-stop-reduction">Reduction %</Label>
                       <Input
                         id="risk-policy-stop-reduction"
                         type="number"
                         min={0}
-                        max={1}
-                        step="0.01"
+                        max={100}
+                        step="0.1"
                         value={
                           typeof stopLoss.reductionPct === 'number'
                             ? String(stopLoss.reductionPct)
@@ -1289,13 +2141,13 @@ function RiskPolicyPanel() {
                       </Select>
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="risk-policy-profit-threshold">Threshold</Label>
+                      <Label htmlFor="risk-policy-profit-threshold">Threshold %</Label>
                       <Input
                         id="risk-policy-profit-threshold"
                         type="number"
                         min={0}
-                        max={1}
-                        step="0.01"
+                        max={100}
+                        step="0.1"
                         value={String(takeProfit.thresholdPct)}
                         onChange={(event) =>
                           updatePolicy((current) => ({
@@ -1335,13 +2187,13 @@ function RiskPolicyPanel() {
                       </Select>
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="risk-policy-profit-reduction">Reduction</Label>
+                      <Label htmlFor="risk-policy-profit-reduction">Reduction %</Label>
                       <Input
                         id="risk-policy-profit-reduction"
                         type="number"
                         min={0}
-                        max={1}
-                        step="0.01"
+                        max={100}
+                        step="0.1"
                         value={
                           typeof takeProfit.reductionPct === 'number'
                             ? String(takeProfit.reductionPct)
@@ -1415,7 +2267,7 @@ function RiskPolicyPanel() {
                   disabled={saveMutation.isPending}
                 >
                   <Save className="h-4 w-4" />
-                  {saveMutation.isPending ? 'Saving...' : 'Save Risk Policy'}
+                  {saveMutation.isPending ? 'Saving...' : 'Save NAV Policy'}
                 </Button>
               </div>
             </>

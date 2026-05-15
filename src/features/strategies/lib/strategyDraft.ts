@@ -49,32 +49,106 @@ const DEFAULT_REGIME_POLICY: RegimePolicyWithVersion = {
 
 const DEFAULT_RISK_POLICY: StrategyRiskPolicy = {
   enabled: true,
+  operatingMode: 'core_diversified_long',
   scope: 'strategy',
   stopLoss: {
     id: 'strategy-stop-loss',
     enabled: false,
     basis: 'strategy_nav_drawdown',
-    thresholdPct: 0.1,
+    thresholdPct: 8,
     action: 'reduce_exposure',
-    reductionPct: 0.5
+    reductionPct: 50
   },
   takeProfit: {
     id: 'strategy-take-profit',
     enabled: false,
     basis: 'strategy_nav_gain',
-    thresholdPct: 0.2,
+    thresholdPct: 15,
     action: 'rebalance_to_target',
     reductionPct: null
   },
   reentry: {
     cooldownBars: 0,
     requireApproval: false
+  },
+  exposureLimits: {
+    maxGrossExposurePct: 100,
+    maxNetExposurePct: 100,
+    maxSingleNamePct: 6,
+    maxSectorPct: 25,
+    maxCorrelatedClusterPct: 40,
+    maxLeverageMultiple: 1,
+    dailyLossLimitPct: 2.5,
+    weeklyLossLimitPct: 5,
+    drawdownReducePct: 8,
+    drawdownBlockPct: 12
+  },
+  tradingPermissions: {
+    allowedSides: ['long'],
+    allowedAssetClasses: ['equity'],
+    optionsMode: 'blocked',
+    allowLiveOrders: false,
+    requireOrderConfirmation: true,
+    requireDifferentApprover: true,
+    requireBorrowLocate: true,
+    reduceOnly: false
+  },
+  liquidityLimits: {
+    maxAdvParticipationPct: 7.5,
+    minLiquidityScore: 55,
+    maxExitHorizonDays: 4,
+    maxBidAskSpreadBps: 75,
+    maxSlippageBps: 50
+  },
+  overlays: {
+    regime: [
+      {
+        id: 'high-vol-de-risk',
+        enabled: true,
+        trigger: 'regime=high_volatility',
+        action: 'reduce_exposure',
+        exposureReductionPct: 50,
+        cooldownBars: 0,
+        requireApproval: true
+      }
+    ],
+    event: [],
+    liquidityStress: [],
+    correlationShock: [],
+    dataQuality: [
+      {
+        id: 'data-quality-freeze',
+        enabled: true,
+        trigger: 'data_quality=degraded',
+        action: 'block_new_orders',
+        exposureReductionPct: null,
+        cooldownBars: 0,
+        requireApproval: false
+      }
+    ]
+  },
+  dataQualityGates: {
+    maxQuoteAgeSeconds: 900,
+    maxSecurityMasterAgeSeconds: 86400,
+    minVendorQuorum: 1,
+    requireSymbolIdentityLock: true,
+    corporateActionPolicy: 'freeze',
+    requiredAdjustmentStatuses: ['split_adjusted'],
+    minCoveragePct: 95
+  },
+  audit: {
+    auditRetentionDays: 2555,
+    requirePolicySnapshotHash: true,
+    recordTriggeredOverlays: true
   }
 };
 
 type ComponentRefKey = keyof StrategyComponentRefs;
 
-function buildConfigReference(name?: string | null, version?: number | null): ConfigReference | undefined {
+function buildConfigReference(
+  name?: string | null,
+  version?: number | null
+): ConfigReference | undefined {
   const normalizedName = String(name || '').trim();
   if (!normalizedName || !version || version < 1) {
     return undefined;
@@ -152,7 +226,42 @@ export function buildDefaultRiskPolicy(): StrategyRiskPolicy {
     ...DEFAULT_RISK_POLICY,
     stopLoss: DEFAULT_RISK_POLICY.stopLoss ? { ...DEFAULT_RISK_POLICY.stopLoss } : null,
     takeProfit: DEFAULT_RISK_POLICY.takeProfit ? { ...DEFAULT_RISK_POLICY.takeProfit } : null,
-    reentry: { ...DEFAULT_RISK_POLICY.reentry }
+    reentry: { ...DEFAULT_RISK_POLICY.reentry },
+    exposureLimits: DEFAULT_RISK_POLICY.exposureLimits
+      ? { ...DEFAULT_RISK_POLICY.exposureLimits }
+      : null,
+    tradingPermissions: DEFAULT_RISK_POLICY.tradingPermissions
+      ? {
+          ...DEFAULT_RISK_POLICY.tradingPermissions,
+          allowedSides: [...DEFAULT_RISK_POLICY.tradingPermissions.allowedSides],
+          allowedAssetClasses: [...DEFAULT_RISK_POLICY.tradingPermissions.allowedAssetClasses]
+        }
+      : null,
+    liquidityLimits: DEFAULT_RISK_POLICY.liquidityLimits
+      ? { ...DEFAULT_RISK_POLICY.liquidityLimits }
+      : null,
+    overlays: DEFAULT_RISK_POLICY.overlays
+      ? {
+          regime: DEFAULT_RISK_POLICY.overlays.regime.map((item) => ({ ...item })),
+          event: DEFAULT_RISK_POLICY.overlays.event.map((item) => ({ ...item })),
+          liquidityStress: DEFAULT_RISK_POLICY.overlays.liquidityStress.map((item) => ({
+            ...item
+          })),
+          correlationShock: DEFAULT_RISK_POLICY.overlays.correlationShock.map((item) => ({
+            ...item
+          })),
+          dataQuality: DEFAULT_RISK_POLICY.overlays.dataQuality.map((item) => ({ ...item }))
+        }
+      : null,
+    dataQualityGates: DEFAULT_RISK_POLICY.dataQualityGates
+      ? {
+          ...DEFAULT_RISK_POLICY.dataQualityGates,
+          requiredAdjustmentStatuses: [
+            ...DEFAULT_RISK_POLICY.dataQualityGates.requiredAdjustmentStatuses
+          ]
+        }
+      : null,
+    audit: DEFAULT_RISK_POLICY.audit ? { ...DEFAULT_RISK_POLICY.audit } : null
   };
 }
 
@@ -182,6 +291,61 @@ function normalizeRiskPolicy(
     reentry: {
       ...defaults.reentry,
       ...policy.reentry
+    },
+    exposureLimits: {
+      ...(defaults.exposureLimits || {}),
+      ...(policy.exposureLimits || {})
+    },
+    tradingPermissions: {
+      ...(defaults.tradingPermissions || {
+        allowedSides: ['long'],
+        allowedAssetClasses: ['equity'],
+        optionsMode: 'blocked',
+        allowLiveOrders: false,
+        requireOrderConfirmation: true,
+        requireDifferentApprover: true,
+        requireBorrowLocate: true,
+        reduceOnly: false
+      }),
+      ...(policy.tradingPermissions || {}),
+      allowedSides: policy.tradingPermissions?.allowedSides ||
+        defaults.tradingPermissions?.allowedSides || ['long'],
+      allowedAssetClasses: policy.tradingPermissions?.allowedAssetClasses ||
+        defaults.tradingPermissions?.allowedAssetClasses || ['equity']
+    },
+    liquidityLimits: {
+      ...(defaults.liquidityLimits || {}),
+      ...(policy.liquidityLimits || {})
+    },
+    overlays: {
+      ...(defaults.overlays || {
+        regime: [],
+        event: [],
+        liquidityStress: [],
+        correlationShock: [],
+        dataQuality: []
+      }),
+      ...(policy.overlays || {})
+    },
+    dataQualityGates: {
+      ...(defaults.dataQualityGates || {
+        requireSymbolIdentityLock: true,
+        corporateActionPolicy: 'freeze',
+        requiredAdjustmentStatuses: []
+      }),
+      ...(policy.dataQualityGates || {}),
+      requiredAdjustmentStatuses:
+        policy.dataQualityGates?.requiredAdjustmentStatuses ||
+        defaults.dataQualityGates?.requiredAdjustmentStatuses ||
+        []
+    },
+    audit: {
+      ...(defaults.audit || {
+        auditRetentionDays: 2555,
+        requirePolicySnapshotHash: true,
+        recordTriggeredOverlays: true
+      }),
+      ...(policy.audit || {})
     }
   };
 }
@@ -201,6 +365,9 @@ export function buildEmptyStrategy(): StrategyDetail {
       regimePolicyConfigVersion: undefined,
       riskPolicyName: undefined,
       riskPolicyVersion: undefined,
+      riskProfileName: undefined,
+      riskProfileVersion: undefined,
+      positionPolicy: undefined,
       exitRuleSetName: undefined,
       exitRuleSetVersion: undefined,
       rebalance: 'monthly',
