@@ -1,55 +1,25 @@
+import type {
+  SymbolCleanupRunReviewResponse as ContractSymbolCleanupRunReviewResponse,
+  SymbolCleanupRunSummary as ContractSymbolCleanupRunSummary,
+  SymbolCleanupWorkReviewItem as ContractSymbolCleanupWorkReviewItem,
+  SymbolProfileValues as ContractSymbolProfileValues
+} from '@asset-allocation/contracts';
+
 import { request } from '@/services/apiService';
 
-export type SymbolCleanupStatus = 'queued' | 'running' | 'completed' | 'failed';
+export type SymbolCleanupStatus = ContractSymbolCleanupRunSummary['status'];
+export type SymbolWorkStatus = ContractSymbolCleanupWorkReviewItem['status'];
 export type SymbolSourceKind = 'provider' | 'ai' | 'derived' | 'override';
 export type SymbolValidationStatus = 'accepted' | 'rejected' | 'pending' | 'locked';
 export type SymbolOverwriteMode = 'fill_missing' | 'full_reconcile';
-export type SymbolEnrichmentField =
-  | 'security_type_norm'
-  | 'exchange_mic'
-  | 'country_of_risk'
-  | 'sector_norm'
-  | 'industry_group_norm'
-  | 'industry_norm'
-  | 'is_adr'
-  | 'is_etf'
-  | 'is_cef'
-  | 'is_preferred'
-  | 'share_class'
-  | 'listing_status_norm'
-  | 'issuer_summary_short';
-
-export interface SymbolProfileValues {
-  security_type_norm?: string | null;
-  exchange_mic?: string | null;
-  country_of_risk?: string | null;
-  sector_norm?: string | null;
-  industry_group_norm?: string | null;
-  industry_norm?: string | null;
-  is_adr?: boolean | null;
-  is_etf?: boolean | null;
-  is_cef?: boolean | null;
-  is_preferred?: boolean | null;
-  share_class?: string | null;
-  listing_status_norm?: string | null;
-  issuer_summary_short?: string | null;
-}
-
-export interface SymbolCleanupRunSummary {
-  runId: string;
-  status: SymbolCleanupStatus;
-  mode: SymbolOverwriteMode;
-  queuedCount: number;
-  claimedCount: number;
-  completedCount: number;
-  failedCount: number;
-  acceptedUpdateCount: number;
-  rejectedUpdateCount: number;
-  lockedSkipCount: number;
-  overwriteCount: number;
-  startedAt?: string | null;
-  completedAt?: string | null;
-}
+export type SymbolEnrichmentField = ContractSymbolCleanupWorkReviewItem['requestedFields'][number];
+export type SymbolProfileValues = ContractSymbolProfileValues;
+export type SymbolCleanupRunSummary = ContractSymbolCleanupRunSummary;
+export type SymbolEnrichmentResolveResult = NonNullable<
+  ContractSymbolCleanupWorkReviewItem['result']
+>;
+export type SymbolCleanupWorkReviewItem = ContractSymbolCleanupWorkReviewItem;
+export type SymbolCleanupRunReviewResponse = ContractSymbolCleanupRunReviewResponse;
 
 export interface SymbolEnrichmentSummary {
   backlogCount: number;
@@ -152,6 +122,20 @@ export const symbolEnrichmentApi = {
       params,
       signal
     });
+  },
+
+  async getRunWorkItems(
+    runId: string,
+    params: { status?: SymbolWorkStatus; limit?: number; offset?: number } = {},
+    signal?: AbortSignal
+  ) {
+    return request<SymbolCleanupRunReviewResponse>(
+      `/system/symbol-enrichment/runs/${encodeURIComponent(runId)}/work`,
+      {
+        params,
+        signal
+      }
+    );
   },
 
   async listSymbols(

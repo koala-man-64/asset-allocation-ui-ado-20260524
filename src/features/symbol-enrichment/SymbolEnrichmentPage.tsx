@@ -2,6 +2,8 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -37,13 +39,15 @@ import { Textarea } from '@/app/components/ui/textarea';
 import {
   symbolEnrichmentApi,
   type SymbolCleanupRunSummary,
+  type SymbolCleanupWorkReviewItem,
   type SymbolEnrichmentField,
   type SymbolEnrichmentSymbolDetail,
   type SymbolOverwriteMode,
   type SymbolProfileCurrent,
   type SymbolProfileOverride,
   type SymbolProfileValues,
-  type SymbolProviderFacts
+  type SymbolProviderFacts,
+  type SymbolWorkStatus
 } from '@/services/symbolEnrichmentApi';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 
@@ -69,6 +73,14 @@ const BOOLEAN_FIELDS = new Set<SymbolEnrichmentField>([
   'is_preferred'
 ]);
 const TEXTAREA_FIELDS = new Set<SymbolEnrichmentField>(['issuer_summary_short']);
+const WORK_STATUS_FILTERS: Array<{ label: string; value: 'all' | SymbolWorkStatus }> = [
+  { label: 'All', value: 'all' },
+  { label: 'Failed', value: 'failed' },
+  { label: 'Completed', value: 'completed' },
+  { label: 'Claimed', value: 'claimed' },
+  { label: 'Queued', value: 'queued' }
+];
+const WORK_PAGE_SIZE = 25;
 
 type OverrideDraft = {
   rawValue: string;
@@ -77,9 +89,7 @@ type OverrideDraft = {
 };
 
 function formatFieldLabel(fieldName: string): string {
-  return fieldName
-    .replaceAll('_', ' ')
-    .replace(/\b\w/g, (match) => match.toUpperCase());
+  return fieldName.replaceAll('_', ' ').replace(/\b\w/g, (match) => match.toUpperCase());
 }
 
 function formatDateTime(value?: string | null): string {
@@ -113,15 +123,20 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
-function buildOverrideDrafts(detail?: SymbolEnrichmentSymbolDetail | null): Record<string, OverrideDraft> {
-  const overridesByField = new Map(detail?.overrides.map((override) => [override.fieldName, override]));
+function buildOverrideDrafts(
+  detail?: SymbolEnrichmentSymbolDetail | null
+): Record<string, OverrideDraft> {
+  const overridesByField = new Map(
+    detail?.overrides.map((override) => [override.fieldName, override])
+  );
   return Object.fromEntries(
     SYMBOL_ENRICHMENT_FIELDS.map((fieldName) => {
       const existing = overridesByField.get(fieldName);
       return [
         fieldName,
         {
-          rawValue: existing?.value === null || existing?.value === undefined ? '' : String(existing.value),
+          rawValue:
+            existing?.value === null || existing?.value === undefined ? '' : String(existing.value),
           isLocked: Boolean(existing?.isLocked),
           hasExisting: Boolean(existing)
         } satisfies OverrideDraft
@@ -130,7 +145,10 @@ function buildOverrideDrafts(detail?: SymbolEnrichmentSymbolDetail | null): Reco
   );
 }
 
-function parseOverrideValue(fieldName: SymbolEnrichmentField, rawValue: string): string | boolean | null {
+function parseOverrideValue(
+  fieldName: SymbolEnrichmentField,
+  rawValue: string
+): string | boolean | null {
   const trimmed = rawValue.trim();
   if (!trimmed) {
     return null;
@@ -196,16 +214,40 @@ function runStatusTone(status: SymbolCleanupRunSummary['status']) {
   return 'outline' as const;
 }
 
+function workStatusTone(status: SymbolWorkStatus) {
+  if (status === 'failed') return 'destructive' as const;
+  if (status === 'claimed') return 'secondary' as const;
+  return 'outline' as const;
+}
+
+function summarizeWorkItem(item: SymbolCleanupWorkReviewItem): string {
+  if (item.lastError) {
+    return item.lastError;
+  }
+  if (item.result?.warnings?.length) {
+    return item.result.warnings.join(', ');
+  }
+  const counts = [
+    item.acceptedUpdateCount ? `${formatCount(item.acceptedUpdateCount)} accepted` : '',
+    item.rejectedUpdateCount ? `${formatCount(item.rejectedUpdateCount)} rejected` : '',
+    item.lockedSkipCount ? `${formatCount(item.lockedSkipCount)} locked` : '',
+    item.overwriteCount ? `${formatCount(item.overwriteCount)} overwritten` : ''
+  ].filter(Boolean);
+  return counts.length ? counts.join(' / ') : 'No result details';
+}
+
 export function SymbolEnrichmentPage() {
   const queryClient = useQueryClient();
   const [searchInput, setSearchInput] = useState('');
   const deferredSearch = useDeferredValue(searchInput.trim());
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [workStatusFilter, setWorkStatusFilter] = useState<'all' | SymbolWorkStatus>('all');
+  const [workOffset, setWorkOffset] = useState(0);
   const [overwriteMode, setOverwriteMode] = useState<SymbolOverwriteMode>('fill_missing');
   const [maxSymbolsInput, setMaxSymbolsInput] = useState('500');
-  const [overrideDrafts, setOverrideDrafts] = useState<Record<string, OverrideDraft>>(
-    buildOverrideDrafts()
-  );
+  const [overrideDrafts, setOverrideDrafts] =
+    useState<Record<string, OverrideDraft>>(buildOverrideDrafts());
 
   const summaryQuery = useQuery({
     queryKey: ['symbol-enrichment', 'summary'],
@@ -215,6 +257,34 @@ export function SymbolEnrichmentPage() {
   const runsQuery = useQuery({
     queryKey: ['symbol-enrichment', 'runs'],
     queryFn: ({ signal }) => symbolEnrichmentApi.listRuns({ limit: 8 }, signal)
+  });
+
+  useEffect(() => {
+    const runs = runsQuery.data || [];
+    if (!runs.length) {
+      setSelectedRunId(null);
+      setWorkOffset(0);
+      return;
+    }
+    if (!selectedRunId || !runs.some((run) => run.runId === selectedRunId)) {
+      setSelectedRunId(runs[0].runId);
+      setWorkOffset(0);
+    }
+  }, [runsQuery.data, selectedRunId]);
+
+  const runWorkQuery = useQuery({
+    queryKey: ['symbol-enrichment', 'run-work', selectedRunId, workStatusFilter, workOffset],
+    queryFn: ({ signal }) =>
+      symbolEnrichmentApi.getRunWorkItems(
+        selectedRunId || '',
+        {
+          status: workStatusFilter === 'all' ? undefined : workStatusFilter,
+          limit: WORK_PAGE_SIZE,
+          offset: workOffset
+        },
+        signal
+      ),
+    enabled: Boolean(selectedRunId)
   });
 
   const symbolsQuery = useQuery({
@@ -262,6 +332,7 @@ export function SymbolEnrichmentPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['symbol-enrichment', 'summary'] }),
         queryClient.invalidateQueries({ queryKey: ['symbol-enrichment', 'runs'] }),
+        queryClient.invalidateQueries({ queryKey: ['symbol-enrichment', 'run-work'] }),
         queryClient.invalidateQueries({ queryKey: ['symbol-enrichment', 'symbols'] })
       ]);
     },
@@ -293,13 +364,24 @@ export function SymbolEnrichmentPage() {
     }
   });
 
-  const isInitialLoading =
-    summaryQuery.isLoading || runsQuery.isLoading || symbolsQuery.isLoading;
+  const isInitialLoading = summaryQuery.isLoading || runsQuery.isLoading || symbolsQuery.isLoading;
   const initialError = summaryQuery.error || runsQuery.error || symbolsQuery.error;
   const selectedDetail = detailQuery.data;
   const currentProfile = selectedDetail?.currentProfile;
   const maxSymbols = Math.max(1, Number.parseInt(maxSymbolsInput || '500', 10) || 500);
   const symbolRows = symbolsQuery.data || [];
+  const runRows = runsQuery.data || [];
+  const workRows = runWorkQuery.data?.items || [];
+  const workTotal = runWorkQuery.data?.totalCount || 0;
+  const workPageOffset = runWorkQuery.data?.offset || workOffset;
+  const workStart = workTotal && workRows.length ? workPageOffset + 1 : 0;
+  const workEnd =
+    workTotal && workRows.length ? Math.min(workPageOffset + workRows.length, workTotal) : 0;
+  const canPageWorkBack = Boolean(selectedRunId) && workPageOffset > 0 && !runWorkQuery.isFetching;
+  const canPageWorkForward =
+    Boolean(selectedRunId) &&
+    workPageOffset + workRows.length < workTotal &&
+    !runWorkQuery.isFetching;
   const activeRun = summaryQuery.data?.activeRun;
 
   const providerRows = useMemo(
@@ -371,6 +453,7 @@ export function SymbolEnrichmentPage() {
                 void Promise.all([
                   summaryQuery.refetch(),
                   runsQuery.refetch(),
+                  selectedRunId ? runWorkQuery.refetch() : Promise.resolve(),
                   symbolsQuery.refetch(),
                   detailQuery.refetch()
                 ])
@@ -449,7 +532,9 @@ export function SymbolEnrichmentPage() {
                   <select
                     id="symbol-enrichment-mode"
                     value={overwriteMode}
-                    onChange={(event) => setOverwriteMode(event.target.value as SymbolOverwriteMode)}
+                    onChange={(event) =>
+                      setOverwriteMode(event.target.value as SymbolOverwriteMode)
+                    }
                     className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
                   >
                     <option value="fill_missing">Fill Missing</option>
@@ -496,7 +581,8 @@ export function SymbolEnrichmentPage() {
               <div className="rounded-2xl border border-border/60 bg-muted/20 p-4 text-sm text-muted-foreground">
                 {selectedSymbol ? (
                   <>
-                    Selected symbol: <span className="font-semibold text-foreground">{selectedSymbol}</span>
+                    Selected symbol:{' '}
+                    <span className="font-semibold text-foreground">{selectedSymbol}</span>
                     <div className="mt-2">
                       Targeted rerun enqueues only the selected symbol. Full scan respects the
                       control-plane max-symbol cap and current overwrite mode.
@@ -517,7 +603,7 @@ export function SymbolEnrichmentPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="pt-6">
-              {(runsQuery.data || []).length === 0 ? (
+              {runRows.length === 0 ? (
                 <StatePanel
                   tone="empty"
                   title="No Enrichment Runs"
@@ -534,18 +620,195 @@ export function SymbolEnrichmentPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {(runsQuery.data || []).map((run) => (
-                      <TableRow key={run.runId}>
-                        <TableCell className="font-mono text-xs">{run.runId.slice(0, 10)}</TableCell>
-                        <TableCell>
-                          <Badge variant={runStatusTone(run.status)}>{run.status}</Badge>
-                        </TableCell>
-                        <TableCell>{formatCount(run.acceptedUpdateCount)}</TableCell>
-                        <TableCell>{formatCount(run.overwriteCount)}</TableCell>
-                      </TableRow>
-                    ))}
+                    {runRows.map((run) => {
+                      const isSelectedRun = run.runId === selectedRunId;
+                      return (
+                        <TableRow
+                          key={run.runId}
+                          role="button"
+                          tabIndex={0}
+                          aria-pressed={isSelectedRun}
+                          onClick={() => {
+                            setSelectedRunId(run.runId);
+                            setWorkOffset(0);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              setSelectedRunId(run.runId);
+                              setWorkOffset(0);
+                            }
+                          }}
+                          className={isSelectedRun ? 'bg-primary/5' : 'cursor-pointer'}
+                        >
+                          <TableCell className="font-mono text-xs">
+                            {run.runId.slice(0, 10)}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={runStatusTone(run.status)}>{run.status}</Badge>
+                          </TableCell>
+                          <TableCell>{formatCount(run.acceptedUpdateCount)}</TableCell>
+                          <TableCell>{formatCount(run.overwriteCount)}</TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="mcm-panel">
+            <CardHeader className="border-b border-border/40">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <CardTitle className="text-lg">Run Review</CardTitle>
+                  <CardDescription>
+                    Work item evidence for the selected cleanup run.
+                  </CardDescription>
+                </div>
+                <select
+                  aria-label="Work status filter"
+                  value={workStatusFilter}
+                  onChange={(event) => {
+                    setWorkStatusFilter(event.target.value as 'all' | SymbolWorkStatus);
+                    setWorkOffset(0);
+                  }}
+                  className="h-9 rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
+                  {WORK_STATUS_FILTERS.map((filter) => (
+                    <option key={filter.value} value={filter.value}>
+                      {filter.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-6">
+              {!selectedRunId ? (
+                <StatePanel
+                  tone="empty"
+                  title="No Run Selected"
+                  message="Select a recent run to inspect work item evidence."
+                />
+              ) : runWorkQuery.isLoading ? (
+                <PageLoader text="Loading run work..." variant="panel" />
+              ) : runWorkQuery.error ? (
+                <StatePanel
+                  tone="error"
+                  title="Run Work Unavailable"
+                  message={formatSystemStatusText(runWorkQuery.error)}
+                  className="border-destructive/30 bg-destructive/10"
+                />
+              ) : workRows.length === 0 ? (
+                <StatePanel
+                  tone="empty"
+                  title="No Work Items"
+                  message="No work items matched the selected status filter."
+                />
+              ) : (
+                <div className="space-y-3">
+                  <div className="max-h-[420px] overflow-y-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Symbol</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Evidence</TableHead>
+                          <TableHead>Action</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {workRows.map((item) => {
+                          const isSelectedSymbol = item.symbol === selectedSymbol;
+                          return (
+                            <TableRow
+                              key={item.workId}
+                              role="button"
+                              tabIndex={0}
+                              aria-pressed={isSelectedSymbol}
+                              onClick={() => setSelectedSymbol(item.symbol)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter' || event.key === ' ') {
+                                  event.preventDefault();
+                                  setSelectedSymbol(item.symbol);
+                                }
+                              }}
+                              className={isSelectedSymbol ? 'bg-primary/5' : 'cursor-pointer'}
+                            >
+                              <TableCell>
+                                <div className="font-semibold">{item.symbol}</div>
+                                <div className="text-xs text-muted-foreground">
+                                  {formatCount(item.requestedFields.length)} fields / attempt{' '}
+                                  {formatCount(item.attemptCount)}
+                                </div>
+                              </TableCell>
+                              <TableCell>
+                                <Badge variant={workStatusTone(item.status)}>{item.status}</Badge>
+                              </TableCell>
+                              <TableCell className="max-w-[260px]">
+                                <div className="line-clamp-3 text-sm">
+                                  {summarizeWorkItem(item)}
+                                </div>
+                                <div className="mt-1 text-xs text-muted-foreground">
+                                  Updated {formatDateTime(item.updatedAt || item.completedAt)}
+                                </div>
+                              </TableCell>
+                              <TableCell>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  aria-label={`Rerun ${item.symbol}`}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    setSelectedSymbol(item.symbol);
+                                    enqueueMutation.mutate({
+                                      fullScan: false,
+                                      symbols: [item.symbol],
+                                      overwriteMode,
+                                      maxSymbols: 1
+                                    });
+                                  }}
+                                  disabled={enqueueMutation.isPending}
+                                >
+                                  Rerun
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/40 pt-3 text-sm text-muted-foreground">
+                    <span>
+                      Showing {formatCount(workStart)}-{formatCount(workEnd)} of{' '}
+                      {formatCount(workTotal)}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label="Previous work items"
+                        onClick={() => setWorkOffset(Math.max(0, workPageOffset - WORK_PAGE_SIZE))}
+                        disabled={!canPageWorkBack}
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                        Previous
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label="Next work items"
+                        onClick={() => setWorkOffset(workPageOffset + WORK_PAGE_SIZE)}
+                        disabled={!canPageWorkForward}
+                      >
+                        Next
+                        <ChevronRight className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
               )}
             </CardContent>
           </Card>
@@ -586,7 +849,9 @@ export function SymbolEnrichmentPage() {
                           >
                             <TableCell>
                               <div className="font-semibold">{row.symbol}</div>
-                              <div className="text-xs text-muted-foreground">{row.name || 'No company name'}</div>
+                              <div className="text-xs text-muted-foreground">
+                                {row.name || 'No company name'}
+                              </div>
                             </TableCell>
                             <TableCell>{formatCount(row.missingFieldCount)}</TableCell>
                             <TableCell>{formatCount(row.lockedFieldCount)}</TableCell>
@@ -629,9 +894,7 @@ export function SymbolEnrichmentPage() {
                       <Badge variant="outline">
                         {currentProfile?.validationStatus || 'provider'}
                       </Badge>
-                      <Badge variant="secondary">
-                        {currentProfile?.sourceKind || 'provider'}
-                      </Badge>
+                      <Badge variant="secondary">{currentProfile?.sourceKind || 'provider'}</Badge>
                     </div>
                   </CardTitle>
                   <CardDescription>
@@ -652,7 +915,9 @@ export function SymbolEnrichmentPage() {
                             className="flex items-center justify-between gap-4 rounded-xl border border-border/60 bg-muted/10 px-4 py-3"
                           >
                             <span className="text-sm text-muted-foreground">{label}</span>
-                            <span className="text-right text-sm font-medium">{formatValue(value)}</span>
+                            <span className="text-right text-sm font-medium">
+                              {formatValue(value)}
+                            </span>
                           </div>
                         ))}
                       </div>
@@ -669,7 +934,9 @@ export function SymbolEnrichmentPage() {
                             className="flex items-center justify-between gap-4 rounded-xl border border-border/60 bg-muted/10 px-4 py-3"
                           >
                             <span className="text-sm text-muted-foreground">{row.label}</span>
-                            <span className="text-right text-sm font-medium">{formatValue(row.value)}</span>
+                            <span className="text-right text-sm font-medium">
+                              {formatValue(row.value)}
+                            </span>
                           </div>
                         ))}
                       </div>
@@ -709,7 +976,8 @@ export function SymbolEnrichmentPage() {
                 <CardHeader className="border-b border-border/40">
                   <CardTitle className="text-lg">Overrides And Locks</CardTitle>
                   <CardDescription>
-                    Save field-level overrides or lock values so the cleanup worker skips them on the next run.
+                    Save field-level overrides or lock values so the cleanup worker skips them on
+                    the next run.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4 pt-6">
@@ -841,7 +1109,9 @@ export function SymbolEnrichmentPage() {
                                 {entry.aiModel || entry.changeReason || 'symbol_cleanup'}
                               </div>
                             </TableCell>
-                            <TableCell className="text-sm">{formatDateTime(entry.updatedAt)}</TableCell>
+                            <TableCell className="text-sm">
+                              {formatDateTime(entry.updatedAt)}
+                            </TableCell>
                           </TableRow>
                         ))}
                       </TableBody>

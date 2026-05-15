@@ -3,13 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SymbolEnrichmentPage } from '@/features/symbol-enrichment/SymbolEnrichmentPage';
 import { renderWithProviders } from '@/test/utils';
-import type { SymbolEnrichmentSymbolDetail } from '@/services/symbolEnrichmentApi';
+import type {
+  SymbolCleanupRunReviewResponse,
+  SymbolEnrichmentSymbolDetail
+} from '@/services/symbolEnrichmentApi';
 import { symbolEnrichmentApi } from '@/services/symbolEnrichmentApi';
 
 vi.mock('@/services/symbolEnrichmentApi', () => ({
   symbolEnrichmentApi: {
     getSummary: vi.fn(),
     listRuns: vi.fn(),
+    getRunWorkItems: vi.fn(),
     listSymbols: vi.fn(),
     getSymbolDetail: vi.fn(),
     enqueue: vi.fn(),
@@ -84,6 +88,77 @@ const DETAIL_PAYLOAD: SymbolEnrichmentSymbolDetail = {
   ]
 };
 
+const RUN_WORK_PAYLOAD: SymbolCleanupRunReviewResponse = {
+  run: {
+    runId: 'run-1',
+    status: 'completed',
+    mode: 'fill_missing',
+    queuedCount: 10,
+    claimedCount: 0,
+    completedCount: 9,
+    failedCount: 1,
+    acceptedUpdateCount: 8,
+    rejectedUpdateCount: 1,
+    lockedSkipCount: 1,
+    overwriteCount: 3,
+    startedAt: '2026-04-18T12:00:00Z',
+    completedAt: '2026-04-18T12:05:00Z'
+  },
+  totalCount: 2,
+  limit: 25,
+  offset: 0,
+  items: [
+    {
+      workId: 'work-failed',
+      runId: 'run-1',
+      symbol: 'MSFT',
+      status: 'failed',
+      requestedFields: ['sector_norm'],
+      attemptCount: 2,
+      executionName: 'symbol-cleanup-worker',
+      createdAt: '2026-04-18T12:00:00Z',
+      claimedAt: '2026-04-18T12:01:00Z',
+      completedAt: '2026-04-18T12:02:00Z',
+      updatedAt: '2026-04-18T12:02:00Z',
+      lastError: 'Provider returned no sector evidence.',
+      acceptedUpdateCount: 0,
+      rejectedUpdateCount: 1,
+      lockedSkipCount: 0,
+      overwriteCount: 0,
+      result: null
+    },
+    {
+      workId: 'work-completed',
+      runId: 'run-1',
+      symbol: 'AAPL',
+      status: 'completed',
+      requestedFields: ['sector_norm', 'issuer_summary_short'],
+      attemptCount: 1,
+      executionName: 'symbol-cleanup-worker',
+      createdAt: '2026-04-18T12:00:00Z',
+      claimedAt: '2026-04-18T12:01:00Z',
+      completedAt: '2026-04-18T12:03:00Z',
+      updatedAt: '2026-04-18T12:03:00Z',
+      lastError: null,
+      acceptedUpdateCount: 1,
+      rejectedUpdateCount: 0,
+      lockedSkipCount: 1,
+      overwriteCount: 0,
+      result: {
+        symbol: 'AAPL',
+        profile: {
+          sector_norm: 'Technology',
+          issuer_summary_short: 'Global consumer electronics platform.'
+        },
+        model: 'gpt-5.4-mini',
+        confidence: 0.91,
+        sourceFingerprint: 'fp-1',
+        warnings: ['issuer summary truncated']
+      }
+    }
+  ]
+};
+
 describe('SymbolEnrichmentPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -125,6 +200,7 @@ describe('SymbolEnrichmentPage', () => {
         completedAt: '2026-04-18T12:05:00Z'
       }
     ]);
+    vi.mocked(symbolEnrichmentApi.getRunWorkItems).mockResolvedValue(RUN_WORK_PAYLOAD);
     vi.mocked(symbolEnrichmentApi.listSymbols).mockResolvedValue([
       {
         symbol: 'AAPL',
@@ -163,6 +239,78 @@ describe('SymbolEnrichmentPage', () => {
     expect(await screen.findByText('Apple Inc.')).toBeInTheDocument();
     expect(await screen.findByText('Global consumer electronics platform.')).toBeInTheDocument();
     expect(screen.getByText('Locked summary')).toBeInTheDocument();
+  });
+
+  it('shows failed and completed run work evidence', async () => {
+    renderWithProviders(<SymbolEnrichmentPage />);
+
+    expect(await screen.findByText('Provider returned no sector evidence.')).toBeInTheDocument();
+    expect(await screen.findByText('issuer summary truncated')).toBeInTheDocument();
+    expect(screen.getByText('MSFT')).toBeInTheDocument();
+  });
+
+  it('filters run work items by status', async () => {
+    renderWithProviders(<SymbolEnrichmentPage />);
+
+    await screen.findByText('Provider returned no sector evidence.');
+    fireEvent.change(screen.getByLabelText(/work status filter/i), {
+      target: { value: 'failed' }
+    });
+
+    await waitFor(() => {
+      expect(symbolEnrichmentApi.getRunWorkItems).toHaveBeenLastCalledWith(
+        'run-1',
+        expect.objectContaining({ status: 'failed', limit: 25, offset: 0 }),
+        expect.anything()
+      );
+    });
+  });
+
+  it('pages through run work items', async () => {
+    vi.mocked(symbolEnrichmentApi.getRunWorkItems).mockResolvedValue({
+      ...RUN_WORK_PAYLOAD,
+      totalCount: 40,
+      limit: 25,
+      offset: 0
+    });
+
+    renderWithProviders(<SymbolEnrichmentPage />);
+
+    expect(await screen.findByText('Showing 1-2 of 40')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /next work items/i }));
+
+    await waitFor(() => {
+      expect(symbolEnrichmentApi.getRunWorkItems).toHaveBeenLastCalledWith(
+        'run-1',
+        expect.objectContaining({ limit: 25, offset: 25 }),
+        expect.anything()
+      );
+    });
+  });
+
+  it('selects a failed work symbol for detail review', async () => {
+    renderWithProviders(<SymbolEnrichmentPage />);
+
+    fireEvent.click(await screen.findByText('MSFT'));
+
+    await waitFor(() => {
+      expect(symbolEnrichmentApi.getSymbolDetail).toHaveBeenCalledWith('MSFT', expect.anything());
+    });
+  });
+
+  it('queues a targeted rerun from a failed work row', async () => {
+    renderWithProviders(<SymbolEnrichmentPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /rerun msft/i }));
+
+    await waitFor(() => {
+      expect(symbolEnrichmentApi.enqueue).toHaveBeenCalledWith({
+        fullScan: false,
+        symbols: ['MSFT'],
+        overwriteMode: 'fill_missing',
+        maxSymbols: 1
+      });
+    });
   });
 
   it('queues a targeted rerun for the selected symbol', async () => {
