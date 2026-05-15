@@ -19,8 +19,8 @@
   --terminal-border: #2b3a56;
   --terminal-border-strong: #4a5d79;
   --terminal-text: #d8e4ff;
-  --terminal-muted: #8fa2c4;
-  --terminal-dim: #5f708e;
+  --terminal-muted: #a4b5d4;
+  --terminal-dim: #869ab8;
   --terminal-green: #00e060;
   --terminal-green-soft: #063d25;
   --terminal-red: #ff2f55;
@@ -42,7 +42,7 @@
   --desk-pane-bg-raised: rgb(12 20 37 / 0.98);
   --desk-chrome-bg: #080e1b;
   --desk-command-bg: linear-gradient(180deg, rgb(16 26 45 / 0.98), rgb(7 13 25 / 0.98));
-  --desk-row-hover: #111d33;
+  --desk-row-hover: #182748;
   --desk-shadow-pane: 0 0 0 1px rgb(74 93 121 / 0.22), 0 8px 20px rgb(0 0 0 / 0.2);
 
   /* Backward-compatible aliases used across existing route markup. */
@@ -70,9 +70,17 @@
   --accent-foreground: var(--terminal-text);
   --destructive: #9f1239;
   --destructive-foreground: #fff5f7;
-  --border: var(--terminal-grid);
+  /* Status tones tuned for dark surfaces. Use via the StatusChip primitive. */
+  --status-success: #34d399;
+  --status-warning: #fcd34d;
+  --status-danger: #f87171;
+  --status-info: #7dd3fc;
+  /* --destructive is a fill color (button bg); --destructive-text is the
+     text color for text-destructive contexts on dark surfaces. */
+  --destructive-text: #f87171;
+  --border: #2d3d5c;
   --input: var(--terminal-border);
-  --input-background: #091122;
+  --input-background: #0f1a30;
   --switch-background: var(--terminal-border);
   --font-weight-medium: 600;
   --font-weight-normal: 500;
@@ -111,9 +119,17 @@
   --accent-foreground: var(--terminal-text);
   --destructive: #9f1239;
   --destructive-foreground: #fff5f7;
-  --border: var(--terminal-grid);
+  /* Status tones tuned for dark surfaces. Use via the StatusChip primitive. */
+  --status-success: #34d399;
+  --status-warning: #fcd34d;
+  --status-danger: #f87171;
+  --status-info: #7dd3fc;
+  /* --destructive is a fill color (button bg); --destructive-text is the
+     text color for text-destructive contexts on dark surfaces. */
+  --destructive-text: #f87171;
+  --border: #2d3d5c;
   --input: var(--terminal-border);
-  --input-background: #091122;
+  --input-background: #0f1a30;
   --ring: var(--terminal-cyan);
   --font-weight-medium: 600;
   --font-weight-normal: 500;
@@ -149,6 +165,11 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-text: var(--destructive-text);
+  --color-status-success: var(--status-success);
+  --color-status-warning: var(--status-warning);
+  --color-status-danger: var(--status-danger);
+  --color-status-info: var(--status-info);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-input-background: var(--input-background);
