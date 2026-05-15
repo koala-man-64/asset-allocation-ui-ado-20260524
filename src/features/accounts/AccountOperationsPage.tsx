@@ -154,7 +154,6 @@ type AccountRemovalTarget = BrokerAccountSummary;
 
 type AccountRemovalPayload = {
   account: BrokerAccountSummary;
-  reason: string;
 };
 
 type OnboardingStep = 'provider' | 'candidates' | 'setup' | 'review';
@@ -435,11 +434,7 @@ const ACTION_REASON_PRESETS: Record<AccountActionDialogTarget['kind'], string[]>
   ]
 };
 
-const ACCOUNT_REMOVAL_REASON_PRESETS = [
-  'Remove account after broker relationship was closed.',
-  'Remove account created for testing or onboarding validation.',
-  'Remove duplicate account configuration after review.'
-];
+const ACCOUNT_REMOVAL_DEFAULT_REASON = 'Account removal confirmed from Account Operations.';
 
 const ONBOARDING_PROVIDERS: Array<{ value: BrokerVendor; label: string }> = [
   { value: 'alpaca', label: 'Alpaca' },
@@ -1436,33 +1431,12 @@ function AccountRemovalDialog({
   onCancel: () => void;
   onSubmit: (payload: AccountRemovalPayload) => Promise<void>;
 }) {
-  const [reason, setReason] = useState('');
-  const [reasonError, setReasonError] = useState<string | null>(null);
-  const [confirmation, setConfirmation] = useState('');
-  const targetKey = target?.accountId ?? 'none';
-
-  useEffect(() => {
-    setReason('');
-    setReasonError(null);
-    setConfirmation('');
-  }, [targetKey]);
-
   if (!target) {
     return null;
   }
 
-  const trimmedReason = reason.trim();
-  const reasonValid = trimmedReason.length >= 5;
-  const confirmationText = target.name;
-  const confirmationMatches = confirmation.trim() === confirmationText;
-
   const handleSubmit = async () => {
-    if (!reasonValid) {
-      setReasonError('Enter an operator reason with at least 5 characters.');
-      return;
-    }
-
-    await onSubmit({ account: target, reason: trimmedReason });
+    await onSubmit({ account: target });
   };
 
   return (
@@ -1478,8 +1452,8 @@ function AccountRemovalDialog({
         <DialogHeader>
           <DialogTitle>Remove {target.name}</DialogTitle>
           <DialogDescription>
-            This asks the control plane to remove the configured broker account from account
-            operations. It does not place trades.
+            Are you sure you want to remove this account from account operations? This does not
+            place trades.
           </DialogDescription>
         </DialogHeader>
 
@@ -1517,62 +1491,8 @@ function AccountRemovalDialog({
             </div>
           </div>
 
-          <div className="space-y-2">
-            <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-              Quick Reasons
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {ACCOUNT_REMOVAL_REASON_PRESETS.map((preset) => (
-                <Button
-                  key={preset}
-                  type="button"
-                  size="sm"
-                  variant={reason === preset ? 'secondary' : 'outline'}
-                  disabled={submitting}
-                  onClick={() => {
-                    setReason(preset);
-                    setReasonError(null);
-                  }}
-                >
-                  {preset}
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label
-              htmlFor="account-removal-reason"
-              className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground"
-            >
-              Operator Reason
-            </label>
-            <Textarea
-              id="account-removal-reason"
-              value={reason}
-              disabled={submitting}
-              placeholder="Describe why this account should be removed from account operations."
-              onChange={(event) => {
-                setReason(event.target.value);
-                if (event.target.value.trim().length >= 5) {
-                  setReasonError(null);
-                }
-              }}
-            />
-            {reasonError ? <p className="text-sm text-destructive">{reasonError}</p> : null}
-          </div>
-
-          <div className="grid gap-2 rounded-sm border border-destructive/25 bg-destructive/5 p-3">
-            <label htmlFor="account-removal-confirmation" className="text-sm font-medium">
-              Type {confirmationText} to confirm
-            </label>
-            <Input
-              id="account-removal-confirmation"
-              value={confirmation}
-              disabled={submitting}
-              aria-invalid={!confirmationMatches}
-              onChange={(event) => setConfirmation(event.target.value)}
-            />
+          <div className="rounded-sm border border-destructive/25 bg-destructive/5 p-3 text-sm text-foreground">
+            Removing this account clears the configured broker account from this board.
           </div>
         </div>
 
@@ -1583,7 +1503,7 @@ function AccountRemovalDialog({
           <Button
             type="button"
             variant="destructive"
-            disabled={submitting || !reasonValid || !confirmationMatches}
+            disabled={submitting}
             onClick={handleSubmit}
           >
             {submitting ? 'Removing...' : 'Remove Account'}
@@ -3796,11 +3716,11 @@ export function AccountOperationsPage() {
     setRemovalTarget(account);
   };
 
-  const submitAccountRemoval = async ({ account, reason }: AccountRemovalPayload) => {
+  const submitAccountRemoval = async ({ account }: AccountRemovalPayload) => {
     try {
       await removeAccountMutation.mutateAsync({
         accountId: account.accountId,
-        reason
+        reason: ACCOUNT_REMOVAL_DEFAULT_REASON
       });
       setRemovalTarget(null);
     } catch {

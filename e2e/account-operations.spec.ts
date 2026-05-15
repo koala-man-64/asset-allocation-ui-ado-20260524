@@ -206,11 +206,9 @@ test('account operations remove account from the card action', async ({ page }) 
   await paperCard.getByRole('button', { name: 'Remove Account' }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Remove Core Paper' });
-  await expect(dialog.getByRole('button', { name: 'Remove Account', exact: true })).toBeDisabled();
-  await dialog
-    .getByRole('button', { name: /Remove duplicate account configuration after review/i })
-    .click();
-  await dialog.getByLabel('Type Core Paper to confirm').fill('Core Paper');
+  await expect(dialog.getByText(/are you sure you want to remove this account/i)).toBeVisible();
+  await expect(dialog.getByLabel(/operator reason/i)).toHaveCount(0);
+  await expect(dialog.getByLabel(/type core paper to confirm/i)).toHaveCount(0);
 
   const removeRequest = page.waitForRequest((request) => {
     const url = new URL(request.url());
@@ -226,7 +224,7 @@ test('account operations remove account from the card action', async ({ page }) 
   await dialog.getByRole('button', { name: 'Remove Account', exact: true }).click();
 
   expect((await removeRequest).postDataJSON()).toMatchObject({
-    reason: 'Remove duplicate account configuration after review.'
+    reason: 'Account removal confirmed from Account Operations.'
   });
   expect((await removeResponse).status()).toBe(200);
   await expect(page.getByText('Account removed.')).toBeVisible();
@@ -254,8 +252,9 @@ test('account operations remove account from the dossier action', async ({ page 
   await dossier.getByRole('button', { name: 'Remove Account', exact: true }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Remove Core Paper' });
-  await dialog.getByLabel('Operator Reason').fill('Remove account after dossier review.');
-  await dialog.getByLabel('Type Core Paper to confirm').fill('Core Paper');
+  await expect(dialog.getByText(/are you sure you want to remove this account/i)).toBeVisible();
+  await expect(dialog.getByLabel(/operator reason/i)).toHaveCount(0);
+  await expect(dialog.getByLabel(/type core paper to confirm/i)).toHaveCount(0);
 
   const removeRequest = page.waitForRequest((request) => {
     const url = new URL(request.url());
@@ -264,7 +263,7 @@ test('account operations remove account from the dossier action', async ({ page 
   await dialog.getByRole('button', { name: 'Remove Account', exact: true }).click();
 
   expect((await removeRequest).postDataJSON()).toMatchObject({
-    reason: 'Remove account after dossier review.'
+    reason: 'Account removal confirmed from Account Operations.'
   });
   await expect(page.getByText('Account removed.')).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Remove Core Paper' })).toHaveCount(0);

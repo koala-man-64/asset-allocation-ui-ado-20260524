@@ -1646,7 +1646,7 @@ describe('AccountOperationsPage', () => {
     expect(await screen.findByText(/account board/i)).toBeInTheDocument();
   });
 
-  it('removes a configured account after typed confirmation and an operator reason', async () => {
+  it('removes a configured account after confirmation', async () => {
     const removeQueriesSpy = vi.spyOn(QueryClient.prototype, 'removeQueries');
     const invalidateQueriesSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
     vi.mocked(accountOperationsApi.listAccounts)
@@ -1677,33 +1677,16 @@ describe('AccountOperationsPage', () => {
 
       const dialog = await screen.findByRole('dialog', { name: /remove schwab core/i });
       const submitButton = within(dialog).getByRole('button', { name: /^remove account$/i });
-      expect(submitButton).toBeDisabled();
-
-      await user.click(
-        within(dialog).getByRole('button', {
-          name: /remove duplicate account configuration after review/i
-        })
-      );
-      expect(submitButton).toBeDisabled();
-
-      await user.type(
-        within(dialog).getByLabelText(/type schwab core to confirm/i),
-        `${disconnectedAccount.name}x`
-      );
-      expect(submitButton).toBeDisabled();
-      await user.clear(within(dialog).getByLabelText(/type schwab core to confirm/i));
-
-      await user.type(
-        within(dialog).getByLabelText(/type schwab core to confirm/i),
-        disconnectedAccount.name
-      );
+      expect(submitButton).not.toBeDisabled();
+      expect(within(dialog).queryByLabelText(/operator reason/i)).not.toBeInTheDocument();
+      expect(within(dialog).queryByLabelText(/type schwab core to confirm/i)).not.toBeInTheDocument();
       await user.click(submitButton);
 
       await waitFor(() => {
         expect(accountOperationsApi.removeAccount).toHaveBeenCalledWith(
           disconnectedAccount.accountId,
           {
-            reason: 'Remove duplicate account configuration after review.'
+            reason: 'Account removal confirmed from Account Operations.'
           }
         );
       });
@@ -1757,7 +1740,7 @@ describe('AccountOperationsPage', () => {
     }
   });
 
-  it('cancels account removal from the dossier without submitting and resets dialog inputs', async () => {
+  it('cancels account removal from the dossier without submitting', async () => {
     const user = userEvent.setup();
     renderWithProviders(<AccountOperationsPage />);
 
@@ -1774,13 +1757,10 @@ describe('AccountOperationsPage', () => {
 
     await user.click(dossierRemoveButton);
     const dialog = await screen.findByRole('dialog', { name: /remove schwab core/i });
-    const reasonInput = within(dialog).getByLabelText(/operator reason/i);
-    const confirmationInput = within(dialog).getByLabelText(/type schwab core to confirm/i);
     const submitButton = within(dialog).getByRole('button', { name: /^remove account$/i });
-
-    await user.type(reasonInput, 'Remove duplicate account from the dossier.');
-    await user.type(confirmationInput, disconnectedAccount.name);
     expect(submitButton).not.toBeDisabled();
+    expect(within(dialog).queryByLabelText(/operator reason/i)).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/type schwab core to confirm/i)).not.toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
@@ -1791,11 +1771,9 @@ describe('AccountOperationsPage', () => {
 
     await user.click(dossierRemoveButton);
     const reopenedDialog = await screen.findByRole('dialog', { name: /remove schwab core/i });
-    expect(within(reopenedDialog).getByLabelText(/operator reason/i)).toHaveValue('');
-    expect(within(reopenedDialog).getByLabelText(/type schwab core to confirm/i)).toHaveValue('');
     expect(
       within(reopenedDialog).getByRole('button', { name: /^remove account$/i })
-    ).toBeDisabled();
+    ).not.toBeDisabled();
   });
 
   it('removes the selected account from the dossier entry point', async () => {
@@ -1833,21 +1811,13 @@ describe('AccountOperationsPage', () => {
     await user.click(dossierRemoveButton);
 
     const dialog = await screen.findByRole('dialog', { name: /remove schwab core/i });
-    await user.type(
-      within(dialog).getByLabelText(/operator reason/i),
-      'Remove duplicate account after dossier review.'
-    );
-    await user.type(
-      within(dialog).getByLabelText(/type schwab core to confirm/i),
-      disconnectedAccount.name
-    );
     await user.click(within(dialog).getByRole('button', { name: /^remove account$/i }));
 
     await waitFor(() => {
       expect(accountOperationsApi.removeAccount).toHaveBeenCalledWith(
         disconnectedAccount.accountId,
         {
-          reason: 'Remove duplicate account after dossier review.'
+          reason: 'Account removal confirmed from Account Operations.'
         }
       );
     });
@@ -1878,31 +1848,21 @@ describe('AccountOperationsPage', () => {
     await user.click(removeButton);
 
     const dialog = await screen.findByRole('dialog', { name: /remove schwab core/i });
-    const reasonInput = within(dialog).getByLabelText(/operator reason/i);
-    const confirmationInput = within(dialog).getByLabelText(/type schwab core to confirm/i);
-
-    await user.type(reasonInput, ' Manual duplicate cleanup. ');
-    await user.type(confirmationInput, disconnectedAccount.name);
     await user.click(within(dialog).getByRole('button', { name: /^remove account$/i }));
 
     await waitFor(() => {
       expect(accountOperationsApi.removeAccount).toHaveBeenCalledWith(
         disconnectedAccount.accountId,
         {
-          reason: 'Manual duplicate cleanup.'
+          reason: 'Account removal confirmed from Account Operations.'
         }
       );
     });
 
     expect(within(dialog).getByRole('button', { name: /removing/i })).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled();
-    expect(reasonInput).toBeDisabled();
-    expect(confirmationInput).toBeDisabled();
-    expect(
-      within(dialog).getByRole('button', {
-        name: /remove duplicate account configuration after review/i
-      })
-    ).toBeDisabled();
+    expect(within(dialog).queryByLabelText(/operator reason/i)).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/type schwab core to confirm/i)).not.toBeInTheDocument();
 
     deferred.reject(
       new ApiError(
@@ -1920,8 +1880,6 @@ describe('AccountOperationsPage', () => {
     });
 
     expect(screen.getByRole('dialog', { name: /remove schwab core/i })).toBeInTheDocument();
-    expect(reasonInput).toHaveValue(' Manual duplicate cleanup. ');
-    expect(confirmationInput).toHaveValue(disconnectedAccount.name);
     expect(within(dialog).getByRole('button', { name: /^remove account$/i })).not.toBeDisabled();
     expect(screen.getByTestId('account-card-acct-schwab-1')).toBeInTheDocument();
     expect(toast.success).not.toHaveBeenCalledWith('Account removed.');
