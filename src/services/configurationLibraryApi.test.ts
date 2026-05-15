@@ -157,8 +157,11 @@ describe('configuration library APIs', () => {
         dayRule: 'last_trading_day',
         anchor: 'next_open',
         tradeDelayBars: 0,
+        driftThresholdBps: 100,
+        maxTurnoverPerRebalance: 0.25,
         minTradeNotional: 0,
         cashBufferPct: 0,
+        maxTurnoverPct: 25,
         allowPartialRebalance: true,
         closeRemovedPositions: true
       }
@@ -186,8 +189,11 @@ describe('configuration library APIs', () => {
           dayRule: 'last_trading_day',
           anchor: 'next_open',
           tradeDelayBars: 0,
+          driftThresholdBps: 100,
+          maxTurnoverPerRebalance: 0.25,
           minTradeNotional: 0,
           cashBufferPct: 0,
+          maxTurnoverPct: 25,
           allowPartialRebalance: true,
           closeRemovedPositions: true
         }

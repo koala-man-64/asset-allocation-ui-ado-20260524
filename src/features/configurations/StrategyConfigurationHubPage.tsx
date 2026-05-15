@@ -283,6 +283,64 @@ function validateRiskProfile(profile: StrategyRiskProfileDetail): string | null 
   return null;
 }
 
+function validateWholeNumber(label: string, value: number | null | undefined): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (!Number.isInteger(value) || value < 0) {
+    return `${label} must be a whole number greater than or equal to 0.`;
+  }
+  return null;
+}
+
+function validateNonNegative(label: string, value: number | null | undefined): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (value < 0) {
+    return `${label} must be greater than or equal to 0.`;
+  }
+  return null;
+}
+
+function validatePercent(
+  label: string,
+  value: number | null | undefined,
+  options: { upperExclusive?: boolean } = {}
+): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (value < 0 || (options.upperExclusive ? value >= 100 : value > 100)) {
+    return `${label} must be between 0 and ${options.upperExclusive ? 'less than 100' : '100'}.`;
+  }
+  return null;
+}
+
+function validateRatio(label: string, value: number | null | undefined): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (value < 0 || value > 1) {
+    return `${label} must be a ratio between 0 and 1.`;
+  }
+  return null;
+}
+
+function validateRebalancePolicy(config: RebalancePolicy): string | null {
+  const checks = [
+    validateWholeNumber('Trade delay bars', config.tradeDelayBars),
+    validateWholeNumber('Drift threshold bps', config.driftThresholdBps),
+    validateRatio('Max turnover per rebalance', config.maxTurnoverPerRebalance),
+    validatePercent('Drift threshold percent', config.driftThresholdPct),
+    validateNonNegative('Minimum trade notional', config.minTradeNotional),
+    validatePercent('Cash buffer percent', config.cashBufferPct, { upperExclusive: true }),
+    validatePercent('Max turnover percent', config.maxTurnoverPct)
+  ];
+
+  return checks.find(Boolean) || null;
+}
+
 function validateRiskPolicy(policy: StrategyRiskPolicy): string | null {
   const ratioChecks: Array<[string, number | null | undefined]> = [
     ['stop-loss threshold', policy.stopLoss?.thresholdPct],
@@ -773,10 +831,9 @@ function RebalancePolicyPanel() {
       if (!config.cadence || !config.dayRule || !config.anchor) {
         throw new Error('Cadence, day rule, and anchor are required.');
       }
-      if (config.maxTurnoverPerRebalance !== null && config.maxTurnoverPerRebalance !== undefined) {
-        if (config.maxTurnoverPerRebalance < 0 || config.maxTurnoverPerRebalance > 1) {
-          throw new Error('Max turnover per rebalance must be a ratio between 0 and 1.');
-        }
+      const policyError = validateRebalancePolicy(config);
+      if (policyError) {
+        throw new Error(policyError);
       }
 
       return rebalancePolicyApi.saveRebalancePolicy({
@@ -963,7 +1020,7 @@ function RebalancePolicyPanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="rebalance-policy-turnover">Max Turnover</Label>
+                  <Label htmlFor="rebalance-policy-turnover">Max Turnover Ratio</Label>
                   <Input
                     id="rebalance-policy-turnover"
                     type="number"
@@ -975,6 +1032,121 @@ function RebalancePolicyPanel() {
                       setConfig({ maxTurnoverPerRebalance: normalizeNumber(event.target.value) })
                     }
                   />
+                </div>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="grid gap-2">
+                  <Label htmlFor="rebalance-policy-min-notional">Min Trade Notional</Label>
+                  <Input
+                    id="rebalance-policy-min-notional"
+                    type="number"
+                    min={0}
+                    step={100}
+                    value={config.minTradeNotional ?? 0}
+                    onChange={(event) =>
+                      setConfig({ minTradeNotional: normalizeNumber(event.target.value) ?? 0 })
+                    }
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="rebalance-policy-cash-buffer">Cash Buffer %</Label>
+                  <Input
+                    id="rebalance-policy-cash-buffer"
+                    type="number"
+                    min={0}
+                    max={99.99}
+                    step={0.01}
+                    value={config.cashBufferPct ?? 0}
+                    onChange={(event) =>
+                      setConfig({ cashBufferPct: normalizeNumber(event.target.value) ?? 0 })
+                    }
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="rebalance-policy-turnover-pct">Max Turnover %</Label>
+                  <Input
+                    id="rebalance-policy-turnover-pct"
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={0.01}
+                    value={config.maxTurnoverPct ?? ''}
+                    onChange={(event) =>
+                      setConfig({ maxTurnoverPct: normalizeNumber(event.target.value) })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2">
+                <label className="flex items-start gap-3 text-sm">
+                  <Checkbox
+                    checked={config.allowPartialRebalance}
+                    onCheckedChange={(checked) =>
+                      setConfig({ allowPartialRebalance: checked === true })
+                    }
+                  />
+                  <span>
+                    <span className="block font-medium text-foreground">
+                      Allow Partial Rebalance
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Permit the runtime to submit a valid subset when constraints block the full
+                      trade list.
+                    </span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-3 text-sm">
+                  <Checkbox
+                    checked={config.closeRemovedPositions}
+                    onCheckedChange={(checked) =>
+                      setConfig({ closeRemovedPositions: checked === true })
+                    }
+                  />
+                  <span>
+                    <span className="block font-medium text-foreground">
+                      Close Removed Positions
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Exit holdings that leave the target universe during a scheduled rebalance.
+                    </span>
+                  </span>
+                </label>
+              </div>
+
+              <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-4">
+                <div>
+                  <div className="text-[11px] font-bold uppercase text-muted-foreground">
+                    Active Version
+                  </div>
+                  <div className="mt-1 text-sm font-medium">
+                    v{draft.activeRevision?.version || draft.policy.version || 1}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold uppercase text-muted-foreground">
+                    Created
+                  </div>
+                  <div className="mt-1 text-sm font-medium">
+                    {formatTimestamp(draft.activeRevision?.createdAt)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold uppercase text-muted-foreground">
+                    Created By
+                  </div>
+                  <div className="mt-1 text-sm font-medium">
+                    {draft.activeRevision?.createdBy || 'Unknown'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold uppercase text-muted-foreground">
+                    Config Hash
+                  </div>
+                  <div className="mt-1 break-all font-mono text-xs">
+                    {draft.activeRevision?.configHash || 'Not provided'}
+                  </div>
                 </div>
               </div>
 
