@@ -38,11 +38,11 @@ import {
 type NodePath = number[];
 
 const selectClassName =
-  'h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground shadow-sm outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50';
+  'h-10 w-full rounded-lg border border-border bg-input-background px-3 text-sm text-foreground shadow-sm outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50';
 
-const sectionClassName = 'rounded-xl border border-border/60 bg-card shadow-sm';
-const surfaceClassName = 'rounded-lg border border-border/60 bg-background p-4';
-const mutedSurfaceClassName = 'rounded-lg border border-border/60 bg-muted/20 p-4';
+const sectionClassName = 'universe-section-card rounded-xl border shadow-sm';
+const surfaceClassName = 'universe-condition-card rounded-lg border p-4';
+const mutedSurfaceClassName = 'universe-metric-card rounded-lg border p-4';
 
 interface UniverseRuleBuilderProps {
   value: UniverseDefinition;
@@ -430,8 +430,8 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
       <div
         key={path.join('-') || 'group-root'}
         className={cn(
-          'space-y-4 rounded-xl border border-border/60 p-4',
-          depth === 0 ? 'bg-muted/20' : 'bg-background'
+          'space-y-4 rounded-xl border p-4',
+          depth === 0 ? 'universe-rule-group' : 'universe-rule-group universe-rule-group--nested'
         )}
       >
         <div className="flex flex-wrap items-start justify-between gap-3">

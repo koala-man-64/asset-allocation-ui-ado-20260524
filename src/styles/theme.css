@@ -5,8 +5,8 @@
   --font-size: 16px;
   --font-body: 'IBM Plex Sans Condensed', 'Aptos Narrow', 'Arial Narrow', 'Segoe UI', sans-serif;
   --font-display: var(--font-body);
-  --font-code:
-    'IBM Plex Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --font-code: 'IBM Plex Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono',
+    monospace;
   --font-sans: var(--font-body);
 
   --terminal-canvas: #050812;
@@ -204,8 +204,7 @@
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     background-color: var(--terminal-canvas);
-    background-image:
-      linear-gradient(rgb(31 43 67 / 0.16) 1px, transparent 1px),
+    background-image: linear-gradient(rgb(31 43 67 / 0.16) 1px, transparent 1px),
       linear-gradient(90deg, rgb(31 43 67 / 0.12) 1px, transparent 1px),
       linear-gradient(180deg, #070d19 0%, #050812 44%, #03050c 100%);
     background-size:
@@ -373,8 +372,7 @@
   }
 
   .terminal-grid-bg {
-    background-image:
-      linear-gradient(rgb(35 49 79 / 0.5) 1px, transparent 1px),
+    background-image: linear-gradient(rgb(35 49 79 / 0.5) 1px, transparent 1px),
       linear-gradient(90deg, rgb(35 49 79 / 0.42) 1px, transparent 1px);
     background-size: 32px 32px;
   }
@@ -477,6 +475,91 @@
 
   .dock-body {
     @apply min-h-0 flex-1 overflow-auto p-2;
+  }
+
+  .universe-shell-panel {
+    border-color: rgb(74 93 121 / 0.72);
+    background: linear-gradient(180deg, rgb(13 24 43 / 0.98) 0%, rgb(7 13 25 / 0.98) 100%);
+    box-shadow:
+      inset 0 1px 0 rgb(216 228 255 / 0.06),
+      0 0 0 1px rgb(24 212 255 / 0.04),
+      0 16px 36px rgb(0 0 0 / 0.28);
+  }
+
+  .universe-shell-panel--editor {
+    border-color: rgb(88 111 145 / 0.78);
+    background: linear-gradient(
+      180deg,
+      rgb(12 24 45 / 0.99) 0%,
+      rgb(6 12 23 / 0.99) 58%,
+      rgb(5 8 18 / 1) 100%
+    );
+  }
+
+  .universe-panel-header {
+    border-bottom-color: rgb(74 93 121 / 0.72);
+    background: linear-gradient(
+      90deg,
+      rgb(24 212 255 / 0.08) 0%,
+      rgb(17 28 49 / 0.96) 34%,
+      rgb(8 14 27 / 0.98) 100%
+    );
+  }
+
+  .universe-library-item {
+    background: rgb(5 8 18 / 0.86);
+  }
+
+  .universe-library-item--selected {
+    background: linear-gradient(90deg, rgb(0 224 96 / 0.15) 0%, rgb(12 42 85 / 0.36) 100%);
+  }
+
+  .universe-summary-card {
+    border-color: rgb(74 93 121 / 0.7);
+    border-left: 3px solid rgb(24 212 255 / 0.78);
+    background: linear-gradient(180deg, rgb(16 27 47 / 0.9) 0%, rgb(10 18 34 / 0.95) 100%);
+    box-shadow: inset 0 1px 0 rgb(216 228 255 / 0.04);
+  }
+
+  .universe-metric-card {
+    border-color: rgb(74 93 121 / 0.72);
+    background: linear-gradient(180deg, rgb(15 25 44 / 0.98) 0%, rgb(8 15 29 / 0.98) 100%);
+    box-shadow: inset 0 1px 0 rgb(216 228 255 / 0.05);
+  }
+
+  .universe-section-card {
+    border-color: rgb(74 93 121 / 0.72);
+    background: linear-gradient(180deg, rgb(10 18 34 / 0.98) 0%, rgb(5 8 18 / 0.98) 100%);
+    box-shadow:
+      inset 0 1px 0 rgb(216 228 255 / 0.05),
+      0 10px 24px rgb(0 0 0 / 0.18);
+  }
+
+  .universe-section-card--draft {
+    border-color: rgb(74 93 121 / 0.8);
+    background: linear-gradient(180deg, rgb(12 32 51 / 0.95) 0%, rgb(6 13 25 / 0.98) 100%);
+  }
+
+  .universe-result-card {
+    border-color: rgb(24 212 255 / 0.38);
+    background: linear-gradient(180deg, rgb(7 32 43 / 0.76) 0%, rgb(7 13 25 / 0.96) 100%);
+  }
+
+  .universe-rule-group {
+    border-color: rgb(74 93 121 / 0.78);
+    background: linear-gradient(180deg, rgb(14 25 44 / 0.96) 0%, rgb(8 15 29 / 0.98) 100%);
+    box-shadow: inset 0 1px 0 rgb(216 228 255 / 0.05);
+  }
+
+  .universe-rule-group--nested {
+    border-color: rgb(55 72 103 / 0.82);
+    background: linear-gradient(180deg, rgb(8 15 29 / 0.98) 0%, rgb(4 7 16 / 0.98) 100%);
+  }
+
+  .universe-condition-card {
+    border-color: rgb(74 93 121 / 0.74);
+    background: linear-gradient(180deg, rgb(5 8 18 / 1) 0%, rgb(3 5 12 / 1) 100%);
+    box-shadow: inset 0 1px 0 rgb(216 228 255 / 0.04);
   }
 
   .status-strip {

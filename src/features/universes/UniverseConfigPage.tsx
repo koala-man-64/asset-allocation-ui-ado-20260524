@@ -157,10 +157,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
         const nextIdentity = response.draft.identity;
         return {
           ...current,
-          name:
-            wasEditingSavedUniverse || !current.name.trim()
-              ? nextIdentity.name
-              : current.name,
+          name: wasEditingSavedUniverse || !current.name.trim() ? nextIdentity.name : current.name,
           description:
             wasEditingSavedUniverse || !(current.description || '').trim()
               ? nextIdentity.description
@@ -246,8 +243,8 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
       )}
 
       <div className="grid gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
-        <Card className="mcm-panel border border-border/60 bg-card shadow-sm">
-          <CardHeader className="border-b border-border/60">
+        <Card className="universe-shell-panel mcm-panel">
+          <CardHeader className="universe-panel-header">
             <div className="space-y-1">
               <CardTitle className="text-lg font-semibold">Universe Library</CardTitle>
               <CardDescription>
@@ -280,8 +277,8 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                       className={cn(
                         'w-full rounded-xl border px-4 py-4 text-left transition-colors',
                         isSelected
-                          ? 'border-primary/40 bg-accent/30 shadow-sm'
-                          : 'border-border/60 bg-background hover:bg-muted/25'
+                          ? 'universe-library-item--selected border-primary/40 shadow-sm'
+                          : 'universe-library-item border-border/60 hover:bg-muted/25'
                       )}
                       onClick={() => setSelectedUniverseName(universe.name)}
                     >
@@ -312,8 +309,8 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
           </CardContent>
         </Card>
 
-        <Card className="mcm-panel border border-border/60 bg-card shadow-sm">
-          <CardHeader className="gap-4 border-b border-border/60">
+        <Card className="universe-shell-panel universe-shell-panel--editor mcm-panel">
+          <CardHeader className="universe-panel-header gap-4">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
               <div className="space-y-1">
                 <CardTitle className="text-lg font-semibold">Universe Editor</CardTitle>
@@ -366,7 +363,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-border/60 bg-muted/20 p-4">
+                    <div className="universe-summary-card rounded-xl border p-4">
                       <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
                         Definition summary
                       </div>
@@ -379,7 +376,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
-                    <div className="rounded-xl border border-border/60 bg-background px-4 py-3">
+                    <div className="universe-metric-card rounded-xl border px-4 py-3">
                       <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
                         Version
                       </div>
@@ -387,7 +384,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                         v{draft.version || 1}
                       </div>
                     </div>
-                    <div className="rounded-xl border border-border/60 bg-background px-4 py-3">
+                    <div className="universe-metric-card rounded-xl border px-4 py-3">
                       <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
                         Source
                       </div>
@@ -395,7 +392,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                         {draft.config.source}
                       </div>
                     </div>
-                    <div className="rounded-xl border border-border/60 bg-background px-4 py-3">
+                    <div className="universe-metric-card rounded-xl border px-4 py-3">
                       <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
                         Current scope
                       </div>
@@ -406,7 +403,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-border/60 bg-background p-4">
+                <div className="universe-section-card universe-section-card--draft rounded-xl border p-4">
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                     <div className="space-y-1">
                       <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
@@ -424,9 +421,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
 
                   <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-end">
                     <div className="grid gap-2">
-                      <Label htmlFor="universe-draft-generator-prompt">
-                        Plaintext description
-                      </Label>
+                      <Label htmlFor="universe-draft-generator-prompt">Plaintext description</Label>
                       <Textarea
                         id="universe-draft-generator-prompt"
                         className="min-h-[118px] border-border/70 bg-card text-sm leading-6"
@@ -436,9 +431,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                         placeholder="US primary-listed active stocks with close above 10, 20-day dollar volume above 25M, and positive 126-day returns."
                       />
                       <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                        <span>
-                          Current name and description are sent as hints when present.
-                        </span>
+                        <span>Current name and description are sent as hints when present.</span>
                         <span className="font-mono">{generationPromptLength}/4000</span>
                       </div>
                     </div>
@@ -462,7 +455,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                   ) : null}
 
                   {generationResult ? (
-                    <div className="mt-4 space-y-4 rounded-lg border border-border/70 bg-muted/15 p-4">
+                    <div className="universe-result-card mt-4 space-y-4 rounded-lg border p-4">
                       <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -481,7 +474,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                       </div>
 
                       <div className="grid gap-3 md:grid-cols-3">
-                        <div className="rounded-lg border border-border/60 bg-background p-3">
+                        <div className="universe-metric-card rounded-lg border p-3">
                           <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
                             Fields used
                           </div>
@@ -502,7 +495,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                           </div>
                         </div>
 
-                        <div className="rounded-lg border border-border/60 bg-background p-3">
+                        <div className="universe-metric-card rounded-lg border p-3">
                           <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
                             Assumptions
                           </div>
@@ -517,7 +510,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                           </div>
                         </div>
 
-                        <div className="rounded-lg border border-border/60 bg-background p-3">
+                        <div className="universe-metric-card rounded-lg border p-3">
                           <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
                             Warnings
                           </div>
@@ -534,7 +527,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                       </div>
 
                       {generationResult.preview?.sampleSymbols.length ? (
-                        <div className="rounded-lg border border-border/60 bg-background p-3">
+                        <div className="universe-metric-card rounded-lg border p-3">
                           <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
                             Preview sample
                           </div>
