@@ -16,9 +16,17 @@ type DomainJobCatalogEntry = {
   type: DataDomain['type'];
   path: string;
   jobName: string;
+  jobUrl: string;
   frequency: string;
   cron: string;
 };
+
+const ASSET_ALLOCATION_CONTAINER_APP_JOB_RESOURCE_BASE =
+  '/subscriptions/eabd0bb1-8f36-4f27-ad86-8b33e02aaeb9/resourceGroups/AssetAllocationRG/providers/Microsoft.App/jobs';
+
+function containerAppJobResourceId(jobName: string): string {
+  return `${ASSET_ALLOCATION_CONTAINER_APP_JOB_RESOURCE_BASE}/${jobName}`;
+}
 
 export const SYSTEM_STATUS_DOMAIN_JOB_CATALOG: readonly DomainJobCatalogEntry[] = [
   {
@@ -28,6 +36,7 @@ export const SYSTEM_STATUS_DOMAIN_JOB_CATALOG: readonly DomainJobCatalogEntry[] 
     type: 'blob',
     path: 'economic-catalyst/runs',
     jobName: 'bronze-economic-catalyst-job',
+    jobUrl: containerAppJobResourceId('bronze-economic-catalyst-job'),
     frequency: 'Weekdays, every 30 minutes',
     cron: '*/30 * * * 1-5'
   },
@@ -38,6 +47,7 @@ export const SYSTEM_STATUS_DOMAIN_JOB_CATALOG: readonly DomainJobCatalogEntry[] 
     type: 'blob',
     path: 'quiver-data/runs',
     jobName: 'bronze-quiver-job',
+    jobUrl: containerAppJobResourceId('bronze-quiver-job'),
     frequency: 'Weekdays, hourly',
     cron: '0 * * * 1-5'
   },
@@ -48,6 +58,7 @@ export const SYSTEM_STATUS_DOMAIN_JOB_CATALOG: readonly DomainJobCatalogEntry[] 
     type: 'blob',
     path: 'economic-catalyst',
     jobName: 'silver-economic-catalyst-job',
+    jobUrl: containerAppJobResourceId('silver-economic-catalyst-job'),
     frequency: 'Manual trigger',
     cron: ''
   },
@@ -58,6 +69,7 @@ export const SYSTEM_STATUS_DOMAIN_JOB_CATALOG: readonly DomainJobCatalogEntry[] 
     type: 'blob',
     path: 'quiver-data',
     jobName: 'silver-quiver-data-job',
+    jobUrl: containerAppJobResourceId('silver-quiver-data-job'),
     frequency: 'Manual trigger',
     cron: ''
   },
@@ -68,6 +80,7 @@ export const SYSTEM_STATUS_DOMAIN_JOB_CATALOG: readonly DomainJobCatalogEntry[] 
     type: 'blob',
     path: 'economic-catalyst',
     jobName: 'gold-economic-catalyst-job',
+    jobUrl: containerAppJobResourceId('gold-economic-catalyst-job'),
     frequency: 'Manual trigger',
     cron: ''
   },
@@ -78,6 +91,7 @@ export const SYSTEM_STATUS_DOMAIN_JOB_CATALOG: readonly DomainJobCatalogEntry[] 
     type: 'blob',
     path: 'quiver',
     jobName: 'gold-quiver-data-job',
+    jobUrl: containerAppJobResourceId('gold-quiver-data-job'),
     frequency: 'Manual trigger',
     cron: ''
   }
@@ -130,6 +144,8 @@ function mergeCatalogDomain(
   existing: DataDomain | null,
   jobUrl?: string | null
 ): DataDomain {
+  const resolvedJobUrl = firstNonEmpty(jobUrl, catalog.jobUrl);
+
   if (existing) {
     const next: DataDomain = {
       ...existing,
@@ -138,7 +154,7 @@ function mergeCatalogDomain(
       frequency: firstNonEmpty(existing.frequency, catalog.frequency),
       cron: firstNonEmpty(existing.cron, catalog.cron)
     };
-    const nextJobUrl = firstNonEmpty(existing.jobUrl, nonEmpty(jobUrl));
+    const nextJobUrl = firstNonEmpty(existing.jobUrl, resolvedJobUrl);
     if (nextJobUrl) {
       next.jobUrl = nextJobUrl;
     }
@@ -156,7 +172,7 @@ function mergeCatalogDomain(
     lastUpdated: null,
     status: 'stale',
     jobName: catalog.jobName,
-    jobUrl: nonEmpty(jobUrl) || null,
+    jobUrl: resolvedJobUrl || null,
     frequency: catalog.frequency,
     cron: catalog.cron
   };

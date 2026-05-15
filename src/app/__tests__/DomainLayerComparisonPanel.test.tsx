@@ -53,6 +53,11 @@ vi.mock('@/services/DataService', () => ({
 }));
 
 const NOW = '2026-03-03T12:00:00Z';
+const PROD_JOB_RESOURCE_BASE =
+  '/subscriptions/eabd0bb1-8f36-4f27-ad86-8b33e02aaeb9/resourceGroups/AssetAllocationRG/providers/Microsoft.App/jobs';
+const BRONZE_ECONOMIC_CATALYST_JOB_RESOURCE_ID = `${PROD_JOB_RESOURCE_BASE}/bronze-economic-catalyst-job`;
+const BRONZE_ECONOMIC_CATALYST_JOB_PORTAL_URL = `https://portal.azure.com/#resource${BRONZE_ECONOMIC_CATALYST_JOB_RESOURCE_ID}/overview`;
+const BRONZE_ECONOMIC_CATALYST_EXECUTIONS_URL = `https://portal.azure.com/#resource${BRONZE_ECONOMIC_CATALYST_JOB_RESOURCE_ID}/executions`;
 
 function makeSnapshot(entry: {
   layer: 'bronze' | 'silver' | 'gold' | 'platinum';
@@ -770,13 +775,46 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
       recentJobs: makeCatalogBackedJobs()
     });
 
-    expect((await screen.findAllByText('economic-catalyst')).length).toBeGreaterThan(
-      0
-    );
+    expect((await screen.findAllByText('economic-catalyst')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('quiver-data').length).toBeGreaterThan(0);
     expect(screen.getByText('FAIL')).toBeInTheDocument();
     expect(screen.getAllByText('OK').length).toBeGreaterThan(0);
     expect(screen.queryByText('NO RUN')).not.toBeInTheDocument();
+  });
+
+  it('links catalog-backed jobs from managed Container App resources', async () => {
+    const user = userEvent.setup();
+
+    renderPanel({
+      dataLayers: makeCatalogBackedDataLayers(),
+      recentJobs: makeCatalogBackedJobs(),
+      managedContainerJobs: [
+        {
+          name: 'bronze-economic-catalyst-job',
+          azureId: BRONZE_ECONOMIC_CATALYST_JOB_RESOURCE_ID,
+          runningState: 'Succeeded',
+          lastModifiedAt: NOW
+        }
+      ]
+    });
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Expand economic-catalyst details' })
+    );
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'More Bronze actions for economic-catalyst'
+      })
+    );
+
+    expect(screen.getByRole('menuitem', { name: 'Open job in Azure' })).toHaveAttribute(
+      'href',
+      BRONZE_ECONOMIC_CATALYST_JOB_PORTAL_URL
+    );
+    expect(screen.getByRole('menuitem', { name: 'Execution history' })).toHaveAttribute(
+      'href',
+      BRONZE_ECONOMIC_CATALYST_EXECUTIONS_URL
+    );
   });
 
   it('renders row and file metadata for catalog-backed event domains without symbol counts', async () => {
@@ -1252,9 +1290,7 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
     expect(triggerJobMock).toHaveBeenNthCalledWith(1, 'bronze-economic-catalyst-job', [
       ['systemStatusView']
     ]);
-    expect(triggerJobMock).toHaveBeenNthCalledWith(2, 'bronze-quiver-job', [
-      ['systemStatusView']
-    ]);
+    expect(triggerJobMock).toHaveBeenNthCalledWith(2, 'bronze-quiver-job', [['systemStatusView']]);
 
     resolveFirstTrigger?.();
     await waitFor(() => {

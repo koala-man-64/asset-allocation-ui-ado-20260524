@@ -8,6 +8,12 @@ import {
 import type { DataLayer, JobRun } from '@/types/strategy';
 
 const NOW = '2026-04-18T14:30:00Z';
+const PROD_JOB_RESOURCE_BASE =
+  '/subscriptions/eabd0bb1-8f36-4f27-ad86-8b33e02aaeb9/resourceGroups/AssetAllocationRG/providers/Microsoft.App/jobs';
+
+function prodJobResourceId(jobName: string): string {
+  return `${PROD_JOB_RESOURCE_BASE}/${jobName}`;
+}
 
 function makeLayer(name: string, domains: DataLayer['domains'] = []): DataLayer {
   return {
@@ -38,7 +44,7 @@ describe('system status domain job catalog', () => {
         jobName: 'bronze-economic-catalyst-job',
         status: 'stale',
         lastUpdated: null,
-        jobUrl: null
+        jobUrl: prodJobResourceId('bronze-economic-catalyst-job')
       })
     );
     expect(findDomain(result, 'Bronze', 'quiver-data')).toEqual(
@@ -47,17 +53,33 @@ describe('system status domain job catalog', () => {
         jobName: 'bronze-quiver-job',
         status: 'stale',
         lastUpdated: null,
-        jobUrl: null
+        jobUrl: prodJobResourceId('bronze-quiver-job')
       })
     );
-    expect(findDomain(result, 'Silver', 'economic-catalyst')?.jobName).toBe(
-      'silver-economic-catalyst-job'
+    expect(findDomain(result, 'Silver', 'economic-catalyst')).toEqual(
+      expect.objectContaining({
+        jobName: 'silver-economic-catalyst-job',
+        jobUrl: prodJobResourceId('silver-economic-catalyst-job')
+      })
     );
-    expect(findDomain(result, 'Silver', 'quiver-data')?.jobName).toBe('silver-quiver-data-job');
-    expect(findDomain(result, 'Gold', 'economic-catalyst')?.jobName).toBe(
-      'gold-economic-catalyst-job'
+    expect(findDomain(result, 'Silver', 'quiver-data')).toEqual(
+      expect.objectContaining({
+        jobName: 'silver-quiver-data-job',
+        jobUrl: prodJobResourceId('silver-quiver-data-job')
+      })
     );
-    expect(findDomain(result, 'Gold', 'quiver-data')?.jobName).toBe('gold-quiver-data-job');
+    expect(findDomain(result, 'Gold', 'economic-catalyst')).toEqual(
+      expect.objectContaining({
+        jobName: 'gold-economic-catalyst-job',
+        jobUrl: prodJobResourceId('gold-economic-catalyst-job')
+      })
+    );
+    expect(findDomain(result, 'Gold', 'quiver-data')).toEqual(
+      expect.objectContaining({
+        jobName: 'gold-quiver-data-job',
+        jobUrl: prodJobResourceId('gold-quiver-data-job')
+      })
+    );
   });
 
   it('injects observed economic catalyst and quiver jobs into existing medallion layers', () => {

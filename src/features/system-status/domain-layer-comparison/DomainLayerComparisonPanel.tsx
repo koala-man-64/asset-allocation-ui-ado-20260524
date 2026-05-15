@@ -90,6 +90,7 @@ import {
   formatTimeAgo,
   getStatusConfig,
   getAzureJobExecutionsUrl,
+  getAzureJobPortalUrl,
   hasActiveJobRunningState,
   normalizeAzureJobName,
   normalizeAzurePortalUrl,
@@ -2291,8 +2292,9 @@ export function DomainLayerComparisonPanel({
                         isClearingJobLock ||
                         isRefreshingPanelCounts;
 
-                      const executionsUrl = getAzureJobExecutionsUrl(domainConfig?.jobUrl);
-                      const jobPortalUrl = normalizeAzurePortalUrl(domainConfig?.jobUrl);
+                      const jobLinkSource = domainConfig?.jobUrl || managedJob?.azureId || '';
+                      const executionsUrl = getAzureJobExecutionsUrl(jobLinkSource);
+                      const jobPortalUrl = getAzureJobPortalUrl(jobLinkSource);
                       const updatedAgo = domainConfig?.lastUpdated
                         ? formatTimeAgo(domainConfig.lastUpdated)
                         : '--';

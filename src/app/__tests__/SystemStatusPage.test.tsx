@@ -92,6 +92,12 @@ const BACKTEST_JOB_AZURE_ID =
   '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner';
 const BROKER_MAINTAINER_AZURE_ID =
   '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-broker-connection-maintainer';
+const PROD_JOB_RESOURCE_BASE =
+  '/subscriptions/eabd0bb1-8f36-4f27-ad86-8b33e02aaeb9/resourceGroups/AssetAllocationRG/providers/Microsoft.App/jobs';
+
+function prodJobResourceId(jobName: string): string {
+  return `${PROD_JOB_RESOURCE_BASE}/${jobName}`;
+}
 
 function buildDeploymentProvenanceView(
   overrides: Partial<DeploymentProvenanceView> = {}
@@ -1357,6 +1363,14 @@ describe('SystemStatusPage', () => {
       'gold-economic-catalyst-job',
       'gold-quiver-data-job'
     ]);
+    const seededJobUrlsByName = new Map(
+      coverageProps.dataLayers.flatMap((layer) =>
+        (layer.domains || []).map((domain) => [domain.jobName, domain.jobUrl] as const)
+      )
+    );
+    for (const jobName of domainJobNames) {
+      expect(seededJobUrlsByName.get(jobName)).toBe(prodJobResourceId(jobName));
+    }
     expect(coverageProps.managedContainerJobs.map((job) => job.name)).toEqual([]);
 
     const operationalProps = operationalJobSpy.mock.calls.at(-1)?.[0] as {
