@@ -40,6 +40,8 @@ export type {
   BrokerVendor,
   PauseBrokerSyncRequest,
   ReconnectBrokerAccountRequest,
+  RemoveBrokerAccountRequest,
+  RemoveBrokerAccountResponse,
   RefreshBrokerAccountRequest
 } from '@asset-allocation/contracts';
 

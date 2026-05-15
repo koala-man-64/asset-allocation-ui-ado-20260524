@@ -14,7 +14,9 @@ import type {
   BrokerTradingPolicyUpdateRequest,
   PauseBrokerSyncRequest,
   ReconnectBrokerAccountRequest,
-  RefreshBrokerAccountRequest
+  RefreshBrokerAccountRequest,
+  RemoveBrokerAccountRequest,
+  RemoveBrokerAccountResponse
 } from '@/types/brokerAccounts';
 
 type ETradeConnectionEnvironment = Extract<BrokerAccountOnboardingEnvironment, 'sandbox' | 'live'>;
@@ -60,17 +62,6 @@ export interface SchwabConnectStartResponse {
   state?: string;
   state_expires_at?: string | null;
   callback_url?: string | null;
-}
-
-export interface RemoveBrokerAccountRequest {
-  reason: string;
-}
-
-export interface RemoveBrokerAccountResponse {
-  accountId?: string;
-  removed?: boolean;
-  message?: string | null;
-  generatedAt?: string | null;
 }
 
 export const accountOperationsKeys = {
