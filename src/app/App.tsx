@@ -87,17 +87,6 @@ function AppShell({ children }: { children: ReactNode }) {
                 <span className="h-2.5 w-2.5 rounded-sm border border-primary bg-primary" />
                 <span className="font-semibold">Asset Allocation Workstation</span>
               </div>
-              <div className="status-strip border-0 bg-transparent p-0" aria-label="Global status">
-                <span className="status-chip" data-tone="focus">
-                  Apps
-                </span>
-                <span className="status-chip" data-tone="warning">
-                  Market data unavailable
-                </span>
-                <span className="status-chip" data-tone="warning">
-                  Global risk feed unavailable
-                </span>
-              </div>
             </div>
             <div className="flex shrink-0 items-center gap-3 font-mono">
               <span>{centralClock.tz}</span>
