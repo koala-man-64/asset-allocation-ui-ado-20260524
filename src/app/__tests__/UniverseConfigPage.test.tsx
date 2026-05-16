@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { UniverseConfigPage } from '@/features/universes/UniverseConfigPage';
-import { strategyApi } from '@/services/strategyApi';
 import { universeApi } from '@/services/universeApi';
 
 vi.mock('@/services/universeApi', () => ({
@@ -11,12 +10,7 @@ vi.mock('@/services/universeApi', () => ({
     getUniverseConfigDetail: vi.fn(),
     saveUniverseConfig: vi.fn(),
     deleteUniverseConfig: vi.fn(),
-    generateUniverseConfigDraft: vi.fn()
-  }
-}));
-
-vi.mock('@/services/strategyApi', () => ({
-  strategyApi: {
+    generateUniverseConfigDraft: vi.fn(),
     getUniverseCatalog: vi.fn(),
     previewUniverse: vi.fn()
   }
@@ -115,10 +109,34 @@ describe('UniverseConfigPage', () => {
         symbolCount: 2,
         sampleSymbols: ['AAPL', 'MSFT'],
         fieldsUsed: ['returns.return_126d'],
-        warnings: []
+        warnings: [],
+        rows: [
+          {
+            symbol: 'AAPL',
+            name: 'Apple Inc.',
+            sector: 'Technology',
+            industry: 'Consumer Electronics',
+            country: 'US',
+            close: 182.31,
+            volume: 1300000
+          },
+          {
+            symbol: 'MSFT',
+            name: 'Microsoft Corp.',
+            sector: 'Technology',
+            industry: 'Software',
+            country: 'US',
+            close: 421.03,
+            volume: 990000
+          }
+        ],
+        rowCount: 2,
+        previewLimit: 25,
+        truncated: false,
+        asOf: '2026-05-16'
       }
     });
-    (strategyApi.getUniverseCatalog as Mock).mockResolvedValue({
+    (universeApi.getUniverseCatalog as Mock).mockResolvedValue({
       source: 'postgres_gold',
       fields: [
         {
@@ -129,12 +147,36 @@ describe('UniverseConfigPage', () => {
         }
       ]
     });
-    (strategyApi.previewUniverse as Mock).mockResolvedValue({
+    (universeApi.previewUniverse as Mock).mockResolvedValue({
       source: 'postgres_gold',
       symbolCount: 2,
       sampleSymbols: ['AAPL', 'MSFT'],
       fieldsUsed: ['market.close'],
-      warnings: []
+      warnings: [],
+      rows: [
+        {
+          symbol: 'AAPL',
+          name: 'Apple Inc.',
+          sector: 'Technology',
+          industry: 'Consumer Electronics',
+          country: 'US',
+          close: 182.31,
+          volume: 1300000
+        },
+        {
+          symbol: 'MSFT',
+          name: 'Microsoft Corp.',
+          sector: 'Technology',
+          industry: 'Software',
+          country: 'US',
+          close: 421.03,
+          volume: 990000
+        }
+      ],
+      rowCount: 2,
+      previewLimit: 12,
+      truncated: false,
+      asOf: '2026-05-16'
     });
   });
 
@@ -146,7 +188,9 @@ describe('UniverseConfigPage', () => {
     );
 
     expect(await screen.findByDisplayValue('Large cap cohort')).toBeInTheDocument();
+    expect(screen.getByLabelText(/saved universe/i)).toBeInTheDocument();
     expect(screen.getAllByText('large-cap-quality').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /^archive$/i })).toBeInTheDocument();
   });
 
   it('saves the current universe configuration draft', async () => {
@@ -161,7 +205,7 @@ describe('UniverseConfigPage', () => {
     fireEvent.change(screen.getByDisplayValue('Large cap cohort'), {
       target: { value: 'Updated large cap cohort' }
     });
-    fireEvent.click(screen.getByRole('button', { name: /save universe configuration/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => {
       expect(universeApi.saveUniverseConfig).toHaveBeenCalledWith(
@@ -206,6 +250,7 @@ describe('UniverseConfigPage', () => {
     expect(screen.getByDisplayValue('Generated liquid quality universe')).toBeInTheDocument();
     expect(screen.getAllByText('returns.return_126d').length).toBeGreaterThan(0);
     expect(screen.getByText('AAPL')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^archive$/i })).not.toBeInTheDocument();
     expect(universeApi.saveUniverseConfig).not.toHaveBeenCalled();
   });
 
@@ -231,5 +276,32 @@ describe('UniverseConfigPage', () => {
     expect(screen.getByLabelText(/plaintext description/i)).toHaveValue(
       'Build a universe from liquid active listings.'
     );
+  });
+
+  it('runs previews through the universe api and renders company rows', async () => {
+    render(
+      <QueryClientProvider client={queryClient}>
+        <UniverseConfigPage />
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByDisplayValue('Large cap cohort')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /preview universe/i }));
+
+    await waitFor(() => {
+      expect(universeApi.previewUniverse).toHaveBeenCalledWith(
+        expect.objectContaining({
+          universe: expect.objectContaining({
+            source: 'postgres_gold'
+          }),
+          sampleLimit: 12
+        })
+      );
+    });
+
+    expect(await screen.findByText('Apple Inc.')).toBeInTheDocument();
+    expect(screen.getByText('Microsoft Corp.')).toBeInTheDocument();
+    expect(screen.getByText(/rows shown 2/i)).toBeInTheDocument();
   });
 });

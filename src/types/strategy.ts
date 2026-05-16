@@ -536,12 +536,27 @@ export interface UniverseCatalogResponse {
   fields: UniverseFieldDefinition[];
 }
 
+export interface UniversePreviewRow {
+  symbol: string;
+  name?: string | null;
+  sector?: string | null;
+  industry?: string | null;
+  country?: string | null;
+  close?: number | null;
+  volume?: number | null;
+}
+
 export interface UniversePreviewResponse {
   source: UniverseSource;
   symbolCount: number;
   sampleSymbols: string[];
   fieldsUsed: UniverseFieldId[];
   warnings: string[];
+  rows: UniversePreviewRow[];
+  rowCount: number;
+  previewLimit: number;
+  truncated: boolean;
+  asOf?: string | null;
 }
 
 export interface UniverseConfigPresetIdentity {

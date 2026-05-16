@@ -255,19 +255,19 @@ const configurationTabs = [
   {
     path: '/strategy-configurations?tab=ranking',
     heading: 'Saved ranking schemas',
-    absentHeading: 'Universe Library',
+    absentHeading: 'Universe Editor',
     snapshot: 'configuration-library-ranking'
   },
   {
     path: '/strategy-configurations?tab=universe',
-    heading: 'Universe Library',
+    heading: 'Universe Editor',
     absentHeading: 'Saved ranking schemas',
     snapshot: 'configuration-library-universe'
   },
   {
     path: '/strategy-configurations?tab=exit-rules',
     heading: 'Exit Rule Set Library',
-    absentHeading: 'Universe Library',
+    absentHeading: 'Universe Editor',
     snapshot: 'configuration-library-exit-rules'
   }
 ] as const;

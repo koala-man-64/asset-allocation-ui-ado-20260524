@@ -1027,7 +1027,8 @@ const strategyDetails = {
         {
           id: 'stop-loss-8pct',
           type: 'stop_loss_fixed',
-          description: 'Limit single-name downside when low price breaches the fixed stop from entry.',
+          description:
+            'Limit single-name downside when low price breaches the fixed stop from entry.',
           visualKey: 'stop_loss_fixed',
           scope: 'position',
           action: 'exit_full',
@@ -1121,8 +1122,42 @@ const universeDraftGenerationPayload = {
     symbolCount: 2,
     sampleSymbols: ['AAPL', 'MSFT'],
     fieldsUsed: ['market.close'],
-    warnings: []
+    warnings: [],
+    rows: stockScreenerRows.slice(0, 2).map((row) => ({
+      symbol: row.symbol,
+      name: row.name,
+      sector: row.sector,
+      industry: row.industry,
+      country: row.country,
+      close: row.close,
+      volume: row.volume
+    })),
+    rowCount: 2,
+    previewLimit: 25,
+    truncated: false,
+    asOf: NOW
   }
+};
+
+const universePreviewPayload = {
+  source: 'postgres_gold',
+  symbolCount: 2,
+  sampleSymbols: ['AAPL', 'MSFT'],
+  fieldsUsed: ['market.close'],
+  warnings: [],
+  rows: stockScreenerRows.slice(0, 2).map((row) => ({
+    symbol: row.symbol,
+    name: row.name,
+    sector: row.sector,
+    industry: row.industry,
+    country: row.country,
+    close: row.close,
+    volume: row.volume
+  })),
+  rowCount: 2,
+  previewLimit: 12,
+  truncated: false,
+  asOf: NOW
 };
 
 const universeDetailPayload = {
@@ -1241,7 +1276,8 @@ const exitRuleSetDetailPayload = {
         {
           id: 'stop-loss-8pct',
           type: 'stop_loss_fixed',
-          description: 'Limit single-name downside when low price breaches the fixed stop from entry.',
+          description:
+            'Limit single-name downside when low price breaches the fixed stop from entry.',
           visualKey: 'stop_loss_fixed',
           scope: 'position',
           action: 'exit_full',
@@ -1254,7 +1290,8 @@ const exitRuleSetDetailPayload = {
         {
           id: 'take-profit-15pct',
           type: 'take_profit_fixed',
-          description: 'Crystallize gains when high price reaches the fixed profit target from entry.',
+          description:
+            'Crystallize gains when high price reaches the fixed profit target from entry.',
           visualKey: 'take_profit_fixed',
           scope: 'position',
           action: 'exit_full',
@@ -1267,7 +1304,8 @@ const exitRuleSetDetailPayload = {
         {
           id: 'trail-10pct',
           type: 'trailing_stop_pct',
-          description: 'Trail below the high-water mark to reduce late giveback after favorable movement.',
+          description:
+            'Trail below the high-water mark to reduce late giveback after favorable movement.',
           visualKey: 'trailing_stop_pct',
           scope: 'position',
           action: 'exit_full',
@@ -1280,7 +1318,8 @@ const exitRuleSetDetailPayload = {
         {
           id: 'trail-2atr',
           type: 'trailing_stop_atr',
-          description: 'Scale the trailing buffer with ATR so volatile names get a wider stop band.',
+          description:
+            'Scale the trailing buffer with ATR so volatile names get a wider stop band.',
           visualKey: 'trailing_stop_atr',
           scope: 'position',
           action: 'exit_full',
@@ -2572,6 +2611,10 @@ async function handleApiRoute(route: Route) {
 
   if (apiPath === '/universes/generate-draft') {
     return json(route, universeDraftGenerationPayload);
+  }
+
+  if (apiPath === '/universes/preview') {
+    return json(route, universePreviewPayload);
   }
 
   if (apiPath === '/universes/large-cap-quality/detail') {

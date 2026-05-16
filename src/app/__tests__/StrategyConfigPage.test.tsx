@@ -283,7 +283,31 @@ describe('StrategyConfigPage', () => {
       symbolCount: 2,
       sampleSymbols: ['AAPL', 'MSFT'],
       fieldsUsed: ['market.close'],
-      warnings: []
+      warnings: [],
+      rows: [
+        {
+          symbol: 'AAPL',
+          name: 'Apple Inc.',
+          sector: 'Technology',
+          industry: 'Consumer Electronics',
+          country: 'US',
+          close: 182.31,
+          volume: 1300000
+        },
+        {
+          symbol: 'MSFT',
+          name: 'Microsoft Corp.',
+          sector: 'Technology',
+          industry: 'Software',
+          country: 'US',
+          close: 421.03,
+          volume: 990000
+        }
+      ],
+      rowCount: 2,
+      previewLimit: 12,
+      truncated: false,
+      asOf: '2026-05-16'
     });
     (strategyAnalyticsApi.getAllocationExposure as Mock).mockResolvedValue({
       strategyName: 'quality-trend',
@@ -390,7 +414,9 @@ describe('StrategyConfigPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'quality-trend' })).toBeInTheDocument();
     expect(screen.getByText(/top 25 with 90-bar lookback/i)).toBeInTheDocument();
-    expect(screen.getByText(/limit single-name downside when price breaches the fixed stop/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/limit single-name downside when price breaches the fixed stop/i)
+    ).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /fixed stop visual preview, 8%/i })).toBeInTheDocument();
     expect(screen.getByText(/strategy editor panel/i)).toBeInTheDocument();
     expect(screen.getByText(/strategy explorer panel/i)).toBeInTheDocument();
