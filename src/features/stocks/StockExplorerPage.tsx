@@ -13,6 +13,7 @@ import {
   ArrowUpDown,
   CheckCircle2,
   Database,
+  ExternalLink,
   FilterX,
   RefreshCcw,
   Search,
@@ -287,6 +288,11 @@ function coverageParams(mode: CoverageMode): Partial<StockScreenerRequestParams>
 
 function metricLabel(sort: ExtendedStockScreenerSortKey): string {
   return sort.replaceAll('_', ' ');
+}
+
+function buildFinvizQuoteUrl(ticker: string): string {
+  const symbol = ticker.trim().toUpperCase();
+  return `https://finviz.com/quote?t=${encodeURIComponent(symbol)}&p=d`;
 }
 
 interface MetricTileProps {
@@ -650,6 +656,7 @@ export function StockExplorerPage() {
     (query ? 1 : 0) +
     (asOf ? 1 : 0) +
     (selectedRankingSchema ? 1 : 0);
+  const selectedFinvizUrl = selectedTicker ? buildFinvizQuoteUrl(selectedTicker) : '';
 
   const onToggleSort = (nextSort: ExtendedStockScreenerSortKey) => {
     if (sort === nextSort) {
@@ -1374,14 +1381,27 @@ export function StockExplorerPage() {
                 </div>
               </div>
 
-              <Button
-                type="button"
-                className="mt-4 w-full gap-2"
-                onClick={() => openDetail(selectedTicker)}
-              >
-                Open detail
-                <ArrowRight className="h-4 w-4" />
-              </Button>
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  className="w-full gap-2"
+                  onClick={() => openDetail(selectedTicker)}
+                >
+                  Open detail
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+                <Button asChild variant="outline" className="w-full gap-2">
+                  <a
+                    href={selectedFinvizUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Open ${selectedTicker} in Finviz`}
+                  >
+                    Finviz
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="p-4">
