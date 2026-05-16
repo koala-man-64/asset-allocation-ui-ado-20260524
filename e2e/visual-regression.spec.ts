@@ -253,6 +253,12 @@ test('@visual postgres explorer workstation mobile', async ({ page }) => {
 
 const configurationTabs = [
   {
+    path: '/strategy-configurations?tab=strategy',
+    heading: 'Strategy Library Summary',
+    absentHeading: 'Universe Library',
+    snapshot: 'configuration-library-strategy'
+  },
+  {
     path: '/strategy-configurations?tab=ranking',
     heading: 'Saved ranking schemas',
     absentHeading: 'Universe Editor',

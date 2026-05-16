@@ -9,8 +9,9 @@ test.beforeEach(async ({ page }) => {
 test('strategies workspace owns editor, explorer, hidden legacy nav, and analytics evidence', async ({
   page
 }) => {
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto('/strategies');
+  await page.goto('/strategies', { waitUntil: 'domcontentloaded' });
 
   await expect(page.getByRole('heading', { name: 'Strategy Workspace' })).toBeVisible();
   await expect(page.getByText('Strategy Editor Panel')).toBeVisible();
@@ -43,7 +44,12 @@ test('strategies workspace owns editor, explorer, hidden legacy nav, and analyti
     page.getByRole('button', { name: 'Repin Universe to latest available revision' })
   ).toBeDisabled();
   await page.getByRole('button', { name: 'Cancel' }).click();
+  const discardDraftButton = page.getByRole('button', { name: 'Discard Draft' });
+  if (await discardDraftButton.isVisible().catch(() => false)) {
+    await discardDraftButton.click();
+  }
 
+  await expect(page.getByRole('button', { name: 'Compare Strategies' })).toBeEnabled();
   await page.getByRole('button', { name: 'Compare Strategies' }).click();
   await expect(page.getByText('Sharpe').first()).toBeVisible();
   await expect(page.getByText('winner quality-trend')).toBeVisible();

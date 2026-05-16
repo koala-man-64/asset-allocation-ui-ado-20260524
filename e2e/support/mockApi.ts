@@ -1005,6 +1005,8 @@ const strategyDetails = {
       universeConfigVersion: 1,
       rankingSchemaName: 'quality-momentum',
       rankingSchemaVersion: 1,
+      riskProfileName: 'balanced-sizing',
+      riskProfileVersion: 2,
       rebalance: 'weekly',
       longOnly: true,
       topN: 25,
@@ -1069,6 +1071,8 @@ const strategyDetails = {
       universeConfigVersion: 1,
       rankingSchemaName: 'quality-momentum',
       rankingSchemaVersion: 1,
+      riskProfileName: 'conservative-sizing',
+      riskProfileVersion: 1,
       rebalance: 'monthly',
       longOnly: true,
       topN: 20,
@@ -1246,6 +1250,54 @@ const riskPolicySummaries = [
     updatedAt: NOW
   }
 ];
+
+const strategyRiskProfileSummaries = [
+  {
+    name: 'balanced-sizing',
+    description: 'Balanced position sizing profile for core long-only strategies.',
+    presetClass: 'balanced',
+    version: 2,
+    usageCount: 3,
+    updatedAt: NOW
+  },
+  {
+    name: 'conservative-sizing',
+    description: 'Conservative sizing profile for defensive sleeves.',
+    presetClass: 'conservative',
+    version: 1,
+    usageCount: 1,
+    updatedAt: NOW
+  }
+];
+
+const strategyRiskProfileDetails = {
+  'balanced-sizing': {
+    ...strategyRiskProfileSummaries[0],
+    config: {
+      presetClass: 'balanced',
+      positionPolicy: {
+        targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
+        maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
+        maxOpenPositions: 20,
+        allowedAssetClasses: ['equity'],
+        requireOrderConfirmation: true
+      }
+    }
+  },
+  'conservative-sizing': {
+    ...strategyRiskProfileSummaries[1],
+    config: {
+      presetClass: 'conservative',
+      positionPolicy: {
+        targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 3 },
+        maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
+        maxOpenPositions: 15,
+        allowedAssetClasses: ['equity'],
+        requireOrderConfirmation: true
+      }
+    }
+  }
+};
 
 const exitRuleSetSummaries = [
   {
@@ -2568,8 +2620,20 @@ async function handleApiRoute(route: Route) {
     return json(route, authenticatedSessionPayload);
   }
 
+  if (apiPath === '/strategies' && route.request().method() === 'POST') {
+    const payload = JSON.parse(route.request().postData() || '{}');
+    return json(route, {
+      ...payload,
+      updated_at: NOW
+    });
+  }
+
   if (apiPath === '/strategies') {
     return json(route, strategySummaries);
+  }
+
+  if (apiPath.startsWith('/strategies/') && route.request().method() === 'DELETE') {
+    return json(route, { status: 'success', message: 'deleted' });
   }
 
   if (apiPath.startsWith('/strategies/') && apiPath.endsWith('/detail')) {
@@ -2650,6 +2714,17 @@ async function handleApiRoute(route: Route) {
 
   if (apiPath === '/risk-policies') {
     return json(route, { policies: riskPolicySummaries });
+  }
+
+  if (apiPath === '/strategy-risk-profiles') {
+    return json(route, strategyRiskProfileSummaries);
+  }
+
+  if (apiPath.startsWith('/strategy-risk-profiles/') && apiPath.endsWith('/detail')) {
+    const profileName = decodeURIComponent(apiPath.split('/')[2] || '');
+    const detail =
+      strategyRiskProfileDetails[profileName as keyof typeof strategyRiskProfileDetails];
+    return detail ? json(route, detail) : json(route, { message: 'Unknown risk profile' }, 404);
   }
 
   if (apiPath === '/exit-rule-sets') {

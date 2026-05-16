@@ -31,6 +31,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { Textarea } from '@/app/components/ui/textarea';
 import { cn } from '@/app/components/ui/utils';
+import { StrategyLibraryTabPanel } from '@/features/configurations/components/StrategyLibraryTabPanel';
 import { RankingConfigPage } from '@/features/rankings/RankingConfigPage';
 import {
   buildDefaultRiskPolicy,
@@ -86,6 +87,7 @@ import type {
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 
 const CONFIG_TABS = [
+  'strategy',
   'universe',
   'ranking',
   'rebalance-policy',
@@ -107,6 +109,7 @@ const REGIME_CODE_OPTIONS: Array<{ value: RegimeCode; label: string }> = [
 ];
 
 const TAB_LABELS: Record<ConfigTab, string> = {
+  strategy: 'Strategy',
   universe: 'Universe',
   ranking: 'Ranking',
   'rebalance-policy': 'Rebalance Policy',
@@ -198,6 +201,8 @@ function getConfigTabFromSearch(search: string): ConfigTab {
 
 function ConfigTabContent({ activeTab }: { activeTab: ConfigTab }) {
   switch (activeTab) {
+    case 'strategy':
+      return <StrategyLibraryTabPanel />;
     case 'universe':
       return <UniverseConfigPage embedded />;
     case 'ranking':

@@ -24,9 +24,20 @@ test('configuration library tabs keep rendering after visiting Universe', async 
   await expect(page.getByRole('heading', { name: 'Universe Editor' })).toHaveCount(0);
 });
 
-test('exit rule editor renders persisted descriptions and inline visual previews', async ({
+test('strategy library tab renders saved strategy assemblies and pinned config references', async ({
   page
 }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/strategy-configurations?tab=strategy');
+
+  await expect(page.getByRole('heading', { name: 'Strategy Library Summary' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open strategy quality-trend' })).toBeVisible();
+  await expect(page.getByText('observe_only_default')).toBeVisible();
+  await expect(page.getByText('balanced-sizing')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Universe Library' })).toHaveCount(0);
+});
+
+test('exit rule editor renders persisted descriptions and inline visual previews', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/strategy-configurations?tab=exit-rules');
 

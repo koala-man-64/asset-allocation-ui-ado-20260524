@@ -19,6 +19,10 @@ vi.mock('@/features/rankings/RankingConfigPage', () => ({
   RankingConfigPage: () => <div data-testid="ranking-tab-body">Ranking configuration body</div>
 }));
 
+vi.mock('@/features/configurations/components/StrategyLibraryTabPanel', () => ({
+  StrategyLibraryTabPanel: () => <div data-testid="strategy-tab-body">Strategy library body</div>
+}));
+
 vi.mock('@/services/exitRuleSetApi', () => ({
   exitRuleSetApi: {
     listExitRuleSets: vi.fn(),
@@ -163,6 +167,7 @@ describe('StrategyConfigurationHubPage', () => {
 
     expect(screen.getByTestId('universe-tab-body')).toBeInTheDocument();
     expect(screen.queryByTestId('ranking-tab-body')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('strategy-tab-body')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Ranking' }));
 
@@ -173,6 +178,24 @@ describe('StrategyConfigurationHubPage', () => {
     });
     expect(await screen.findByTestId('ranking-tab-body')).toBeInTheDocument();
     expect(screen.queryByTestId('universe-tab-body')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('strategy-tab-body')).not.toBeInTheDocument();
+  });
+
+  it('switches to the strategy tab and keeps the URL in sync', async () => {
+    const user = userEvent.setup();
+
+    renderHub();
+
+    await user.click(screen.getByRole('tab', { name: 'Strategy' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        '/strategy-configurations?tab=strategy'
+      );
+    });
+    expect(await screen.findByTestId('strategy-tab-body')).toBeInTheDocument();
+    expect(screen.queryByTestId('universe-tab-body')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ranking-tab-body')).not.toBeInTheDocument();
   });
 
   it('keeps rendering panels after switching to and away from Universe', async () => {
@@ -209,6 +232,15 @@ describe('StrategyConfigurationHubPage', () => {
     expect(screen.getByRole('tab', { name: 'Ranking' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('ranking-tab-body')).toBeInTheDocument();
     expect(screen.queryByTestId('universe-tab-body')).not.toBeInTheDocument();
+  });
+
+  it('renders the strategy tab requested by the initial URL', () => {
+    renderHub('/strategy-configurations?tab=strategy');
+
+    expect(screen.getByRole('tab', { name: 'Strategy' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('strategy-tab-body')).toBeInTheDocument();
+    expect(screen.queryByTestId('universe-tab-body')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ranking-tab-body')).not.toBeInTheDocument();
   });
 
   it('edits exit rule descriptions and preserves visual template keys in the save payload', async () => {
