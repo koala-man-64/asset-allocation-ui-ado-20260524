@@ -2647,7 +2647,7 @@ export function DomainLayerComparisonPanel({
                                     ) : null}
                                     {model.error ? (
                                       <CoverageMetricChip
-                                        className="text-destructive/90"
+                                        className="text-destructive-text"
                                         style={{
                                           backgroundColor: 'rgba(180, 35, 24, 0.08)',
                                           borderColor: 'rgba(180, 35, 24, 0.18)'

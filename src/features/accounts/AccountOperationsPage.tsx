@@ -777,7 +777,7 @@ function AccountLedgerRow({
       </TableCell>
 
       <TableCell className="min-w-[9rem] text-right">
-        <div className="font-mono text-sm font-semibold">
+        <div className="num-cell font-mono text-sm font-semibold">
           {formatCurrency(account.buyingPower, account.baseCurrency)}
         </div>
         <div className="text-[11px] text-muted-foreground">
@@ -788,7 +788,7 @@ function AccountLedgerRow({
 
       <TableCell className="min-w-[9rem] text-right">
         <div
-          className={cn('font-mono text-sm font-semibold', pnlClassName(tradeAccount?.pnl?.dayPnl))}
+          className={cn('num-cell font-mono text-sm font-semibold', pnlClassName(tradeAccount?.pnl?.dayPnl))}
         >
           {formatCurrency(tradeAccount?.pnl?.dayPnl, account.baseCurrency)}
         </div>
@@ -799,7 +799,7 @@ function AccountLedgerRow({
       </TableCell>
 
       <TableCell className="min-w-[9rem] text-right">
-        <div className="font-mono text-sm font-semibold">
+        <div className="num-cell font-mono text-sm font-semibold">
           {formatNumber(tradeAccount?.positionCount ?? account.openPositionCount)} pos
         </div>
         <div className="text-[11px] text-muted-foreground">
@@ -1237,7 +1237,7 @@ function AccountBoardControls({
             key={option.value}
             value={option.value}
             aria-label={option.label}
-            className="h-7 flex-none rounded-sm border border-mcm-walnut/15 bg-mcm-paper/45 px-2.5 text-[10px] leading-none first:rounded-sm last:rounded-sm data-[state=on]:border-mcm-teal/30 data-[state=on]:bg-accent"
+            className="h-7 flex-none rounded-sm border border-mcm-walnut/15 bg-mcm-paper/45 px-2.5 text-[10px] leading-none first:rounded-sm last:rounded-sm data-[state=on]:border-mcm-teal/30 data-[state=on]:bg-accent-strong"
           >
             {option.label}
           </ToggleGroupItem>

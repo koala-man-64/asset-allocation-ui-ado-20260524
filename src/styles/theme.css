@@ -68,6 +68,10 @@
   --muted-foreground: var(--terminal-muted);
   --accent: var(--terminal-blue-soft);
   --accent-foreground: var(--terminal-text);
+  /* --accent-strong is the visibly-distinct selected-state bg for Tabs and
+     ToggleGroup. Targets CIE ΔL* ≥ 12 vs panel so the active item reads
+     unambiguously. --accent stays at the softer hover/secondary value. */
+  --accent-strong: #1f3f7a;
   --destructive: #9f1239;
   --destructive-foreground: #fff5f7;
   /* Status tones tuned for dark surfaces. Use via the StatusChip primitive. */
@@ -78,9 +82,9 @@
   /* --destructive is a fill color (button bg); --destructive-text is the
      text color for text-destructive contexts on dark surfaces. */
   --destructive-text: #f87171;
-  --border: #2d3d5c;
+  --border: #4f617c;
   --input: var(--terminal-border);
-  --input-background: #0f1a30;
+  --input-background: #1e3056;
   --switch-background: var(--terminal-border);
   --font-weight-medium: 600;
   --font-weight-normal: 500;
@@ -117,6 +121,10 @@
   --muted-foreground: var(--terminal-muted);
   --accent: var(--terminal-blue-soft);
   --accent-foreground: var(--terminal-text);
+  /* --accent-strong is the visibly-distinct selected-state bg for Tabs and
+     ToggleGroup. Targets CIE ΔL* ≥ 12 vs panel so the active item reads
+     unambiguously. --accent stays at the softer hover/secondary value. */
+  --accent-strong: #1f3f7a;
   --destructive: #9f1239;
   --destructive-foreground: #fff5f7;
   /* Status tones tuned for dark surfaces. Use via the StatusChip primitive. */
@@ -127,9 +135,9 @@
   /* --destructive is a fill color (button bg); --destructive-text is the
      text color for text-destructive contexts on dark surfaces. */
   --destructive-text: #f87171;
-  --border: #2d3d5c;
+  --border: #4f617c;
   --input: var(--terminal-border);
-  --input-background: #0f1a30;
+  --input-background: #1e3056;
   --ring: var(--terminal-cyan);
   --font-weight-medium: 600;
   --font-weight-normal: 500;
@@ -161,8 +169,10 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-dim: var(--terminal-dim);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-strong: var(--accent-strong);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-text: var(--destructive-text);
@@ -207,7 +217,14 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    letter-spacing: 0 !important;
+  }
+
+  /* Set a default tracking on body instead of every element so utilities
+     like .label-caps can re-introduce tracking on small uppercase labels.
+     AB#853: previously `* { letter-spacing: 0 !important; }` blocked the
+     tracking required by 10-11px caps to remain legible. */
+  body {
+    letter-spacing: 0;
   }
 
   html {
@@ -359,7 +376,22 @@
   }
 
   .page-kicker {
-    @apply font-mono text-[10px] uppercase text-muted-foreground;
+    @apply font-mono text-[11px] uppercase text-muted-foreground;
+    letter-spacing: 0.05em;
+  }
+
+  /* AB#853: tracking for small all-caps labels. Apply alongside
+     `text-[10px] uppercase` or `text-[11px] uppercase` patterns where
+     legibility of caps suffers without positive tracking. */
+  .label-caps {
+    letter-spacing: 0.05em;
+  }
+
+  /* AB#853: numeric cell helper for dense tables. Aligns digits
+     vertically via tabular-nums. Pair with `font-mono` when columns
+     need monospaced glyphs as well. */
+  .num-cell {
+    font-variant-numeric: tabular-nums;
   }
 
   .page-title {
@@ -423,7 +455,8 @@
   }
 
   .command-strip-kicker {
-    @apply font-mono text-[10px] font-bold uppercase text-muted-foreground;
+    @apply font-mono text-[11px] font-bold uppercase text-muted-foreground;
+    letter-spacing: 0.05em;
   }
 
   .command-strip-title {
@@ -483,7 +516,8 @@
   }
 
   .dock-titlebar-kicker {
-    @apply font-mono text-[10px] font-bold uppercase text-muted-foreground;
+    @apply font-mono text-[11px] font-bold uppercase text-muted-foreground;
+    letter-spacing: 0.05em;
   }
 
   .dock-titlebar-title {
@@ -491,7 +525,7 @@
   }
 
   .dock-titlebar-meta {
-    @apply truncate font-mono text-[10px] text-muted-foreground;
+    @apply truncate font-mono text-[11px] text-muted-foreground;
   }
 
   .dock-body {
@@ -584,10 +618,11 @@
   }
 
   .status-strip {
-    @apply flex min-h-7 min-w-0 flex-wrap items-center gap-1.5 border px-2 py-1 font-mono text-[10px] uppercase;
+    @apply flex min-h-7 min-w-0 flex-wrap items-center gap-1.5 border px-2 py-1 font-mono text-[11px] uppercase;
     border-color: var(--terminal-grid);
     border-radius: var(--desk-radius-control);
     background: var(--desk-chrome-bg);
+    letter-spacing: 0.05em;
   }
 
   .status-chip {
@@ -596,6 +631,7 @@
     border-radius: var(--desk-radius-control);
     background: #070d19;
     color: var(--terminal-text);
+    letter-spacing: 0.05em;
   }
 
   .status-chip[data-tone='success'] {
@@ -631,7 +667,8 @@
   }
 
   .dense-metric-label {
-    @apply flex items-center justify-between gap-2 font-mono text-[10px] font-bold uppercase text-muted-foreground;
+    @apply flex items-center justify-between gap-2 font-mono text-[11px] font-bold uppercase text-muted-foreground;
+    letter-spacing: 0.05em;
   }
 
   .dense-metric-value {

@@ -171,7 +171,7 @@ export function MetricTooltip({
       <TooltipTrigger asChild>
         <span className="cursor-help inline-flex items-center gap-1">
           {children}
-          <HelpCircle className="h-3.5 w-3.5 text-muted-foreground/60 inline" />
+          <HelpCircle className="h-3.5 w-3.5 text-dim inline" />
         </span>
       </TooltipTrigger>
       <TooltipContent side={side} className="max-w-xs">
@@ -202,7 +202,7 @@ export function InfoTooltip({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <HelpCircle className="h-4 w-4 text-muted-foreground/60 cursor-help" />
+        <HelpCircle className="h-4 w-4 text-dim cursor-help" />
       </TooltipTrigger>
       <TooltipContent side={side} className="max-w-xs">
         {content}
