@@ -63,7 +63,9 @@ import type {
   IntrabarConflictPolicy,
   RebalancePolicy,
   RebalancePolicyDetail,
+  RegimePolicyConfig,
   RegimePolicyConfigDetail,
+  RegimeCode,
   RiskPolicyConfigDetail,
   RiskPolicyOperatingMode,
   StrategyPositionAssetClass,
@@ -92,6 +94,17 @@ const CONFIG_TABS = [
   'exit-rules'
 ] as const;
 type ConfigTab = (typeof CONFIG_TABS)[number];
+
+const REGIME_CODE_OPTIONS: Array<{ value: RegimeCode; label: string }> = [
+  { value: 'trending_up', label: 'Trending Up' },
+  { value: 'trending_down', label: 'Trending Down' },
+  { value: 'mean_reverting', label: 'Mean Reverting' },
+  { value: 'low_volatility', label: 'Low Volatility' },
+  { value: 'high_volatility', label: 'High Volatility' },
+  { value: 'liquidity_stress', label: 'Liquidity Stress' },
+  { value: 'macro_alignment', label: 'Macro Alignment' },
+  { value: 'unclassified', label: 'Unclassified' }
+];
 
 const TAB_LABELS: Record<ConfigTab, string> = {
   universe: 'Universe',
@@ -576,6 +589,9 @@ function RegimePolicyPanel() {
       if (!config.modelVersion || config.modelVersion < 1) {
         throw new Error('Regime model version must be a positive integer.');
       }
+      if (config.mode === 'activation_gate' && !config.activation) {
+        throw new Error('Activation gate mode requires activation rules.');
+      }
 
       return regimePolicyApi.saveRegimePolicy({
         name: draft.policy.name.trim(),
@@ -583,7 +599,8 @@ function RegimePolicyPanel() {
         config: {
           modelName: config.modelName.trim(),
           modelVersion: config.modelVersion,
-          mode: 'observe_only'
+          mode: config.mode,
+          activation: config.mode === 'activation_gate' ? config.activation : undefined
         }
       });
     },
@@ -623,6 +640,40 @@ function RegimePolicyPanel() {
     modelVersion: 1,
     mode: 'observe_only' as const
   };
+  const activation = config.activation || {
+    allowedRegimes: [],
+    blockedRegimes: [],
+    honorModelHalt: true,
+    blockWhenUnclassified: true,
+    inactiveAction: 'target_zero' as const
+  };
+  const updateConfig = (nextConfig: RegimePolicyConfig) =>
+    setDraft((current) => ({
+      ...current,
+      activeRevision: {
+        ...(current.activeRevision || { name: current.policy.name, version: 1 }),
+        config: nextConfig
+      }
+    }));
+  const updateActivationList = (
+    field: 'allowedRegimes' | 'blockedRegimes',
+    regime: RegimeCode,
+    checked: boolean
+  ) => {
+    const currentValues = new Set(activation[field] || []);
+    if (checked) {
+      currentValues.add(regime);
+    } else {
+      currentValues.delete(regime);
+    }
+    updateConfig({
+      ...config,
+      activation: {
+        ...activation,
+        [field]: Array.from(currentValues)
+      }
+    });
+  };
 
   return (
     <div className="grid gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
@@ -643,7 +694,7 @@ function RegimePolicyPanel() {
           <div>
             <CardTitle className="text-lg font-semibold">Regime Policy Editor</CardTitle>
             <CardDescription>
-              Reference a published regime model revision. Mode is observe-only for this release.
+              Reference a published regime model revision and optionally gate strategy activation.
             </CardDescription>
           </div>
           <CardAction>
@@ -724,16 +775,106 @@ function RegimePolicyPanel() {
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="regime-policy-mode">Mode</Label>
-                  <Select value="observe_only">
+                  <Select
+                    value={config.mode}
+                    onValueChange={(value) =>
+                      updateConfig({
+                        ...config,
+                        mode: value as RegimePolicyConfig['mode'],
+                        activation: value === 'activation_gate' ? activation : undefined
+                      })
+                    }
+                  >
                     <SelectTrigger id="regime-policy-mode">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="observe_only">Observe Only</SelectItem>
+                      <SelectItem value="activation_gate">Activation Gate</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
               </div>
+
+              {config.mode === 'activation_gate' ? (
+                <div className="grid gap-4 border-t border-border/60 pt-5 lg:grid-cols-2">
+                  <div className="space-y-3">
+                    <div>
+                      <Label>Allowed Regimes</Label>
+                      <p className="text-xs text-muted-foreground">
+                        Empty allows any regime not blocked below.
+                      </p>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {REGIME_CODE_OPTIONS.map((option) => (
+                        <label
+                          key={`allowed-${option.value}`}
+                          className="flex items-center gap-2 rounded-md border border-border/60 px-3 py-2 text-sm"
+                        >
+                          <Checkbox
+                            checked={activation.allowedRegimes?.includes(option.value) || false}
+                            onCheckedChange={(checked) =>
+                              updateActivationList('allowedRegimes', option.value, Boolean(checked))
+                            }
+                          />
+                          <span>{option.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-3">
+                    <div>
+                      <Label>Blocked Regimes</Label>
+                      <p className="text-xs text-muted-foreground">
+                        Blocked regimes target-zero the strategy sleeve.
+                      </p>
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {REGIME_CODE_OPTIONS.map((option) => (
+                        <label
+                          key={`blocked-${option.value}`}
+                          className="flex items-center gap-2 rounded-md border border-border/60 px-3 py-2 text-sm"
+                        >
+                          <Checkbox
+                            checked={activation.blockedRegimes?.includes(option.value) || false}
+                            onCheckedChange={(checked) =>
+                              updateActivationList('blockedRegimes', option.value, Boolean(checked))
+                            }
+                          />
+                          <span>{option.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-3 lg:col-span-2">
+                    <label className="flex items-center gap-3 rounded-md border border-border/60 px-3 py-2 text-sm">
+                      <Checkbox
+                        checked={activation.honorModelHalt}
+                        onCheckedChange={(checked) =>
+                          updateConfig({
+                            ...config,
+                            activation: { ...activation, honorModelHalt: Boolean(checked) }
+                          })
+                        }
+                      />
+                      <span>Honor model halt</span>
+                    </label>
+                    <label className="flex items-center gap-3 rounded-md border border-border/60 px-3 py-2 text-sm">
+                      <Checkbox
+                        checked={activation.blockWhenUnclassified}
+                        onCheckedChange={(checked) =>
+                          updateConfig({
+                            ...config,
+                            activation: { ...activation, blockWhenUnclassified: Boolean(checked) }
+                          })
+                        }
+                      />
+                      <span>Block unclassified</span>
+                    </label>
+                    <Badge variant="secondary">Inactive action: target zero</Badge>
+                  </div>
+                </div>
+              ) : null}
 
               <div className="flex flex-wrap justify-between gap-3 border-t border-border/60 pt-5">
                 <Button

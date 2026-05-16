@@ -72,7 +72,8 @@ export const INTRABAR_OPTIONS: Array<{ value: IntrabarConflictPolicy; label: str
 ];
 
 export const REGIME_POLICY_MODES: Array<{ value: RegimePolicyMode; label: string }> = [
-  { value: 'observe_only', label: 'Observe Only' }
+  { value: 'observe_only', label: 'Observe Only' },
+  { value: 'activation_gate', label: 'Activation Gate' }
 ];
 
 const DEFAULT_REGIME_POLICY: RegimePolicyWithVersion = {

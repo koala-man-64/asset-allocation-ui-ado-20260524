@@ -6,6 +6,7 @@ import type {
   IntrabarConflictPolicy,
   RankingSchemaConfig,
   RebalancePolicy,
+  RegimeActivationPolicy,
   RegimePolicy,
   ReusableConfigIntendedUse,
   StrategyConfig,
@@ -34,6 +35,10 @@ export type {
   RankingSchemaPreset,
   RankingTransform,
   RankingTransformType,
+  RegimeActivationDecision,
+  RegimeActivationPolicy,
+  RegimeActivationReasonCode,
+  RegimeActivationState,
   RebalancePolicy,
   RebalancePolicyPreset,
   RegimeCode,
@@ -266,7 +271,8 @@ export interface ReusableConfigMetadata {
 export interface RegimePolicyConfig {
   modelName: string;
   modelVersion?: number | null;
-  mode: 'observe_only';
+  mode: 'observe_only' | 'activation_gate';
+  activation?: RegimeActivationPolicy | null;
 }
 
 export interface RegimePolicyConfigSummary extends ReusableConfigMetadata {
@@ -277,7 +283,7 @@ export interface RegimePolicyConfigSummary extends ReusableConfigMetadata {
   usageCount?: number;
   modelName?: string;
   modelVersion?: number | null;
-  mode?: 'observe_only';
+  mode?: 'observe_only' | 'activation_gate';
   updatedAt?: string | null;
 }
 

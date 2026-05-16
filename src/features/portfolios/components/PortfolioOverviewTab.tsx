@@ -54,6 +54,19 @@ function OverviewMetric({
   );
 }
 
+function regimeActivationLabel(sleeve: { regimeActivation?: { state: string; reasonCode: string } | null }) {
+  if (!sleeve.regimeActivation) {
+    return 'Observe';
+  }
+  if (sleeve.regimeActivation.state === 'inactive') {
+    return `Inactive: ${titleCaseWords(sleeve.regimeActivation.reasonCode)}`;
+  }
+  if (sleeve.regimeActivation.state === 'unknown') {
+    return `Unknown: ${titleCaseWords(sleeve.regimeActivation.reasonCode)}`;
+  }
+  return `Active: ${titleCaseWords(sleeve.regimeActivation.reasonCode)}`;
+}
+
 export function PortfolioOverviewTab({
   draft,
   monitorSnapshot,
@@ -74,6 +87,7 @@ export function PortfolioOverviewTab({
           driftPct: 0,
           marketValue: null,
           returnContributionPct: null,
+          regimeActivation: null,
           status: 'healthy' as const,
           lastSignalAt: null
         }));
@@ -170,6 +184,7 @@ export function PortfolioOverviewTab({
                     <TableHead>Strategy</TableHead>
                     <TableHead className="text-right">Target</TableHead>
                     <TableHead className="text-right">Live</TableHead>
+                    <TableHead>Regime</TableHead>
                     <TableHead className="text-right">Drift</TableHead>
                     <TableHead className="text-right">Contribution</TableHead>
                   </TableRow>
@@ -181,6 +196,19 @@ export function PortfolioOverviewTab({
                       <TableCell>{sleeve.strategyName || 'Unassigned'}</TableCell>
                       <TableCell className="text-right">{formatPercent(sleeve.targetWeightPct)}</TableCell>
                       <TableCell className="text-right">{formatPercent(sleeve.liveWeightPct)}</TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={
+                            sleeve.regimeActivation?.state === 'inactive'
+                              ? 'destructive'
+                              : sleeve.regimeActivation?.state === 'unknown'
+                                ? 'outline'
+                                : 'secondary'
+                          }
+                        >
+                          {regimeActivationLabel(sleeve)}
+                        </Badge>
+                      </TableCell>
                       <TableCell className="text-right">{formatPercent(sleeve.driftPct)}</TableCell>
                       <TableCell className="text-right">
                         {formatPercent(sleeve.returnContributionPct ?? null)}

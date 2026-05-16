@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { StrategyConfigurationHubPage } from '@/features/configurations/StrategyConfigurationHubPage';
 import { exitRuleSetApi } from '@/services/exitRuleSetApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
+import { regimePolicyApi } from '@/services/regimePolicyApi';
 
 vi.mock('@/features/universes/UniverseConfigPage', () => ({
   UniverseConfigPage: () => <div data-testid="universe-tab-body">Universe configuration body</div>
@@ -77,6 +78,15 @@ const rebalancePolicyDetail = {
   revisions: []
 };
 
+vi.mock('@/services/regimePolicyApi', () => ({
+  regimePolicyApi: {
+    listRegimePolicies: vi.fn(),
+    getRegimePolicyDetail: vi.fn(),
+    saveRegimePolicy: vi.fn(),
+    archiveRegimePolicy: vi.fn()
+  }
+}));
+
 function LocationProbe() {
   const location = useLocation();
   return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
@@ -132,6 +142,17 @@ describe('StrategyConfigurationHubPage', () => {
       status: 'ok',
       message: 'saved',
       version: 4
+    });
+    vi.mocked(regimePolicyApi.listRegimePolicies).mockResolvedValue([]);
+    vi.mocked(regimePolicyApi.getRegimePolicyDetail).mockRejectedValue(new Error('not mocked'));
+    vi.mocked(regimePolicyApi.saveRegimePolicy).mockResolvedValue({
+      status: 'success',
+      message: 'saved',
+      version: 2
+    });
+    vi.mocked(regimePolicyApi.archiveRegimePolicy).mockResolvedValue({
+      status: 'success',
+      message: 'archived'
     });
   });
 
@@ -356,5 +377,20 @@ describe('StrategyConfigurationHubPage', () => {
         'Failed to save rebalance policy: Cash buffer percent must be between 0 and less than 100.'
       );
     });
+  });
+
+  it('exposes activation-gate controls in the regime policy editor', async () => {
+    const user = userEvent.setup();
+
+    renderHub('/strategy-configurations?tab=regime-policy');
+
+    expect(await screen.findByText('Regime Policy Editor')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: 'Mode' }));
+    await user.click(await screen.findByRole('option', { name: 'Activation Gate' }));
+
+    expect(screen.getByText('Allowed Regimes')).toBeInTheDocument();
+    expect(screen.getByText('Blocked Regimes')).toBeInTheDocument();
+    expect(screen.getByText('Inactive action: target zero')).toBeInTheDocument();
   });
 });

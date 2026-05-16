@@ -77,7 +77,17 @@ export function describeRegimePolicy(strategy: StrategyDetail): string {
     return 'No regime gating configured.';
   }
 
-  return [policy.modelName, policy.mode.replaceAll('_', ' ')].filter(Boolean).join(' | ');
+  const mode = policy.mode.replaceAll('_', ' ');
+  if (policy.mode !== 'activation_gate' || !policy.activation) {
+    return [policy.modelName, mode].filter(Boolean).join(' | ');
+  }
+  const allowed = policy.activation.allowedRegimes?.length
+    ? `allow ${policy.activation.allowedRegimes.join(', ')}`
+    : 'allow all non-blocked';
+  const blocked = policy.activation.blockedRegimes?.length
+    ? `block ${policy.activation.blockedRegimes.join(', ')}`
+    : 'no explicit blocks';
+  return [policy.modelName, mode, allowed, blocked, 'inactive target zero'].filter(Boolean).join(' | ');
 }
 
 export function getStrategyComponentPin(
