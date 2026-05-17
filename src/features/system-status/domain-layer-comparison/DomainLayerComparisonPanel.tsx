@@ -47,6 +47,7 @@ import {
   TableHeader,
   TableRow
 } from '@/app/components/ui/table';
+import { HelpTooltip } from '@/app/components/common/FieldHelp';
 import { queryKeys } from '@/hooks/useDataQueries';
 import { DataService } from '@/services/DataService';
 import type { DomainMetadataSnapshotResponse } from '@/services/apiService';
@@ -106,6 +107,7 @@ import {
 } from '@/features/system-status/lib/SystemStatusHelpers';
 import { formatMetadataTimestamp } from '@/features/system-status/lib/systemStatusClock';
 import { isDomainLayerCoverageDomainVisible } from '@/features/system-status/lib/coverageDomains';
+import { getCoverageJobHelpText } from '@/features/system-status/lib/jobHelpText';
 
 const LAYER_ORDER = ['bronze', 'silver', 'gold', 'platinum'] as const;
 type LayerKey = (typeof LAYER_ORDER)[number];
@@ -2272,6 +2274,15 @@ export function DomainLayerComparisonPanel({
                           ''
                       ).trim();
                       const scheduleDisplay = scheduleRaw ? formatSchedule(scheduleRaw) : '-';
+                      const jobHelpText = getCoverageJobHelpText({
+                        jobName,
+                        layerLabel: layerColumn.label,
+                        domainLabel: row.label,
+                        description: domainConfig?.description,
+                        dataType: domainConfig?.type,
+                        path: domainConfig?.path,
+                        schedule: scheduleRaw ? scheduleDisplay : null
+                      });
 
                       const dataStatusKey =
                         String(domainConfig?.status || '')
@@ -2407,6 +2418,7 @@ export function DomainLayerComparisonPanel({
                         jobConfig,
                         jobLabel,
                         jobStatusCode,
+                        jobHelpText,
                         lastStartDisplay,
                         latestRuntimeSummary,
                         latestRuntimeDetail,
@@ -2645,7 +2657,7 @@ export function DomainLayerComparisonPanel({
                                         </span>
                                       </span>
                                     ) : null}
-                                    <div className="flex max-w-[8.5rem] flex-wrap justify-end gap-1.5">
+                                    <div className="flex max-w-[9.75rem] flex-wrap justify-end gap-1.5">
                                       <CoverageStatusBadge
                                         icon={DataIcon}
                                         label={model.dataLabel}
@@ -2661,6 +2673,15 @@ export function DomainLayerComparisonPanel({
                                         color={model.jobConfig.text}
                                         borderColor={model.jobConfig.border}
                                       />
+                                      {model.jobName ? (
+                                        <HelpTooltip
+                                          label={`${model.layerColumn.label} ${row.label} coverage job`}
+                                          side="left"
+                                          className="text-mcm-walnut/64 hover:text-mcm-walnut"
+                                        >
+                                          {model.jobHelpText}
+                                        </HelpTooltip>
+                                      ) : null}
                                     </div>
                                   </div>
                                 </div>
