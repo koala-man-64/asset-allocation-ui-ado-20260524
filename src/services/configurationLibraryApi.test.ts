@@ -68,6 +68,7 @@ describe('configuration library APIs', () => {
   it('uses revision-aware detail and archive endpoints', async () => {
     mockedRequest.mockResolvedValue({});
 
+    await rankingApi.getRankingSchemaRevision('ranking/a', 3);
     await regimePolicyApi.getRegimePolicyRevision('regime/a', 4);
     await riskPolicyApi.archiveRiskPolicy('risk/a');
     await strategyRiskProfileApi.getStrategyRiskProfileDetail('risk/profile');
@@ -75,32 +76,35 @@ describe('configuration library APIs', () => {
     await rebalancePolicyApi.getRebalancePolicyRevision('monthly/a', 2);
     await exitRuleSetApi.getExitRuleSetDetail('exit/a');
 
-    expect(mockedRequest).toHaveBeenNthCalledWith(1, '/regime-policies/regime%2Fa/revisions/4', {
+    expect(mockedRequest).toHaveBeenNthCalledWith(1, '/rankings/ranking%2Fa/revisions/3', {
       signal: undefined
     });
-    expect(mockedRequest).toHaveBeenNthCalledWith(2, '/risk-policies/risk%2Fa', {
+    expect(mockedRequest).toHaveBeenNthCalledWith(2, '/regime-policies/regime%2Fa/revisions/4', {
+      signal: undefined
+    });
+    expect(mockedRequest).toHaveBeenNthCalledWith(3, '/risk-policies/risk%2Fa', {
       method: 'DELETE',
       signal: undefined
     });
     expect(mockedRequest).toHaveBeenNthCalledWith(
-      3,
+      4,
       '/strategy-risk-profiles/risk%2Fprofile/detail',
       {
         signal: undefined
       }
     );
-    expect(mockedRequest).toHaveBeenNthCalledWith(4, '/strategy-risk-profiles/risk%2Fprofile', {
+    expect(mockedRequest).toHaveBeenNthCalledWith(5, '/strategy-risk-profiles/risk%2Fprofile', {
       method: 'DELETE',
       signal: undefined
     });
     expect(mockedRequest).toHaveBeenNthCalledWith(
-      5,
+      6,
       '/rebalance-policies/monthly%2Fa/revisions/2',
       {
         signal: undefined
       }
     );
-    expect(mockedRequest).toHaveBeenNthCalledWith(6, '/exit-rule-sets/exit%2Fa/detail', {
+    expect(mockedRequest).toHaveBeenNthCalledWith(7, '/exit-rule-sets/exit%2Fa/detail', {
       signal: undefined
     });
   });
@@ -228,12 +232,43 @@ describe('configuration library APIs', () => {
       nameHint: 'generated-ranking',
       descriptionHint: null,
       universeConfigNameHint: 'large-cap-quality',
-      intendedUse: 'research' as const
+      intendedUse: 'research' as const,
+      previewStrategyName: 'mom-spy-res',
+      previewAsOfDate: '2026-03-08',
+      previewSampleLimit: 25
     };
 
     await rankingApi.generateDraft(payload);
 
     expect(mockedRequest).toHaveBeenCalledWith('/rankings/generate-draft', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal: undefined
+    });
+  });
+
+  it('posts ranking materialization requests with an optional date window', async () => {
+    mockedRequest.mockResolvedValue({
+      runId: 'run-123',
+      strategyName: 'mom-spy-res',
+      rankingSchemaName: 'quality-momentum',
+      rankingSchemaVersion: 2,
+      outputTableName: 'rankings_quality_momentum',
+      startDate: '2026-03-01',
+      endDate: '2026-03-08',
+      rowCount: 10,
+      dateCount: 2
+    });
+
+    const payload = {
+      strategyName: 'mom-spy-res',
+      startDate: '2026-03-01',
+      endDate: '2026-03-08'
+    };
+
+    await rankingApi.materializeRankings(payload);
+
+    expect(mockedRequest).toHaveBeenCalledWith('/rankings/materialize', {
       method: 'POST',
       body: JSON.stringify(payload),
       signal: undefined

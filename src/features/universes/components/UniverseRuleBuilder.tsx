@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Eye, Plus, Trash2 } from 'lucide-react';
 
+import { StatePanel } from '@/app/components/common/StatePanel';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
 import { Textarea } from '@/app/components/ui/textarea';
 import { cn } from '@/app/components/ui/utils';
-import { strategyApi } from '@/services/strategyApi';
+import { universeApi } from '@/services/universeApi';
 import type {
   UniverseCatalogResponse,
   UniverseCondition,
@@ -18,6 +19,7 @@ import type {
   UniverseGroup,
   UniverseNode,
   UniversePreviewResponse,
+  UniversePreviewRow,
   UniverseValueKind
 } from '@/types/strategy';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
@@ -42,7 +44,6 @@ const selectClassName =
 
 const sectionClassName = 'universe-section-card rounded-xl border shadow-sm';
 const surfaceClassName = 'universe-condition-card rounded-lg border p-4';
-const mutedSurfaceClassName = 'universe-metric-card rounded-lg border p-4';
 
 interface UniverseRuleBuilderProps {
   value: UniverseDefinition;
@@ -132,37 +133,128 @@ function parseMultiValueText(raw: string, kind: UniverseValueKind) {
     .map((item) => coerceDraftValue(item, kind));
 }
 
+function formatPreviewPrice(value?: number | null): string {
+  if (value === null || value === undefined) return '--';
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(value);
+}
+
+function formatPreviewVolume(value?: number | null): string {
+  if (value === null || value === undefined) return '--';
+  return new Intl.NumberFormat('en-US', {
+    maximumFractionDigits: 0
+  }).format(value);
+}
+
+function formatPreviewText(value?: string | null): string {
+  return value?.trim() || '--';
+}
+
+function formatPreviewAsOf(value?: string | null): string {
+  if (!value) return 'Latest available gold rows';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'medium',
+    timeStyle: value.includes('T') ? 'short' : undefined
+  }).format(parsed);
+}
+
+function renderPreviewTableRows(
+  rows: UniversePreviewRow[],
+  { loading, emptyMessage }: { loading: boolean; emptyMessage: string }
+) {
+  if (rows.length) {
+    return rows.map((row) => (
+      <tr key={row.symbol} className="border-b border-border/80 last:border-b-0">
+        <td className="border-r border-border/80 bg-card px-3 py-2 font-semibold text-foreground last:border-r-0">
+          {row.symbol}
+        </td>
+        <td className="border-r border-border/80 bg-card px-3 py-2 text-foreground last:border-r-0">
+          {formatPreviewText(row.name)}
+        </td>
+        <td className="border-r border-border/80 bg-card px-3 py-2 text-foreground last:border-r-0">
+          {formatPreviewText(row.sector)}
+        </td>
+        <td className="border-r border-border/80 bg-card px-3 py-2 text-foreground last:border-r-0">
+          {formatPreviewText(row.industry)}
+        </td>
+        <td className="border-r border-border/80 bg-card px-3 py-2 text-foreground last:border-r-0">
+          {formatPreviewText(row.country)}
+        </td>
+        <td className="border-r border-border/80 bg-card px-3 py-2 text-right text-foreground last:border-r-0">
+          {formatPreviewPrice(row.close)}
+        </td>
+        <td className="bg-card px-3 py-2 text-right text-foreground">
+          {formatPreviewVolume(row.volume)}
+        </td>
+      </tr>
+    ));
+  }
+
+  if (loading) {
+    return Array.from({ length: 6 }).map((_, index) => (
+      <tr key={`skeleton-${index}`} className="border-b border-border/80 last:border-b-0">
+        <td colSpan={7} className="bg-card px-3 py-2">
+          <div className="h-4 w-full animate-pulse rounded bg-muted/40" />
+        </td>
+      </tr>
+    ));
+  }
+
+  return (
+    <tr>
+      <td colSpan={7} className="bg-card px-3 py-6 text-center text-sm text-muted-foreground">
+        {emptyMessage}
+      </td>
+    </tr>
+  );
+}
+
 export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProps) {
   const [preview, setPreview] = useState<UniversePreviewResponse | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [lastPreviewValueKey, setLastPreviewValueKey] = useState<string | null>(null);
   const conditionCount = countUniverseConditions(value.root);
   const fieldCount = collectUniverseFields(value.root).length;
+  const valueKey = JSON.stringify(value);
+  const previewRows = preview?.rows || [];
+  const previewWarnings = preview?.warnings || [];
+  const rowsShown = previewRows.length;
+  const isPreviewStale = Boolean(
+    preview && lastPreviewValueKey && lastPreviewValueKey !== valueKey
+  );
 
   const catalogQuery = useQuery({
-    queryKey: ['strategies', 'universe-catalog'],
-    queryFn: () => strategyApi.getUniverseCatalog()
+    queryKey: ['universes', 'catalog'],
+    queryFn: () => universeApi.getUniverseCatalog()
   });
 
   const previewMutation = useMutation({
-    mutationFn: (universe: UniverseDefinition) =>
-      strategyApi.previewUniverse({
+    mutationFn: ({ universe }: { universe: UniverseDefinition; valueKey: string }) =>
+      universeApi.previewUniverse({
         universe,
         sampleLimit: 12
       }),
-    onSuccess: (response) => {
+    onSuccess: (response, variables) => {
       setPreview(response);
       setPreviewError(null);
+      setLastPreviewValueKey(variables.valueKey);
     },
     onError: (error) => {
-      setPreview(null);
       setPreviewError(formatSystemStatusText(error) || 'Unable to preview the current universe.');
     }
   });
 
   useEffect(() => {
-    setPreview(null);
     setPreviewError(null);
-  }, [value]);
+  }, [valueKey]);
+
+  const showPreviewTableShell = Boolean(preview) || previewMutation.isPending;
 
   useEffect(() => {
     const catalog = catalogQuery.data;
@@ -278,7 +370,7 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
   };
 
   const previewUniverse = () => {
-    previewMutation.mutate(value);
+    previewMutation.mutate({ universe: value, valueKey });
   };
 
   const renderConditionValueEditor = (condition: UniverseCondition, path: NodePath) => {
@@ -507,6 +599,149 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
       <div className={sectionClassName}>
         <div className="flex flex-col gap-4 border-b border-border/60 px-5 py-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
+            <h4 className="text-base font-semibold text-foreground">Universe Preview</h4>
+            <p className="text-sm text-muted-foreground">
+              Preview the companies that match the current draft using the latest available gold
+              rows.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {isPreviewStale ? (
+              <Badge variant="outline" className="border-amber-400/60 text-amber-200">
+                STALE PREVIEW
+              </Badge>
+            ) : null}
+            {preview?.truncated ? <Badge variant="outline">Sample only</Badge> : null}
+            <Button
+              type="button"
+              variant={isPreviewStale ? 'outline' : 'secondary'}
+              onClick={previewUniverse}
+              disabled={
+                catalogQuery.isLoading || previewMutation.isPending || Boolean(catalogQuery.error)
+              }
+            >
+              <Eye className="h-4 w-4" />
+              {previewMutation.isPending
+                ? 'Refreshing...'
+                : isPreviewStale
+                  ? 'Refresh Preview'
+                  : 'Preview Universe'}
+            </Button>
+          </div>
+        </div>
+
+        <div className="space-y-4 px-5 py-5">
+          {previewError ? (
+            <StatePanel
+              tone="error"
+              title="Preview unavailable"
+              message={previewError}
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={previewUniverse}
+                  disabled={previewMutation.isPending || Boolean(catalogQuery.error)}
+                >
+                  Retry Preview
+                </Button>
+              }
+            />
+          ) : null}
+
+          {!showPreviewTableShell && !previewError ? (
+            <StatePanel
+              tone="empty"
+              title="Preview not run"
+              message="Select or load a universe, then run preview to inspect company rows for the active draft."
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={previewUniverse}
+                  disabled={catalogQuery.isLoading || Boolean(catalogQuery.error)}
+                >
+                  Run Preview
+                </Button>
+              }
+            />
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="outline">Matches {preview?.symbolCount ?? 0}</Badge>
+                <Badge variant="outline">Fields {preview?.fieldsUsed.length ?? 0}</Badge>
+                <Badge variant="outline">Rows shown {rowsShown}</Badge>
+                <Badge variant="outline">Warnings {previewWarnings.length}</Badge>
+              </div>
+
+              <div className="flex flex-col gap-2 text-xs text-muted-foreground lg:flex-row lg:items-center lg:justify-between">
+                <span>As of {formatPreviewAsOf(preview?.asOf)}</span>
+                <span>
+                  {preview?.truncated
+                    ? `Showing ${rowsShown} of ${preview.rowCount} matching companies. Preview limited to ${preview.previewLimit} rows.`
+                    : preview
+                      ? `${rowsShown} rows shown from ${preview.rowCount} matching companies.`
+                      : 'Loading preview rows...'}
+                </span>
+              </div>
+
+              {preview?.fieldsUsed.length ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {preview.fieldsUsed.map((fieldName) => (
+                    <Badge key={fieldName} variant="outline">
+                      {fieldName}
+                    </Badge>
+                  ))}
+                </div>
+              ) : null}
+
+              {previewWarnings.length ? (
+                <StatePanel
+                  tone="warning"
+                  title="Preview warnings"
+                  message={previewWarnings.join(' ')}
+                />
+              ) : null}
+
+              <div className="overflow-hidden rounded-sm border border-border bg-card">
+                <div className="max-h-[360px] overflow-auto">
+                  <table className="w-full border-collapse font-mono text-xs">
+                    <thead>
+                      <tr>
+                        {['Symbol', 'Name', 'Sector', 'Industry', 'Country', 'Close', 'Volume'].map(
+                          (label) => (
+                            <th
+                              key={label}
+                              className="sticky top-0 z-10 border-b border-r border-border bg-[#121c32] px-3 py-2 text-left text-[10px] font-bold uppercase text-muted-foreground last:border-r-0"
+                            >
+                              {label}
+                            </th>
+                          )
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {renderPreviewTableRows(previewRows, {
+                        loading: previewMutation.isPending && !preview,
+                        emptyMessage:
+                          preview?.symbolCount === 0
+                            ? 'No companies matched the current universe.'
+                            : 'No preview rows were returned for the current draft.'
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className={sectionClassName}>
+        <div className="flex flex-col gap-4 border-b border-border/60 px-5 py-4 lg:flex-row lg:items-start lg:justify-between">
+          <div>
             <h4 className="text-base font-semibold text-foreground">Universe Definition</h4>
             <p className="text-sm text-muted-foreground">
               Define the rule tree that determines symbol eligibility from Postgres gold data.
@@ -523,110 +758,17 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
           <p className="px-5 pt-5 text-sm text-muted-foreground">Loading field catalog...</p>
         ) : null}
         {catalogQuery.error ? (
-          <div className="mx-5 mt-5 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-            {formatSystemStatusText(catalogQuery.error) || 'Failed to load universe catalog.'}
-          </div>
+          <StatePanel
+            tone="error"
+            title="Field catalog unavailable"
+            message={
+              formatSystemStatusText(catalogQuery.error) || 'Failed to load universe catalog.'
+            }
+            className="mx-5 mt-5"
+          />
         ) : null}
 
         <div className="px-5 py-5">{renderNode(value.root)}</div>
-      </div>
-
-      <div className={sectionClassName}>
-        <div className="flex flex-col gap-4 border-b border-border/60 px-5 py-4 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <h4 className="text-base font-semibold text-foreground">Universe Preview</h4>
-            <p className="text-sm text-muted-foreground">
-              Preview the symbols that match the current rule set using the latest available gold
-              rows.
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={previewUniverse}
-            disabled={catalogQuery.isLoading || previewMutation.isPending}
-          >
-            <Eye className="h-4 w-4" />
-            {previewMutation.isPending ? 'Previewing...' : 'Preview Universe'}
-          </Button>
-        </div>
-
-        <div className="space-y-4 px-5 py-5">
-          {previewError ? (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-              {previewError}
-            </div>
-          ) : null}
-
-          {preview ? (
-            <div className="space-y-4">
-              <div className="grid gap-3 md:grid-cols-3">
-                <div className={mutedSurfaceClassName}>
-                  <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                    Matching universe
-                  </div>
-                  <div className="mt-2 font-mono text-lg font-semibold text-foreground">
-                    {preview.symbolCount}
-                  </div>
-                </div>
-                <div className={mutedSurfaceClassName}>
-                  <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                    Fields used
-                  </div>
-                  <div className="mt-2 font-mono text-lg font-semibold text-foreground">
-                    {preview.fieldsUsed.length}
-                  </div>
-                </div>
-                <div className={mutedSurfaceClassName}>
-                  <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                    Sample returned
-                  </div>
-                  <div className="mt-2 font-mono text-lg font-semibold text-foreground">
-                    {preview.sampleSymbols.length}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Badge variant="outline">{preview.symbolCount} symbols</Badge>
-                {preview.fieldsUsed.map((fieldName) => (
-                  <Badge key={fieldName} variant="outline">
-                    {fieldName}
-                  </Badge>
-                ))}
-              </div>
-
-              {preview.sampleSymbols.length ? (
-                <div className={mutedSurfaceClassName}>
-                  <div className="mb-3 text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                    Sample symbols
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {preview.sampleSymbols.map((symbol) => (
-                      <Badge key={symbol} variant="outline" className="font-mono">
-                        {symbol}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="text-sm text-muted-foreground">
-                  No symbols matched the current universe.
-                </div>
-              )}
-
-              {preview.warnings.length ? (
-                <div className="rounded-lg border border-border/70 bg-muted/20 p-3 text-sm text-muted-foreground">
-                  {preview.warnings.join(' ')}
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <div className="rounded-lg border border-dashed border-border/70 bg-muted/15 p-4 text-sm text-muted-foreground">
-              Run a preview to inspect the current symbol count and field coverage before saving.
-            </div>
-          )}
-        </div>
       </div>
     </div>
   );

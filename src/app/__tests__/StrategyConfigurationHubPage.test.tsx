@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { StrategyConfigurationHubPage } from '@/features/configurations/StrategyConfigurationHubPage';
 import { exitRuleSetApi } from '@/services/exitRuleSetApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
+import { regimePolicyApi } from '@/services/regimePolicyApi';
 
 vi.mock('@/features/universes/UniverseConfigPage', () => ({
   UniverseConfigPage: () => <div data-testid="universe-tab-body">Universe configuration body</div>
@@ -16,6 +17,10 @@ vi.mock('@/features/universes/UniverseConfigPage', () => ({
 
 vi.mock('@/features/rankings/RankingConfigPage', () => ({
   RankingConfigPage: () => <div data-testid="ranking-tab-body">Ranking configuration body</div>
+}));
+
+vi.mock('@/features/configurations/components/StrategyLibraryTabPanel', () => ({
+  StrategyLibraryTabPanel: () => <div data-testid="strategy-tab-body">Strategy library body</div>
 }));
 
 vi.mock('@/services/exitRuleSetApi', () => ({
@@ -77,6 +82,15 @@ const rebalancePolicyDetail = {
   revisions: []
 };
 
+vi.mock('@/services/regimePolicyApi', () => ({
+  regimePolicyApi: {
+    listRegimePolicies: vi.fn(),
+    getRegimePolicyDetail: vi.fn(),
+    saveRegimePolicy: vi.fn(),
+    archiveRegimePolicy: vi.fn()
+  }
+}));
+
 function LocationProbe() {
   const location = useLocation();
   return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
@@ -133,6 +147,17 @@ describe('StrategyConfigurationHubPage', () => {
       message: 'saved',
       version: 4
     });
+    vi.mocked(regimePolicyApi.listRegimePolicies).mockResolvedValue([]);
+    vi.mocked(regimePolicyApi.getRegimePolicyDetail).mockRejectedValue(new Error('not mocked'));
+    vi.mocked(regimePolicyApi.saveRegimePolicy).mockResolvedValue({
+      status: 'success',
+      message: 'saved',
+      version: 2
+    });
+    vi.mocked(regimePolicyApi.archiveRegimePolicy).mockResolvedValue({
+      status: 'success',
+      message: 'archived'
+    });
   });
 
   it('updates the visible configuration panel when the URL-backed tab changes', async () => {
@@ -142,6 +167,7 @@ describe('StrategyConfigurationHubPage', () => {
 
     expect(screen.getByTestId('universe-tab-body')).toBeInTheDocument();
     expect(screen.queryByTestId('ranking-tab-body')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('strategy-tab-body')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Ranking' }));
 
@@ -152,6 +178,24 @@ describe('StrategyConfigurationHubPage', () => {
     });
     expect(await screen.findByTestId('ranking-tab-body')).toBeInTheDocument();
     expect(screen.queryByTestId('universe-tab-body')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('strategy-tab-body')).not.toBeInTheDocument();
+  });
+
+  it('switches to the strategy tab and keeps the URL in sync', async () => {
+    const user = userEvent.setup();
+
+    renderHub();
+
+    await user.click(screen.getByRole('tab', { name: 'Strategy' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        '/strategy-configurations?tab=strategy'
+      );
+    });
+    expect(await screen.findByTestId('strategy-tab-body')).toBeInTheDocument();
+    expect(screen.queryByTestId('universe-tab-body')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ranking-tab-body')).not.toBeInTheDocument();
   });
 
   it('keeps rendering panels after switching to and away from Universe', async () => {
@@ -188,6 +232,15 @@ describe('StrategyConfigurationHubPage', () => {
     expect(screen.getByRole('tab', { name: 'Ranking' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('ranking-tab-body')).toBeInTheDocument();
     expect(screen.queryByTestId('universe-tab-body')).not.toBeInTheDocument();
+  });
+
+  it('renders the strategy tab requested by the initial URL', () => {
+    renderHub('/strategy-configurations?tab=strategy');
+
+    expect(screen.getByRole('tab', { name: 'Strategy' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('strategy-tab-body')).toBeInTheDocument();
+    expect(screen.queryByTestId('universe-tab-body')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ranking-tab-body')).not.toBeInTheDocument();
   });
 
   it('edits exit rule descriptions and preserves visual template keys in the save payload', async () => {
@@ -269,13 +322,13 @@ describe('StrategyConfigurationHubPage', () => {
       await screen.findByRole('heading', { name: /rebalance policy editor/i })
     ).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByLabelText(/trade delay bars/i)).toHaveValue(1);
+      expect(screen.getByRole('spinbutton', { name: /trade delay bars/i })).toHaveValue(1);
     });
-    expect(screen.getByLabelText(/drift threshold bps/i)).toHaveValue(100);
-    expect(screen.getByLabelText(/max turnover ratio/i)).toHaveValue(0.25);
-    expect(screen.getByLabelText(/min trade notional/i)).toHaveValue(5000);
-    expect(screen.getByLabelText(/cash buffer %/i)).toHaveValue(2.5);
-    expect(screen.getByLabelText(/max turnover %/i)).toHaveValue(25);
+    expect(screen.getByRole('spinbutton', { name: /drift threshold bps/i })).toHaveValue(100);
+    expect(screen.getByRole('spinbutton', { name: /max turnover ratio/i })).toHaveValue(0.25);
+    expect(screen.getByRole('spinbutton', { name: /min trade notional/i })).toHaveValue(5000);
+    expect(screen.getByRole('spinbutton', { name: /cash buffer %/i })).toHaveValue(2.5);
+    expect(screen.getByRole('spinbutton', { name: /max turnover %/i })).toHaveValue(25);
     expect(screen.getByRole('checkbox', { name: /allow partial rebalance/i })).toHaveAttribute(
       'aria-checked',
       'true'
@@ -286,6 +339,55 @@ describe('StrategyConfigurationHubPage', () => {
     );
     expect(screen.getByText('desk-ops')).toBeInTheDocument();
     expect(screen.getByText('sha256:abc123')).toBeInTheDocument();
+  });
+
+  it('shows help tooltips for rebalance policy editor elements', async () => {
+    const user = userEvent.setup();
+    renderHub('/strategy-configurations?tab=rebalance-policy');
+
+    expect(await screen.findByText('desk-ops')).toBeInTheDocument();
+
+    const helpLabels = [
+      'Policy Name',
+      'Description',
+      'Cadence',
+      'Day Rule',
+      'Anchor',
+      'Trade Delay Bars',
+      'Drift Threshold Bps',
+      'Max Turnover Ratio',
+      'Min Trade Notional',
+      'Cash Buffer %',
+      'Max Turnover %',
+      'Allow Partial Rebalance',
+      'Close Removed Positions',
+      'Active Version',
+      'Created',
+      'Created By',
+      'Config Hash',
+      'Archive',
+      'Save Rebalance Policy'
+    ];
+
+    for (const label of helpLabels) {
+      expect(screen.getByRole('button', { name: `${label} help` })).toBeInTheDocument();
+    }
+
+    const policyNameHelp = screen.getByRole('button', { name: 'Policy Name help' });
+    await user.hover(policyNameHelp);
+    expect(await screen.findAllByText(/Stable identifier used by strategies/i)).not.toHaveLength(0);
+    await user.unhover(policyNameHelp);
+
+    const turnoverRatioHelp = screen.getByRole('button', { name: 'Max Turnover Ratio help' });
+    await user.hover(turnoverRatioHelp);
+    expect(await screen.findAllByText(/0 to 1 ratio/i)).not.toHaveLength(0);
+    await user.unhover(turnoverRatioHelp);
+
+    const saveHelp = screen.getByRole('button', { name: 'Save Rebalance Policy help' });
+    await user.hover(saveHelp);
+    expect(
+      await screen.findAllByText(/Validates and persists the current policy draft/i)
+    ).not.toHaveLength(0);
   });
 
   it('saves expanded rebalance policy fields without changing the shared contract shape', async () => {
@@ -302,17 +404,19 @@ describe('StrategyConfigurationHubPage', () => {
     renderHub('/strategy-configurations?tab=rebalance-policy');
 
     expect(await screen.findByText('desk-ops')).toBeInTheDocument();
-    const minTradeNotional = await screen.findByLabelText(/min trade notional/i);
+    const minTradeNotional = await screen.findByRole('spinbutton', {
+      name: /min trade notional/i
+    });
     fireEvent.change(minTradeNotional, { target: { value: '7500' } });
 
-    const cashBuffer = screen.getByLabelText(/cash buffer %/i);
+    const cashBuffer = screen.getByRole('spinbutton', { name: /cash buffer %/i });
     fireEvent.change(cashBuffer, { target: { value: '3' } });
 
-    const maxTurnoverPct = screen.getByLabelText(/max turnover %/i);
+    const maxTurnoverPct = screen.getByRole('spinbutton', { name: /max turnover %/i });
     fireEvent.change(maxTurnoverPct, { target: { value: '30' } });
 
     await user.click(screen.getByRole('checkbox', { name: /close removed positions/i }));
-    const saveButton = screen.getByRole('button', { name: /save rebalance policy/i });
+    const saveButton = screen.getByRole('button', { name: /^save rebalance policy$/i });
     await user.click(saveButton);
     expect(saveButton).toBeDisabled();
 
@@ -346,9 +450,9 @@ describe('StrategyConfigurationHubPage', () => {
     renderHub('/strategy-configurations?tab=rebalance-policy');
 
     expect(await screen.findByText('desk-ops')).toBeInTheDocument();
-    const cashBuffer = await screen.findByLabelText(/cash buffer %/i);
+    const cashBuffer = await screen.findByRole('spinbutton', { name: /cash buffer %/i });
     fireEvent.change(cashBuffer, { target: { value: '100' } });
-    await user.click(screen.getByRole('button', { name: /save rebalance policy/i }));
+    await user.click(screen.getByRole('button', { name: /^save rebalance policy$/i }));
 
     await waitFor(() => {
       expect(rebalancePolicyApi.saveRebalancePolicy).not.toHaveBeenCalled();
@@ -356,5 +460,20 @@ describe('StrategyConfigurationHubPage', () => {
         'Failed to save rebalance policy: Cash buffer percent must be between 0 and less than 100.'
       );
     });
+  });
+
+  it('exposes activation-gate controls in the regime policy editor', async () => {
+    const user = userEvent.setup();
+
+    renderHub('/strategy-configurations?tab=regime-policy');
+
+    expect(await screen.findByText('Regime Policy Editor')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: 'Mode' }));
+    await user.click(await screen.findByRole('option', { name: 'Activation Gate' }));
+
+    expect(screen.getByText('Allowed Regimes')).toBeInTheDocument();
+    expect(screen.getByText('Blocked Regimes')).toBeInTheDocument();
+    expect(screen.getByText('Inactive action: target zero')).toBeInTheDocument();
   });
 });

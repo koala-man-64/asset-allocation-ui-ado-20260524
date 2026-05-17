@@ -4,12 +4,12 @@ import { useState } from 'react';
 
 import { UniverseRuleBuilder } from '@/features/universes/components/UniverseRuleBuilder';
 import { buildEmptyUniverse } from '@/features/universes/lib/universeUtils';
-import { strategyApi } from '@/services/strategyApi';
+import { universeApi } from '@/services/universeApi';
 import { renderWithProviders } from '@/test/utils';
 import type { UniverseDefinition } from '@/types/strategy';
 
-vi.mock('@/services/strategyApi', () => ({
-  strategyApi: {
+vi.mock('@/services/universeApi', () => ({
+  universeApi: {
     getUniverseCatalog: vi.fn(),
     previewUniverse: vi.fn()
   }
@@ -30,7 +30,7 @@ describe('UniverseRuleBuilder', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    vi.mocked(strategyApi.getUniverseCatalog).mockResolvedValue({
+    vi.mocked(universeApi.getUniverseCatalog).mockResolvedValue({
       source: 'postgres_gold',
       fields: [
         {
@@ -48,12 +48,36 @@ describe('UniverseRuleBuilder', () => {
       ]
     });
 
-    vi.mocked(strategyApi.previewUniverse).mockResolvedValue({
+    vi.mocked(universeApi.previewUniverse).mockResolvedValue({
       source: 'postgres_gold',
       symbolCount: 2,
       sampleSymbols: ['AAPL', 'MSFT'],
       fieldsUsed: ['quality.piotroski_f_score'],
-      warnings: []
+      warnings: [],
+      rows: [
+        {
+          symbol: 'AAPL',
+          name: 'Apple Inc.',
+          sector: 'Technology',
+          industry: 'Consumer Electronics',
+          country: 'US',
+          close: 182.31,
+          volume: 1300000
+        },
+        {
+          symbol: 'MSFT',
+          name: 'Microsoft Corp.',
+          sector: 'Technology',
+          industry: 'Software',
+          country: 'US',
+          close: 421.03,
+          volume: 990000
+        }
+      ],
+      rowCount: 2,
+      previewLimit: 12,
+      truncated: false,
+      asOf: '2026-05-16'
     });
   });
 
@@ -85,7 +109,7 @@ describe('UniverseRuleBuilder', () => {
     fireEvent.click(screen.getByRole('button', { name: /preview universe/i }));
 
     await waitFor(() => {
-      expect(strategyApi.previewUniverse).toHaveBeenCalledWith({
+      expect(universeApi.previewUniverse).toHaveBeenCalledWith({
         universe: expect.objectContaining({
           source: 'postgres_gold',
           root: expect.objectContaining({
@@ -103,11 +127,31 @@ describe('UniverseRuleBuilder', () => {
       });
     });
 
-    expect(await screen.findByText(/2 symbols/i)).toBeInTheDocument();
-    expect(screen.getByText('AAPL')).toBeInTheDocument();
-    expect(screen.getByText('MSFT')).toBeInTheDocument();
+    expect(await screen.findByText(/matches 2/i)).toBeInTheDocument();
+    expect(screen.getByText('Apple Inc.')).toBeInTheDocument();
+    expect(screen.getByText('Microsoft Corp.')).toBeInTheDocument();
     expect(screen.getByTestId('universe-json').textContent).toContain(
       '"field":"quality.piotroski_f_score"'
     );
+  });
+
+  it('keeps the last preview visible and marks it stale after the draft changes', async () => {
+    renderWithProviders(<BuilderHarness />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/field/i)).toHaveValue('market.close');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /preview universe/i }));
+
+    expect(await screen.findByText('Apple Inc.')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/value/i), {
+      target: { value: '25' }
+    });
+
+    expect(screen.getByText('STALE PREVIEW')).toBeInTheDocument();
+    expect(screen.getByText('Apple Inc.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /refresh preview/i })).toBeInTheDocument();
   });
 });

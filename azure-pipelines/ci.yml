@@ -83,6 +83,9 @@ stages:
               pnpm install --frozen-lockfile
               pnpm exec playwright install --with-deps chromium
               pnpm build
+              build_id="${BUILD_BUILDID:-0}"
+              export PLAYWRIGHT_PREVIEW_PORT=$((4100 + (build_id % 1000)))
+              echo "PLAYWRIGHT_PREVIEW_PORT=${PLAYWRIGHT_PREVIEW_PORT}"
               pnpm test:e2e:ci
             env:
               VITE_UI_AUTH_ENABLED: 'false'

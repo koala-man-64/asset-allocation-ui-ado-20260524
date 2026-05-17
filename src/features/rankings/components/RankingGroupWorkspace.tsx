@@ -1,11 +1,24 @@
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle
+} from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
 import { cn } from '@/app/components/ui/utils';
-import type { RankingCatalogColumn, RankingFactor, RankingGroup, RankingTransform } from '@/types/strategy';
+import type {
+  RankingCatalogColumn,
+  RankingFactor,
+  RankingFieldReference,
+  RankingGroup,
+  RankingTransform
+} from '@/types/strategy';
 import { formatDirectionLabel, formatMissingPolicyLabel } from './rankingEditorUtils';
 import { RankingFactorInspector } from './RankingFactorInspector';
 import { RankingTransformSequenceEditor } from './RankingTransformSequenceEditor';
@@ -16,6 +29,8 @@ interface RankingGroupWorkspaceProps {
   activeFactorIndex: number;
   catalogByTable: Map<string, RankingCatalogColumn[]>;
   tableNames: string[];
+  fieldReferences?: RankingFieldReference[];
+  readOnly?: boolean;
   onChangeGroup: (nextGroup: RankingGroup) => void;
   onChangeGroupTransforms: (nextTransforms: RankingTransform[]) => void;
   onAddFactor: () => void;
@@ -33,6 +48,8 @@ export function RankingGroupWorkspace({
   activeFactorIndex,
   catalogByTable,
   tableNames,
+  fieldReferences,
+  readOnly = false,
   onChangeGroup,
   onChangeGroupTransforms,
   onAddFactor,
@@ -53,13 +70,15 @@ export function RankingGroupWorkspace({
             </div>
             <CardTitle className="text-xl">Group workspace</CardTitle>
             <CardDescription>
-              Pick a group from the overview to edit its weighting, group transforms, and factor roster.
+              Pick a group from the overview to edit its weighting, group transforms, and factor
+              roster.
             </CardDescription>
           </div>
         </CardHeader>
         <CardContent className="pt-6">
           <div className="rounded-2xl border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-6 text-sm text-muted-foreground">
-            There is no active group yet. Add a group in the section above to continue building the schema.
+            There is no active group yet. Add a group in the section above to continue building the
+            schema.
           </div>
         </CardContent>
       </Card>
@@ -77,7 +96,8 @@ export function RankingGroupWorkspace({
           </div>
           <CardTitle className="text-xl">{group.name || `Group ${groupIndex + 1}`}</CardTitle>
           <CardDescription>
-            Edit one group at a time so factor details stay readable instead of cascading into a single long form.
+            Edit one group at a time so factor details stay readable instead of cascading into a
+            single long form.
           </CardDescription>
         </div>
         <CardAction className="flex items-center gap-2">
@@ -93,6 +113,7 @@ export function RankingGroupWorkspace({
               id="group-name"
               value={group.name}
               onChange={(event) => onChangeGroup({ ...group, name: event.target.value })}
+              disabled={readOnly}
             />
           </div>
           <div className="grid gap-2">
@@ -108,6 +129,7 @@ export function RankingGroupWorkspace({
                   weight: Number(event.target.value) || 0
                 })
               }
+              disabled={readOnly}
             />
           </div>
         </div>
@@ -117,6 +139,7 @@ export function RankingGroupWorkspace({
           description="Run these after factor scores are aggregated for the group."
           transforms={group.transforms}
           onChange={onChangeGroupTransforms}
+          readOnly={readOnly}
         />
 
         <div className="space-y-4">
@@ -126,16 +149,17 @@ export function RankingGroupWorkspace({
                 Factor Roster
               </div>
               <p className="text-sm text-muted-foreground">
-                Keep the roster compact on the left and drive detailed edits from the inspector on the right.
+                Pick a factor from the roster, then review its source, direction, policy, and
+                transforms below.
               </p>
             </div>
-            <Button type="button" variant="secondary" onClick={onAddFactor}>
+            <Button type="button" variant="secondary" onClick={onAddFactor} disabled={readOnly}>
               <Plus className="h-4 w-4" />
               Add Factor
             </Button>
           </div>
 
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)]">
+          <div className="space-y-5">
             <div className="space-y-3">
               {group.factors.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-5 text-sm text-muted-foreground">
@@ -158,6 +182,7 @@ export function RankingGroupWorkspace({
                           type="button"
                           className="flex flex-1 flex-col items-start gap-2 text-left"
                           onClick={() => onSelectFactor(factorIndex)}
+                          aria-current={isActive ? 'step' : undefined}
                         >
                           <div className="flex items-center gap-2">
                             <span className="font-display text-lg text-foreground">
@@ -183,7 +208,7 @@ export function RankingGroupWorkspace({
                           size="icon"
                           aria-label={`Move factor ${factor.name || factorIndex + 1} up`}
                           onClick={() => onMoveFactor(factorIndex, 'up')}
-                          disabled={factorIndex === 0}
+                          disabled={readOnly || factorIndex === 0}
                         >
                           <ArrowUp className="h-4 w-4" />
                         </Button>
@@ -193,7 +218,7 @@ export function RankingGroupWorkspace({
                           size="icon"
                           aria-label={`Move factor ${factor.name || factorIndex + 1} down`}
                           onClick={() => onMoveFactor(factorIndex, 'down')}
-                          disabled={factorIndex === group.factors.length - 1}
+                          disabled={readOnly || factorIndex === group.factors.length - 1}
                         >
                           <ArrowDown className="h-4 w-4" />
                         </Button>
@@ -202,6 +227,7 @@ export function RankingGroupWorkspace({
                           variant="outline"
                           size="sm"
                           onClick={() => onDuplicateFactor(factorIndex)}
+                          disabled={readOnly}
                         >
                           <Copy className="h-4 w-4" />
                           Duplicate
@@ -211,6 +237,7 @@ export function RankingGroupWorkspace({
                           variant="outline"
                           size="sm"
                           onClick={() => onRemoveFactor(factorIndex)}
+                          disabled={readOnly}
                         >
                           <Trash2 className="h-4 w-4" />
                           Remove
@@ -226,6 +253,8 @@ export function RankingGroupWorkspace({
               factor={activeFactor}
               catalogByTable={catalogByTable}
               tableNames={tableNames}
+              fieldReferences={fieldReferences}
+              readOnly={readOnly}
               onChange={(nextFactor) => onChangeFactor(activeFactorIndex, nextFactor)}
               onChangeTransforms={(nextTransforms) =>
                 onChangeFactorTransforms(activeFactorIndex, nextTransforms)

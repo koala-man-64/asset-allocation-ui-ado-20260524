@@ -1,3 +1,5 @@
+import type { RegimeActivationDecision } from '@asset-allocation/contracts';
+
 export type PortfolioStatus = 'draft' | 'active' | 'archived';
 export type PortfolioBuildStatus = 'queued' | 'running' | 'completed' | 'failed' | 'partial';
 export type PortfolioAlertSeverity = 'critical' | 'warning' | 'info';
@@ -207,6 +209,7 @@ export interface PortfolioSleeveMonitorRow {
   driftPct: number;
   marketValue?: number | null;
   returnContributionPct?: number | null;
+  regimeActivation?: RegimeActivationDecision | null;
   status: PortfolioHealthTone;
   lastSignalAt?: string | null;
 }

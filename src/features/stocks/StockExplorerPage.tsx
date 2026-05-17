@@ -12,13 +12,21 @@ import {
   ArrowRight,
   ArrowUpDown,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Database,
+  ExternalLink,
   FilterX,
   RefreshCcw,
   Search,
   SlidersHorizontal
 } from 'lucide-react';
 
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger
+} from '@/app/components/ui/collapsible';
 import { PageLoader } from '@/app/components/common/PageLoader';
 import { StatePanel } from '@/app/components/common/StatePanel';
 import { Badge } from '@/app/components/ui/badge';
@@ -41,10 +49,20 @@ import {
   TableRow
 } from '@/app/components/ui/table';
 import { cn } from '@/app/components/ui/utils';
+import {
+  ADVANCED_STOCK_SCREENER_FILTERS,
+  buildStockScreenerFilterParams,
+  countActiveStockScreenerFilters,
+  type CoverageMode,
+  DEFAULT_STOCK_SCREENER_FILTER_STATE,
+  getActiveStockScreenerFilterChips,
+  QUICK_STOCK_SCREENER_FILTERS,
+  type ScreenerFilterDefinition,
+  type StockScreenerFilterState
+} from '@/features/stocks/lib/stockScreenerFilters';
 import { buildStockDetailPath } from '@/features/stocks/stockRoutes';
 import type {
   ExtendedStockScreenerSortKey,
-  StockScreenerRequestParams,
   StockScreenerResponse,
   StockScreenerRow,
   StockScreenerSortDirection
@@ -54,8 +72,6 @@ import { rankingApi } from '@/services/rankingApi';
 import { rankingKeys } from '@/services/queryKeyFactories';
 import type { RankingSchemaSummary } from '@/types/strategy';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
-
-type CoverageMode = 'all' | 'complete' | 'missing-silver' | 'missing-gold';
 
 const PAGE_SIZE = 250;
 const DEFAULT_SORT: ExtendedStockScreenerSortKey = 'return_5d';
@@ -194,15 +210,6 @@ function asBoolean(value: boolean | number | null | undefined): boolean {
   return value === true || value === 1;
 }
 
-function parseOptionalNumber(value: string): number | undefined {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
 function returnHeatClass(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return 'bg-muted/20 text-muted-foreground';
@@ -261,32 +268,13 @@ function liquidityHeatClass(value: number | null | undefined): string {
   return 'bg-muted/25 text-muted-foreground';
 }
 
-function compactParams(params: StockScreenerRequestParams): StockScreenerRequestParams {
-  const compacted: StockScreenerRequestParams = {};
-  Object.entries(params).forEach(([key, value]) => {
-    if (value === undefined || value === null || value === '') {
-      return;
-    }
-    (compacted as Record<string, unknown>)[key] = value;
-  });
-  return compacted;
-}
-
-function coverageParams(mode: CoverageMode): Partial<StockScreenerRequestParams> {
-  if (mode === 'complete') {
-    return { has_silver: true, has_gold: true };
-  }
-  if (mode === 'missing-silver') {
-    return { has_silver: false };
-  }
-  if (mode === 'missing-gold') {
-    return { has_gold: false };
-  }
-  return {};
-}
-
 function metricLabel(sort: ExtendedStockScreenerSortKey): string {
   return sort.replaceAll('_', ' ');
+}
+
+function buildFinvizQuoteUrl(ticker: string): string {
+  const symbol = ticker.trim().toUpperCase();
+  return `https://finviz.com/quote?t=${encodeURIComponent(symbol)}&p=d`;
 }
 
 interface MetricTileProps {
@@ -335,13 +323,10 @@ export function StockExplorerPage() {
   const [sort, setSort] = useState<ExtendedStockScreenerSortKey>(DEFAULT_SORT);
   const [direction, setDirection] = useState<StockScreenerSortDirection>(DEFAULT_DIRECTION);
   const [selectedRankingSchemaName, setSelectedRankingSchemaName] = useState('');
-  const [sectorFilter, setSectorFilter] = useState('');
-  const [countryFilter, setCountryFilter] = useState('');
-  const [coverageMode, setCoverageMode] = useState<CoverageMode>('all');
-  const [optionableOnly, setOptionableOnly] = useState(false);
-  const [minReturn5d, setMinReturn5d] = useState('');
-  const [maxCompression, setMaxCompression] = useState('');
-  const [minVolumeRank, setMinVolumeRank] = useState('');
+  const [filters, setFilters] = useState<StockScreenerFilterState>(
+    DEFAULT_STOCK_SCREENER_FILTER_STATE
+  );
+  const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
   const [selectedSymbol, setSelectedSymbol] = useState('');
   const [columnWidths, setColumnWidths] = useState(DEFAULT_SCREENER_COLUMN_WIDTHS);
 
@@ -488,36 +473,17 @@ export function StockExplorerPage() {
     sort
   ]);
 
-  const filterParams = useMemo(() => {
-    const manualNumericFilters: Partial<StockScreenerRequestParams> = {};
-    const parsedMinReturn5d = parseOptionalNumber(minReturn5d);
-    const parsedMaxCompression = parseOptionalNumber(maxCompression);
-    const parsedMinVolumeRank = parseOptionalNumber(minVolumeRank);
-    if (parsedMinReturn5d !== undefined) {
-      manualNumericFilters.min_return_5d = parsedMinReturn5d;
-    }
-    if (parsedMaxCompression !== undefined) {
-      manualNumericFilters.max_compression_score = parsedMaxCompression;
-    }
-    if (parsedMinVolumeRank !== undefined) {
-      manualNumericFilters.min_volume_pct_rank_252d = parsedMinVolumeRank;
-    }
-    return compactParams({
-      ...coverageParams(coverageMode),
-      sectors: sectorFilter.trim() || undefined,
-      countries: countryFilter.trim() || undefined,
-      is_optionable: optionableOnly ? true : undefined,
-      ...manualNumericFilters
-    });
-  }, [
-    countryFilter,
-    coverageMode,
-    maxCompression,
-    minReturn5d,
-    minVolumeRank,
-    optionableOnly,
-    sectorFilter
-  ]);
+  const updateFilterValue = <K extends keyof StockScreenerFilterState>(
+    key: K,
+    value: StockScreenerFilterState[K]
+  ) => {
+    setFilters((current) => ({
+      ...current,
+      [key]: value
+    }));
+  };
+
+  const filterParams = useMemo(() => buildStockScreenerFilterParams(filters), [filters]);
 
   const rankingRequestParams = useMemo(
     () =>
@@ -645,11 +611,41 @@ export function StockExplorerPage() {
   );
   const tableColSpan =
     activeScreenerColumns.length + (hasRankingColumns ? rankingComponentNames.length : 0);
+  const registryFilterCount = countActiveStockScreenerFilters(filters);
   const activeFilterCount =
-    Object.keys(filterParams).length +
+    registryFilterCount +
     (query ? 1 : 0) +
     (asOf ? 1 : 0) +
     (selectedRankingSchema ? 1 : 0);
+  const selectedFinvizUrl = selectedTicker ? buildFinvizQuoteUrl(selectedTicker) : '';
+  const activeFilterChips = useMemo(
+    () => [
+      ...(query ? [{ id: 'query', label: 'Search', value: query, placement: 'quick' as const }] : []),
+      ...(asOf ? [{ id: 'as-of', label: 'As-of', value: asOf, placement: 'quick' as const }] : []),
+      ...(selectedRankingSchema
+        ? [
+            {
+              id: 'ranking-schema',
+              label: 'Ranking',
+              value: `${selectedRankingSchema.name} v${selectedRankingSchema.version}`,
+              placement: 'quick' as const
+            }
+          ]
+        : []),
+      ...getActiveStockScreenerFilterChips(filters)
+    ],
+    [asOf, filters, query, selectedRankingSchema]
+  );
+  const selectedRankingComponents = useMemo(
+    () =>
+      (selectedRow?.rankingComponents ?? []).filter(
+        (component) =>
+          String(component.name || '').trim() &&
+          component.score !== null &&
+          component.score !== undefined
+      ),
+    [selectedRow]
+  );
 
   const onToggleSort = (nextSort: ExtendedStockScreenerSortKey) => {
     if (sort === nextSort) {
@@ -660,8 +656,8 @@ export function StockExplorerPage() {
     setDirection('desc');
   };
 
-  const applyRankingSchema = (schema: RankingSchemaSummary) => {
-    setSelectedRankingSchemaName(schema.name);
+  const applyRankingSchema = (schemaName: string) => {
+    setSelectedRankingSchemaName(schemaName);
     setSort('ranking_score');
     setDirection('desc');
   };
@@ -670,13 +666,8 @@ export function StockExplorerPage() {
     setRawQuery('');
     setQuery('');
     setAsOf('');
-    setSectorFilter('');
-    setCountryFilter('');
-    setCoverageMode('all');
-    setOptionableOnly(false);
-    setMinReturn5d('');
-    setMaxCompression('');
-    setMinVolumeRank('');
+    setFilters(DEFAULT_STOCK_SCREENER_FILTER_STATE);
+    setAdvancedFiltersOpen(false);
     if (rankingSchemas.length > 0) {
       setSelectedRankingSchemaName(rankingSchemas[0]?.name ?? '');
       setSort('ranking_score');
@@ -698,15 +689,15 @@ export function StockExplorerPage() {
   return (
     <div className="page-shell space-y-4">
       <section className="mcm-panel overflow-hidden">
-        <div className="grid gap-4 border-b border-border/40 p-4 xl:grid-cols-[minmax(0,1fr)_34rem]">
-          <div className="min-w-0">
+        <div className="grid gap-4 border-b border-border/40 px-4 py-3 xl:grid-cols-[minmax(0,1fr)_30rem]">
+          <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline" className="gap-1 font-mono text-[11px] uppercase">
                 <Database className="h-3.5 w-3.5 text-mcm-teal" />
                 Postgres backed
               </Badge>
               <Badge variant="secondary" className="font-mono text-[11px] uppercase">
-                Read-only research
+                Desk workspace
               </Badge>
               <Badge variant="outline" className="font-mono text-[11px] uppercase">
                 {screenerQuery.isFetching
@@ -715,19 +706,22 @@ export function StockExplorerPage() {
                     ? 'Unavailable'
                     : 'Ready'}
               </Badge>
+              <Badge variant="outline" className="font-mono text-[11px] uppercase">
+                {activeFilterCount} active
+              </Badge>
             </div>
-            <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h1 className="text-2xl font-black tracking-normal">Quant Stock Screener</h1>
-                <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-                  Cross-sectional research signals, coverage controls, and drill-through into symbol
-                  detail.
-                </p>
-              </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="font-mono text-lg font-black uppercase tracking-[0.18em] text-foreground">
+                Stock Explorer
+              </h1>
               <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
                 {resolvedAsOf ? `As-of ${resolvedAsOf}` : 'As-of latest'} | Sort {sortChip}
               </div>
             </div>
+            <p className="max-w-3xl text-sm text-muted-foreground">
+              Cross-sectional market feature scan with server-side gold filters and direct
+              drill-through into symbol detail.
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
@@ -751,150 +745,162 @@ export function StockExplorerPage() {
         </div>
 
         <div className="border-b border-border/40 px-4 py-3">
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-            <div className="relative min-w-[16rem] flex-1">
+          <div className="grid gap-2 xl:grid-cols-[minmax(0,1.2fr)_16rem_11rem_auto_auto]">
+            <div className="relative min-w-0">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 value={rawQuery}
                 onChange={(event) => setRawQuery(event.target.value)}
                 placeholder="Search symbol or name..."
-                className="h-10 pl-9 font-mono text-xs"
+                className="h-9 pl-9 font-mono text-xs"
+                aria-label="Search symbol or name"
               />
             </div>
+            {rankingSchemas.length > 0 ? (
+              <Select value={selectedRankingSchemaName} onValueChange={applyRankingSchema}>
+                <SelectTrigger aria-label="Ranking schema selector" className="h-9 font-mono text-xs">
+                  <SelectValue placeholder="Ranking schema" />
+                </SelectTrigger>
+                <SelectContent>
+                  {rankingSchemas.map((schema) => (
+                    <SelectItem key={`${schema.name}:${schema.version}`} value={schema.name}>
+                      {schema.name} v{schema.version}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <div className="flex h-9 items-center rounded-md border border-border bg-muted/15 px-3 font-mono text-xs text-muted-foreground">
+                {rankingSchemasQuery.isLoading
+                  ? 'Loading ranking schemas'
+                  : rankingSchemasQuery.isError
+                    ? 'Ranking schemas unavailable'
+                    : 'No ranking schemas'}
+              </div>
+            )}
             <Input
               type="date"
               value={asOf}
               onChange={(event) => setAsOf(event.target.value)}
-              className="h-10 w-full font-mono text-xs xl:w-[168px]"
+              className="h-9 w-full font-mono text-xs"
               aria-label="As-of date"
             />
             <Button
               type="button"
               variant="outline"
-              className="h-10 gap-2"
+              className="h-9 gap-2"
               onClick={() => void screenerQuery.refetch()}
             >
               <RefreshCcw className={cn('h-4 w-4', screenerQuery.isFetching && 'animate-spin')} />
               Refresh
             </Button>
-            <Button type="button" variant="outline" className="h-10 gap-2" onClick={resetFilters}>
+            <Button type="button" variant="outline" className="h-9 gap-2" onClick={resetFilters}>
               <FilterX className="h-4 w-4" />
               Reset
             </Button>
           </div>
 
-          <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-            {rankingSchemas.map((schema) => {
-              const isActive = selectedRankingSchemaName === schema.name;
-              return (
-                <Button
-                  key={`${schema.name}:${schema.version}`}
-                  type="button"
-                  variant={isActive ? 'default' : 'outline'}
-                  size="sm"
-                  className="h-9 shrink-0 gap-2"
-                  onClick={() => applyRankingSchema(schema)}
-                >
-                  <SlidersHorizontal className="h-4 w-4" />
-                  <span className="max-w-[12rem] truncate">{schema.name}</span>
-                  <span className="font-mono text-[10px] opacity-75">v{schema.version}</span>
-                </Button>
-              );
-            })}
-            {rankingSchemasQuery.isLoading ? (
-              <Badge variant="secondary" className="h-9 rounded-md px-3 font-mono text-[11px]">
-                Loading ranking configs
-              </Badge>
-            ) : null}
-            {!rankingSchemasQuery.isLoading && rankingSchemasQuery.isError ? (
-              <Badge variant="outline" className="h-9 rounded-md px-3 font-mono text-[11px]">
-                Ranking configs unavailable
-              </Badge>
-            ) : null}
-            {!rankingSchemasQuery.isLoading &&
-            !rankingSchemasQuery.isError &&
-            rankingSchemas.length === 0 ? (
-              <Badge variant="outline" className="h-9 rounded-md px-3 font-mono text-[11px]">
-                No ranking schemas
-              </Badge>
-            ) : null}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="font-mono text-[11px] uppercase">
+              {filteredCount.toLocaleString()} results
+            </Badge>
+            <Badge variant="outline" className="font-mono text-[11px] uppercase">
+              {showing.toLocaleString()} loaded
+            </Badge>
+            <Badge variant="outline" className="font-mono text-[11px] uppercase">
+              Gold {formatCoveragePct(goldPct)}
+            </Badge>
+            <Badge variant="outline" className="font-mono text-[11px] uppercase">
+              Silver {formatCoveragePct(silverPct)}
+            </Badge>
+            <Badge variant="outline" className="font-mono text-[11px] uppercase">
+              {metricLabel(sort)}
+            </Badge>
+            <Badge variant="secondary" className="font-mono text-[11px] uppercase">
+              {direction}
+            </Badge>
             {selectedRankingSchema && sort !== 'ranking_score' ? (
-              <Badge variant="secondary" className="h-9 rounded-md px-3 font-mono text-[11px]">
-                Custom sort
+              <Badge variant="secondary" className="font-mono text-[11px] uppercase">
+                Custom rank sort
               </Badge>
             ) : null}
           </div>
         </div>
 
-        <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_13rem_11rem_10rem_10rem_10rem]">
-          <Input
-            value={sectorFilter}
-            onChange={(event) => setSectorFilter(event.target.value)}
-            placeholder="Sector filter"
-            className="h-9 font-mono text-xs"
-            aria-label="Sector filter"
-          />
-          <Input
-            value={countryFilter}
-            onChange={(event) => setCountryFilter(event.target.value)}
-            placeholder="Country filter"
-            className="h-9 font-mono text-xs"
-            aria-label="Country filter"
-          />
-          <Select
-            value={coverageMode}
-            onValueChange={(value) => setCoverageMode(value as CoverageMode)}
-          >
-            <SelectTrigger aria-label="Coverage filter" className="h-9 font-mono text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All coverage</SelectItem>
-              <SelectItem value="complete">Complete</SelectItem>
-              <SelectItem value="missing-silver">Missing Silver</SelectItem>
-              <SelectItem value="missing-gold">Missing Gold</SelectItem>
-            </SelectContent>
-          </Select>
-          <label className="flex h-9 items-center gap-2 rounded-md border border-border bg-background px-3 font-mono text-xs font-semibold">
-            <input
-              type="checkbox"
-              checked={optionableOnly}
-              onChange={(event) => setOptionableOnly(event.target.checked)}
-              className="h-4 w-4"
-            />
-            Optionable
-          </label>
-          <Input
-            type="number"
-            step="0.01"
-            value={minReturn5d}
-            onChange={(event) => setMinReturn5d(event.target.value)}
-            placeholder="Min 5D"
-            className="h-9 font-mono text-xs"
-            aria-label="Minimum 5 day return"
-          />
-          <Input
-            type="number"
-            step="0.01"
-            value={maxCompression}
-            onChange={(event) => setMaxCompression(event.target.value)}
-            placeholder="Max comp"
-            className="h-9 font-mono text-xs"
-            aria-label="Maximum compression score"
-          />
-          <Input
-            type="number"
-            step="0.01"
-            value={minVolumeRank}
-            onChange={(event) => setMinVolumeRank(event.target.value)}
-            placeholder="Min liq"
-            className="h-9 font-mono text-xs"
-            aria-label="Minimum volume percentile"
-          />
-        </div>
+        <Collapsible open={advancedFiltersOpen} onOpenChange={setAdvancedFiltersOpen}>
+          <div className="px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="h-4 w-4 text-mcm-teal" />
+                <div>
+                  <div className="font-mono text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                    Desk Filters
+                  </div>
+                  <div className="text-sm font-semibold">{activeFilterCount} active filters</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {activeFilterChips.some((chip) => chip.placement === 'advanced') ? (
+                  <Badge variant="secondary" className="font-mono text-[11px] uppercase">
+                    {activeFilterChips.filter((chip) => chip.placement === 'advanced').length} advanced
+                  </Badge>
+                ) : null}
+                <CollapsibleTrigger asChild>
+                  <Button type="button" variant="outline" size="sm" className="h-8 gap-2">
+                    Advanced
+                    {advancedFiltersOpen ? (
+                      <ChevronUp className="h-4 w-4" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4" />
+                    )}
+                  </Button>
+                </CollapsibleTrigger>
+              </div>
+            </div>
+
+            <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-5">
+              {QUICK_STOCK_SCREENER_FILTERS.map((filter) => (
+                <DeskFilterControl
+                  key={filter.id}
+                  definition={filter}
+                  values={filters}
+                  onValueChange={updateFilterValue}
+                />
+              ))}
+            </div>
+
+            {activeFilterChips.length > 0 ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {activeFilterChips.map((chip) => (
+                  <Badge
+                    key={chip.id}
+                    variant={chip.placement === 'advanced' ? 'secondary' : 'outline'}
+                    className="gap-1 font-mono text-[11px]"
+                  >
+                    <span className="uppercase text-muted-foreground">{chip.label}</span>
+                    <span>{chip.value}</span>
+                  </Badge>
+                ))}
+              </div>
+            ) : null}
+
+            <CollapsibleContent className="pt-3">
+              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                {ADVANCED_STOCK_SCREENER_FILTERS.map((filter) => (
+                  <DeskFilterControl
+                    key={filter.id}
+                    definition={filter}
+                    values={filters}
+                    onValueChange={updateFilterValue}
+                  />
+                ))}
+              </div>
+            </CollapsibleContent>
+          </div>
+        </Collapsible>
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <section className="mcm-panel overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-4 py-3">
             <div className="flex items-center gap-2">
@@ -1287,7 +1293,7 @@ export function StockExplorerPage() {
             {selectedRow ? (
               <div className="mt-2 flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="font-mono text-2xl font-black">{selectedTicker}</div>
+                  <div className="font-mono text-xl font-black">{selectedTicker}</div>
                   <div className="truncate text-sm font-semibold">{selectedRow.name || '--'}</div>
                   <div className="truncate text-xs text-muted-foreground">
                     {selectedRow.sector || '--'} / {selectedRow.industry || '--'}
@@ -1297,7 +1303,7 @@ export function StockExplorerPage() {
                   type="button"
                   size="icon"
                   variant="outline"
-                  className="h-9 w-9 shrink-0"
+                  className="h-8 w-8 shrink-0"
                   onClick={() => openDetail(selectedTicker)}
                   aria-label={`Open detail for ${selectedTicker}`}
                 >
@@ -1310,77 +1316,120 @@ export function StockExplorerPage() {
           </div>
 
           {selectedRow ? (
-            <div className="p-4">
+            <div className="space-y-3 p-4">
               <div className="grid grid-cols-2 gap-2">
                 <CoverageStat label="Silver" active={asBoolean(selectedRow.hasSilver)} />
                 <CoverageStat label="Gold" active={asBoolean(selectedRow.hasGold)} />
               </div>
 
-              <div className="mt-4 rounded-md border border-border/50 px-3">
-                <FactorLine label="Close" value={formatPrice(selectedRow.close)} />
-                <FactorLine
-                  label="1D return"
+              <div className="grid grid-cols-2 gap-2 rounded-md border border-border/50 p-3">
+                <DossierMetric label="Close" value={formatPrice(selectedRow.close)} />
+                <DossierMetric label="Volume" value={formatMillions(selectedRow.volume)} />
+                <DossierMetric
+                  label="1D"
                   value={formatPercent(selectedRow.return1d)}
-                  className={returnHeatClass(selectedRow.return1d)}
+                  valueClassName={returnHeatClass(selectedRow.return1d)}
                 />
-                <FactorLine
-                  label="5D return"
+                <DossierMetric
+                  label="5D"
                   value={formatPercent(selectedRow.return5d)}
-                  className={returnHeatClass(selectedRow.return5d)}
+                  valueClassName={returnHeatClass(selectedRow.return5d)}
                 />
-                <FactorLine label="Trend 50/200" value={formatPercent(selectedRow.trend50_200)} />
-                <FactorLine label="20D volatility" value={formatPercent(selectedRow.vol20d, 1)} />
-                <FactorLine
-                  label="1Y drawdown"
+                <DossierMetric
+                  label="Trend"
+                  value={formatPercent(selectedRow.trend50_200)}
+                  valueClassName="bg-muted/15 text-foreground"
+                />
+                <DossierMetric
+                  label="SMA50"
+                  value={asBoolean(selectedRow.aboveSma50) ? 'Above' : 'Below'}
+                  valueClassName={asBoolean(selectedRow.aboveSma50)
+                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-muted/15 text-muted-foreground'}
+                />
+                <DossierMetric label="Vol20" value={formatPercent(selectedRow.vol20d, 1)} />
+                <DossierMetric
+                  label="DD1Y"
                   value={formatPercent(selectedRow.drawdown1y, 1)}
-                  className={drawdownHeatClass(selectedRow.drawdown1y)}
+                  valueClassName={drawdownHeatClass(selectedRow.drawdown1y)}
                 />
-                <FactorLine label="ATR 14D" value={formatNumber(selectedRow.atr14d, 2)} />
-                <FactorLine
-                  label="Volume pct"
+                <DossierMetric label="ATR14" value={formatNumber(selectedRow.atr14d, 2)} />
+                <DossierMetric
+                  label="Vol Pct"
                   value={formatPercent(selectedRow.volumePctRank252d, 0)}
-                  className={liquidityHeatClass(selectedRow.volumePctRank252d)}
+                  valueClassName={liquidityHeatClass(selectedRow.volumePctRank252d)}
                 />
-                <FactorLine
-                  label="Compression"
+                <DossierMetric
+                  label="Comp"
                   value={formatNumber(selectedRow.compressionScore, 2)}
-                  className={compressionHeatClass(selectedRow.compressionScore)}
+                  valueClassName={compressionHeatClass(selectedRow.compressionScore)}
+                />
+                <DossierMetric
+                  label="Country"
+                  value={selectedRow.country || '--'}
+                  valueClassName="bg-muted/15 text-foreground"
                 />
               </div>
 
-              <div className="mt-4 rounded-md border border-border/50 bg-muted/15 p-3">
-                <div className="font-mono text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Data Quality
+              <div className="rounded-md border border-border/50 bg-muted/10 p-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-mono uppercase tracking-[0.16em] text-muted-foreground">
+                    Snapshot
+                  </span>
+                  <span className="font-mono font-semibold text-foreground">
+                    {resolvedAsOf || 'latest'}
+                  </span>
                 </div>
-                <div className="mt-2 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">As-of</span>
-                    <span className="font-mono font-semibold">{resolvedAsOf || 'latest'}</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Optionable</span>
-                    <span className="font-mono font-semibold">
-                      {selectedRow.isOptionable === null || selectedRow.isOptionable === undefined
-                        ? '--'
-                        : selectedRow.isOptionable
-                          ? 'Yes'
-                          : 'No'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Country</span>
-                    <span className="font-mono font-semibold">{selectedRow.country || '--'}</span>
-                  </div>
+                <div className="mt-2 flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">Optionable</span>
+                  <span className="font-mono font-semibold">
+                    {selectedRow.isOptionable === null || selectedRow.isOptionable === undefined
+                      ? '--'
+                      : selectedRow.isOptionable
+                        ? 'Yes'
+                        : 'No'}
+                  </span>
                 </div>
               </div>
 
-              <Button
-                type="button"
-                className="mt-4 w-full gap-2"
-                onClick={() => openDetail(selectedTicker)}
-              >
-                Open detail
-                <ArrowRight className="h-4 w-4" />
+              {selectedRankingSchema && selectedRankingComponents.length > 0 ? (
+                <div className="rounded-md border border-border/50 bg-muted/10 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-mono text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                      Ranking Snapshot
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="font-mono text-[11px] uppercase">
+                        Rank {selectedRow.rankingRank ?? '--'}
+                      </Badge>
+                      <Badge variant="secondary" className="font-mono text-[11px] uppercase">
+                        {formatNumber(selectedRow.rankingOverallScore, 4)}
+                      </Badge>
+                    </div>
+                  </div>
+                  <div className="mt-3 space-y-2">
+                    {selectedRankingComponents.map((component) => (
+                      <FactorLine
+                        key={component.name}
+                        label={component.name}
+                        value={formatNumber(component.score, 4)}
+                        className="bg-muted/15 text-foreground"
+                      />
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <Button asChild variant="outline" className="w-full gap-2">
+                <a
+                  href={selectedFinvizUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Open ${selectedTicker} in Finviz`}
+                >
+                  Finviz
+                  <ExternalLink className="h-4 w-4" />
+                </a>
               </Button>
             </div>
           ) : (
@@ -1517,6 +1566,129 @@ function HeatCell({ children, className }: HeatCellProps) {
   );
 }
 
+interface DeskFilterControlProps {
+  definition: ScreenerFilterDefinition;
+  values: StockScreenerFilterState;
+  onValueChange: (
+    key: keyof StockScreenerFilterState,
+    value: StockScreenerFilterState[keyof StockScreenerFilterState]
+  ) => void;
+}
+
+function DeskFilterControl({ definition, values, onValueChange }: DeskFilterControlProps) {
+  if (definition.control === 'text') {
+    return (
+      <div className="space-y-1 rounded-md border border-border/50 bg-muted/10 p-2">
+        <div className="font-mono text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+          {definition.label}
+        </div>
+        <Input
+          value={values[definition.key]}
+          onChange={(event) => onValueChange(definition.key, event.target.value)}
+          placeholder={definition.placeholder}
+          className="h-8 border-0 bg-background/80 px-2 font-mono text-xs"
+          aria-label={`${definition.label} filter`}
+        />
+      </div>
+    );
+  }
+
+  if (definition.control === 'coverage-select') {
+    return (
+      <div className="space-y-1 rounded-md border border-border/50 bg-muted/10 p-2">
+        <div className="font-mono text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+          {definition.label}
+        </div>
+        <Select
+          value={values.coverageMode}
+          onValueChange={(value) => onValueChange('coverageMode', value as CoverageMode)}
+        >
+          <SelectTrigger aria-label="Coverage filter" className="h-8 border-0 bg-background/80 font-mono text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All coverage</SelectItem>
+            <SelectItem value="complete">Complete</SelectItem>
+            <SelectItem value="missing-silver">Missing Silver</SelectItem>
+            <SelectItem value="missing-gold">Missing Gold</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    );
+  }
+
+  if (definition.control === 'boolean-select') {
+    return (
+      <div className="space-y-1 rounded-md border border-border/50 bg-muted/10 p-2">
+        <div className="font-mono text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+          {definition.label}
+        </div>
+        <Select
+          value={values.aboveSma50Mode}
+          onValueChange={(value) => onValueChange('aboveSma50Mode', value)}
+        >
+          <SelectTrigger aria-label="Above SMA50 filter" className="h-8 border-0 bg-background/80 font-mono text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All rows</SelectItem>
+            <SelectItem value="true">Above 50D</SelectItem>
+            <SelectItem value="false">Below 50D</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    );
+  }
+
+  if (definition.control === 'toggle') {
+    return (
+      <label className="flex items-center justify-between gap-3 rounded-md border border-border/50 bg-muted/10 p-2">
+        <div>
+          <div className="font-mono text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+            {definition.label}
+          </div>
+          <div className="text-xs text-muted-foreground">Limit to optionable names</div>
+        </div>
+        <input
+          type="checkbox"
+          checked={values.is_optionable}
+          onChange={(event) => onValueChange('is_optionable', event.target.checked)}
+          className="h-4 w-4"
+          aria-label="Optionable filter"
+        />
+      </label>
+    );
+  }
+
+  return (
+    <div className="space-y-1 rounded-md border border-border/50 bg-muted/10 p-2">
+      <div className="font-mono text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+        {definition.label}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Input
+          type="number"
+          step={definition.step ?? '0.01'}
+          value={values[definition.minKey]}
+          onChange={(event) => onValueChange(definition.minKey, event.target.value)}
+          placeholder="Min"
+          className="h-8 border-0 bg-background/80 px-2 font-mono text-xs"
+          aria-label={`${definition.label} minimum`}
+        />
+        <Input
+          type="number"
+          step={definition.step ?? '0.01'}
+          value={values[definition.maxKey]}
+          onChange={(event) => onValueChange(definition.maxKey, event.target.value)}
+          placeholder="Max"
+          className="h-8 border-0 bg-background/80 px-2 font-mono text-xs"
+          aria-label={`${definition.label} maximum`}
+        />
+      </div>
+    </div>
+  );
+}
+
 interface CoverageBadgeProps {
   label: string;
   active: boolean;
@@ -1557,6 +1729,30 @@ function CoverageStat({ label, active }: CoverageStatProps) {
         )}
       >
         {active ? 'Present' : 'Missing'}
+      </div>
+    </div>
+  );
+}
+
+interface DossierMetricProps {
+  label: string;
+  value: string;
+  valueClassName?: string;
+}
+
+function DossierMetric({ label, value, valueClassName }: DossierMetricProps) {
+  return (
+    <div className="space-y-1 rounded-md border border-border/40 bg-background/70 p-2">
+      <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+        {label}
+      </div>
+      <div
+        className={cn(
+          'inline-flex min-w-0 max-w-full rounded px-2 py-1 font-mono text-xs font-semibold text-foreground',
+          valueClassName
+        )}
+      >
+        {value}
       </div>
     </div>
   );

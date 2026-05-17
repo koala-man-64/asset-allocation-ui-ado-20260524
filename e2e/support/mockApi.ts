@@ -437,6 +437,21 @@ const systemStatusViewPayload = {
             warnings: []
           }
         ],
+        approval: {
+          requiresUserApproval: true,
+          reviewerDisplayName: 'Rudy Prokes',
+          reviewerUniqueName: 'rdprokes@example.com',
+          vote: 'not-voted',
+          reason: 'Minimum reviewer policy is waiting on your vote.',
+          action: {
+            kind: 'approve',
+            label: 'Approve',
+            href: 'https://dev.azure.com/example/_git/asset-allocation-ui/pullrequest/280',
+            links: []
+          },
+          links: []
+        },
+        stages: [],
         links: [
           {
             label: 'Pull request',
@@ -535,6 +550,31 @@ const systemStatusViewPayload = {
             authoredAt: NOW,
             links: [],
             warnings: []
+          }
+        ],
+        approval: {
+          requiresUserApproval: false,
+          reviewerDisplayName: 'Rudy Prokes',
+          reviewerUniqueName: 'rdprokes@example.com',
+          vote: 'approved',
+          links: []
+        },
+        stages: [
+          {
+            name: 'release / policy validation',
+            status: 'failed',
+            result: 'failed',
+            runId: 1958,
+            runName: 'jobs-release-20260517.1',
+            pipelineName: 'asset-allocation-jobs-release',
+            action: {
+              kind: 'retry-stage',
+              label: 'Retry release / policy validation',
+              href: 'https://dev.azure.com/example/_build/results?buildId=1958',
+              links: []
+            },
+            links: [],
+            warnings: ['Policy validation failed.']
           }
         ],
         links: [
@@ -1005,6 +1045,8 @@ const strategyDetails = {
       universeConfigVersion: 1,
       rankingSchemaName: 'quality-momentum',
       rankingSchemaVersion: 1,
+      riskProfileName: 'balanced-sizing',
+      riskProfileVersion: 2,
       rebalance: 'weekly',
       longOnly: true,
       topN: 25,
@@ -1027,7 +1069,8 @@ const strategyDetails = {
         {
           id: 'stop-loss-8pct',
           type: 'stop_loss_fixed',
-          description: 'Limit single-name downside when low price breaches the fixed stop from entry.',
+          description:
+            'Limit single-name downside when low price breaches the fixed stop from entry.',
           visualKey: 'stop_loss_fixed',
           scope: 'position',
           action: 'exit_full',
@@ -1068,6 +1111,8 @@ const strategyDetails = {
       universeConfigVersion: 1,
       rankingSchemaName: 'quality-momentum',
       rankingSchemaVersion: 1,
+      riskProfileName: 'conservative-sizing',
+      riskProfileVersion: 1,
       rebalance: 'monthly',
       longOnly: true,
       topN: 20,
@@ -1121,8 +1166,42 @@ const universeDraftGenerationPayload = {
     symbolCount: 2,
     sampleSymbols: ['AAPL', 'MSFT'],
     fieldsUsed: ['market.close'],
-    warnings: []
+    warnings: [],
+    rows: stockScreenerRows.slice(0, 2).map((row) => ({
+      symbol: row.symbol,
+      name: row.name,
+      sector: row.sector,
+      industry: row.industry,
+      country: row.country,
+      close: row.close,
+      volume: row.volume
+    })),
+    rowCount: 2,
+    previewLimit: 25,
+    truncated: false,
+    asOf: NOW
   }
+};
+
+const universePreviewPayload = {
+  source: 'postgres_gold',
+  symbolCount: 2,
+  sampleSymbols: ['AAPL', 'MSFT'],
+  fieldsUsed: ['market.close'],
+  warnings: [],
+  rows: stockScreenerRows.slice(0, 2).map((row) => ({
+    symbol: row.symbol,
+    name: row.name,
+    sector: row.sector,
+    industry: row.industry,
+    country: row.country,
+    close: row.close,
+    volume: row.volume
+  })),
+  rowCount: 2,
+  previewLimit: 12,
+  truncated: false,
+  asOf: NOW
 };
 
 const universeDetailPayload = {
@@ -1146,7 +1225,7 @@ const rankingCatalogPayload = {
     {
       name: 'market_data',
       asOfColumn: 'date',
-      columns: [{ name: 'return_20d', dataType: 'float', valueKind: 'number' }]
+      columns: [{ name: 'return_20d', label: '20 day return', dataType: 'float', valueKind: 'number' }]
     }
   ]
 };
@@ -1154,7 +1233,7 @@ const rankingCatalogPayload = {
 const rankingDetailPayload = {
   name: 'quality-momentum',
   description: 'Quality and momentum factors',
-  version: 1,
+  version: 2,
   updated_at: NOW,
   config: {
     universeConfigName: 'large-cap-quality',
@@ -1178,6 +1257,107 @@ const rankingDetailPayload = {
     ],
     overallTransforms: []
   }
+};
+
+const rankingRevisionPayload = {
+  name: 'quality-momentum',
+  description: 'Quality and momentum factors v1',
+  version: 1,
+  updated_at: NOW,
+  config: {
+    universeConfigName: 'large-cap-quality',
+    groups: [
+      {
+        name: 'Quality',
+        weight: 1,
+        transforms: [{ type: 'percentile_rank', params: {} }],
+        factors: [
+          {
+            name: 'legacy-return-20d',
+            table: 'market_data',
+            column: 'return_20d',
+            weight: 1,
+            direction: 'desc',
+            missingValuePolicy: 'exclude',
+            transforms: [{ type: 'zscore', params: {} }]
+          }
+        ]
+      }
+    ],
+    overallTransforms: []
+  }
+};
+
+const rankingPreviewPayload = {
+  strategyName: 'quality-trend',
+  asOfDate: '2026-05-16',
+  rowCount: 2,
+  rows: [
+    { symbol: 'AAPL', rank: 1, score: 0.91 },
+    { symbol: 'MSFT', rank: 2, score: 0.87 }
+  ],
+  warnings: []
+};
+
+const rankingDraftGenerationPayload = {
+  draft: {
+    identity: {
+      name: 'quality-momentum',
+      version: 2,
+      status: 'draft',
+      description: 'Generated quality and momentum factors',
+      intendedUse: 'research',
+      thesis: 'Blend quality with medium-term momentum.',
+      whatToMonitor: []
+    },
+    config: {
+      universeConfigName: 'large-cap-quality',
+      groups: [
+        {
+          name: 'Momentum',
+          weight: 1,
+          transforms: [{ type: 'percentile_rank', params: {} }],
+          factors: [
+            {
+              name: 'twenty-day-return',
+              table: 'market_data',
+              column: 'return_20d',
+              weight: 1,
+              direction: 'desc',
+              missingValuePolicy: 'exclude',
+              transforms: [{ type: 'zscore', params: {} }]
+            }
+          ]
+        }
+      ],
+      overallTransforms: []
+    }
+  },
+  explanation: 'Mapped momentum intent to return_20d and kept the draft unsaved.',
+  assumptions: ['Used the current ranking universe.'],
+  warnings: ['Quality was not explicitly mapped from the prompt.'],
+  fieldsUsed: [
+    {
+      table: 'market_data',
+      column: 'return_20d',
+      label: '20 day return',
+      valueKind: 'number'
+    }
+  ],
+  unmappedSignals: ['quality'],
+  preview: rankingPreviewPayload
+};
+
+const rankingMaterializationPayload = {
+  runId: 'run-playwright-ranking-materialize',
+  strategyName: 'quality-trend',
+  rankingSchemaName: 'quality-momentum',
+  rankingSchemaVersion: 2,
+  outputTableName: 'rankings_quality_momentum',
+  startDate: '2026-05-01',
+  endDate: '2026-05-16',
+  rowCount: 20,
+  dateCount: 4
 };
 
 const regimePolicySummaries = [
@@ -1212,6 +1392,54 @@ const riskPolicySummaries = [
   }
 ];
 
+const strategyRiskProfileSummaries = [
+  {
+    name: 'balanced-sizing',
+    description: 'Balanced position sizing profile for core long-only strategies.',
+    presetClass: 'balanced',
+    version: 2,
+    usageCount: 3,
+    updatedAt: NOW
+  },
+  {
+    name: 'conservative-sizing',
+    description: 'Conservative sizing profile for defensive sleeves.',
+    presetClass: 'conservative',
+    version: 1,
+    usageCount: 1,
+    updatedAt: NOW
+  }
+];
+
+const strategyRiskProfileDetails = {
+  'balanced-sizing': {
+    ...strategyRiskProfileSummaries[0],
+    config: {
+      presetClass: 'balanced',
+      positionPolicy: {
+        targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
+        maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
+        maxOpenPositions: 20,
+        allowedAssetClasses: ['equity'],
+        requireOrderConfirmation: true
+      }
+    }
+  },
+  'conservative-sizing': {
+    ...strategyRiskProfileSummaries[1],
+    config: {
+      presetClass: 'conservative',
+      positionPolicy: {
+        targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 3 },
+        maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
+        maxOpenPositions: 15,
+        allowedAssetClasses: ['equity'],
+        requireOrderConfirmation: true
+      }
+    }
+  }
+};
+
 const exitRuleSetSummaries = [
   {
     name: 'standard-exits',
@@ -1241,7 +1469,8 @@ const exitRuleSetDetailPayload = {
         {
           id: 'stop-loss-8pct',
           type: 'stop_loss_fixed',
-          description: 'Limit single-name downside when low price breaches the fixed stop from entry.',
+          description:
+            'Limit single-name downside when low price breaches the fixed stop from entry.',
           visualKey: 'stop_loss_fixed',
           scope: 'position',
           action: 'exit_full',
@@ -1254,7 +1483,8 @@ const exitRuleSetDetailPayload = {
         {
           id: 'take-profit-15pct',
           type: 'take_profit_fixed',
-          description: 'Crystallize gains when high price reaches the fixed profit target from entry.',
+          description:
+            'Crystallize gains when high price reaches the fixed profit target from entry.',
           visualKey: 'take_profit_fixed',
           scope: 'position',
           action: 'exit_full',
@@ -1267,7 +1497,8 @@ const exitRuleSetDetailPayload = {
         {
           id: 'trail-10pct',
           type: 'trailing_stop_pct',
-          description: 'Trail below the high-water mark to reduce late giveback after favorable movement.',
+          description:
+            'Trail below the high-water mark to reduce late giveback after favorable movement.',
           visualKey: 'trailing_stop_pct',
           scope: 'position',
           action: 'exit_full',
@@ -1280,7 +1511,8 @@ const exitRuleSetDetailPayload = {
         {
           id: 'trail-2atr',
           type: 'trailing_stop_atr',
-          description: 'Scale the trailing buffer with ATR so volatile names get a wider stop band.',
+          description:
+            'Scale the trailing buffer with ATR so volatile names get a wider stop band.',
           visualKey: 'trailing_stop_atr',
           scope: 'position',
           action: 'exit_full',
@@ -1553,6 +1785,126 @@ const tradeAccounts = [
 const tradeAccountById = Object.fromEntries(
   tradeAccounts.map((account) => [account.accountId, account])
 );
+
+const tradeMetricFeed = {
+  scope: 'global',
+  generatedAt: NOW,
+  coverage: {
+    accountCount: 2,
+    includedAccountCount: 2,
+    environments: ['paper', 'live'],
+    currencies: ['USD'],
+    mixedEnvironment: true,
+    mixedCurrency: false
+  },
+  metrics: [
+    {
+      metricId: 'open_positions',
+      label: 'Open Positions',
+      value: 2,
+      valueType: 'count',
+      currency: null,
+      status: 'available',
+      asOf: NOW,
+      segments: [
+        {
+          segmentId: 'paper',
+          environment: 'paper',
+          accountCount: 1,
+          value: 1,
+          status: 'available',
+          asOf: NOW,
+          currency: null
+        },
+        {
+          segmentId: 'live',
+          environment: 'live',
+          accountCount: 1,
+          value: 1,
+          status: 'available',
+          asOf: NOW,
+          currency: null
+        }
+      ],
+      warnings: []
+    },
+    {
+      metricId: 'buying_power',
+      label: 'Buying Power',
+      value: 350000,
+      valueType: 'currency',
+      currency: 'USD',
+      status: 'available',
+      asOf: NOW,
+      segments: [
+        {
+          segmentId: 'paper',
+          environment: 'paper',
+          accountCount: 1,
+          value: 100000,
+          status: 'available',
+          asOf: NOW,
+          currency: 'USD'
+        },
+        {
+          segmentId: 'live',
+          environment: 'live',
+          accountCount: 1,
+          value: 250000,
+          status: 'available',
+          asOf: NOW,
+          currency: 'USD'
+        }
+      ],
+      warnings: []
+    },
+    {
+      metricId: 'total_pnl',
+      label: 'Total P/L',
+      value: 4260,
+      valueType: 'currency',
+      currency: 'USD',
+      status: 'available',
+      asOf: NOW,
+      segments: [],
+      warnings: []
+    },
+    {
+      metricId: 'day_pnl',
+      label: 'Daily P/L',
+      value: -15,
+      valueType: 'currency',
+      currency: 'USD',
+      status: 'available',
+      asOf: NOW,
+      segments: [],
+      warnings: []
+    },
+    {
+      metricId: 'realized_pnl',
+      label: 'Realized P/L',
+      value: 4400,
+      valueType: 'currency',
+      currency: 'USD',
+      status: 'available',
+      asOf: NOW,
+      segments: [],
+      warnings: []
+    },
+    {
+      metricId: 'unrealized_pnl',
+      label: 'Unrealized P/L',
+      value: -140,
+      valueType: 'currency',
+      currency: 'USD',
+      status: 'available',
+      asOf: NOW,
+      segments: [],
+      warnings: []
+    }
+  ],
+  warnings: ['Global metrics cover multiple execution environments.']
+};
 
 type TradeAccountMock = (typeof tradeAccounts)[number];
 
@@ -2529,8 +2881,20 @@ async function handleApiRoute(route: Route) {
     return json(route, authenticatedSessionPayload);
   }
 
+  if (apiPath === '/strategies' && route.request().method() === 'POST') {
+    const payload = JSON.parse(route.request().postData() || '{}');
+    return json(route, {
+      ...payload,
+      updated_at: NOW
+    });
+  }
+
   if (apiPath === '/strategies') {
     return json(route, strategySummaries);
+  }
+
+  if (apiPath.startsWith('/strategies/') && route.request().method() === 'DELETE') {
+    return json(route, { status: 'success', message: 'deleted' });
   }
 
   if (apiPath.startsWith('/strategies/') && apiPath.endsWith('/detail')) {
@@ -2574,16 +2938,23 @@ async function handleApiRoute(route: Route) {
     return json(route, universeDraftGenerationPayload);
   }
 
+  if (apiPath === '/universes/preview') {
+    return json(route, universePreviewPayload);
+  }
+
   if (apiPath === '/universes/large-cap-quality/detail') {
     return json(route, universeDetailPayload);
   }
 
   if (apiPath === '/rankings') {
+    if (route.request().method() === 'POST') {
+      return json(route, { status: 'success', message: 'saved', version: 3 });
+    }
     return json(route, [
       {
         name: 'quality-momentum',
         description: 'Quality and momentum factors',
-        version: 1,
+        version: 2,
         updated_at: NOW
       }
     ]);
@@ -2597,6 +2968,22 @@ async function handleApiRoute(route: Route) {
     return json(route, rankingDetailPayload);
   }
 
+  if (apiPath === '/rankings/quality-momentum/revisions/1') {
+    return json(route, rankingRevisionPayload);
+  }
+
+  if (apiPath === '/rankings/preview') {
+    return json(route, rankingPreviewPayload);
+  }
+
+  if (apiPath === '/rankings/generate-draft') {
+    return json(route, rankingDraftGenerationPayload);
+  }
+
+  if (apiPath === '/rankings/materialize') {
+    return json(route, rankingMaterializationPayload);
+  }
+
   if (apiPath === '/regime-policies') {
     return json(route, { policies: regimePolicySummaries });
   }
@@ -2607,6 +2994,17 @@ async function handleApiRoute(route: Route) {
 
   if (apiPath === '/risk-policies') {
     return json(route, { policies: riskPolicySummaries });
+  }
+
+  if (apiPath === '/strategy-risk-profiles') {
+    return json(route, strategyRiskProfileSummaries);
+  }
+
+  if (apiPath.startsWith('/strategy-risk-profiles/') && apiPath.endsWith('/detail')) {
+    const profileName = decodeURIComponent(apiPath.split('/')[2] || '');
+    const detail =
+      strategyRiskProfileDetails[profileName as keyof typeof strategyRiskProfileDetails];
+    return detail ? json(route, detail) : json(route, { message: 'Unknown risk profile' }, 404);
   }
 
   if (apiPath === '/exit-rule-sets') {
@@ -2712,6 +3110,10 @@ async function handleApiRoute(route: Route) {
 
   if (apiPath === '/trade-accounts') {
     return json(route, { accounts: tradeAccounts, generatedAt: NOW });
+  }
+
+  if (apiPath === '/trade-metrics/global') {
+    return json(route, tradeMetricFeed);
   }
 
   if (apiPath.startsWith('/trade-accounts/')) {

@@ -1,3 +1,6 @@
+import type { ChartOverlaySeries } from '@/features/stocks/stockChartTypes';
+import { formatChartDateLabel } from '@/features/stocks/stockChartUtils';
+
 interface PricePoint {
   date: string;
   open: number;
@@ -9,6 +12,7 @@ interface PricePoint {
 
 interface CandlestickChartProps {
   data: PricePoint[];
+  overlaySeries?: ChartOverlaySeries[];
   height?: number;
 }
 
@@ -21,6 +25,17 @@ interface ChartPoint extends PricePoint {
   volumeTop: number;
   rising: boolean;
 }
+
+interface PaneSeriesScale {
+  min: number;
+  max: number;
+  yForValue: (value: number) => number;
+  ticks: number[];
+}
+
+const PANE_GAP = 24;
+const INDICATOR_PANE_HEIGHT = 112;
+const PRICE_PANE_MIN_HEIGHT = 320;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -43,18 +58,6 @@ function formatCompactVolume(value: number): string {
   return String(Math.round(value));
 }
 
-function formatDateLabel(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-
-  return parsed.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric'
-  });
-}
-
 function createTickIndices(length: number): number[] {
   if (length <= 1) {
     return [0];
@@ -70,52 +73,214 @@ function createTickIndices(length: number): number[] {
   return Array.from(next).sort((left, right) => left - right);
 }
 
-export function CandlestickChart({ data, height = 320 }: CandlestickChartProps) {
+function createScale(
+  values: number[],
+  top: number,
+  bottom: number,
+  includeZero: boolean = false
+): PaneSeriesScale | null {
+  const finiteValues = values.filter((value) => Number.isFinite(value));
+  if (!finiteValues.length) {
+    return null;
+  }
+
+  let min = Math.min(...finiteValues);
+  let max = Math.max(...finiteValues);
+  if (includeZero) {
+    min = Math.min(min, 0);
+    max = Math.max(max, 0);
+  }
+
+  if (min === max) {
+    const padding = Math.abs(min || 1) * 0.08;
+    min -= padding;
+    max += padding;
+  } else {
+    const padding = Math.max((max - min) * 0.08, 0.0001);
+    min -= padding;
+    max += padding;
+  }
+
+  const range = Math.max(max - min, 0.0001);
+  const height = Math.max(bottom - top, 1);
+  const step = range / 3;
+
+  return {
+    min,
+    max,
+    yForValue: (value: number) => top + ((max - value) / range) * height,
+    ticks: [max, max - step, min + step, min]
+  };
+}
+
+function formatNumericTick(value: number): string {
+  if (Math.abs(value) >= 1_000_000_000) {
+    return `${(value / 1_000_000_000).toFixed(1)}B`;
+  }
+  if (Math.abs(value) >= 1_000_000) {
+    return `${(value / 1_000_000).toFixed(1)}M`;
+  }
+  if (Math.abs(value) >= 1_000) {
+    return `${(value / 1_000).toFixed(1)}K`;
+  }
+  if (Math.abs(value) >= 100) {
+    return value.toFixed(1);
+  }
+  return value.toFixed(2);
+}
+
+function buildSeriesPath(
+  series: ChartOverlaySeries,
+  xAccessor: (index: number) => number,
+  yAccessor: (value: number) => number
+): string[] {
+  const segments: string[] = [];
+  let currentSegment = '';
+
+  series.points.forEach((point, index) => {
+    if (point.value === null) {
+      if (currentSegment) {
+        segments.push(currentSegment.trim());
+        currentSegment = '';
+      }
+      return;
+    }
+
+    const command = currentSegment ? 'L' : 'M';
+    currentSegment += `${command}${xAccessor(index)} ${yAccessor(point.value)} `;
+  });
+
+  if (currentSegment) {
+    segments.push(currentSegment.trim());
+  }
+
+  return segments;
+}
+
+export function CandlestickChart({
+  data,
+  overlaySeries = [],
+  height = 420
+}: CandlestickChartProps) {
   if (!data.length) {
     return null;
   }
 
-  const chartWidth = 960;
-  const chartHeight = Math.max(height, 260);
-  const marginTop = 20;
-  const marginRight = 60;
-  const marginBottom = 52;
-  const marginLeft = 18;
-  const volumeBandHeight = 78;
-  const priceBottom = chartHeight - volumeBandHeight - marginBottom;
-  const volumeTop = priceBottom + 16;
-  const volumeBottom = chartHeight - marginBottom;
+  const pricePaneSeries = overlaySeries.filter((series) => series.pane === 'same');
+  const abovePaneSeries = overlaySeries.filter((series) => series.pane === 'above');
+  const belowPaneSeries = overlaySeries.filter((series) => series.pane === 'below');
 
-  const minPrice = Math.min(...data.map((point) => point.low));
-  const maxPrice = Math.max(...data.map((point) => point.high));
-  const priceRange = Math.max(maxPrice - minPrice, 1);
-  const paddedMinPrice = minPrice - priceRange * 0.08;
-  const paddedMaxPrice = maxPrice + priceRange * 0.08;
-  const paddedRange = Math.max(paddedMaxPrice - paddedMinPrice, 1);
-  const maxVolume = Math.max(...data.map((point) => point.volume), 1);
+  const hasAbovePane = abovePaneSeries.length > 0;
+  const hasBelowPane = belowPaneSeries.length > 0;
+
+  const chartWidth = 960;
+  const marginTop = 20;
+  const marginRight = 64;
+  const marginBottom = 52;
+  const marginLeft = 64;
+  const pricePaneHeight = Math.max(height, PRICE_PANE_MIN_HEIGHT);
+  const pricePlotHeight = pricePaneHeight - marginBottom;
+  const volumeBandHeight = 78;
+
+  const aboveTop = marginTop;
+  const aboveBottom = hasAbovePane ? aboveTop + INDICATOR_PANE_HEIGHT : marginTop;
+  const priceTop = hasAbovePane ? aboveBottom + PANE_GAP : marginTop;
+  const priceBottom = priceTop + pricePlotHeight;
+  const belowTop = hasBelowPane ? priceBottom + PANE_GAP : priceBottom;
+  const belowBottom = hasBelowPane ? belowTop + INDICATOR_PANE_HEIGHT : belowTop;
+  const chartHeight = (hasBelowPane ? belowBottom : priceBottom) + marginBottom;
+
+  const volumeTop = priceBottom - volumeBandHeight + 10;
+  const volumeBottom = priceBottom;
+  const priceAxisBottom = priceBottom - volumeBandHeight - 10;
   const plotWidth = chartWidth - marginLeft - marginRight;
-  const priceHeight = priceBottom - marginTop;
   const xStep = data.length === 1 ? 0 : plotWidth / (data.length - 1);
   const candleWidth = clamp(plotWidth / Math.max(data.length * 2.8, 1), 5, 16);
+  const xTickIndices = createTickIndices(data.length);
 
-  const priceToY = (value: number): number =>
-    marginTop + ((paddedMaxPrice - value) / paddedRange) * priceHeight;
+  const pricePrimaryScale = createScale(
+    [
+      ...data.flatMap((point) => [point.low, point.high]),
+      ...pricePaneSeries
+        .filter((series) => series.axis === 'primary')
+        .flatMap((series) =>
+          series.points.map((point) => point.value).filter((value): value is number => value !== null)
+        )
+    ],
+    priceTop,
+    priceAxisBottom
+  );
+
+  if (!pricePrimaryScale) {
+    return null;
+  }
+
+  const priceSecondaryScale = createScale(
+    pricePaneSeries
+      .filter((series) => series.axis === 'secondary')
+      .flatMap((series) =>
+        series.points.map((point) => point.value).filter((value): value is number => value !== null)
+      ),
+    priceTop,
+    priceAxisBottom
+  );
+
+  const maxVolume = Math.max(...data.map((point) => point.volume), 1);
   const volumeToY = (value: number): number =>
-    volumeBottom - (value / maxVolume) * (volumeBottom - volumeTop);
+    volumeBottom - (value / maxVolume) * Math.max(volumeBottom - volumeTop, 1);
 
   const chartPoints: ChartPoint[] = data.map((point, index) => ({
     ...point,
     x: marginLeft + xStep * index,
-    wickTop: priceToY(point.high),
-    wickBottom: priceToY(point.low),
-    openY: priceToY(point.open),
-    closeY: priceToY(point.close),
+    wickTop: pricePrimaryScale.yForValue(point.high),
+    wickBottom: pricePrimaryScale.yForValue(point.low),
+    openY: pricePrimaryScale.yForValue(point.open),
+    closeY: pricePrimaryScale.yForValue(point.close),
     volumeTop: volumeToY(point.volume),
     rising: point.close >= point.open
   }));
 
-  const priceTicks = [paddedMaxPrice, paddedMinPrice + paddedRange / 2, paddedMinPrice];
-  const xTickIndices = createTickIndices(data.length);
+  const abovePrimaryScale = createScale(
+    abovePaneSeries
+      .filter((series) => series.axis === 'primary')
+      .flatMap((series) =>
+        series.points.map((point) => point.value).filter((value): value is number => value !== null)
+      ),
+    aboveTop,
+    aboveBottom,
+    true
+  );
+  const aboveSecondaryScale = createScale(
+    abovePaneSeries
+      .filter((series) => series.axis === 'secondary')
+      .flatMap((series) =>
+        series.points.map((point) => point.value).filter((value): value is number => value !== null)
+      ),
+    aboveTop,
+    aboveBottom,
+    true
+  );
+  const belowPrimaryScale = createScale(
+    belowPaneSeries
+      .filter((series) => series.axis === 'primary')
+      .flatMap((series) =>
+        series.points.map((point) => point.value).filter((value): value is number => value !== null)
+      ),
+    belowTop,
+    belowBottom,
+    true
+  );
+  const belowSecondaryScale = createScale(
+    belowPaneSeries
+      .filter((series) => series.axis === 'secondary')
+      .flatMap((series) =>
+        series.points.map((point) => point.value).filter((value): value is number => value !== null)
+      ),
+    belowTop,
+    belowBottom,
+    true
+  );
+
   const firstClose = data[0]?.close ?? 0;
   const lastPoint = data[data.length - 1];
   const priceDelta = lastPoint.close - firstClose;
@@ -123,16 +288,93 @@ export function CandlestickChart({ data, height = 320 }: CandlestickChartProps) 
   const chartTitleId = `candlestick-chart-title-${data.length}-${lastPoint.date}`;
   const chartDescriptionId = `candlestick-chart-description-${data.length}-${lastPoint.date}`;
 
+  const renderAxisTicks = (
+    scale: PaneSeriesScale | null,
+    orientation: 'left' | 'right',
+    formatter: (value: number) => string
+  ) => {
+    if (!scale) {
+      return null;
+    }
+
+    const x = orientation === 'left' ? marginLeft - 8 : chartWidth - marginRight + 8;
+    const anchor = orientation === 'left' ? 'end' : 'start';
+
+    return scale.ticks.map((tick) => {
+      const y = scale.yForValue(tick);
+      return (
+        <text
+          key={`${orientation}-${tick}-${y}`}
+          x={x}
+          y={y + 4}
+          textAnchor={anchor}
+          fill="var(--muted-foreground)"
+          fontFamily="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+          fontSize="11"
+        >
+          {formatter(tick)}
+        </text>
+      );
+    });
+  };
+
+  const renderGridLines = (scale: PaneSeriesScale | null, dashed: boolean = true) => {
+    if (!scale) {
+      return null;
+    }
+
+    return scale.ticks.map((tick) => {
+      const y = scale.yForValue(tick);
+      return (
+        <line
+          key={`grid-${tick}-${y}`}
+          x1={marginLeft}
+          x2={chartWidth - marginRight}
+          y1={y}
+          y2={y}
+          stroke="color-mix(in srgb, var(--mcm-walnut) 18%, transparent)"
+          strokeDasharray={dashed ? '6 6' : undefined}
+        />
+      );
+    });
+  };
+
+  const renderOverlaySeries = (
+    series: ChartOverlaySeries[],
+    primaryScale: PaneSeriesScale | null,
+    secondaryScale: PaneSeriesScale | null
+  ) =>
+    series.flatMap((overlay) => {
+      const scale = overlay.axis === 'secondary' ? secondaryScale : primaryScale;
+      if (!scale) {
+        return [];
+      }
+
+      return buildSeriesPath(overlay, (index) => marginLeft + xStep * index, scale.yForValue).map(
+        (segment, segmentIndex) => (
+          <path
+            key={`${overlay.id}-${segmentIndex}`}
+            d={segment}
+            fill="none"
+            stroke={overlay.color}
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )
+      );
+    });
+
   return (
     <figure className="terminal-grid-bg flex h-full min-w-0 flex-col rounded-sm border border-border bg-card p-3">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-2">
         <div>
           <div className="page-kicker">Market Tape</div>
           <div className="text-sm text-muted-foreground">
-            Daily price candles with relative volume bars.
+            Daily price candles with gold overlays and shared indicator panes.
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 text-xs">
+        <div className="flex flex-wrap justify-end gap-2 text-xs">
           <span className="rounded-sm border border-border bg-[#10172b] px-2 py-1 font-mono text-foreground">
             Last {formatCurrency(lastPoint.close)}
           </span>
@@ -150,6 +392,19 @@ export function CandlestickChart({ data, height = 320 }: CandlestickChartProps) 
           <span className="rounded-sm border border-border bg-[#10172b] px-2 py-1 font-mono text-foreground">
             Vol {formatCompactVolume(lastPoint.volume)}
           </span>
+          {overlaySeries.map((series) => (
+            <span
+              key={series.id}
+              className="rounded-sm border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em]"
+              style={{
+                borderColor: series.color,
+                color: series.color,
+                backgroundColor: 'color-mix(in srgb, var(--card) 92%, transparent)'
+              }}
+            >
+              {series.label}
+            </span>
+          ))}
         </div>
       </div>
 
@@ -161,42 +416,55 @@ export function CandlestickChart({ data, height = 320 }: CandlestickChartProps) 
           aria-labelledby={chartTitleId}
           aria-describedby={chartDescriptionId}
         >
-          <title id={chartTitleId}>Daily price and volume chart</title>
+          <title id={chartTitleId}>Daily price, volume, and supplemental gold-series chart</title>
           <desc id={chartDescriptionId}>
-            Candlestick chart showing open, high, low, close, and relative volume for the selected
-            symbol.
+            Candlestick chart showing daily open, high, low, close, volume, and optional ticker-scoped
+            gold series aligned to the loaded silver history.
           </desc>
 
-          {priceTicks.map((tick) => {
-            const y = priceToY(tick);
-            return (
-              <g key={tick}>
-                <line
-                  x1={marginLeft}
-                  x2={chartWidth - marginRight}
-                  y1={y}
-                  y2={y}
-                  stroke="color-mix(in srgb, var(--mcm-walnut) 18%, transparent)"
-                  strokeDasharray="6 6"
-                />
-                <text
-                  x={chartWidth - marginRight + 8}
-                  y={y + 4}
-                  fill="var(--muted-foreground)"
-                  fontFamily="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
-                  fontSize="11"
-                >
-                  {formatCurrency(tick)}
-                </text>
-              </g>
-            );
-          })}
+          {hasAbovePane ? (
+            <>
+              {renderGridLines(abovePrimaryScale ?? aboveSecondaryScale)}
+              <text
+                x={marginLeft}
+                y={aboveTop - 8}
+                fill="var(--muted-foreground)"
+                fontFamily="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+                fontSize="11"
+              >
+                Above Pane
+              </text>
+              {renderOverlaySeries(abovePaneSeries, abovePrimaryScale, aboveSecondaryScale)}
+              {renderAxisTicks(abovePrimaryScale, 'left', formatNumericTick)}
+              {renderAxisTicks(aboveSecondaryScale, 'right', formatNumericTick)}
+              <line
+                x1={marginLeft}
+                x2={chartWidth - marginRight}
+                y1={aboveBottom}
+                y2={aboveBottom}
+                stroke="color-mix(in srgb, var(--mcm-walnut) 26%, transparent)"
+              />
+            </>
+          ) : null}
+
+          {renderGridLines(pricePrimaryScale)}
+          {priceSecondaryScale ? renderGridLines(priceSecondaryScale, false) : null}
+
+          <text
+            x={marginLeft}
+            y={priceTop - 8}
+            fill="var(--muted-foreground)"
+            fontFamily="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+            fontSize="11"
+          >
+            Price Pane
+          </text>
 
           <line
             x1={marginLeft}
             x2={chartWidth - marginRight}
-            y1={priceBottom}
-            y2={priceBottom}
+            y1={priceAxisBottom}
+            y2={priceAxisBottom}
             stroke="color-mix(in srgb, var(--mcm-walnut) 28%, transparent)"
           />
 
@@ -250,6 +518,35 @@ export function CandlestickChart({ data, height = 320 }: CandlestickChartProps) 
             );
           })}
 
+          {renderOverlaySeries(pricePaneSeries, pricePrimaryScale, priceSecondaryScale)}
+          {renderAxisTicks(pricePrimaryScale, 'left', formatCurrency)}
+          {renderAxisTicks(priceSecondaryScale, 'right', formatNumericTick)}
+
+          {hasBelowPane ? (
+            <>
+              <line
+                x1={marginLeft}
+                x2={chartWidth - marginRight}
+                y1={belowTop}
+                y2={belowTop}
+                stroke="color-mix(in srgb, var(--mcm-walnut) 26%, transparent)"
+              />
+              {renderGridLines(belowPrimaryScale ?? belowSecondaryScale)}
+              <text
+                x={marginLeft}
+                y={belowTop - 8}
+                fill="var(--muted-foreground)"
+                fontFamily="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+                fontSize="11"
+              >
+                Below Pane
+              </text>
+              {renderOverlaySeries(belowPaneSeries, belowPrimaryScale, belowSecondaryScale)}
+              {renderAxisTicks(belowPrimaryScale, 'left', formatNumericTick)}
+              {renderAxisTicks(belowSecondaryScale, 'right', formatNumericTick)}
+            </>
+          ) : null}
+
           {xTickIndices.map((index) => {
             const point = chartPoints[index];
             if (!point) {
@@ -266,7 +563,7 @@ export function CandlestickChart({ data, height = 320 }: CandlestickChartProps) 
                 fontFamily="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
                 fontSize="11"
               >
-                {formatDateLabel(point.date)}
+                {formatChartDateLabel(point.date)}
               </text>
             );
           })}

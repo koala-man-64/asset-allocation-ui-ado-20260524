@@ -166,7 +166,8 @@ test('@visual terminal shell desktop', async ({ page }) => {
   await expect(page.getByText('Asset Allocation Workstation')).toBeVisible();
   await expect(page.getByRole('link', { name: 'System Status' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Operations Command Deck' })).toBeVisible();
-  await expect(page.getByText('Global positions feed unavailable')).toBeVisible();
+  await expect(page.getByText('Open Positions 2')).toBeVisible();
+  await expect(page.getByText('Buying Power $350,000')).toBeVisible();
   await expectVisualSnapshot(page, 'terminal-shell-desktop');
 });
 
@@ -253,21 +254,27 @@ test('@visual postgres explorer workstation mobile', async ({ page }) => {
 
 const configurationTabs = [
   {
+    path: '/strategy-configurations?tab=strategy',
+    heading: 'Strategy Library Summary',
+    absentHeading: 'Universe Library',
+    snapshot: 'configuration-library-strategy'
+  },
+  {
     path: '/strategy-configurations?tab=ranking',
     heading: 'Saved ranking schemas',
-    absentHeading: 'Universe Library',
+    absentHeading: 'Universe Editor',
     snapshot: 'configuration-library-ranking'
   },
   {
     path: '/strategy-configurations?tab=universe',
-    heading: 'Universe Library',
+    heading: 'Universe Editor',
     absentHeading: 'Saved ranking schemas',
     snapshot: 'configuration-library-universe'
   },
   {
     path: '/strategy-configurations?tab=exit-rules',
     heading: 'Exit Rule Set Library',
-    absentHeading: 'Universe Library',
+    absentHeading: 'Universe Editor',
     snapshot: 'configuration-library-exit-rules'
   }
 ] as const;

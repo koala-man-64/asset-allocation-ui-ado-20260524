@@ -75,4 +75,38 @@ describe('strategySummary helpers', () => {
     expect(description).toContain('desk-regime');
     expect(description).toContain('observe only');
   });
+
+  it('describes activation-gate regime policy rules', () => {
+    const description = describeRegimePolicy({
+      name: 'quality-trend',
+      type: 'configured',
+      config: {
+        rebalance: 'weekly',
+        longOnly: true,
+        topN: 20,
+        lookbackWindow: 63,
+        holdingPeriod: 21,
+        costModel: 'default',
+        intrabarConflictPolicy: 'stop_first',
+        exits: [],
+        regimePolicy: {
+          modelName: 'desk-regime',
+          modelVersion: 3,
+          mode: 'activation_gate',
+          activation: {
+            allowedRegimes: ['trending_up'],
+            blockedRegimes: ['liquidity_stress'],
+            honorModelHalt: true,
+            blockWhenUnclassified: true,
+            inactiveAction: 'target_zero'
+          }
+        }
+      }
+    });
+
+    expect(description).toContain('activation gate');
+    expect(description).toContain('allow trending_up');
+    expect(description).toContain('block liquidity_stress');
+    expect(description).toContain('target zero');
+  });
 });

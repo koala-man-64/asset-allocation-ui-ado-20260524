@@ -135,6 +135,79 @@ describe('PullRequestSyncPanel', () => {
     ).toBeInTheDocument();
   });
 
+  it('renders an approve action when the payload says user approval is required', () => {
+    renderWithProviders(
+      <PullRequestSyncPanel
+        pullRequestSync={buildView({
+          pullRequests: [
+            buildPullRequest({
+              approval: {
+                requiresUserApproval: true,
+                reviewerDisplayName: 'Rudy Prokes',
+                reviewerUniqueName: 'rdprokes@example.com',
+                vote: 'not-voted',
+                reason: 'Minimum reviewer policy is waiting on your vote.',
+                action: {
+                  kind: 'approve',
+                  label: 'Approve',
+                  href: 'https://dev.azure.com/example/_git/asset-allocation-ui/pullrequest/280?_a=overview',
+                  links: []
+                },
+                links: []
+              }
+            })
+          ]
+        })}
+      />
+    );
+
+    expect(screen.getByText('Your approval required')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Approve PR 280' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/pullrequest/280')
+    );
+  });
+
+  it('renders retry actions for failed pipeline stages', () => {
+    renderWithProviders(
+      <PullRequestSyncPanel
+        pullRequestSync={buildView({
+          result: 'error',
+          pullRequests: [
+            buildPullRequest({
+              result: 'error',
+              stages: [
+                {
+                  name: 'ci / Typecheck',
+                  status: 'failed',
+                  result: 'failed',
+                  runId: 1958,
+                  runName: 'ui-ci-20260517.1',
+                  pipelineName: 'asset-allocation-ui-ci',
+                  action: {
+                    kind: 'retry-stage',
+                    label: 'Retry ci / Typecheck',
+                    href: 'https://dev.azure.com/example/_build/results?buildId=1958',
+                    links: []
+                  },
+                  links: [],
+                  warnings: ['Typecheck failed.']
+                }
+              ]
+            })
+          ]
+        })}
+      />
+    );
+
+    expect(screen.getByText('1 failed stage')).toBeInTheDocument();
+    expect(screen.getByText('ci / Typecheck')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Retry failed stage for PR 280' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('buildId=1958')
+    );
+  });
+
   it('renders unavailable and empty states explicitly', () => {
     renderWithProviders(
       <PullRequestSyncPanel

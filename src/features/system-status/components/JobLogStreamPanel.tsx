@@ -920,7 +920,7 @@ export function JobLogStreamPanel({
         <div className="rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-paper/80">
           <div className="flex items-center justify-between gap-3 border-b border-mcm-walnut/15 px-3 py-2 text-xs font-semibold text-muted-foreground">
             <span>Live Console Tail</span>
-            <span className="text-[11px] font-normal text-muted-foreground/80">
+            <span className="text-[11px] font-normal text-dim">
               {selectedJob ? selectedJob.name : 'No job selected'}
             </span>
           </div>
@@ -971,7 +971,7 @@ export function JobLogStreamPanel({
                       <TableCell className="align-top uppercase tracking-wide">
                         {line.stream_s || '-'}
                       </TableCell>
-                      <TableCell className="min-w-[28rem] whitespace-pre-wrap break-words align-top text-foreground/90">
+                      <TableCell className="min-w-[28rem] whitespace-pre-wrap break-words align-top text-foreground">
                         {line.message}
                       </TableCell>
                     </TableRow>

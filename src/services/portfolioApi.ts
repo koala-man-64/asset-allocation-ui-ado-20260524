@@ -1,4 +1,5 @@
 import { ApiError, request } from '@/services/apiService';
+import type { RegimeActivationDecision } from '@asset-allocation/contracts';
 import type {
   ModelOutlookAssumption,
   ModelOutlookHorizon,
@@ -192,6 +193,7 @@ interface RawStrategySliceAttribution {
   drawdownContribution: number;
   turnover?: number | null;
   sinceInceptionReturn?: number | null;
+  regimeActivation?: RegimeActivationDecision | null;
 }
 
 interface RawPortfolioSnapshot {
@@ -1200,6 +1202,7 @@ export const portfolioApi = {
         driftPct,
         marketValue: slice.marketValue,
         returnContributionPct: ratioToPct(slice.returnContribution),
+        regimeActivation: slice.regimeActivation ?? null,
         status:
           driftPct >= detail.config.riskLimits.driftRebalanceThresholdPct
             ? 'warning'

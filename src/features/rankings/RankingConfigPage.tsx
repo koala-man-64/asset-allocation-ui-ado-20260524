@@ -24,6 +24,7 @@ import { RankingGroupOverview } from '@/features/rankings/components/RankingGrou
 import { RankingGroupWorkspace } from '@/features/rankings/components/RankingGroupWorkspace';
 import { RankingDraftGeneratorPanel } from '@/features/rankings/components/RankingDraftGeneratorPanel';
 import { RankingPreviewRail } from '@/features/rankings/components/RankingPreviewRail';
+import { RankingRevisionPanel } from '@/features/rankings/components/RankingRevisionPanel';
 import { RankingSchemaBasics } from '@/features/rankings/components/RankingSchemaBasics';
 import { RankingSchemaLibrary } from '@/features/rankings/components/RankingSchemaLibrary';
 import { RankingTransformSequenceEditor } from '@/features/rankings/components/RankingTransformSequenceEditor';
@@ -35,7 +36,8 @@ import {
   cloneFactor,
   cloneGroup,
   moveItem,
-  serializeSchemaDetail
+  serializeSchemaDetail,
+  validateRankingDraft
 } from '@/features/rankings/components/rankingEditorUtils';
 import { rankingApi } from '@/services/rankingApi';
 import { strategyApi } from '@/services/strategyApi';
@@ -44,6 +46,7 @@ import { rankingKeys, strategyKeys, universeKeys } from '@/services/queryKeyFact
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 import type {
   RankingCatalogColumn,
+  RankingMaterializationSummary,
   RankingSchemaDraftGenerationResponse,
   RankingSchemaDetail,
   RankingFactor,
@@ -65,6 +68,8 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [selectedSchemaName, setSelectedSchemaName] = useState<string | null>(null);
+  const [inspectedRevisionVersion, setInspectedRevisionVersion] = useState<number | null>(null);
+  const [revisionVersionInput, setRevisionVersionInput] = useState('');
   const [draft, setDraft] = useState<RankingSchemaDetail>(buildEmptySchema());
   const [baselineSnapshot, setBaselineSnapshot] = useState(() =>
     serializeSchemaDetail(buildEmptySchema())
@@ -74,10 +79,18 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   const [previewStrategyName, setPreviewStrategyName] = useState('');
   const [previewDate, setPreviewDate] = useState(getInitialPreviewDate);
   const [lastPreviewSignature, setLastPreviewSignature] = useState<string | null>(null);
+  const [materializeStartDate, setMaterializeStartDate] = useState('');
+  const [materializeEndDate, setMaterializeEndDate] = useState('');
+  const [lastMaterializeResult, setLastMaterializeResult] =
+    useState<RankingMaterializationSummary | null>(null);
   const [draftGenerationPlaintext, setDraftGenerationPlaintext] = useState('');
   const [draftGenerationNameHint, setDraftGenerationNameHint] = useState('');
   const [draftGenerationDescriptionHint, setDraftGenerationDescriptionHint] = useState('');
   const [draftGenerationUniverseHint, setDraftGenerationUniverseHint] = useState('');
+  const [draftGenerationPreviewStrategyName, setDraftGenerationPreviewStrategyName] = useState('');
+  const [draftGenerationPreviewDate, setDraftGenerationPreviewDate] =
+    useState(getInitialPreviewDate);
+  const [draftGenerationPreviewSampleLimit, setDraftGenerationPreviewSampleLimit] = useState('25');
   const [draftGenerationResult, setDraftGenerationResult] =
     useState<RankingSchemaDraftGenerationResponse | null>(null);
   const { confirmAction, confirmationDialog } = useConfirmAction();
@@ -116,6 +129,16 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     enabled: Boolean(selectedSchemaName)
   });
 
+  const revisionQuery = useQuery({
+    queryKey: rankingKeys.revision(selectedSchemaName, inspectedRevisionVersion),
+    queryFn: () =>
+      rankingApi.getRankingSchemaRevision(
+        String(selectedSchemaName),
+        Number(inspectedRevisionVersion)
+      ),
+    enabled: Boolean(selectedSchemaName && inspectedRevisionVersion !== null)
+  });
+
   const selectedStrategyDetailQuery = useQuery({
     queryKey: strategyKeys.detail(previewStrategyName),
     queryFn: () => strategyApi.getStrategyDetail(previewStrategyName),
@@ -141,8 +164,48 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   );
 
   const hasUnsavedChanges = serializeSchemaDetail(draft) !== baselineSnapshot;
-  const selectedSchemaLabel = draft.name || selectedSchemaName || 'New ranking configuration';
+  const selectedSchemaLabel =
+    inspectedRevisionVersion !== null
+      ? `${draft.name || selectedSchemaName || 'Ranking configuration'} v${draft.version || inspectedRevisionVersion}`
+      : draft.name || selectedSchemaName || 'New ranking configuration';
   const attachedSchemaName = selectedStrategyDetailQuery.data?.config.rankingSchemaName || null;
+  const latestSchemaVersion =
+    detailQuery.data?.version ||
+    schemas.find((schema) => schema.name === selectedSchemaName)?.version ||
+    draft.version ||
+    1;
+  const isInspectingRevision = inspectedRevisionVersion !== null;
+  const isPersistedSelection =
+    Boolean(selectedSchemaName) && !isCreatingNew && !isInspectingRevision;
+
+  const applyDraftWorkspace = (
+    nextDraft: RankingSchemaDetail,
+    options: {
+      nextSelectedSchemaName: string | null;
+      nextIsCreatingNew: boolean;
+      nextInspectedRevisionVersion?: number | null;
+      nextRevisionVersionInput?: string;
+      preserveDraftGenerationResult?: boolean;
+    }
+  ) => {
+    setDraft(nextDraft);
+    setBaselineSnapshot(serializeSchemaDetail(nextDraft));
+    setSelectedSchemaName(options.nextSelectedSchemaName);
+    setIsCreatingNew(options.nextIsCreatingNew);
+    setInspectedRevisionVersion(options.nextInspectedRevisionVersion ?? null);
+    if (options.nextRevisionVersionInput !== undefined) {
+      setRevisionVersionInput(options.nextRevisionVersionInput);
+    }
+    setActiveGroupIndex(0);
+    setActiveFactorIndex(0);
+    setIsAdvancedOpen(false);
+    setIsLibraryOpen(false);
+    setLastMaterializeResult(null);
+    resetPreviewState();
+    if (!options.preserveDraftGenerationResult) {
+      setDraftGenerationResult(null);
+    }
+  };
 
   useEffect(() => {
     if (!selectedSchemaName && !isCreatingNew && schemas.length > 0) {
@@ -153,20 +216,36 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   useEffect(() => {
     if (!previewStrategyName && strategies.length > 0) {
       setPreviewStrategyName(strategies[0].name);
+      setDraftGenerationPreviewStrategyName(strategies[0].name);
     }
   }, [previewStrategyName, strategies]);
 
   useEffect(() => {
-    if (!detailQuery.data) return;
+    if (!draftGenerationPreviewStrategyName && previewStrategyName) {
+      setDraftGenerationPreviewStrategyName(previewStrategyName);
+    }
+  }, [draftGenerationPreviewStrategyName, previewStrategyName]);
 
-    setDraft(detailQuery.data);
-    setBaselineSnapshot(serializeSchemaDetail(detailQuery.data));
-    setActiveGroupIndex(0);
-    setActiveFactorIndex(0);
-    setIsCreatingNew(false);
-    setLastPreviewSignature(null);
-    setDraftGenerationResult(null);
-  }, [detailQuery.data]);
+  useEffect(() => {
+    if (!detailQuery.data || isInspectingRevision) return;
+
+    applyDraftWorkspace(detailQuery.data, {
+      nextSelectedSchemaName: detailQuery.data.name,
+      nextIsCreatingNew: false,
+      nextRevisionVersionInput: String(detailQuery.data.version || 1)
+    });
+  }, [detailQuery.data, isInspectingRevision]);
+
+  useEffect(() => {
+    if (!revisionQuery.data || inspectedRevisionVersion === null) return;
+
+    applyDraftWorkspace(revisionQuery.data, {
+      nextSelectedSchemaName: revisionQuery.data.name,
+      nextIsCreatingNew: false,
+      nextInspectedRevisionVersion: inspectedRevisionVersion,
+      nextRevisionVersionInput: String(inspectedRevisionVersion)
+    });
+  }, [inspectedRevisionVersion, revisionQuery.data]);
 
   useEffect(() => {
     setActiveGroupIndex((current) => clampIndex(current, draft.config.groups.length));
@@ -202,17 +281,12 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     if (!(await confirmLeaveCurrentDraft())) return;
 
     const emptyDraft = buildEmptySchema(rankingCatalog);
-    setDraft(emptyDraft);
-    setBaselineSnapshot(serializeSchemaDetail(emptyDraft));
-    setSelectedSchemaName(null);
-    setIsCreatingNew(true);
-    setActiveGroupIndex(0);
-    setActiveFactorIndex(0);
+    applyDraftWorkspace(emptyDraft, {
+      nextSelectedSchemaName: null,
+      nextIsCreatingNew: true,
+      nextRevisionVersionInput: ''
+    });
     setPreviewDate(getInitialPreviewDate());
-    setIsAdvancedOpen(false);
-    setIsLibraryOpen(false);
-    setDraftGenerationResult(null);
-    resetPreviewState();
   };
 
   const loadSchema = async (name: string) => {
@@ -225,10 +299,11 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
 
     setSelectedSchemaName(name);
     setIsCreatingNew(false);
-    setActiveGroupIndex(0);
-    setActiveFactorIndex(0);
+    setInspectedRevisionVersion(null);
+    setRevisionVersionInput('');
     setIsAdvancedOpen(false);
     setIsLibraryOpen(false);
+    setLastMaterializeResult(null);
     setDraftGenerationResult(null);
     resetPreviewState();
   };
@@ -249,13 +324,17 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: rankingKeys.all() }),
         queryClient.invalidateQueries({ queryKey: rankingKeys.detail(draft.name) }),
+        queryClient.invalidateQueries({
+          queryKey: rankingKeys.revision(draft.name, savedDraft.version)
+        }),
         queryClient.invalidateQueries({ queryKey: strategyKeys.all() })
       ]);
 
-      setSelectedSchemaName(draft.name);
-      setIsCreatingNew(false);
-      setDraft(savedDraft);
-      setBaselineSnapshot(serializeSchemaDetail(savedDraft));
+      applyDraftWorkspace(savedDraft, {
+        nextSelectedSchemaName: draft.name,
+        nextIsCreatingNew: false,
+        nextRevisionVersionInput: String(savedDraft.version || 1)
+      });
       toast.success(`Ranking schema ${draft.name} saved`);
     },
     onError: (error) => {
@@ -276,13 +355,17 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
       const emptyDraft = buildEmptySchema(rankingCatalog);
 
       setSelectedSchemaName(nextSchemaName);
-      setActiveGroupIndex(0);
-      setActiveFactorIndex(0);
+      setInspectedRevisionVersion(null);
+      setRevisionVersionInput('');
       setIsCreatingNew(nextSchemaName === null);
       if (!nextSchemaName) {
-        setDraft(emptyDraft);
-        setBaselineSnapshot(serializeSchemaDetail(emptyDraft));
+        applyDraftWorkspace(emptyDraft, {
+          nextSelectedSchemaName: null,
+          nextIsCreatingNew: true,
+          nextRevisionVersionInput: ''
+        });
       }
+      setLastMaterializeResult(null);
       resetPreviewState();
       toast.success(`Ranking schema ${name} archived`);
     },
@@ -310,11 +393,14 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   const materializeMutation = useMutation({
     mutationFn: () =>
       rankingApi.materializeRankings({
-        strategyName: previewStrategyName
+        strategyName: previewStrategyName,
+        startDate: materializeStartDate || undefined,
+        endDate: materializeEndDate || undefined
       }),
     onSuccess: (result) => {
+      setLastMaterializeResult(result);
       toast.success(
-        `Materialized ${result.rowCount} rows across ${result.dateCount} dates to platinum.${result.outputTableName}`
+        `Materialized ${result.rankingSchemaName} v${result.rankingSchemaVersion} for ${result.strategyName} (${result.rowCount} rows)`
       );
     },
     onError: (error) => {
@@ -325,12 +411,19 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   const generateDraftMutation = useMutation({
     mutationFn: () => {
       const trimmedUniverseHint = draftGenerationUniverseHint.trim();
+      const parsedPreviewSampleLimit = Number(draftGenerationPreviewSampleLimit);
       return rankingApi.generateDraft({
         plaintext: draftGenerationPlaintext.trim(),
         nameHint: draftGenerationNameHint.trim() || null,
         descriptionHint: draftGenerationDescriptionHint.trim() || null,
         universeConfigNameHint: trimmedUniverseHint || draft.config.universeConfigName || null,
-        intendedUse: 'research'
+        intendedUse: 'research',
+        previewStrategyName: draftGenerationPreviewStrategyName.trim() || null,
+        previewAsOfDate: draftGenerationPreviewDate || null,
+        previewSampleLimit:
+          Number.isFinite(parsedPreviewSampleLimit) && parsedPreviewSampleLimit > 0
+            ? parsedPreviewSampleLimit
+            : undefined
       });
     },
     onSuccess: (result) => {
@@ -341,15 +434,13 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
         config: result.draft.config
       };
 
-      setDraft(generatedDraft);
-      setSelectedSchemaName(null);
-      setIsCreatingNew(true);
-      setActiveGroupIndex(0);
-      setActiveFactorIndex(0);
-      setIsAdvancedOpen(false);
-      setIsLibraryOpen(false);
+      applyDraftWorkspace(generatedDraft, {
+        nextSelectedSchemaName: null,
+        nextIsCreatingNew: true,
+        nextRevisionVersionInput: '',
+        preserveDraftGenerationResult: true
+      });
       setDraftGenerationResult(result);
-      resetPreviewState();
       toast.success(`Generated unsaved ranking draft ${generatedDraft.name}`);
     },
     onError: (error) => {
@@ -374,15 +465,20 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
 
   const listError = formatSystemStatusText(schemasError);
   const detailError = formatSystemStatusText(detailQuery.error);
+  const revisionError = formatSystemStatusText(revisionQuery.error);
   const catalogError = formatSystemStatusText(rankingCatalogError);
   const strategyDetailError = formatSystemStatusText(selectedStrategyDetailQuery.error);
-
-  const hasSchemaName = Boolean(draft.name.trim());
-  const hasUniverseConfig = Boolean(draft.config.universeConfigName);
-  const hasGroups = draft.config.groups.length > 0;
-  const everyGroupHasFactor =
-    hasGroups && draft.config.groups.every((group) => group.factors.length > 0);
+  const validation = validateRankingDraft(draft);
+  const hasSchemaName = validation.hasSchemaName;
+  const everyGroupHasFactor = validation.hasGroups && validation.groupsWithoutFactors.length === 0;
+  const hasPositiveWeights =
+    validation.nonPositiveGroupWeights.length === 0 &&
+    validation.nonPositiveFactorWeights.length === 0;
+  const hasUniqueNames =
+    validation.duplicateGroupNames.length === 0 &&
+    validation.duplicateFactorNamesByGroup.length === 0;
   const hasPreviewStrategy = Boolean(previewStrategyName);
+  const validationIssues = validation.issues;
 
   const readinessItems = [
     {
@@ -394,17 +490,31 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     },
     {
       label: 'Ranking universe',
-      detail: hasUniverseConfig
+      detail: validation.hasUniverseConfig
         ? 'A ranking universe config is attached.'
         : 'Attach a saved ranking universe before saving or previewing.',
-      ready: hasUniverseConfig
+      ready: validation.hasUniverseConfig
     },
     {
-      label: 'Factor coverage',
-      detail: everyGroupHasFactor
-        ? 'Each group has at least one factor to score.'
-        : 'Every group should carry at least one factor before preview.',
-      ready: everyGroupHasFactor
+      label: 'Structure integrity',
+      detail:
+        everyGroupHasFactor && hasPositiveWeights
+          ? 'Each group has factors and all group and factor weights are positive.'
+          : validation.groupsWithoutFactors.length > 0
+            ? `Add at least one factor to: ${validation.groupsWithoutFactors.join(', ')}.`
+            : 'All group and factor weights must stay above zero before save or preview.',
+      ready: everyGroupHasFactor && hasPositiveWeights
+    },
+    {
+      label: 'Naming integrity',
+      detail: hasUniqueNames
+        ? 'Group names and factor names within each group are unique.'
+        : validation.duplicateGroupNames.length > 0
+          ? `Duplicate groups: ${validation.duplicateGroupNames.join(', ')}.`
+          : validation.duplicateFactorNamesByGroup
+              .map(({ groupName, factorNames }) => `${groupName}: ${factorNames.join(', ')}`)
+              .join(' | '),
+      ready: hasUniqueNames
     },
     {
       label: 'Preview target',
@@ -416,16 +526,25 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     {
       label: 'Materialize attachment',
       detail:
-        attachedSchemaName && attachedSchemaName === draft.name && !hasUnsavedChanges
+        attachedSchemaName &&
+        attachedSchemaName === draft.name &&
+        !hasUnsavedChanges &&
+        !isInspectingRevision
           ? 'The selected strategy points at this saved schema.'
           : 'Materialize will stay blocked until the selected strategy is attached to this saved schema.',
-      ready: Boolean(attachedSchemaName && attachedSchemaName === draft.name && !hasUnsavedChanges)
+      ready: Boolean(
+        attachedSchemaName &&
+        attachedSchemaName === draft.name &&
+        !hasUnsavedChanges &&
+        !isInspectingRevision
+      )
     }
   ];
 
   const previewDisabled =
-    previewMutation.isPending || !hasPreviewStrategy || !hasUniverseConfig || !everyGroupHasFactor;
-  const saveDisabled = saveMutation.isPending || !hasSchemaName || !hasUniverseConfig;
+    previewMutation.isPending || !hasPreviewStrategy || validationIssues.length > 0;
+  const saveDisabled =
+    saveMutation.isPending || isInspectingRevision || !hasSchemaName || validationIssues.length > 0;
 
   const materializeBlockingReason = (() => {
     if (!previewStrategyName) {
@@ -438,6 +557,10 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
 
     if (strategyDetailError) {
       return 'The strategy attachment could not be verified.';
+    }
+
+    if (isInspectingRevision) {
+      return 'Load the latest saved schema or branch this revision into a new draft before materializing.';
     }
 
     if (!selectedSchemaName || isCreatingNew) {
@@ -463,6 +586,59 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   const tableNames = rankingCatalog?.tables.map((table) => table.name) || [];
   const activeGroup = draft.config.groups[activeGroupIndex] || null;
   const factorCount = draft.config.groups.reduce((count, group) => count + group.factors.length, 0);
+  const fieldReferences = draftGenerationResult?.fieldsUsed;
+
+  const handleLoadRevision = async () => {
+    if (!selectedSchemaName) return;
+    const nextVersion = Number(revisionVersionInput);
+    if (!Number.isInteger(nextVersion) || nextVersion < 1 || nextVersion > latestSchemaVersion) {
+      toast.error(`Choose a revision between 1 and ${latestSchemaVersion}.`);
+      return;
+    }
+    if (
+      !(await confirmLeaveCurrentDraft(
+        'Discard the current workspace and inspect a saved revision?'
+      ))
+    ) {
+      return;
+    }
+    if (nextVersion === latestSchemaVersion) {
+      setInspectedRevisionVersion(null);
+      setRevisionVersionInput(String(latestSchemaVersion));
+      setLastMaterializeResult(null);
+      resetPreviewState();
+      return;
+    }
+    setInspectedRevisionVersion(nextVersion);
+    setLastMaterializeResult(null);
+    setDraftGenerationResult(null);
+    resetPreviewState();
+  };
+
+  const handleLoadLatestRevision = async () => {
+    if (
+      !(await confirmLeaveCurrentDraft(
+        'Discard the current workspace and reload the latest saved schema?'
+      ))
+    ) {
+      return;
+    }
+    setInspectedRevisionVersion(null);
+    setRevisionVersionInput(String(latestSchemaVersion));
+    setLastMaterializeResult(null);
+    setDraftGenerationResult(null);
+    resetPreviewState();
+  };
+
+  const handleBranchRevision = () => {
+    const branchedDraft = JSON.parse(serializeSchemaDetail(draft)) as RankingSchemaDetail;
+    applyDraftWorkspace(branchedDraft, {
+      nextSelectedSchemaName: null,
+      nextIsCreatingNew: true,
+      nextRevisionVersionInput: ''
+    });
+    toast.success(`Branched ${branchedDraft.name} v${branchedDraft.version} into a new draft`);
+  };
 
   const replaceGroup = (groupIndex: number, nextGroup: RankingGroup) => {
     updateDraft((current) => {
@@ -701,8 +877,8 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
         />
       )}
 
-      <div className="grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)_360px]">
-        <div className="hidden xl:block">
+      <div className="grid gap-6">
+        <div>
           <RankingSchemaLibrary
             schemas={schemas}
             selectedSchemaName={selectedSchemaName}
@@ -717,6 +893,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
             onSelectSchema={(name) => {
               void loadSchema(name);
             }}
+            className="min-h-[360px]"
           />
         </div>
 
@@ -736,6 +913,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
                 selectedSchemaName={selectedSchemaName}
                 hasUnsavedChanges={hasUnsavedChanges}
                 universeConfigs={universeConfigs}
+                readOnly={isInspectingRevision}
                 onNameChange={(value) => updateDraft((current) => ({ ...current, name: value }))}
                 onDescriptionChange={(value) =>
                   updateDraft((current) => ({ ...current, description: value }))
@@ -751,19 +929,44 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
                 }
               />
 
+              <RankingRevisionPanel
+                schemaName={selectedSchemaName}
+                latestVersion={latestSchemaVersion}
+                activeVersion={draft.version || latestSchemaVersion}
+                revisionVersionInput={revisionVersionInput}
+                revisionLoading={revisionQuery.isLoading}
+                revisionError={revisionError}
+                isInspectingRevision={isInspectingRevision}
+                onRevisionVersionInputChange={setRevisionVersionInput}
+                onLoadRevision={() => {
+                  void handleLoadRevision();
+                }}
+                onLoadLatest={() => {
+                  void handleLoadLatestRevision();
+                }}
+                onBranchRevision={handleBranchRevision}
+              />
+
               <RankingDraftGeneratorPanel
                 plaintext={draftGenerationPlaintext}
                 nameHint={draftGenerationNameHint}
                 descriptionHint={draftGenerationDescriptionHint}
                 universeConfigNameHint={draftGenerationUniverseHint}
+                previewStrategyName={draftGenerationPreviewStrategyName}
+                previewAsOfDate={draftGenerationPreviewDate}
+                previewSampleLimit={draftGenerationPreviewSampleLimit}
                 currentUniverseConfigName={draft.config.universeConfigName}
                 universeConfigs={universeConfigs}
+                strategies={strategies}
                 result={draftGenerationResult}
                 pending={generateDraftMutation.isPending}
                 onPlaintextChange={setDraftGenerationPlaintext}
                 onNameHintChange={setDraftGenerationNameHint}
                 onDescriptionHintChange={setDraftGenerationDescriptionHint}
                 onUniverseConfigNameHintChange={setDraftGenerationUniverseHint}
+                onPreviewStrategyNameChange={setDraftGenerationPreviewStrategyName}
+                onPreviewAsOfDateChange={setDraftGenerationPreviewDate}
+                onPreviewSampleLimitChange={setDraftGenerationPreviewSampleLimit}
                 onGenerate={() => {
                   void handleGenerateDraft();
                 }}
@@ -772,6 +975,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
               <RankingGroupOverview
                 groups={draft.config.groups}
                 activeGroupIndex={activeGroupIndex}
+                readOnly={isInspectingRevision}
                 onSelectGroup={(index) => {
                   setActiveGroupIndex(index);
                   setActiveFactorIndex(0);
@@ -802,6 +1006,8 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
                 activeFactorIndex={activeFactorIndex}
                 catalogByTable={catalogByTable}
                 tableNames={tableNames}
+                fieldReferences={fieldReferences}
+                readOnly={isInspectingRevision}
                 onChangeGroup={(nextGroup) => replaceGroup(activeGroupIndex, nextGroup)}
                 onChangeGroupTransforms={(nextTransforms) => {
                   if (!activeGroup) return;
@@ -839,6 +1045,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
                   }))
                 }
                 addLabel="Add Overall Transform"
+                readOnly={isInspectingRevision}
               />
 
               <div className="flex justify-between gap-3 rounded-3xl border border-mcm-walnut/20 bg-mcm-paper/60 p-4">
@@ -903,6 +1110,11 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
           strategies={strategies}
           previewStrategyName={previewStrategyName}
           previewDate={previewDate}
+          materializeStartDate={materializeStartDate}
+          materializeEndDate={materializeEndDate}
+          isPersistedSelection={isPersistedSelection}
+          isInspectingRevision={isInspectingRevision}
+          validationIssues={validationIssues}
           onPreviewStrategyNameChange={(value) => {
             setPreviewStrategyName(value);
             resetPreviewState();
@@ -911,6 +1123,8 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
             setPreviewDate(value);
             resetPreviewState();
           }}
+          onMaterializeStartDateChange={setMaterializeStartDate}
+          onMaterializeEndDateChange={setMaterializeEndDate}
           onSave={() => saveMutation.mutate()}
           saveDisabled={saveDisabled}
           savePending={saveMutation.isPending}
@@ -920,6 +1134,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
           onMaterialize={() => materializeMutation.mutate()}
           materializeDisabled={materializeDisabled}
           materializePending={materializeMutation.isPending}
+          materializeResult={lastMaterializeResult}
           previewResult={previewMutation.data}
           previewIsStale={previewIsStale}
           readinessItems={readinessItems}
@@ -928,6 +1143,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
           strategyDetailError={strategyDetailError}
           materializeBlockingReason={materializeBlockingReason}
           hasUnsavedChanges={hasUnsavedChanges}
+          sticky={false}
         />
       </div>
       {confirmationDialog}

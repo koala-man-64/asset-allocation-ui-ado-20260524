@@ -12,9 +12,19 @@ import {
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
+import { ScrollArea } from '@/app/components/ui/scroll-area';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@/app/components/ui/table';
 import { Textarea } from '@/app/components/ui/textarea';
 import type {
   RankingSchemaDraftGenerationResponse,
+  StrategySummary,
   UniverseConfigSummary
 } from '@/types/strategy';
 
@@ -23,14 +33,21 @@ interface RankingDraftGeneratorPanelProps {
   nameHint: string;
   descriptionHint: string;
   universeConfigNameHint: string;
+  previewStrategyName: string;
+  previewAsOfDate: string;
+  previewSampleLimit: string;
   currentUniverseConfigName?: string | null;
   universeConfigs: UniverseConfigSummary[];
+  strategies: StrategySummary[];
   result: RankingSchemaDraftGenerationResponse | null;
   pending: boolean;
   onPlaintextChange: (value: string) => void;
   onNameHintChange: (value: string) => void;
   onDescriptionHintChange: (value: string) => void;
   onUniverseConfigNameHintChange: (value: string) => void;
+  onPreviewStrategyNameChange: (value: string) => void;
+  onPreviewAsOfDateChange: (value: string) => void;
+  onPreviewSampleLimitChange: (value: string) => void;
   onGenerate: () => void;
 }
 
@@ -53,14 +70,21 @@ export function RankingDraftGeneratorPanel({
   nameHint,
   descriptionHint,
   universeConfigNameHint,
+  previewStrategyName,
+  previewAsOfDate,
+  previewSampleLimit,
   currentUniverseConfigName,
   universeConfigs,
+  strategies,
   result,
   pending,
   onPlaintextChange,
   onNameHintChange,
   onDescriptionHintChange,
   onUniverseConfigNameHintChange,
+  onPreviewStrategyNameChange,
+  onPreviewAsOfDateChange,
+  onPreviewSampleLimitChange,
   onGenerate
 }: RankingDraftGeneratorPanelProps) {
   const canGenerate = plaintext.trim().length > 0 && !pending;
@@ -135,6 +159,44 @@ export function RankingDraftGeneratorPanel({
           </div>
         </div>
 
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-2">
+            <Label htmlFor="ranking-draft-preview-strategy">Preview strategy</Label>
+            <Input
+              id="ranking-draft-preview-strategy"
+              list="ranking-draft-preview-strategy-options"
+              value={previewStrategyName}
+              onChange={(event) => onPreviewStrategyNameChange(event.target.value)}
+              placeholder="Optional strategy for preview rows"
+            />
+            <datalist id="ranking-draft-preview-strategy-options">
+              {strategies.map((strategy) => (
+                <option key={strategy.name} value={strategy.name} />
+              ))}
+            </datalist>
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="ranking-draft-preview-date">Preview as of date</Label>
+            <Input
+              id="ranking-draft-preview-date"
+              type="date"
+              value={previewAsOfDate}
+              onChange={(event) => onPreviewAsOfDateChange(event.target.value)}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="ranking-draft-preview-limit">Preview sample limit</Label>
+            <Input
+              id="ranking-draft-preview-limit"
+              type="number"
+              min={1}
+              step="1"
+              value={previewSampleLimit}
+              onChange={(event) => onPreviewSampleLimitChange(event.target.value)}
+            />
+          </div>
+        </div>
+
         <div className="flex justify-end">
           <Button type="button" onClick={onGenerate} disabled={!canGenerate}>
             <Sparkles className="h-4 w-4" />
@@ -169,12 +231,23 @@ export function RankingDraftGeneratorPanel({
                 <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                   Fields Used
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="space-y-2">
                   {result.fieldsUsed.length > 0 ? (
                     result.fieldsUsed.map((field) => (
-                      <Badge key={`${field.table}.${field.column}`} variant="secondary">
-                        {field.table}.{field.column}
-                      </Badge>
+                      <div
+                        key={`${field.table}.${field.column}`}
+                        className="rounded-2xl border border-mcm-walnut/15 bg-card/80 px-3 py-3"
+                      >
+                        <div className="text-sm font-semibold text-foreground">
+                          {field.label || `${field.table}.${field.column}`}
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {field.table}.{field.column}
+                        </div>
+                        <div className="mt-2">
+                          <Badge variant="secondary">{field.valueKind}</Badge>
+                        </div>
+                      </div>
                     ))
                   ) : (
                     <p className="text-xs text-muted-foreground">No catalog fields returned.</p>
@@ -190,13 +263,36 @@ export function RankingDraftGeneratorPanel({
             </div>
 
             {result.preview ? (
-              <Alert>
-                <AlertTitle>Preview returned</AlertTitle>
-                <AlertDescription>
-                  {result.preview.rowCount} rows for {result.preview.strategyName} on{' '}
-                  {result.preview.asOfDate}.
-                </AlertDescription>
-              </Alert>
+              <div className="space-y-3 rounded-2xl border border-border/60 bg-background/45 p-4">
+                <Alert>
+                  <AlertTitle>Preview returned</AlertTitle>
+                  <AlertDescription>
+                    {result.preview.rowCount} rows for {result.preview.strategyName} on{' '}
+                    {result.preview.asOfDate}.
+                  </AlertDescription>
+                </Alert>
+
+                <ScrollArea className="max-h-56 pr-3">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Rank</TableHead>
+                        <TableHead>Symbol</TableHead>
+                        <TableHead>Score</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {result.preview.rows.map((row) => (
+                        <TableRow key={`${row.symbol}-${row.rank}`}>
+                          <TableCell>{row.rank}</TableCell>
+                          <TableCell className="font-semibold">{row.symbol}</TableCell>
+                          <TableCell>{row.score.toFixed(4)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </ScrollArea>
+              </div>
             ) : null}
           </div>
         ) : null}

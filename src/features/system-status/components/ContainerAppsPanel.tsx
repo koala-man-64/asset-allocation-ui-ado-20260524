@@ -553,7 +553,7 @@ export function ContainerAppsPanel() {
                                     <ScrollText className="h-3.5 w-3.5" />
                                     Recent Console Logs
                                   </span>
-                                  <span className="text-[11px] font-normal text-muted-foreground/80">
+                                  <span className="text-[11px] font-normal text-dim">
                                     Live tail while open
                                   </span>
                                 </div>
@@ -591,7 +591,7 @@ export function ContainerAppsPanel() {
                                           .map((line, index) => (
                                             <div
                                               key={`${name}-log-${index}`}
-                                              className={`whitespace-pre-wrap break-words text-foreground/90 px-2 py-1 max-w-full ${
+                                              className={`whitespace-pre-wrap break-words text-foreground px-2 py-1 max-w-full ${
                                                 index % 2 === 0 ? 'bg-muted/30' : 'bg-transparent'
                                               }`}
                                             >

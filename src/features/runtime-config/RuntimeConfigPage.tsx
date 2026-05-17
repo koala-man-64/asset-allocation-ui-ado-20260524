@@ -260,7 +260,7 @@ export function RuntimeConfigPage() {
                     <TableCell className="text-xs text-muted-foreground">
                       {row.item?.description || row.description || ''}
                       {row.example && (
-                        <div className="mt-1 font-mono text-[10px] text-muted-foreground/70">
+                        <div className="mt-1 font-mono text-[10px] text-dim">
                           e.g. {row.example}
                         </div>
                       )}

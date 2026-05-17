@@ -1,13 +1,6 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import {
-  Activity,
-  AlertCircle,
-  Loader2,
-  Search,
-  Table as TableIcon,
-  TrendingUp
-} from 'lucide-react';
+import { Activity, AlertCircle, Loader2, Search, Table as TableIcon, TrendingUp } from 'lucide-react';
 
 import { PageHero } from '@/app/components/common/PageHero';
 import { PageLoader } from '@/app/components/common/PageLoader';
@@ -24,15 +17,10 @@ import {
   TableRow
 } from '@/app/components/ui/table';
 import { buildStockDetailPath } from '@/features/stocks/stockRoutes';
+import { StockChartWorkspace } from '@/features/stocks/StockChartWorkspace';
 import { DataService } from '@/services/DataService';
 import type { FinanceData, MarketData } from '@/types/data';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
-
-const CandlestickChart = lazy(() =>
-  import('@/app/components/CandlestickChart').then((module) => ({
-    default: module.CandlestickChart
-  }))
-);
 
 function formatPrice(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
@@ -288,13 +276,7 @@ export function StockDetailPage() {
 
             <div className="grid gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
               <div className="min-w-0">
-                <Suspense
-                  fallback={
-                    <PageLoader text="Loading chart..." variant="panel" className="h-[28rem]" />
-                  }
-                >
-                  <CandlestickChart data={stats} height={420} />
-                </Suspense>
+                <StockChartWorkspace ticker={paramTicker?.toUpperCase() ?? ''} stats={stats} />
               </div>
 
               <div className="space-y-4">
@@ -452,7 +434,7 @@ export function StockDetailPage() {
 
       {!loading && stats.length === 0 && financeRows.length === 0 && !error ? (
         <section className="mcm-panel flex h-64 flex-col items-center justify-center border-2 border-dashed border-border/50 bg-muted/20">
-          <TrendingUp className="mb-4 h-12 w-12 text-muted-foreground/60" />
+          <TrendingUp className="mb-4 h-12 w-12 text-dim" />
           <p className="font-medium text-muted-foreground">
             Enter a symbol to view live market data
           </p>

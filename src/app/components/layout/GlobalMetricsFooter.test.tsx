@@ -1,0 +1,197 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { TradeMetricFeedResponse } from '@asset-allocation/contracts';
+
+import { formatTradeMetricValue, GlobalMetricsFooter } from './GlobalMetricsFooter';
+import { tradeMetricsApi } from '@/services/tradeMetricsApi';
+
+vi.mock('@/services/tradeMetricsApi', () => ({
+  tradeMetricsApi: {
+    getGlobal: vi.fn()
+  },
+  tradeMetricsKeys: {
+    all: () => ['trade-metrics'] as const,
+    global: () => ['trade-metrics', 'global'] as const
+  }
+}));
+
+const mockedGetGlobal = vi.mocked(tradeMetricsApi.getGlobal);
+
+function feed(overrides: Partial<TradeMetricFeedResponse> = {}): TradeMetricFeedResponse {
+  return {
+    scope: 'global',
+    generatedAt: '2026-05-15T15:00:00Z',
+    coverage: {
+      accountCount: 2,
+      includedAccountCount: 2,
+      environments: ['paper', 'live'],
+      currencies: ['USD'],
+      mixedEnvironment: true,
+      mixedCurrency: false
+    },
+    metrics: [
+      {
+        metricId: 'open_positions',
+        label: 'Open Positions',
+        value: 2,
+        valueType: 'count',
+        status: 'available',
+        asOf: '2026-05-15T15:00:00Z',
+        segments: [],
+        warnings: []
+      },
+      {
+        metricId: 'buying_power',
+        label: 'Buying Power',
+        value: 350_000,
+        valueType: 'currency',
+        currency: 'USD',
+        status: 'available',
+        asOf: '2026-05-15T15:00:00Z',
+        segments: [
+          {
+            segmentId: 'paper',
+            environment: 'paper',
+            accountCount: 1,
+            value: 200_000,
+            status: 'available',
+            currency: 'USD'
+          },
+          {
+            segmentId: 'live',
+            environment: 'live',
+            accountCount: 1,
+            value: 150_000,
+            status: 'available',
+            currency: 'USD'
+          }
+        ],
+        warnings: []
+      },
+      {
+        metricId: 'total_pnl',
+        label: 'Total P/L',
+        value: 4_260,
+        valueType: 'currency',
+        currency: 'USD',
+        status: 'available',
+        asOf: '2026-05-15T15:00:00Z',
+        segments: [],
+        warnings: []
+      }
+    ],
+    warnings: ['Global metrics cover multiple execution environments.'],
+    ...overrides
+  };
+}
+
+function renderFooter(enabled: boolean) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+        gcTime: 0
+      }
+    }
+  });
+
+  function Wrapper({ children }: { children: ReactNode }) {
+    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  }
+
+  return render(<GlobalMetricsFooter enabled={enabled} />, { wrapper: Wrapper });
+}
+
+describe('GlobalMetricsFooter', () => {
+  afterEach(() => {
+    mockedGetGlobal.mockReset();
+  });
+
+  it('does not fetch before the protected session is accepted', () => {
+    renderFooter(false);
+
+    expect(screen.getByText('Global metrics pending session')).toBeInTheDocument();
+    expect(mockedGetGlobal).not.toHaveBeenCalled();
+  });
+
+  it('renders available feed metrics in backend order', async () => {
+    mockedGetGlobal.mockResolvedValue(feed());
+
+    renderFooter(true);
+
+    expect(await screen.findByText('Open Positions 2')).toBeInTheDocument();
+    expect(screen.getByText('Buying Power $350,000')).toBeInTheDocument();
+    expect(screen.getByText('Total P/L $4,260')).toBeInTheDocument();
+    expect(screen.getByText('Mixed environment')).toBeInTheDocument();
+  });
+
+  it('renders partial and mixed-currency states truthfully', async () => {
+    mockedGetGlobal.mockResolvedValue(
+      feed({
+        coverage: {
+          accountCount: 2,
+          includedAccountCount: 2,
+          environments: ['paper', 'live'],
+          currencies: ['EUR', 'USD'],
+          mixedEnvironment: true,
+          mixedCurrency: true
+        },
+        metrics: [
+          {
+            metricId: 'buying_power',
+            label: 'Buying Power',
+            value: null,
+            valueType: 'currency',
+            currency: null,
+            status: 'partial',
+            asOf: '2026-05-15T15:00:00Z',
+            segments: [
+              {
+                segmentId: 'paper',
+                environment: 'paper',
+                accountCount: 1,
+                value: 200_000,
+                status: 'available',
+                currency: 'USD'
+              }
+            ],
+            warnings: ['Buying Power spans multiple account currencies.']
+          }
+        ],
+        warnings: ['Global currency totals are unavailable.']
+      })
+    );
+
+    renderFooter(true);
+
+    expect(await screen.findByText('Buying Power Partial')).toBeInTheDocument();
+    expect(screen.getByText('Mixed currency')).toBeInTheDocument();
+  });
+
+  it('shows endpoint errors without stale synthetic metric values', async () => {
+    mockedGetGlobal.mockRejectedValue(new Error('503 Service Unavailable'));
+
+    renderFooter(true);
+
+    expect(await screen.findByText('Global metrics feed unavailable')).toBeInTheDocument();
+    expect(screen.queryByText(/Buying Power/)).not.toBeInTheDocument();
+  });
+
+  it('formats unavailable metric values without coercing null to zero', () => {
+    expect(
+      formatTradeMetricValue({
+        metricId: 'day_pnl',
+        label: 'Daily P/L',
+        value: null,
+        valueType: 'currency',
+        currency: 'USD',
+        status: 'unavailable',
+        asOf: null,
+        segments: [],
+        warnings: []
+      })
+    ).toBe('Unavailable');
+  });
+});

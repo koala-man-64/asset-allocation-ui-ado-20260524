@@ -1,13 +1,21 @@
 import { ArrowDown, ArrowUp, Copy, Layers3, Trash2 } from 'lucide-react';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle
+} from '@/app/components/ui/card';
 import { cn } from '@/app/components/ui/utils';
 import type { RankingGroup } from '@/types/strategy';
 
 interface RankingGroupOverviewProps {
   groups: RankingGroup[];
   activeGroupIndex: number;
+  readOnly?: boolean;
   onSelectGroup: (index: number) => void;
   onAddGroup: () => void;
   onDuplicateGroup: (index: number) => void;
@@ -18,6 +26,7 @@ interface RankingGroupOverviewProps {
 export function RankingGroupOverview({
   groups,
   activeGroupIndex,
+  readOnly = false,
   onSelectGroup,
   onAddGroup,
   onDuplicateGroup,
@@ -33,11 +42,12 @@ export function RankingGroupOverview({
           </div>
           <CardTitle className="text-xl">Scoring stack</CardTitle>
           <CardDescription>
-            Use group cards as the table of contents. Pick one to edit in depth, then duplicate or reorder without reopening nested forms.
+            Use group cards as the table of contents. Pick one to edit in depth, then duplicate or
+            reorder without reopening nested forms.
           </CardDescription>
         </div>
         <CardAction>
-          <Button type="button" variant="secondary" onClick={onAddGroup}>
+          <Button type="button" variant="secondary" onClick={onAddGroup} disabled={readOnly}>
             <Layers3 className="h-4 w-4" />
             Add Group
           </Button>
@@ -49,7 +59,7 @@ export function RankingGroupOverview({
             No groups yet. Add one to start defining a weighted ranking stack.
           </div>
         ) : (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-3">
             {groups.map((group, index) => {
               const isActive = index === activeGroupIndex;
 
@@ -66,6 +76,7 @@ export function RankingGroupOverview({
                       type="button"
                       className="flex flex-1 flex-col items-start gap-2 text-left"
                       onClick={() => onSelectGroup(index)}
+                      aria-current={isActive ? 'step' : undefined}
                     >
                       <div className="flex items-center gap-2">
                         <span className="font-display text-lg text-foreground">
@@ -74,8 +85,9 @@ export function RankingGroupOverview({
                         {isActive ? <Badge variant="secondary">Active</Badge> : null}
                       </div>
                       <p className="text-sm text-muted-foreground">
-                        Weight {group.weight} · {group.factors.length} factor{group.factors.length === 1 ? '' : 's'} ·{' '}
-                        {group.transforms.length} transform{group.transforms.length === 1 ? '' : 's'}
+                        Weight {group.weight} · {group.factors.length} factor
+                        {group.factors.length === 1 ? '' : 's'} · {group.transforms.length}{' '}
+                        transform{group.transforms.length === 1 ? '' : 's'}
                       </p>
                     </button>
                     <Badge variant="outline">#{index + 1}</Badge>
@@ -88,7 +100,7 @@ export function RankingGroupOverview({
                       size="icon"
                       aria-label={`Move group ${group.name || index + 1} up`}
                       onClick={() => onMoveGroup(index, 'up')}
-                      disabled={index === 0}
+                      disabled={readOnly || index === 0}
                     >
                       <ArrowUp className="h-4 w-4" />
                     </Button>
@@ -98,15 +110,27 @@ export function RankingGroupOverview({
                       size="icon"
                       aria-label={`Move group ${group.name || index + 1} down`}
                       onClick={() => onMoveGroup(index, 'down')}
-                      disabled={index === groups.length - 1}
+                      disabled={readOnly || index === groups.length - 1}
                     >
                       <ArrowDown className="h-4 w-4" />
                     </Button>
-                    <Button type="button" variant="outline" size="sm" onClick={() => onDuplicateGroup(index)}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onDuplicateGroup(index)}
+                      disabled={readOnly}
+                    >
                       <Copy className="h-4 w-4" />
                       Duplicate
                     </Button>
-                    <Button type="button" variant="outline" size="sm" onClick={() => onRemoveGroup(index)}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onRemoveGroup(index)}
+                      disabled={readOnly}
+                    >
                       <Trash2 className="h-4 w-4" />
                       Remove
                     </Button>

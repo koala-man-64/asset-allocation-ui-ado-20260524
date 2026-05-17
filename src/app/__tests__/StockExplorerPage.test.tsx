@@ -186,7 +186,9 @@ describe('StockExplorerPage', () => {
 
     expect((await screen.findAllByText('Apple Inc.')).length).toBeGreaterThan(0);
     expect(screen.getByText('Microsoft Corp.')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: /quality_momentum/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('combobox', { name: /ranking schema selector/i })
+    ).toHaveTextContent('quality_momentum v2');
     await waitFor(() => {
       expect(vi.mocked(DataService.getStockScreener).mock.calls.at(-1)?.[0]).toMatchObject({
         q: undefined,
@@ -252,7 +254,8 @@ describe('StockExplorerPage', () => {
     await screen.findAllByText('Apple Inc.');
     vi.mocked(DataService.getStockScreener).mockClear();
 
-    await user.click(screen.getByRole('button', { name: /defensive_value/i }));
+    await user.click(screen.getByRole('combobox', { name: /ranking schema selector/i }));
+    await user.click(await screen.findByRole('option', { name: /defensive_value v4/i }));
 
     await waitFor(() => {
       expect(vi.mocked(DataService.getStockScreener).mock.calls.at(-1)?.[0]).toMatchObject({
@@ -297,6 +300,90 @@ describe('StockExplorerPage', () => {
       },
       { timeout: 2000 }
     );
+  });
+
+  it('applies quick desk filters as server-side screener params', async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(<StockExplorerPage />);
+    await screen.findAllByText('Apple Inc.');
+    vi.mocked(DataService.getStockScreener).mockClear();
+
+    await user.type(screen.getByLabelText('Sector filter'), 'Technology');
+    await user.click(screen.getByRole('combobox', { name: /coverage filter/i }));
+    await user.click(await screen.findByRole('option', { name: 'Missing Gold' }));
+    await user.click(screen.getByLabelText('Optionable filter'));
+    await user.click(screen.getByRole('combobox', { name: /above sma50 filter/i }));
+    await user.click(await screen.findByRole('option', { name: 'Above 50D' }));
+    await user.type(screen.getByLabelText('5D Return minimum'), '0.05');
+
+    await waitFor(() => {
+      expect(vi.mocked(DataService.getStockScreener).mock.calls.at(-1)?.[0]).toMatchObject({
+        sectors: 'Technology',
+        has_gold: false,
+        is_optionable: true,
+        above_sma_50: true,
+        min_return_5d: 0.05
+      });
+    });
+
+    expect(screen.getAllByText(/6 active/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Missing Gold').length).toBeGreaterThan(0);
+    expect(screen.getByText('>= 5.0%')).toBeInTheDocument();
+  });
+
+  it('applies advanced desk filters and reset returns to the default ranked blotter state', async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(<StockExplorerPage />);
+    await screen.findAllByText('Apple Inc.');
+    vi.mocked(DataService.getStockScreener).mockClear();
+
+    await user.type(screen.getByLabelText('Sector filter'), 'Technology');
+    await user.clear(screen.getByLabelText('As-of date'));
+    await user.type(screen.getByLabelText('As-of date'), '2026-04-01');
+    await user.click(screen.getByRole('button', { name: /advanced/i }));
+    await user.type(screen.getByLabelText('ATR 14D minimum'), '1.25');
+    await user.type(screen.getByLabelText('ATR 14D maximum'), '5.5');
+    await user.type(screen.getByLabelText('Volume minimum'), '1000000');
+
+    await waitFor(() => {
+      expect(vi.mocked(DataService.getStockScreener).mock.calls.at(-1)?.[0]).toMatchObject({
+        asOf: '2026-04-01',
+        sectors: 'Technology',
+        min_atr_14d: 1.25,
+        max_atr_14d: 5.5,
+        min_volume: 1000000
+      });
+    });
+
+    expect(screen.getByText('2 advanced')).toBeInTheDocument();
+    expect(screen.getAllByText(/5 active/i).length).toBeGreaterThan(0);
+
+    vi.mocked(DataService.getStockScreener).mockClear();
+    await user.click(screen.getByRole('button', { name: /reset/i }));
+
+    await waitFor(() => {
+      const latestRequest = vi.mocked(DataService.getStockScreener).mock.calls.at(-1)?.[0];
+      expect(latestRequest).toMatchObject({
+        q: undefined,
+        asOf: undefined,
+        sort: 'ranking_score',
+        direction: 'desc',
+        ranking_schema_name: 'quality_momentum',
+        ranking_schema_version: 2
+      });
+      expect(latestRequest).not.toHaveProperty('sectors');
+      expect(latestRequest).not.toHaveProperty('min_atr_14d');
+      expect(latestRequest).not.toHaveProperty('max_atr_14d');
+      expect(latestRequest).not.toHaveProperty('min_volume');
+    });
+
+    expect(screen.getByPlaceholderText('Search symbol or name...')).toHaveValue('');
+    expect(screen.getByLabelText('Sector filter')).toHaveValue('');
+    expect(screen.getByLabelText('As-of date')).toHaveValue('');
+    expect(screen.queryByLabelText('ATR 14D minimum')).not.toBeInTheDocument();
+    expect(screen.getAllByText(/1 active/i).length).toBeGreaterThan(0);
   });
 
   it('fetches the next page when the user requests more rows', async () => {

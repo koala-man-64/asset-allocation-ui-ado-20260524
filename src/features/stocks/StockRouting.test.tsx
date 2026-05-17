@@ -148,6 +148,16 @@ describe('stock routing', () => {
     });
   });
 
+  it('renders a Finviz link for the selected symbol', async () => {
+    renderStockExplorer();
+
+    const finvizLink = await screen.findByRole('link', { name: 'Open SPY in Finviz' });
+
+    expect(finvizLink).toHaveAttribute('href', 'https://finviz.com/quote?t=SPY&p=d');
+    expect(finvizLink).toHaveAttribute('target', '_blank');
+    expect(finvizLink).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
   it('keeps stock detail searches on the canonical stock detail route', async () => {
     renderStockDetail();
 

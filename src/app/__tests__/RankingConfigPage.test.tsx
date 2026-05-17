@@ -10,6 +10,7 @@ vi.mock('@/services/rankingApi', () => ({
   rankingApi: {
     listRankingSchemas: vi.fn(),
     getRankingSchemaDetail: vi.fn(),
+    getRankingSchemaRevision: vi.fn(),
     getRankingCatalog: vi.fn(),
     generateDraft: vi.fn(),
     saveRankingSchema: vi.fn(),
@@ -136,6 +137,36 @@ describe('RankingConfigPage', () => {
       };
     });
 
+    (rankingApi.getRankingSchemaRevision as Mock).mockImplementation(
+      async (name: string, version: number) => ({
+        name,
+        description: version === 1 ? 'Composite ranking v1' : 'Composite ranking',
+        version,
+        config: {
+          universeConfigName: 'large-cap-quality',
+          groups: [
+            {
+              name: 'quality',
+              weight: 1,
+              transforms: [],
+              factors: [
+                {
+                  name: version === 1 ? 'legacy-return' : 'f1',
+                  table: 'market_data',
+                  column: 'return_20d',
+                  weight: 1,
+                  direction: 'desc',
+                  missingValuePolicy: 'exclude',
+                  transforms: []
+                }
+              ]
+            }
+          ],
+          overallTransforms: []
+        }
+      })
+    );
+
     (rankingApi.getRankingCatalog as Mock).mockResolvedValue({
       source: 'postgres_gold',
       tables: [
@@ -207,13 +238,34 @@ describe('RankingConfigPage', () => {
         }
       ],
       unmappedSignals: ['quality'],
-      preview: null
+      preview: {
+        strategyName: 'mom-spy-res',
+        asOfDate: '2026-03-08',
+        rowCount: 2,
+        rows: [
+          { symbol: 'AAPL', rank: 1, score: 0.91 },
+          { symbol: 'MSFT', rank: 2, score: 0.87 }
+        ],
+        warnings: []
+      }
     });
 
     (rankingApi.saveRankingSchema as Mock).mockResolvedValue({
       status: 'success',
       message: 'saved',
       version: 3
+    });
+
+    (rankingApi.materializeRankings as Mock).mockResolvedValue({
+      runId: 'run-123',
+      strategyName: 'mom-spy-res',
+      rankingSchemaName: 'quality-momentum',
+      rankingSchemaVersion: 2,
+      outputTableName: 'rankings_quality_momentum',
+      startDate: '2026-03-01',
+      endDate: '2026-03-08',
+      rowCount: 10,
+      dateCount: 2
     });
 
     (strategyApi.listStrategies as Mock).mockResolvedValue([
@@ -286,6 +338,12 @@ describe('RankingConfigPage', () => {
     fireEvent.change(screen.getByLabelText('Name hint'), {
       target: { value: 'generated-quality-momentum' }
     });
+    fireEvent.change(screen.getByLabelText('Preview as of date'), {
+      target: { value: '2026-03-08' }
+    });
+    fireEvent.change(screen.getByLabelText('Preview sample limit'), {
+      target: { value: '15' }
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /Generate Draft/i }));
 
@@ -295,7 +353,10 @@ describe('RankingConfigPage', () => {
           plaintext: 'Rank large caps by quality and 20 day momentum.',
           nameHint: 'generated-quality-momentum',
           universeConfigNameHint: 'large-cap-quality',
-          intendedUse: 'research'
+          intendedUse: 'research',
+          previewStrategyName: 'mom-spy-res',
+          previewAsOfDate: '2026-03-08',
+          previewSampleLimit: 15
         })
       );
     });
@@ -306,9 +367,10 @@ describe('RankingConfigPage', () => {
     expect(screen.getByDisplayValue('Generated quality momentum')).toBeInTheDocument();
     expect(screen.getByText('Mapped momentum to return_20d.')).toBeInTheDocument();
     expect(screen.getByText('Quality signal was not mapped.')).toBeInTheDocument();
-    expect(screen.getAllByText('market_data.return_20d').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('20 day return').length).toBeGreaterThan(0);
     expect(screen.getByText('quality')).toBeInTheDocument();
-    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect((await screen.findAllByText('Unsaved draft')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('AAPL').length).toBeGreaterThan(0);
     expect(rankingApi.saveRankingSchema).not.toHaveBeenCalled();
     expect(rankingApi.materializeRankings).not.toHaveBeenCalled();
   });
@@ -412,6 +474,143 @@ describe('RankingConfigPage', () => {
     await waitFor(() => {
       expect(screen.getByText('1 groups / 1 factors')).toBeInTheDocument();
     });
+  });
+
+  it('loads a saved revision read-only and branches it into an editable draft', async () => {
+    renderPage();
+
+    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Revision to inspect'), {
+      target: { value: '1' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Load Revision/i }));
+
+    await waitFor(() => {
+      expect(rankingApi.getRankingSchemaRevision).toHaveBeenCalledWith(
+        'quality-momentum',
+        1
+      );
+    });
+
+    expect(await screen.findByDisplayValue('Composite ranking v1')).toBeInTheDocument();
+    expect(screen.getByText('Revision view')).toBeInTheDocument();
+    expect(screen.getByText(/historical revision loaded read-only/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Branch Revision Into Draft/i }));
+
+    expect((await screen.findAllByText('Unsaved draft')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/historical revision loaded read-only/i)).not.toBeInTheDocument();
+  });
+
+  it('blocks save and preview until ranking validation issues are cleared', async () => {
+    renderPage();
+
+    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('button', { name: /New Draft/i })[0]);
+    await waitFor(() => {
+      expect(screen.getByText('Unset')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText('Group Weight'), {
+      target: { value: '0' }
+    });
+
+    const activeGroupCard = screen.getByText('Factor Roster').closest('[data-slot="card"]');
+    expect(activeGroupCard).not.toBeNull();
+    const activeFactorTile = within(activeGroupCard as HTMLElement)
+      .getAllByText('Composite-factor-1')[0]
+      .closest('.rounded-3xl');
+    expect(activeFactorTile).not.toBeNull();
+    fireEvent.click(
+      within(activeFactorTile as HTMLElement).getByRole('button', { name: /^Remove$/i })
+    );
+
+    const groupOverviewCard = screen.getByText('Scoring stack').closest('[data-slot="card"]');
+    expect(groupOverviewCard).not.toBeNull();
+    fireEvent.click(
+      within(groupOverviewCard as HTMLElement).getByRole('button', { name: /^Duplicate$/i })
+    );
+    fireEvent.change(screen.getByLabelText('Group Name'), {
+      target: { value: 'Composite' }
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Attach a ranking universe config before saving or previewing.')
+      ).toBeInTheDocument();
+      expect(screen.getByText(/Every group must include at least one factor/i)).toBeInTheDocument();
+      expect(screen.getByText(/Group weights must be positive/i)).toBeInTheDocument();
+      expect(
+        screen.getByText('Group names must be unique. Duplicate groups: Composite.')
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Save Ranking Schema/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /Preview Current Draft/i })).toBeDisabled();
+    });
+  });
+
+  it('validates duplicate factor names inside a group', async () => {
+    renderPage();
+
+    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
+
+    const activeGroupCard = screen.getByText('Factor Roster').closest('[data-slot="card"]');
+    expect(activeGroupCard).not.toBeNull();
+    fireEvent.click(
+      within(activeGroupCard as HTMLElement).getByRole('button', { name: /^Duplicate$/i })
+    );
+
+    fireEvent.change(screen.getByLabelText('Factor Name'), {
+      target: { value: 'f1' }
+    });
+
+    expect(
+      screen.getByText(/Factor names must be unique within quality\. Duplicates: f1/i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save Ranking Schema/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Preview Current Draft/i })).toBeDisabled();
+  });
+
+  it('materializes with a bounded date window and shows run metadata', async () => {
+    (strategyApi.getStrategyDetail as Mock).mockResolvedValueOnce({
+      name: 'mom-spy-res',
+      type: 'configured',
+      description: 'desc',
+      updated_at: '2026-03-08',
+      config: {
+        rankingSchemaName: 'quality-momentum'
+      }
+    });
+
+    renderPage();
+
+    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Materialize start date'), {
+      target: { value: '2026-03-01' }
+    });
+    fireEvent.change(screen.getByLabelText('Materialize end date'), {
+      target: { value: '2026-03-08' }
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Materialize Attached Schema/i })).toBeEnabled();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Materialize Attached Schema/i }));
+
+    await waitFor(() => {
+      expect(rankingApi.materializeRankings).toHaveBeenCalledWith({
+        strategyName: 'mom-spy-res',
+        startDate: '2026-03-01',
+        endDate: '2026-03-08'
+      });
+    });
+
+    expect(await screen.findByText('quality-momentum v2')).toBeInTheDocument();
+    expect(screen.getByText(/Run run-123 wrote 10 rows across 2 dates/i)).toBeInTheDocument();
+    expect(screen.getByText('2026-03-01 to 2026-03-08')).toBeInTheDocument();
   });
 
   it('blocks materialize when the selected strategy is attached to a different schema', async () => {

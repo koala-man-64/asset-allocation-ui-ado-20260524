@@ -6,6 +6,7 @@ import type {
   IntrabarConflictPolicy,
   RankingSchemaConfig,
   RebalancePolicy,
+  RegimeActivationPolicy,
   RegimePolicy,
   ReusableConfigIntendedUse,
   StrategyConfig,
@@ -34,6 +35,10 @@ export type {
   RankingSchemaPreset,
   RankingTransform,
   RankingTransformType,
+  RegimeActivationDecision,
+  RegimeActivationPolicy,
+  RegimeActivationReasonCode,
+  RegimeActivationState,
   RebalancePolicy,
   RebalancePolicyPreset,
   RegimeCode,
@@ -266,7 +271,8 @@ export interface ReusableConfigMetadata {
 export interface RegimePolicyConfig {
   modelName: string;
   modelVersion?: number | null;
-  mode: 'observe_only';
+  mode: 'observe_only' | 'activation_gate';
+  activation?: RegimeActivationPolicy | null;
 }
 
 export interface RegimePolicyConfigSummary extends ReusableConfigMetadata {
@@ -277,7 +283,7 @@ export interface RegimePolicyConfigSummary extends ReusableConfigMetadata {
   usageCount?: number;
   modelName?: string;
   modelVersion?: number | null;
-  mode?: 'observe_only';
+  mode?: 'observe_only' | 'activation_gate';
   updatedAt?: string | null;
 }
 
@@ -530,12 +536,27 @@ export interface UniverseCatalogResponse {
   fields: UniverseFieldDefinition[];
 }
 
+export interface UniversePreviewRow {
+  symbol: string;
+  name?: string | null;
+  sector?: string | null;
+  industry?: string | null;
+  country?: string | null;
+  close?: number | null;
+  volume?: number | null;
+}
+
 export interface UniversePreviewResponse {
   source: UniverseSource;
   symbolCount: number;
   sampleSymbols: string[];
   fieldsUsed: UniverseFieldId[];
   warnings: string[];
+  rows: UniversePreviewRow[];
+  rowCount: number;
+  previewLimit: number;
+  truncated: boolean;
+  asOf?: string | null;
 }
 
 export interface UniverseConfigPresetIdentity {
@@ -606,6 +627,7 @@ export interface RankingSchemaDetail extends RankingSchemaSummary {
 
 export interface RankingCatalogColumn {
   name: string;
+  label?: string | null;
   dataType: string;
   valueKind: RankingCatalogValueKind;
 }
@@ -624,6 +646,8 @@ export interface RankingCatalogResponse {
 export interface RankingFieldReference {
   table: string;
   column: string;
+  label?: string | null;
+  valueKind: RankingCatalogValueKind;
 }
 
 export interface RankingSchemaDraftGenerationRequest {
@@ -632,6 +656,9 @@ export interface RankingSchemaDraftGenerationRequest {
   descriptionHint?: string | null;
   universeConfigNameHint?: string | null;
   intendedUse?: ReusableConfigIntendedUse | null;
+  previewStrategyName?: string | null;
+  previewAsOfDate?: string | null;
+  previewSampleLimit?: number;
 }
 
 export interface RankingSchemaDraftGenerationResponse {
@@ -662,8 +689,13 @@ export interface RankingPreviewResponse {
 }
 
 export interface RankingMaterializationSummary {
+  runId: string;
   strategyName: string;
+  rankingSchemaName: string;
+  rankingSchemaVersion: number;
   outputTableName: string;
+  startDate?: string | null;
+  endDate?: string | null;
   rowCount: number;
   dateCount: number;
   warnings?: string[];

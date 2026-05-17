@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { AuthProvider } from '@/contexts/AuthContext';
@@ -8,6 +8,7 @@ import { useUIStore } from '@/stores/useUIStore';
 
 import { ErrorBoundary } from '@/app/components/common/ErrorBoundary';
 import { LeftNavigation } from '@/app/components/layout/LeftNavigation';
+import { GlobalMetricsFooter } from '@/app/components/layout/GlobalMetricsFooter';
 import { RouteTransitionIndicator } from '@/app/components/layout/RouteTransitionIndicator';
 import { useNavigationClock } from '@/app/components/layout/useNavigationClock';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/app/components/ui/sidebar';
@@ -71,7 +72,7 @@ function resetRouteViewport(): void {
   }
 }
 
-function AppShell({ children }: { children: ReactNode }) {
+function AppShell({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
   const centralClock = useNavigationClock();
 
   return (
@@ -117,17 +118,7 @@ function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="hidden min-h-8 items-center justify-between border-t border-border bg-[#050812] px-3 text-xs text-muted-foreground md:flex">
-            <div className="flex items-center gap-2 font-mono uppercase">
-              <span className="status-chip" data-tone="warning">
-                Global positions feed unavailable
-              </span>
-              <span className="status-chip" data-tone="warning">
-                Global buying power feed unavailable
-              </span>
-              <span className="status-chip" data-tone="warning">
-                Global P/L feed unavailable
-              </span>
-            </div>
+            <div className="flex items-center gap-2 font-mono uppercase">{footer}</div>
             <div className="flex items-center gap-3 font-mono">
               <span>{centralClock.tz}</span>
               <span>{centralClock.time}</span>
@@ -141,7 +132,11 @@ function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
-function ProtectedRouteViewport() {
+function ProtectedRouteViewport({
+  onSessionAllowedChange
+}: {
+  onSessionAllowedChange?: (allowed: boolean) => void;
+}) {
   const location = useLocation();
   const routeKey = normalizeRoutePathname(location.pathname);
 
@@ -151,10 +146,20 @@ function ProtectedRouteViewport() {
 
   return (
     <ErrorBoundary key={routeKey}>
-      <RequireSession>
+      <RequireSession onAllowedChange={onSessionAllowedChange}>
         <AppRoutes />
       </RequireSession>
     </ErrorBoundary>
+  );
+}
+
+function ProtectedAppShell() {
+  const [globalMetricsEnabled, setGlobalMetricsEnabled] = useState(false);
+
+  return (
+    <AppShell footer={<GlobalMetricsFooter enabled={globalMetricsEnabled} />}>
+      <ProtectedRouteViewport onSessionAllowedChange={setGlobalMetricsEnabled} />
+    </AppShell>
   );
 }
 
@@ -177,14 +182,7 @@ export default function App() {
           <Route path="/login" element={<AuthPage mode="login" />} />
           <Route path="/auth/callback" element={<AuthPage mode="callback" />} />
           <Route path="/auth/logout-complete" element={<AuthPage mode="logout-complete" />} />
-          <Route
-            path="*"
-            element={
-              <AppShell>
-                <ProtectedRouteViewport />
-              </AppShell>
-            }
-          />
+          <Route path="*" element={<ProtectedAppShell />} />
         </Routes>
       </QueryProvider>
     </AuthProvider>

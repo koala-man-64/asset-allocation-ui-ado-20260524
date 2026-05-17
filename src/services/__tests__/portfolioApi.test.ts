@@ -285,6 +285,146 @@ describe('portfolioApi', () => {
     expect(result.config.sleeves[0]?.strategyVersion).toBe(7);
   });
 
+  it('preserves regime activation status on monitor sleeves', async () => {
+    mockWarmup();
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({
+          accounts: [
+            {
+              accountId: 'acct-core',
+              name: 'macro-core',
+              description: 'Desk note',
+              status: 'active',
+              mode: 'internal_model_managed',
+              accountingDepth: 'position_level',
+              cadenceMode: 'strategy_native',
+              baseCurrency: 'USD',
+              benchmarkSymbol: 'SPY',
+              inceptionDate: '2026-01-02',
+              mandate: 'Compound capital',
+              activePortfolioName: 'macro-core',
+              activePortfolioVersion: 4
+            }
+          ]
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          account: {
+            accountId: 'acct-core',
+            name: 'macro-core',
+            description: 'Desk note',
+            status: 'active',
+            mode: 'internal_model_managed',
+            accountingDepth: 'position_level',
+            cadenceMode: 'strategy_native',
+            baseCurrency: 'USD',
+            benchmarkSymbol: 'SPY',
+            inceptionDate: '2026-01-02',
+            mandate: 'Compound capital',
+            activePortfolioName: 'macro-core',
+            activePortfolioVersion: 4
+          },
+          activeAssignment: {
+            assignmentId: 'asn-1',
+            accountId: 'acct-core',
+            accountVersion: 2,
+            portfolioName: 'macro-core',
+            portfolioVersion: 4,
+            effectiveFrom: '2026-01-02',
+            status: 'active'
+          },
+          recentLedgerEvents: []
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          portfolio: {
+            name: 'macro-core',
+            description: 'Desk note',
+            benchmarkSymbol: 'SPY',
+            status: 'active',
+            latestVersion: 4,
+            activeVersion: 4
+          },
+          activeRevision: {
+            portfolioName: 'macro-core',
+            version: 4,
+            allocations: [
+              {
+                sleeveId: 'macro-trend',
+                sleeveName: 'Macro Trend',
+                strategy: { strategyName: 'macro-trend', strategyVersion: 7 },
+                targetWeight: 0.55,
+                enabled: true
+              }
+            ]
+          }
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          accountId: 'acct-core',
+          accountName: 'macro-core',
+          asOf: '2026-04-29',
+          nav: 100000,
+          cash: 50000,
+          grossExposure: 0.5,
+          netExposure: 0.5,
+          sinceInceptionPnl: 0,
+          sinceInceptionReturn: 0,
+          currentDrawdown: 0,
+          openAlertCount: 0,
+          freshness: [],
+          slices: [
+            {
+              asOf: '2026-04-29',
+              sleeveId: 'macro-trend',
+              strategyName: 'macro-trend',
+              strategyVersion: 7,
+              targetWeight: 0,
+              actualWeight: 0.1,
+              marketValue: 10000,
+              grossExposure: 0.1,
+              netExposure: 0.1,
+              pnlContribution: 0,
+              returnContribution: 0,
+              drawdownContribution: 0,
+              regimeActivation: {
+                state: 'inactive',
+                reasonCode: 'blocked_regime',
+                inactiveAction: 'target_zero',
+                targetWeightMultiplier: 0,
+                activeRegimes: ['liquidity_stress'],
+                haltFlag: false
+              }
+            }
+          ]
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse({ points: [], totalPoints: 0, truncated: false }))
+      .mockResolvedValueOnce(jsonResponse({ positions: [], total: 0, limit: 50, offset: 0 }))
+      .mockResolvedValueOnce(jsonResponse({ alerts: [], total: 0, openCount: 0 }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          accountId: 'acct-core',
+          rebalanceCadence: 'weekly',
+          anchorText: 'Strategy native cadence',
+          inferred: true,
+          basis: 'cadence',
+          reason: 'Scheduled'
+        })
+      );
+
+    const { portfolioApi } = await importPortfolioApi();
+    const result = await portfolioApi.getMonitorSnapshot('acct-core');
+
+    expect(result.sleeves[0]?.regimeActivation?.state).toBe('inactive');
+    expect(result.sleeves[0]?.regimeActivation?.reasonCode).toBe('blocked_regime');
+    expect(result.sleeves[0]?.targetWeightPct).toBe(0);
+  });
+
   it('creates the portfolio, account, and assignment when saving', async () => {
     mockWarmup();
     fetchMock

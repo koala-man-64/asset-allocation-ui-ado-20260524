@@ -27,7 +27,13 @@ function RealtimeEnabledContent({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-export function RequireSession({ children }: { children: ReactNode }) {
+export function RequireSession({
+  children,
+  onAllowedChange
+}: {
+  children: ReactNode;
+  onAllowedChange?: (allowed: boolean) => void;
+}) {
   const auth = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -92,7 +98,16 @@ export function RequireSession({ children }: { children: ReactNode }) {
     };
   }, [auth.ready, navigate, retryToken, route]);
 
-  if (state === 'allowed' && verifiedRoute === route) {
+  const allowedForRoute = state === 'allowed' && verifiedRoute === route;
+
+  useEffect(() => {
+    onAllowedChange?.(allowedForRoute);
+    return () => {
+      onAllowedChange?.(false);
+    };
+  }, [allowedForRoute, onAllowedChange]);
+
+  if (allowedForRoute) {
     return <RealtimeEnabledContent>{children}</RealtimeEnabledContent>;
   }
 
@@ -103,8 +118,12 @@ export function RequireSession({ children }: { children: ReactNode }) {
   if (state === 'forbidden') {
     return (
       <section className="mx-auto max-w-3xl rounded-lg border border-destructive/30 bg-card p-6">
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-destructive">Access denied</p>
-        <h1 className="mt-3 font-display text-3xl text-foreground">Your account is not authorized</h1>
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-destructive">
+          Access denied
+        </p>
+        <h1 className="mt-3 font-display text-3xl text-foreground">
+          Your account is not authorized
+        </h1>
         <p className="mt-3 text-sm text-muted-foreground">
           The backend accepted your login but denied access to this protected route.
         </p>
@@ -119,7 +138,9 @@ export function RequireSession({ children }: { children: ReactNode }) {
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground">
           Session check failed
         </p>
-        <h1 className="mt-3 font-display text-3xl text-foreground">Could not verify your session</h1>
+        <h1 className="mt-3 font-display text-3xl text-foreground">
+          Could not verify your session
+        </h1>
         {errorMessage ? <p className="mt-3 text-sm text-muted-foreground">{errorMessage}</p> : null}
         <Button className="mt-5" onClick={() => setRetryToken((value) => value + 1)}>
           Retry
