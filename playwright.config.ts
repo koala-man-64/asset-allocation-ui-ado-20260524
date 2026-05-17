@@ -4,11 +4,19 @@ const requestedPreviewPort = Number(process.env.PLAYWRIGHT_PREVIEW_PORT);
 const previewPort = Number.isInteger(requestedPreviewPort) ? requestedPreviewPort : 4173;
 const requestedBaseUrl = process.env.PLAYWRIGHT_BASE_URL?.trim().replace(/\/+$/, '');
 const baseUrl = requestedBaseUrl || `http://127.0.0.1:${previewPort}`;
+const requestedWorkers = Number(process.env.PLAYWRIGHT_WORKERS);
+const ciWorkers =
+  Number.isInteger(requestedWorkers) && requestedWorkers > 0
+    ? requestedWorkers
+    : process.env.CI
+      ? 2
+      : undefined;
 
 export default defineConfig({
   testDir: './e2e',
   testIgnore: /visual-regression\.spec\.ts/,
   fullyParallel: false,
+  workers: ciWorkers,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {

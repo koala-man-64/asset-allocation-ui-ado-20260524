@@ -1,7 +1,14 @@
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle
+} from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
 import { cn } from '@/app/components/ui/utils';
@@ -63,13 +70,15 @@ export function RankingGroupWorkspace({
             </div>
             <CardTitle className="text-xl">Group workspace</CardTitle>
             <CardDescription>
-              Pick a group from the overview to edit its weighting, group transforms, and factor roster.
+              Pick a group from the overview to edit its weighting, group transforms, and factor
+              roster.
             </CardDescription>
           </div>
         </CardHeader>
         <CardContent className="pt-6">
           <div className="rounded-2xl border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-6 text-sm text-muted-foreground">
-            There is no active group yet. Add a group in the section above to continue building the schema.
+            There is no active group yet. Add a group in the section above to continue building the
+            schema.
           </div>
         </CardContent>
       </Card>
@@ -87,7 +96,8 @@ export function RankingGroupWorkspace({
           </div>
           <CardTitle className="text-xl">{group.name || `Group ${groupIndex + 1}`}</CardTitle>
           <CardDescription>
-            Edit one group at a time so factor details stay readable instead of cascading into a single long form.
+            Edit one group at a time so factor details stay readable instead of cascading into a
+            single long form.
           </CardDescription>
         </div>
         <CardAction className="flex items-center gap-2">
@@ -139,7 +149,8 @@ export function RankingGroupWorkspace({
                 Factor Roster
               </div>
               <p className="text-sm text-muted-foreground">
-                Keep the roster compact on the left and drive detailed edits from the inspector on the right.
+                Pick a factor from the roster, then review its source, direction, policy, and
+                transforms below.
               </p>
             </div>
             <Button type="button" variant="secondary" onClick={onAddFactor} disabled={readOnly}>
@@ -148,7 +159,7 @@ export function RankingGroupWorkspace({
             </Button>
           </div>
 
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)]">
+          <div className="space-y-5">
             <div className="space-y-3">
               {group.factors.length === 0 ? (
                 <div className="rounded-3xl border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-5 text-sm text-muted-foreground">
@@ -171,6 +182,7 @@ export function RankingGroupWorkspace({
                           type="button"
                           className="flex flex-1 flex-col items-start gap-2 text-left"
                           onClick={() => onSelectFactor(factorIndex)}
+                          aria-current={isActive ? 'step' : undefined}
                         >
                           <div className="flex items-center gap-2">
                             <span className="font-display text-lg text-foreground">

@@ -132,7 +132,10 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   const revisionQuery = useQuery({
     queryKey: rankingKeys.revision(selectedSchemaName, inspectedRevisionVersion),
     queryFn: () =>
-      rankingApi.getRankingSchemaRevision(String(selectedSchemaName), Number(inspectedRevisionVersion)),
+      rankingApi.getRankingSchemaRevision(
+        String(selectedSchemaName),
+        Number(inspectedRevisionVersion)
+      ),
     enabled: Boolean(selectedSchemaName && inspectedRevisionVersion !== null)
   });
 
@@ -172,7 +175,8 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     draft.version ||
     1;
   const isInspectingRevision = inspectedRevisionVersion !== null;
-  const isPersistedSelection = Boolean(selectedSchemaName) && !isCreatingNew && !isInspectingRevision;
+  const isPersistedSelection =
+    Boolean(selectedSchemaName) && !isCreatingNew && !isInspectingRevision;
 
   const applyDraftWorkspace = (
     nextDraft: RankingSchemaDetail,
@@ -320,7 +324,9 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: rankingKeys.all() }),
         queryClient.invalidateQueries({ queryKey: rankingKeys.detail(draft.name) }),
-        queryClient.invalidateQueries({ queryKey: rankingKeys.revision(draft.name, savedDraft.version) }),
+        queryClient.invalidateQueries({
+          queryKey: rankingKeys.revision(draft.name, savedDraft.version)
+        }),
         queryClient.invalidateQueries({ queryKey: strategyKeys.all() })
       ]);
 
@@ -464,8 +470,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   const strategyDetailError = formatSystemStatusText(selectedStrategyDetailQuery.error);
   const validation = validateRankingDraft(draft);
   const hasSchemaName = validation.hasSchemaName;
-  const everyGroupHasFactor =
-    validation.hasGroups && validation.groupsWithoutFactors.length === 0;
+  const everyGroupHasFactor = validation.hasGroups && validation.groupsWithoutFactors.length === 0;
   const hasPositiveWeights =
     validation.nonPositiveGroupWeights.length === 0 &&
     validation.nonPositiveFactorWeights.length === 0;
@@ -502,17 +507,13 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     },
     {
       label: 'Naming integrity',
-      detail:
-        hasUniqueNames
-          ? 'Group names and factor names within each group are unique.'
-          : validation.duplicateGroupNames.length > 0
-            ? `Duplicate groups: ${validation.duplicateGroupNames.join(', ')}.`
-            : validation.duplicateFactorNamesByGroup
-                .map(
-                  ({ groupName, factorNames }) =>
-                    `${groupName}: ${factorNames.join(', ')}`
-                )
-                .join(' | '),
+      detail: hasUniqueNames
+        ? 'Group names and factor names within each group are unique.'
+        : validation.duplicateGroupNames.length > 0
+          ? `Duplicate groups: ${validation.duplicateGroupNames.join(', ')}.`
+          : validation.duplicateFactorNamesByGroup
+              .map(({ groupName, factorNames }) => `${groupName}: ${factorNames.join(', ')}`)
+              .join(' | '),
       ready: hasUniqueNames
     },
     {
@@ -533,9 +534,9 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
           : 'Materialize will stay blocked until the selected strategy is attached to this saved schema.',
       ready: Boolean(
         attachedSchemaName &&
-          attachedSchemaName === draft.name &&
-          !hasUnsavedChanges &&
-          !isInspectingRevision
+        attachedSchemaName === draft.name &&
+        !hasUnsavedChanges &&
+        !isInspectingRevision
       )
     }
   ];
@@ -594,7 +595,11 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
       toast.error(`Choose a revision between 1 and ${latestSchemaVersion}.`);
       return;
     }
-    if (!(await confirmLeaveCurrentDraft('Discard the current workspace and inspect a saved revision?'))) {
+    if (
+      !(await confirmLeaveCurrentDraft(
+        'Discard the current workspace and inspect a saved revision?'
+      ))
+    ) {
       return;
     }
     if (nextVersion === latestSchemaVersion) {
@@ -611,7 +616,11 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   };
 
   const handleLoadLatestRevision = async () => {
-    if (!(await confirmLeaveCurrentDraft('Discard the current workspace and reload the latest saved schema?'))) {
+    if (
+      !(await confirmLeaveCurrentDraft(
+        'Discard the current workspace and reload the latest saved schema?'
+      ))
+    ) {
       return;
     }
     setInspectedRevisionVersion(null);
@@ -868,8 +877,8 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
         />
       )}
 
-      <div className="grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)_360px]">
-        <div className="hidden xl:block">
+      <div className="grid gap-6">
+        <div>
           <RankingSchemaLibrary
             schemas={schemas}
             selectedSchemaName={selectedSchemaName}
@@ -884,6 +893,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
             onSelectSchema={(name) => {
               void loadSchema(name);
             }}
+            className="min-h-[360px]"
           />
         </div>
 
@@ -1133,6 +1143,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
           strategyDetailError={strategyDetailError}
           materializeBlockingReason={materializeBlockingReason}
           hasUnsavedChanges={hasUnsavedChanges}
+          sticky={false}
         />
       </div>
       {confirmationDialog}
