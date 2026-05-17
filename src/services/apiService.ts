@@ -1160,6 +1160,53 @@ export interface PullRequestCommitSummary {
   warnings: string[];
 }
 
+export type PullRequestSyncActionKind = 'approve' | 'retry-stage' | 'open';
+export type PullRequestApprovalVote =
+  | 'approved'
+  | 'approved-with-suggestions'
+  | 'rejected'
+  | 'waiting'
+  | 'not-voted'
+  | 'unknown';
+export type PullRequestStageLifecycleStatus =
+  | 'succeeded'
+  | 'failed'
+  | 'canceled'
+  | 'skipped'
+  | 'running'
+  | 'pending'
+  | 'unknown';
+
+export interface PullRequestSyncAction {
+  kind: PullRequestSyncActionKind;
+  label: string;
+  href?: string | null;
+  disabledReason?: string | null;
+  links: PullRequestSyncLink[];
+}
+
+export interface PullRequestApprovalStatus {
+  requiresUserApproval: boolean;
+  reviewerDisplayName?: string | null;
+  reviewerUniqueName?: string | null;
+  vote?: PullRequestApprovalVote | null;
+  reason?: string | null;
+  action?: PullRequestSyncAction | null;
+  links: PullRequestSyncLink[];
+}
+
+export interface PullRequestPipelineStage {
+  name: string;
+  status: PullRequestStageLifecycleStatus;
+  result?: PullRequestStageLifecycleStatus | null;
+  runId?: number | null;
+  runName?: string | null;
+  pipelineName?: string | null;
+  action?: PullRequestSyncAction | null;
+  links: PullRequestSyncLink[];
+  warnings: string[];
+}
+
 export interface PullRequestSyncRow {
   repo: string;
   repositoryId?: string | null;
@@ -1181,6 +1228,8 @@ export interface PullRequestSyncRow {
   updatedAt?: string | null;
   workItems: PullRequestWorkItemRef[];
   commits: PullRequestCommitSummary[];
+  approval?: PullRequestApprovalStatus | null;
+  stages?: PullRequestPipelineStage[];
   links: PullRequestSyncLink[];
   warnings: string[];
   errors: string[];
@@ -1197,6 +1246,8 @@ export interface PullRequestSyncSummary {
   unknown: number;
   unavailable: number;
   error: number;
+  approvalRequired?: number;
+  failedStages?: number;
 }
 
 export interface PullRequestSyncView {
@@ -1268,6 +1319,36 @@ function emptyPullRequestSyncView(checkedAt: string): PullRequestSyncView {
     links: [],
     warnings: [],
     errors: ['Pull request sync is not present in the status-view payload.']
+  };
+}
+
+function normalizePullRequestSyncAction(
+  action?: PullRequestSyncAction | null
+): PullRequestSyncAction | null {
+  if (!action) return null;
+  return {
+    ...action,
+    links: normalizeArrayField(action.links, [])
+  };
+}
+
+function normalizePullRequestApproval(
+  approval?: PullRequestApprovalStatus | null
+): PullRequestApprovalStatus | null {
+  if (!approval) return null;
+  return {
+    ...approval,
+    action: normalizePullRequestSyncAction(approval.action),
+    links: normalizeArrayField(approval.links, [])
+  };
+}
+
+function normalizePullRequestStage(stage: PullRequestPipelineStage): PullRequestPipelineStage {
+  return {
+    ...stage,
+    action: normalizePullRequestSyncAction(stage.action),
+    links: normalizeArrayField(stage.links, []),
+    warnings: normalizeArrayField(stage.warnings, [])
   };
 }
 
@@ -1409,6 +1490,8 @@ export const apiService = {
               links: normalizeArrayField(commit.links, []),
               warnings: normalizeArrayField(commit.warnings, [])
             })),
+            approval: normalizePullRequestApproval(row.approval),
+            stages: normalizeArrayField(row.stages, []).map(normalizePullRequestStage),
             links: normalizeArrayField(row.links, []),
             warnings: normalizeArrayField(row.warnings, []),
             errors: normalizeArrayField(row.errors, [])

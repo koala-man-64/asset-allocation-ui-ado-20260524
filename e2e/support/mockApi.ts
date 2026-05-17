@@ -437,6 +437,21 @@ const systemStatusViewPayload = {
             warnings: []
           }
         ],
+        approval: {
+          requiresUserApproval: true,
+          reviewerDisplayName: 'Rudy Prokes',
+          reviewerUniqueName: 'rdprokes@example.com',
+          vote: 'not-voted',
+          reason: 'Minimum reviewer policy is waiting on your vote.',
+          action: {
+            kind: 'approve',
+            label: 'Approve',
+            href: 'https://dev.azure.com/example/_git/asset-allocation-ui/pullrequest/280',
+            links: []
+          },
+          links: []
+        },
+        stages: [],
         links: [
           {
             label: 'Pull request',
@@ -535,6 +550,31 @@ const systemStatusViewPayload = {
             authoredAt: NOW,
             links: [],
             warnings: []
+          }
+        ],
+        approval: {
+          requiresUserApproval: false,
+          reviewerDisplayName: 'Rudy Prokes',
+          reviewerUniqueName: 'rdprokes@example.com',
+          vote: 'approved',
+          links: []
+        },
+        stages: [
+          {
+            name: 'release / policy validation',
+            status: 'failed',
+            result: 'failed',
+            runId: 1958,
+            runName: 'jobs-release-20260517.1',
+            pipelineName: 'asset-allocation-jobs-release',
+            action: {
+              kind: 'retry-stage',
+              label: 'Retry release / policy validation',
+              href: 'https://dev.azure.com/example/_build/results?buildId=1958',
+              links: []
+            },
+            links: [],
+            warnings: ['Policy validation failed.']
           }
         ],
         links: [

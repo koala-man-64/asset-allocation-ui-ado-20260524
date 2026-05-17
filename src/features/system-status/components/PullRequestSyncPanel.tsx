@@ -6,6 +6,8 @@ import {
   GitCommit,
   GitPullRequest,
   RefreshCw,
+  RotateCcw,
+  ShieldCheck,
   XCircle
 } from 'lucide-react';
 
@@ -22,6 +24,8 @@ import {
 } from '@/app/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/app/components/ui/tooltip';
 import type {
+  PullRequestPipelineStage,
+  PullRequestSyncAction,
   PullRequestSyncRow,
   PullRequestSyncStatus,
   PullRequestSyncView
@@ -97,6 +101,25 @@ function displayTime(value?: string | null): string {
 
 function prHref(row: PullRequestSyncRow): string {
   return row.links?.find((link) => link.href)?.href || '';
+}
+
+function actionHref(action?: PullRequestSyncAction | null): string {
+  return action?.href || action?.links?.find((link) => link.href)?.href || '';
+}
+
+function stageHref(stage?: PullRequestPipelineStage | null): string {
+  return stage?.links?.find((link) => link.href)?.href || actionHref(stage?.action);
+}
+
+function failedStages(row: PullRequestSyncRow): PullRequestPipelineStage[] {
+  const failedValues = new Set(['failed', 'canceled']);
+  return (row.stages || []).filter(
+    (stage) => failedValues.has(stage.status) || failedValues.has(stage.result || '')
+  );
+}
+
+function hasFailedStageFallback(row: PullRequestSyncRow): boolean {
+  return row.mergeStatus === 'failure' || row.mergeStatus === 'rejectedByPolicy';
 }
 
 function ResultBadge({ result }: { result: PullRequestSyncStatus }) {
@@ -218,6 +241,163 @@ function CommitLineage({ row }: { row: PullRequestSyncRow }) {
   );
 }
 
+function ApprovalAndStages({ row }: { row: PullRequestSyncRow }) {
+  const approval = row.approval;
+  const stages = failedStages(row);
+  const approvalLabel = approval
+    ? approval.requiresUserApproval
+      ? 'Your approval required'
+      : 'Approval clear'
+    : 'Approval not reported';
+  const approvalClass = approval?.requiresUserApproval
+    ? 'border-amber-500/25 bg-amber-500/10 text-amber-800'
+    : approval
+      ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700'
+      : 'border-mcm-walnut/12 bg-mcm-paper/70 text-mcm-walnut/62';
+  const approvalTitle = [
+    approval?.reviewerDisplayName,
+    approval?.vote ? `vote ${approval.vote}` : null,
+    approval?.reason
+  ]
+    .filter(Boolean)
+    .join(' / ');
+
+  return (
+    <div className="min-w-[190px] space-y-2">
+      <span
+        className={`${StatusTypos.MONO} inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] ${approvalClass}`}
+        title={approvalTitle || undefined}
+      >
+        {approval?.requiresUserApproval ? (
+          <AlertTriangle className="h-3 w-3" />
+        ) : approval ? (
+          <ShieldCheck className="h-3 w-3" />
+        ) : (
+          <CircleHelp className="h-3 w-3" />
+        )}
+        {approvalLabel}
+      </span>
+      {stages.length ? (
+        <div className="space-y-1">
+          <div className={`${StatusTypos.MONO} text-xs text-destructive`}>
+            {stages.length} failed stage{stages.length === 1 ? '' : 's'}
+          </div>
+          {stages.slice(0, 2).map((stage) => (
+            <div
+              key={`${stage.pipelineName || 'pipeline'}:${stage.name}:${stage.runId || 'run'}`}
+              className="truncate text-xs text-mcm-walnut/70"
+              title={[stage.pipelineName, stage.runName, stage.name].filter(Boolean).join(' / ')}
+            >
+              {stage.name}
+            </div>
+          ))}
+          {stages.length > 2 ? (
+            <div className="text-xs text-mcm-walnut/55">+{stages.length - 2} more</div>
+          ) : null}
+        </div>
+      ) : hasFailedStageFallback(row) ? (
+        <div className={`${StatusTypos.MONO} text-xs text-destructive`}>failed policy stage</div>
+      ) : (
+        <div className="text-xs text-mcm-walnut/55">No failed stages reported.</div>
+      )}
+    </div>
+  );
+}
+
+function PullRequestActions({ row }: { row: PullRequestSyncRow }) {
+  const href = prHref(row);
+  const approvalActionHref =
+    row.approval?.requiresUserApproval && (actionHref(row.approval.action) || href);
+  const stages = failedStages(row);
+  const retryTargets = stages.length
+    ? stages.map((stage) => ({
+        key: `${stage.pipelineName || 'pipeline'}:${stage.name}:${stage.runId || 'run'}`,
+        label: stage.action?.label || `Retry ${stage.name}`,
+        href: actionHref(stage.action) || stageHref(stage) || href
+      }))
+    : hasFailedStageFallback(row)
+      ? [
+          {
+            key: 'failed-policy-stage',
+            label: 'Retry failed stage',
+            href
+          }
+        ]
+      : [];
+
+  return (
+    <div className="flex min-w-[150px] flex-col items-start gap-2">
+      {approvalActionHref ? (
+        <Button
+          asChild
+          type="button"
+          size="sm"
+          variant="outline"
+          className="border-amber-500/30 bg-amber-500/10 text-amber-900 hover:bg-amber-500/15"
+        >
+          <a
+            href={approvalActionHref}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`Approve PR ${row.pullRequestId}`}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Approve
+          </a>
+        </Button>
+      ) : null}
+      {retryTargets.map((target) =>
+        target.href ? (
+          <Button
+            key={target.key}
+            asChild
+            type="button"
+            size="sm"
+            variant="outline"
+            className="border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/15"
+          >
+            <a
+              href={target.href}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Retry failed stage for PR ${row.pullRequestId}`}
+              title={target.label}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Retry
+            </a>
+          </Button>
+        ) : null
+      )}
+      {href ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              asChild
+              type="button"
+              size="icon"
+              variant="outline"
+              className="h-8 w-8 rounded-full"
+            >
+              <a
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`Open PR ${row.pullRequestId}`}
+              >
+                <ExternalLink className="h-4 w-4" />
+              </a>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Open pull request</TooltipContent>
+        </Tooltip>
+      ) : approvalActionHref || retryTargets.some((target) => target.href) ? null : (
+        <span className="text-xs text-mcm-walnut/55">N/A</span>
+      )}
+    </div>
+  );
+}
+
 function PullRequestRow({ row }: { row: PullRequestSyncRow }) {
   const href = prHref(row);
   const branchRoute = `${branchName(row.sourceRefName)} -> ${branchName(row.targetRefName)}`;
@@ -294,31 +474,10 @@ function PullRequestRow({ row }: { row: PullRequestSyncRow }) {
         </div>
       </TableCell>
       <TableCell className="align-top">
-        {href ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                asChild
-                type="button"
-                size="icon"
-                variant="outline"
-                className="h-8 w-8 rounded-full"
-              >
-                <a
-                  href={href}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`Open PR ${row.pullRequestId}`}
-                >
-                  <ExternalLink className="h-4 w-4" />
-                </a>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Open pull request</TooltipContent>
-          </Tooltip>
-        ) : (
-          <span className="text-xs text-mcm-walnut/55">N/A</span>
-        )}
+        <ApprovalAndStages row={row} />
+      </TableCell>
+      <TableCell className="align-top">
+        <PullRequestActions row={row} />
       </TableCell>
     </TableRow>
   );
@@ -335,6 +494,14 @@ export function PullRequestSyncPanel({
   const summary = view?.summary;
   const updatedAt = view?.checkedAt || null;
   const busy = isRefreshing || isFetching;
+  const approvalRequiredCount =
+    summary?.approvalRequired ?? rows.filter((row) => row.approval?.requiresUserApproval).length;
+  const failedStageCount =
+    summary?.failedStages ??
+    rows.reduce(
+      (count, row) => count + failedStages(row).length + (hasFailedStageFallback(row) ? 1 : 0),
+      0
+    );
 
   return (
     <Card className="overflow-hidden border-mcm-walnut/12 bg-mcm-paper/92 shadow-sm">
@@ -352,6 +519,8 @@ export function PullRequestSyncPanel({
             <SummaryChip label="target stale" value={summary?.targetStale ?? 0} />
             <SummaryChip label="source stale" value={summary?.sourceStale ?? 0} />
             <SummaryChip label="conflicts" value={summary?.conflicts ?? 0} />
+            <SummaryChip label="approval" value={approvalRequiredCount} />
+            <SummaryChip label="failed stages" value={failedStageCount} />
             <SummaryChip
               label="unavailable"
               value={(summary?.unavailable ?? 0) + (summary?.error ?? 0)}
@@ -402,6 +571,7 @@ export function PullRequestSyncPanel({
                   <TableHead>Commit Lineage</TableHead>
                   <TableHead>Work Items</TableHead>
                   <TableHead>Sync</TableHead>
+                  <TableHead>Review / Stages</TableHead>
                   <TableHead>Actions</TableHead>
                 </TableRow>
               </TableHeader>

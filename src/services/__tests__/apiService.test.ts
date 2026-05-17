@@ -374,6 +374,35 @@ describe('apiService cookie auth transport', () => {
                   warnings: null
                 }
               ],
+              approval: {
+                requiresUserApproval: true,
+                reviewerDisplayName: 'Rudy Prokes',
+                reviewerUniqueName: 'rdprokes@example.com',
+                vote: 'not-voted',
+                action: {
+                  kind: 'approve',
+                  label: 'Approve',
+                  href: 'https://dev.azure.com/example/_git/asset-allocation-ui/pullrequest/280',
+                  links: null
+                },
+                links: null
+              },
+              stages: [
+                {
+                  name: 'ci / Typecheck',
+                  status: 'failed',
+                  result: 'failed',
+                  runId: 1958,
+                  action: {
+                    kind: 'retry-stage',
+                    label: 'Retry ci / Typecheck',
+                    href: 'https://dev.azure.com/example/_build/results?buildId=1958',
+                    links: null
+                  },
+                  links: null,
+                  warnings: null
+                }
+              ],
               links: null,
               warnings: null,
               errors: null
@@ -405,6 +434,11 @@ describe('apiService cookie auth transport', () => {
     expect(response.pullRequestSync.pullRequests[0]?.workItems).toEqual([]);
     expect(response.pullRequestSync.pullRequests[0]?.commits[0]?.links).toEqual([]);
     expect(response.pullRequestSync.pullRequests[0]?.commits[0]?.warnings).toEqual([]);
+    expect(response.pullRequestSync.pullRequests[0]?.approval?.links).toEqual([]);
+    expect(response.pullRequestSync.pullRequests[0]?.approval?.action?.links).toEqual([]);
+    expect(response.pullRequestSync.pullRequests[0]?.stages?.[0]?.links).toEqual([]);
+    expect(response.pullRequestSync.pullRequests[0]?.stages?.[0]?.warnings).toEqual([]);
+    expect(response.pullRequestSync.pullRequests[0]?.stages?.[0]?.action?.links).toEqual([]);
     expect(response.pullRequestSync.links).toEqual([]);
     expect(response.pullRequestSync.warnings).toEqual([]);
     expect(response.pullRequestSync.errors).toEqual([]);
