@@ -1,6 +1,16 @@
+import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArrowDown, ArrowUp, ExternalLink, Plus, Save, Trash2 } from 'lucide-react';
+import {
+  Archive,
+  ArrowDown,
+  ArrowUp,
+  CircleHelp,
+  ExternalLink,
+  Plus,
+  Save,
+  Trash2
+} from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -30,6 +40,7 @@ import {
 } from '@/app/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { Textarea } from '@/app/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/app/components/ui/tooltip';
 import { cn } from '@/app/components/ui/utils';
 import { StrategyLibraryTabPanel } from '@/features/configurations/components/StrategyLibraryTabPanel';
 import { RankingConfigPage } from '@/features/rankings/RankingConfigPage';
@@ -141,6 +152,46 @@ const DEFAULT_REBALANCE_POLICY: RebalancePolicy = {
   closeRemovedPositions: true
 };
 
+const REBALANCE_POLICY_HELP = {
+  policyName:
+    'Stable identifier used by strategies, backtests, and saved configurations to reference this reusable rebalance policy. Existing names stay read-only to avoid breaking references.',
+  description:
+    'Operator-facing summary of when this policy should be used, such as the strategy family, sleeve, or production/backtest intent.',
+  cadence:
+    'Calendar interval for scheduled rebalance checks. This editor currently uses the published reusable cadence options: monthly and quarterly.',
+  dayRule:
+    'Trading-calendar rule used inside the cadence window. It decides whether the policy evaluates on the first or last trading day of the period.',
+  anchor:
+    'Signal timing anchor for rebalance decisions. Close Signal evaluates from end-of-day data; Next Open anchors the rebalance to the next session open.',
+  tradeDelayBars:
+    'Number of bars to wait after the rebalance signal before execution. Use it to model operational latency or intentional execution delay.',
+  driftThresholdBps:
+    'Minimum allocation drift, in basis points, that must be exceeded before the policy attempts to trade back toward targets.',
+  maxTurnoverRatio:
+    'Per-rebalance turnover cap expressed as a 0 to 1 ratio. For example, 0.25 limits turnover to 25% of the applicable portfolio base.',
+  minTradeNotional:
+    'Smallest trade size, in account currency notional, that the policy should allow. It avoids noisy, uneconomic rebalance orders.',
+  cashBufferPct:
+    'Percent of portfolio value reserved as cash after rebalancing. This should stay below 100% so the policy can still allocate capital.',
+  maxTurnoverPct:
+    'Per-rebalance turnover cap expressed directly as a percent. Use this when policy review expects percent notation instead of the 0 to 1 ratio field.',
+  allowPartialRebalance:
+    'Allows the runtime to submit the valid part of a rebalance when constraints prevent the full target trade list from being placed.',
+  closeRemovedPositions:
+    'Closes holdings that have fallen out of the target universe when a scheduled rebalance runs, instead of leaving stale positions open.',
+  activeVersion:
+    'Current saved revision number returned by the API. Use it to confirm which policy version a strategy or review artifact references.',
+  created:
+    'Timestamp for the active revision returned by the API. It provides provenance for policy review and reproducibility.',
+  createdBy:
+    'User or service that created the active revision. It helps identify ownership and audit responsibility for the policy.',
+  configHash:
+    'Hash of the active policy configuration returned by the API. It supports reproducibility checks without exposing a separate approval workflow here.',
+  archive:
+    'Archives the selected policy so it is removed from normal reusable-policy selection. Review existing strategy references before archiving.',
+  save: 'Validates and persists the current policy draft as the reusable rebalance policy configuration.'
+} as const;
+
 const STOP_LOSS_BASIS_OPTIONS: Array<{ value: StrategyRiskStopLossBasis; label: string }> = [
   { value: 'strategy_nav_drawdown', label: 'Strategy NAV Drawdown' },
   { value: 'sleeve_nav_drawdown', label: 'Sleeve NAV Drawdown' }
@@ -197,6 +248,59 @@ function isConfigTab(value: string | null): value is ConfigTab {
 function getConfigTabFromSearch(search: string): ConfigTab {
   const requestedTab = new URLSearchParams(search).get('tab');
   return isConfigTab(requestedTab) ? requestedTab : 'universe';
+}
+
+function HelpTooltip({
+  label,
+  children,
+  side = 'top'
+}: {
+  label: string;
+  children: ReactNode;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={`${label} help`}
+          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+        >
+          <CircleHelp className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side={side} className="max-w-sm text-left leading-relaxed">
+        {children}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function FieldLabel({
+  htmlFor,
+  label,
+  tooltip
+}: {
+  htmlFor: string;
+  label: string;
+  tooltip: string;
+}) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <Label htmlFor={htmlFor}>{label}</Label>
+      <HelpTooltip label={label}>{tooltip}</HelpTooltip>
+    </div>
+  );
+}
+
+function MetadataLabel({ label, tooltip }: { label: string; tooltip: string }) {
+  return (
+    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase text-muted-foreground">
+      <span>{label}</span>
+      <HelpTooltip label={label}>{tooltip}</HelpTooltip>
+    </div>
+  );
 }
 
 function ConfigTabContent({ activeTab }: { activeTab: ConfigTab }) {
@@ -1062,7 +1166,11 @@ function RebalancePolicyPanel() {
             <>
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="grid gap-2">
-                  <Label htmlFor="rebalance-policy-name">Policy Name</Label>
+                  <FieldLabel
+                    htmlFor="rebalance-policy-name"
+                    label="Policy Name"
+                    tooltip={REBALANCE_POLICY_HELP.policyName}
+                  />
                   <Input
                     id="rebalance-policy-name"
                     readOnly={Boolean(selectedName)}
@@ -1077,7 +1185,11 @@ function RebalancePolicyPanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="rebalance-policy-description">Description</Label>
+                  <FieldLabel
+                    htmlFor="rebalance-policy-description"
+                    label="Description"
+                    tooltip={REBALANCE_POLICY_HELP.description}
+                  />
                   <Input
                     id="rebalance-policy-description"
                     value={draft.policy.description || ''}
@@ -1094,7 +1206,11 @@ function RebalancePolicyPanel() {
 
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="grid gap-2">
-                  <Label htmlFor="rebalance-policy-cadence">Cadence</Label>
+                  <FieldLabel
+                    htmlFor="rebalance-policy-cadence"
+                    label="Cadence"
+                    tooltip={REBALANCE_POLICY_HELP.cadence}
+                  />
                   <Select
                     value={config.cadence || 'monthly'}
                     onValueChange={(value) =>
@@ -1111,7 +1227,11 @@ function RebalancePolicyPanel() {
                   </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="rebalance-policy-day-rule">Day Rule</Label>
+                  <FieldLabel
+                    htmlFor="rebalance-policy-day-rule"
+                    label="Day Rule"
+                    tooltip={REBALANCE_POLICY_HELP.dayRule}
+                  />
                   <Select
                     value={config.dayRule || 'last_trading_day'}
                     onValueChange={(value) =>
@@ -1128,7 +1248,11 @@ function RebalancePolicyPanel() {
                   </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="rebalance-policy-anchor">Anchor</Label>
+                  <FieldLabel
+                    htmlFor="rebalance-policy-anchor"
+                    label="Anchor"
+                    tooltip={REBALANCE_POLICY_HELP.anchor}
+                  />
                   <Select
                     value={config.anchor || 'next_open'}
                     onValueChange={(value) =>
@@ -1148,7 +1272,11 @@ function RebalancePolicyPanel() {
 
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="grid gap-2">
-                  <Label htmlFor="rebalance-policy-delay">Trade Delay Bars</Label>
+                  <FieldLabel
+                    htmlFor="rebalance-policy-delay"
+                    label="Trade Delay Bars"
+                    tooltip={REBALANCE_POLICY_HELP.tradeDelayBars}
+                  />
                   <Input
                     id="rebalance-policy-delay"
                     type="number"
@@ -1160,7 +1288,11 @@ function RebalancePolicyPanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="rebalance-policy-drift">Drift Threshold Bps</Label>
+                  <FieldLabel
+                    htmlFor="rebalance-policy-drift"
+                    label="Drift Threshold Bps"
+                    tooltip={REBALANCE_POLICY_HELP.driftThresholdBps}
+                  />
                   <Input
                     id="rebalance-policy-drift"
                     type="number"
@@ -1172,7 +1304,11 @@ function RebalancePolicyPanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="rebalance-policy-turnover">Max Turnover Ratio</Label>
+                  <FieldLabel
+                    htmlFor="rebalance-policy-turnover"
+                    label="Max Turnover Ratio"
+                    tooltip={REBALANCE_POLICY_HELP.maxTurnoverRatio}
+                  />
                   <Input
                     id="rebalance-policy-turnover"
                     type="number"
@@ -1189,7 +1325,11 @@ function RebalancePolicyPanel() {
 
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="grid gap-2">
-                  <Label htmlFor="rebalance-policy-min-notional">Min Trade Notional</Label>
+                  <FieldLabel
+                    htmlFor="rebalance-policy-min-notional"
+                    label="Min Trade Notional"
+                    tooltip={REBALANCE_POLICY_HELP.minTradeNotional}
+                  />
                   <Input
                     id="rebalance-policy-min-notional"
                     type="number"
@@ -1202,7 +1342,11 @@ function RebalancePolicyPanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="rebalance-policy-cash-buffer">Cash Buffer %</Label>
+                  <FieldLabel
+                    htmlFor="rebalance-policy-cash-buffer"
+                    label="Cash Buffer %"
+                    tooltip={REBALANCE_POLICY_HELP.cashBufferPct}
+                  />
                   <Input
                     id="rebalance-policy-cash-buffer"
                     type="number"
@@ -1216,7 +1360,11 @@ function RebalancePolicyPanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="rebalance-policy-turnover-pct">Max Turnover %</Label>
+                  <FieldLabel
+                    htmlFor="rebalance-policy-turnover-pct"
+                    label="Max Turnover %"
+                    tooltip={REBALANCE_POLICY_HELP.maxTurnoverPct}
+                  />
                   <Input
                     id="rebalance-policy-turnover-pct"
                     type="number"
@@ -1232,70 +1380,71 @@ function RebalancePolicyPanel() {
               </div>
 
               <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2">
-                <label className="flex items-start gap-3 text-sm">
+                <div className="flex items-start gap-3 text-sm">
                   <Checkbox
+                    id="rebalance-policy-allow-partial"
                     checked={config.allowPartialRebalance}
                     onCheckedChange={(checked) =>
                       setConfig({ allowPartialRebalance: checked === true })
                     }
                   />
-                  <span>
-                    <span className="block font-medium text-foreground">
-                      Allow Partial Rebalance
-                    </span>
+                  <div>
+                    <FieldLabel
+                      htmlFor="rebalance-policy-allow-partial"
+                      label="Allow Partial Rebalance"
+                      tooltip={REBALANCE_POLICY_HELP.allowPartialRebalance}
+                    />
                     <span className="text-xs text-muted-foreground">
                       Permit the runtime to submit a valid subset when constraints block the full
                       trade list.
                     </span>
-                  </span>
-                </label>
-                <label className="flex items-start gap-3 text-sm">
+                  </div>
+                </div>
+                <div className="flex items-start gap-3 text-sm">
                   <Checkbox
+                    id="rebalance-policy-close-removed"
                     checked={config.closeRemovedPositions}
                     onCheckedChange={(checked) =>
                       setConfig({ closeRemovedPositions: checked === true })
                     }
                   />
-                  <span>
-                    <span className="block font-medium text-foreground">
-                      Close Removed Positions
-                    </span>
+                  <div>
+                    <FieldLabel
+                      htmlFor="rebalance-policy-close-removed"
+                      label="Close Removed Positions"
+                      tooltip={REBALANCE_POLICY_HELP.closeRemovedPositions}
+                    />
                     <span className="text-xs text-muted-foreground">
                       Exit holdings that leave the target universe during a scheduled rebalance.
                     </span>
-                  </span>
-                </label>
+                  </div>
+                </div>
               </div>
 
               <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-4">
                 <div>
-                  <div className="text-[11px] font-bold uppercase text-muted-foreground">
-                    Active Version
-                  </div>
+                  <MetadataLabel
+                    label="Active Version"
+                    tooltip={REBALANCE_POLICY_HELP.activeVersion}
+                  />
                   <div className="mt-1 text-sm font-medium">
                     v{draft.activeRevision?.version || draft.policy.version || 1}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold uppercase text-muted-foreground">
-                    Created
-                  </div>
+                  <MetadataLabel label="Created" tooltip={REBALANCE_POLICY_HELP.created} />
                   <div className="mt-1 text-sm font-medium">
                     {formatTimestamp(draft.activeRevision?.createdAt)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold uppercase text-muted-foreground">
-                    Created By
-                  </div>
+                  <MetadataLabel label="Created By" tooltip={REBALANCE_POLICY_HELP.createdBy} />
                   <div className="mt-1 text-sm font-medium">
                     {draft.activeRevision?.createdBy || 'Unknown'}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11px] font-bold uppercase text-muted-foreground">
-                    Config Hash
-                  </div>
+                  <MetadataLabel label="Config Hash" tooltip={REBALANCE_POLICY_HELP.configHash} />
                   <div className="mt-1 break-all font-mono text-xs">
                     {draft.activeRevision?.configHash || 'Not provided'}
                   </div>
@@ -1303,23 +1452,31 @@ function RebalancePolicyPanel() {
               </div>
 
               <div className="flex flex-wrap justify-between gap-3 border-t border-border/60 pt-5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => selectedName && archiveMutation.mutate(selectedName)}
-                  disabled={!selectedName || archiveMutation.isPending}
-                >
-                  <Archive className="h-4 w-4" />
-                  {archiveMutation.isPending ? 'Archiving...' : 'Archive'}
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => saveMutation.mutate()}
-                  disabled={saveMutation.isPending}
-                >
-                  <Save className="h-4 w-4" />
-                  {saveMutation.isPending ? 'Saving...' : 'Save Rebalance Policy'}
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => selectedName && archiveMutation.mutate(selectedName)}
+                    disabled={!selectedName || archiveMutation.isPending}
+                  >
+                    <Archive className="h-4 w-4" />
+                    {archiveMutation.isPending ? 'Archiving...' : 'Archive'}
+                  </Button>
+                  <HelpTooltip label="Archive">{REBALANCE_POLICY_HELP.archive}</HelpTooltip>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    onClick={() => saveMutation.mutate()}
+                    disabled={saveMutation.isPending}
+                  >
+                    <Save className="h-4 w-4" />
+                    {saveMutation.isPending ? 'Saving...' : 'Save Rebalance Policy'}
+                  </Button>
+                  <HelpTooltip label="Save Rebalance Policy">
+                    {REBALANCE_POLICY_HELP.save}
+                  </HelpTooltip>
+                </div>
               </div>
             </>
           )}
@@ -2952,9 +3109,7 @@ function ExitRuleSetPanel() {
                             <Textarea
                               id={`exit-rule-description-${index}`}
                               className="min-h-[124px] resize-y"
-                              value={
-                                rule.description ?? getDefaultExitRuleDescription(ruleType)
-                              }
+                              value={rule.description ?? getDefaultExitRuleDescription(ruleType)}
                               onChange={(event) =>
                                 updateRule(index, { ...rule, description: event.target.value })
                               }

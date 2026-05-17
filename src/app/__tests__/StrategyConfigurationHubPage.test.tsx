@@ -322,13 +322,13 @@ describe('StrategyConfigurationHubPage', () => {
       await screen.findByRole('heading', { name: /rebalance policy editor/i })
     ).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByLabelText(/trade delay bars/i)).toHaveValue(1);
+      expect(screen.getByRole('spinbutton', { name: /trade delay bars/i })).toHaveValue(1);
     });
-    expect(screen.getByLabelText(/drift threshold bps/i)).toHaveValue(100);
-    expect(screen.getByLabelText(/max turnover ratio/i)).toHaveValue(0.25);
-    expect(screen.getByLabelText(/min trade notional/i)).toHaveValue(5000);
-    expect(screen.getByLabelText(/cash buffer %/i)).toHaveValue(2.5);
-    expect(screen.getByLabelText(/max turnover %/i)).toHaveValue(25);
+    expect(screen.getByRole('spinbutton', { name: /drift threshold bps/i })).toHaveValue(100);
+    expect(screen.getByRole('spinbutton', { name: /max turnover ratio/i })).toHaveValue(0.25);
+    expect(screen.getByRole('spinbutton', { name: /min trade notional/i })).toHaveValue(5000);
+    expect(screen.getByRole('spinbutton', { name: /cash buffer %/i })).toHaveValue(2.5);
+    expect(screen.getByRole('spinbutton', { name: /max turnover %/i })).toHaveValue(25);
     expect(screen.getByRole('checkbox', { name: /allow partial rebalance/i })).toHaveAttribute(
       'aria-checked',
       'true'
@@ -339,6 +339,55 @@ describe('StrategyConfigurationHubPage', () => {
     );
     expect(screen.getByText('desk-ops')).toBeInTheDocument();
     expect(screen.getByText('sha256:abc123')).toBeInTheDocument();
+  });
+
+  it('shows help tooltips for rebalance policy editor elements', async () => {
+    const user = userEvent.setup();
+    renderHub('/strategy-configurations?tab=rebalance-policy');
+
+    expect(await screen.findByText('desk-ops')).toBeInTheDocument();
+
+    const helpLabels = [
+      'Policy Name',
+      'Description',
+      'Cadence',
+      'Day Rule',
+      'Anchor',
+      'Trade Delay Bars',
+      'Drift Threshold Bps',
+      'Max Turnover Ratio',
+      'Min Trade Notional',
+      'Cash Buffer %',
+      'Max Turnover %',
+      'Allow Partial Rebalance',
+      'Close Removed Positions',
+      'Active Version',
+      'Created',
+      'Created By',
+      'Config Hash',
+      'Archive',
+      'Save Rebalance Policy'
+    ];
+
+    for (const label of helpLabels) {
+      expect(screen.getByRole('button', { name: `${label} help` })).toBeInTheDocument();
+    }
+
+    const policyNameHelp = screen.getByRole('button', { name: 'Policy Name help' });
+    await user.hover(policyNameHelp);
+    expect(await screen.findAllByText(/Stable identifier used by strategies/i)).not.toHaveLength(0);
+    await user.unhover(policyNameHelp);
+
+    const turnoverRatioHelp = screen.getByRole('button', { name: 'Max Turnover Ratio help' });
+    await user.hover(turnoverRatioHelp);
+    expect(await screen.findAllByText(/0 to 1 ratio/i)).not.toHaveLength(0);
+    await user.unhover(turnoverRatioHelp);
+
+    const saveHelp = screen.getByRole('button', { name: 'Save Rebalance Policy help' });
+    await user.hover(saveHelp);
+    expect(
+      await screen.findAllByText(/Validates and persists the current policy draft/i)
+    ).not.toHaveLength(0);
   });
 
   it('saves expanded rebalance policy fields without changing the shared contract shape', async () => {
@@ -355,17 +404,19 @@ describe('StrategyConfigurationHubPage', () => {
     renderHub('/strategy-configurations?tab=rebalance-policy');
 
     expect(await screen.findByText('desk-ops')).toBeInTheDocument();
-    const minTradeNotional = await screen.findByLabelText(/min trade notional/i);
+    const minTradeNotional = await screen.findByRole('spinbutton', {
+      name: /min trade notional/i
+    });
     fireEvent.change(minTradeNotional, { target: { value: '7500' } });
 
-    const cashBuffer = screen.getByLabelText(/cash buffer %/i);
+    const cashBuffer = screen.getByRole('spinbutton', { name: /cash buffer %/i });
     fireEvent.change(cashBuffer, { target: { value: '3' } });
 
-    const maxTurnoverPct = screen.getByLabelText(/max turnover %/i);
+    const maxTurnoverPct = screen.getByRole('spinbutton', { name: /max turnover %/i });
     fireEvent.change(maxTurnoverPct, { target: { value: '30' } });
 
     await user.click(screen.getByRole('checkbox', { name: /close removed positions/i }));
-    const saveButton = screen.getByRole('button', { name: /save rebalance policy/i });
+    const saveButton = screen.getByRole('button', { name: /^save rebalance policy$/i });
     await user.click(saveButton);
     expect(saveButton).toBeDisabled();
 
@@ -399,9 +450,9 @@ describe('StrategyConfigurationHubPage', () => {
     renderHub('/strategy-configurations?tab=rebalance-policy');
 
     expect(await screen.findByText('desk-ops')).toBeInTheDocument();
-    const cashBuffer = await screen.findByLabelText(/cash buffer %/i);
+    const cashBuffer = await screen.findByRole('spinbutton', { name: /cash buffer %/i });
     fireEvent.change(cashBuffer, { target: { value: '100' } });
-    await user.click(screen.getByRole('button', { name: /save rebalance policy/i }));
+    await user.click(screen.getByRole('button', { name: /^save rebalance policy$/i }));
 
     await waitFor(() => {
       expect(rebalancePolicyApi.saveRebalancePolicy).not.toHaveBeenCalled();
