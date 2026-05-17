@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArrowDown, ArrowUp, ExternalLink, Plus, Save, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  Archive,
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  ExternalLink,
+  GitCompareArrows,
+  Plus,
+  Save,
+  Trash2
+} from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -60,7 +71,10 @@ import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
 import type {
   ExitRule,
+  ExitPolicyPinImpactResponse,
+  ExitRuleDiagnostic,
   ExitRulePriceField,
+  ExitRulePreviewResponse,
   ExitRuleSetConfig,
   ExitRuleSetDetail,
   ExitRuleSetSummary,
@@ -642,22 +656,146 @@ function validateRiskPolicy(policy: StrategyRiskPolicy): string | null {
   return null;
 }
 
-function validateExitRuleSet(config: ExitRuleSetConfig): string | null {
-  const ids = new Set<string>();
+type ExitRuleFieldKey =
+  | 'id'
+  | 'priority'
+  | 'minHoldBars'
+  | 'priceField'
+  | 'value'
+  | 'atrColumn'
+  | 'rankThreshold';
+
+type ExitRuleFieldErrors = Partial<Record<ExitRuleFieldKey, string>>;
+
+function getExitRuleFieldErrors(config: ExitRuleSetConfig): ExitRuleFieldErrors[] {
+  const idCounts = new Map<string, number>();
   for (const rule of config.exits) {
     const id = String(rule.id || '').trim();
+    if (id) {
+      idCounts.set(id, (idCounts.get(id) || 0) + 1);
+    }
+  }
+
+  const priorityCounts = new Map<number, number>();
+  for (const rule of config.exits) {
+    if (typeof rule.priority === 'number') {
+      priorityCounts.set(rule.priority, (priorityCounts.get(rule.priority) || 0) + 1);
+    }
+  }
+
+  return config.exits.map((rule, index) => {
+    const errors: ExitRuleFieldErrors = {};
+    const id = String(rule.id || '').trim();
+    const priority = rule.priority ?? index;
+    const value = rule.type === 'rank_decay' ? rule.rankThreshold : rule.value;
+
     if (!id) {
-      return 'Every exit rule needs an id.';
+      errors.id = 'Rule ID is required.';
+    } else if ((idCounts.get(id) || 0) > 1) {
+      errors.id = `Rule ID '${id}' is duplicated.`;
     }
-    if (ids.has(id)) {
-      return `Exit rule id '${id}' is duplicated.`;
+
+    if (!Number.isInteger(priority) || priority < 0) {
+      errors.priority = 'Priority must be a nonnegative whole number.';
+    } else if ((priorityCounts.get(priority) || 0) > 1) {
+      errors.priority = `Priority ${priority} is duplicated.`;
     }
-    if (rule.type === 'rank_decay' && (!rule.rankThreshold || rule.rankThreshold < 1)) {
-      return 'Rank decay exits require a positive rank threshold.';
+
+    if (!Number.isInteger(rule.minHoldBars) || rule.minHoldBars < 0) {
+      errors.minHoldBars = 'Min hold bars must be a nonnegative whole number.';
     }
-    ids.add(id);
+
+    if (rule.type !== 'rank_decay' && !rule.priceField) {
+      errors.priceField = 'Price field is required.';
+    }
+
+    if (rule.type === 'rank_decay') {
+      if (!Number.isInteger(value) || Number(value) < 1) {
+        errors.rankThreshold = 'Rank threshold must be a positive whole number.';
+      }
+    } else if (value === null || value === undefined || !Number.isFinite(Number(value))) {
+      errors.value = `${getRuleValueLabel(rule.type)} is required.`;
+    } else if (Number(value) <= 0) {
+      errors.value = `${getRuleValueLabel(rule.type)} must be greater than 0.`;
+    } else if (rule.type === 'time_stop' && !Number.isInteger(Number(value))) {
+      errors.value = 'Bars must be a positive whole number.';
+    }
+
+    if (rule.type === 'trailing_stop_atr' && !String(rule.atrColumn || '').trim()) {
+      errors.atrColumn = 'ATR column is required for trailing stop ATR.';
+    }
+
+    return errors;
+  });
+}
+
+function getFirstExitRuleFieldError(fieldErrors: ExitRuleFieldErrors[]): string | null {
+  for (const ruleErrors of fieldErrors) {
+    const message = Object.values(ruleErrors).find(Boolean);
+    if (message) {
+      return message;
+    }
   }
   return null;
+}
+
+function validateExitRuleSet(config: ExitRuleSetConfig): string | null {
+  return getFirstExitRuleFieldError(getExitRuleFieldErrors(config));
+}
+
+function buildExitRulePreviewRequest(config: ExitRuleSetConfig) {
+  const sampleBar: Record<string, string | number | boolean | null> = {
+    open: 100,
+    high: 108,
+    low: 92,
+    close: 104,
+    rank: 35
+  };
+
+  config.exits.forEach((rule) => {
+    const atrColumn = String(rule.atrColumn || '').trim();
+    if (rule.type === 'trailing_stop_atr' && atrColumn) {
+      sampleBar[atrColumn] = 2.5;
+    }
+  });
+
+  return {
+    config: config as unknown as Record<string, unknown>,
+    sampleBar,
+    samplePosition: {
+      entryPrice: 100,
+      highestPrice: 110,
+      barsHeld: 42,
+      rank: 35
+    }
+  };
+}
+
+function normalizeExitRuleSetForSave(config: ExitRuleSetConfig): ExitRuleSetConfig {
+  return {
+    intrabarConflictPolicy: config.intrabarConflictPolicy,
+    exits: config.exits.map((rule, priority) => ({ ...rule, priority }))
+  };
+}
+
+function diagnosticBadgeVariant(severity?: ExitRuleDiagnostic['severity'] | null) {
+  if (severity === 'error') return 'destructive';
+  if (severity === 'warning') return 'secondary';
+  return 'outline';
+}
+
+function previewVerdictBadgeVariant(verdict?: ExitRulePreviewResponse['verdict'] | null) {
+  if (verdict === 'pass') return 'default';
+  if (verdict === 'block') return 'destructive';
+  return 'secondary';
+}
+
+function formatDiagnosticCode(code: string): string {
+  return code.replaceAll('_', ' ');
+}
+
+function formatRuleImpactChange(changeType: string): string {
+  return changeType.replaceAll('_', ' ');
 }
 
 function LibraryList<
@@ -752,6 +890,176 @@ function LibraryList<
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) {
+    return null;
+  }
+  return (
+    <p className="text-xs font-medium text-destructive" role="alert">
+      {message}
+    </p>
+  );
+}
+
+function ExitRuleDiagnosticsPreview({
+  preview,
+  isLoading,
+  error
+}: {
+  preview?: ExitRulePreviewResponse;
+  isLoading: boolean;
+  error: unknown;
+}) {
+  if (isLoading) {
+    return (
+      <section className="rounded-xl border border-border/60 bg-background p-4 text-sm text-muted-foreground">
+        Evaluating exit-rule preview diagnostics...
+      </section>
+    );
+  }
+
+  if (error) {
+    return (
+      <section className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+        Preview diagnostics unavailable: {formatSystemStatusText(error)}
+      </section>
+    );
+  }
+
+  if (!preview) {
+    return null;
+  }
+
+  return (
+    <section className="space-y-3 rounded-xl border border-border/60 bg-background p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+          {preview.verdict === 'pass' ? (
+            <CheckCircle2 className="h-4 w-4" />
+          ) : (
+            <AlertTriangle className="h-4 w-4" />
+          )}
+          Preview Diagnostics
+        </div>
+        <Badge variant={previewVerdictBadgeVariant(preview.verdict)}>{preview.verdict}</Badge>
+      </div>
+
+      {preview.diagnostics.length ? (
+        <div className="grid gap-2 lg:grid-cols-2">
+          {preview.diagnostics.map((diagnostic, index) => (
+            <div
+              key={`${diagnostic.code}-${diagnostic.ruleId || 'set'}-${index}`}
+              className="rounded-lg border border-border/60 bg-card p-3 text-sm"
+            >
+              <div className="mb-1 flex flex-wrap items-center gap-2">
+                <Badge variant={diagnosticBadgeVariant(diagnostic.severity)}>
+                  {diagnostic.severity}
+                </Badge>
+                <span className="font-semibold">{formatDiagnosticCode(diagnostic.code)}</span>
+                {diagnostic.ruleId ? (
+                  <span className="text-xs text-muted-foreground">{diagnostic.ruleId}</span>
+                ) : null}
+              </div>
+              <p className="text-xs text-muted-foreground">{diagnostic.message}</p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">No preview diagnostics returned.</p>
+      )}
+
+      {preview.candidates.length ? (
+        <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+          {preview.candidates.map((candidate) => (
+            <div
+              key={`${candidate.ruleId}-${candidate.priority ?? 'n/a'}`}
+              className="rounded-lg border border-border/60 bg-card p-3 text-sm"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold">{candidate.ruleId}</span>
+                <Badge variant={candidate.triggered ? 'default' : 'outline'}>
+                  {candidate.triggered ? 'triggered' : 'clear'}
+                </Badge>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {candidate.message || candidate.ruleType}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function ExitRulePinImpactPreview({
+  impact,
+  isLoading,
+  error
+}: {
+  impact?: ExitPolicyPinImpactResponse;
+  isLoading: boolean;
+  error: unknown;
+}) {
+  if (isLoading) {
+    return (
+      <section className="rounded-xl border border-border/60 bg-background p-4 text-sm text-muted-foreground">
+        Calculating exit-policy revision impact...
+      </section>
+    );
+  }
+
+  if (error) {
+    return (
+      <section className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+        Revision impact unavailable: {formatSystemStatusText(error)}
+      </section>
+    );
+  }
+
+  if (!impact) {
+    return null;
+  }
+
+  return (
+    <section className="space-y-3 rounded-xl border border-border/60 bg-background p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+          <GitCompareArrows className="h-4 w-4" />
+          Revision Diff
+        </div>
+        <Badge variant={impact.changedRuleCount ? 'secondary' : 'outline'}>
+          {impact.changedRuleCount} changed
+        </Badge>
+      </div>
+
+      {impact.ruleImpacts.length ? (
+        <div className="grid gap-2 lg:grid-cols-2">
+          {impact.ruleImpacts.slice(0, 6).map((ruleImpact) => (
+            <div
+              key={`${ruleImpact.ruleId}-${ruleImpact.changeType}`}
+              className="rounded-lg border border-border/60 bg-card p-3 text-sm"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">{ruleImpact.ruleId}</span>
+                <Badge variant={ruleImpact.changeType === 'unchanged' ? 'outline' : 'secondary'}>
+                  {formatRuleImpactChange(ruleImpact.changeType)}
+                </Badge>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Priority {ruleImpact.previousPriority ?? 'n/a'} to{' '}
+                {ruleImpact.proposedPriority ?? 'n/a'}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">No rule-level revision changes detected.</p>
+      )}
+    </section>
   );
 }
 
@@ -3124,6 +3432,8 @@ function ExitRuleSetPanel() {
   };
 
   const config = draft.activeRevision?.config || DEFAULT_EXIT_RULE_SET;
+  const fieldErrors = getExitRuleFieldErrors(config);
+  const blockingFieldError = getFirstExitRuleFieldError(fieldErrors);
   const setConfig = (nextConfig: ExitRuleSetConfig) => {
     setDraft((current) => ({
       ...current,
@@ -3134,6 +3444,41 @@ function ExitRuleSetPanel() {
       ruleSet: { ...current.ruleSet, ruleCount: nextConfig.exits.length }
     }));
   };
+
+  const previewQuery = useQuery({
+    queryKey: ['exit-rule-sets', 'preview', config],
+    queryFn: ({ signal }) =>
+      exitRuleSetApi.previewExitRuleSet(buildExitRulePreviewRequest(config), signal),
+    enabled: config.exits.length > 0,
+    staleTime: 30_000
+  });
+
+  const pinImpactQuery = useQuery({
+    queryKey: [
+      'exit-rule-sets',
+      'pin-impact',
+      selectedName,
+      draft.ruleSet.name,
+      draft.ruleSet.version,
+      config
+    ],
+    queryFn: ({ signal }) =>
+      exitRuleSetApi.previewExitPolicyPinImpact(
+        {
+          strategyName: draft.ruleSet.name.trim() || 'draft-exit-policy',
+          strategyVersion: null,
+          currentExitPolicyName: selectedName,
+          currentExitPolicyVersion: detailQuery.data?.activeRevision?.version ?? null,
+          proposedExitPolicyName: draft.ruleSet.name.trim() || 'draft-exit-policy',
+          proposedExitPolicyVersion: (draft.ruleSet.version || 1) + 1,
+          currentConfig: detailQuery.data?.activeRevision?.config ?? null,
+          proposedConfig: normalizeExitRuleSetForSave(config)
+        },
+        signal
+      ),
+    enabled: Boolean(draft.ruleSet.name.trim()) && config.exits.length > 0 && !blockingFieldError,
+    staleTime: 30_000
+  });
 
   const updateRule = (index: number, nextRule: ExitRule) => {
     const nextRules = config.exits.slice();
@@ -3177,10 +3522,7 @@ function ExitRuleSetPanel() {
       return exitRuleSetApi.saveExitRuleSet({
         name: draft.ruleSet.name.trim(),
         description: draft.ruleSet.description || '',
-        config: {
-          intrabarConflictPolicy: config.intrabarConflictPolicy,
-          exits: config.exits.map((rule, priority) => ({ ...rule, priority }))
-        }
+        config: normalizeExitRuleSetForSave(config)
       });
     },
     onSuccess: async (result) => {
@@ -3336,6 +3678,18 @@ function ExitRuleSetPanel() {
                 </div>
               </div>
 
+              <ExitRuleDiagnosticsPreview
+                preview={previewQuery.data}
+                isLoading={previewQuery.isLoading}
+                error={previewQuery.error}
+              />
+
+              <ExitRulePinImpactPreview
+                impact={pinImpactQuery.data}
+                isLoading={pinImpactQuery.isLoading}
+                error={pinImpactQuery.error}
+              />
+
               {config.exits.length === 0 ? (
                 <StatePanel
                   tone="empty"
@@ -3347,6 +3701,7 @@ function ExitRuleSetPanel() {
                   {config.exits.map((rule, index) => {
                     const ruleType = rule.type;
                     const visualKey = getExitRuleVisualKey(rule);
+                    const ruleErrors = fieldErrors[index] || {};
                     return (
                       <div
                         key={`${rule.id}-${index}`}
@@ -3396,6 +3751,7 @@ function ExitRuleSetPanel() {
                                 updateRule(index, { ...rule, id: event.target.value })
                               }
                             />
+                            <FieldError message={ruleErrors.id} />
                           </div>
                           <div className="flex gap-2">
                             <Button
@@ -3499,6 +3855,7 @@ function ExitRuleSetPanel() {
                                 })
                               }
                             />
+                            <FieldError message={ruleErrors.priority} />
                           </div>
                           <div className="grid gap-2">
                             <FieldLabel
@@ -3518,6 +3875,7 @@ function ExitRuleSetPanel() {
                                 })
                               }
                             />
+                            <FieldError message={ruleErrors.minHoldBars} />
                           </div>
                           <div className="grid gap-2">
                             <FieldLabel
@@ -3546,6 +3904,7 @@ function ExitRuleSetPanel() {
                                 ))}
                               </SelectContent>
                             </Select>
+                            <FieldError message={ruleErrors.priceField} />
                           </div>
                           <div className="grid gap-2">
                             <FieldLabel
@@ -3585,6 +3944,7 @@ function ExitRuleSetPanel() {
                                 )
                               }
                             />
+                            <FieldError message={ruleErrors.value || ruleErrors.rankThreshold} />
                           </div>
                           <div className="grid gap-2">
                             <FieldLabel
@@ -3603,6 +3963,7 @@ function ExitRuleSetPanel() {
                               }
                               disabled={ruleType !== 'trailing_stop_atr'}
                             />
+                            <FieldError message={ruleErrors.atrColumn} />
                           </div>
                         </div>
                       </div>

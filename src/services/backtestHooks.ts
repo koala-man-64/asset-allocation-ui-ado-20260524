@@ -21,7 +21,9 @@ export const backtestKeys = {
   replay: (runId: string, limit: number, offset: number, symbol?: string) =>
     [...backtestKeys.run(runId), 'replay', limit, offset, symbol || ''] as const,
   attributionExposure: (runId: string) =>
-    [...backtestKeys.run(runId), 'attribution-exposure'] as const
+    [...backtestKeys.run(runId), 'attribution-exposure'] as const,
+  exitRuleAttribution: (runId: string) =>
+    [...backtestKeys.run(runId), 'exit-rule-attribution'] as const
 };
 
 function isNotFoundError(error: unknown): boolean {
@@ -47,10 +49,7 @@ export function useRunList(params: ListRunsParams = {}, opts: { enabled?: boolea
   };
 }
 
-export function useRunSummary(
-  runId: string | undefined,
-  opts: { enabled?: boolean } = {}
-) {
+export function useRunSummary(runId: string | undefined, opts: { enabled?: boolean } = {}) {
   const enabled = (opts.enabled ?? true) && !!runId;
 
   const { data, error, isLoading } = useQuery({
@@ -71,10 +70,7 @@ export function useRunSummary(
   };
 }
 
-export function useRunDetail(
-  runId: string | undefined,
-  opts: { enabled?: boolean } = {}
-) {
+export function useRunDetail(runId: string | undefined, opts: { enabled?: boolean } = {}) {
   const enabled = (opts.enabled ?? true) && !!runId;
 
   const { data, error, isLoading } = useQuery({
@@ -108,8 +104,7 @@ export function useRunSummaries(
   const results = useQueries({
     queries: targetIds.map((runId) => ({
       queryKey: backtestKeys.summary(runId),
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        backtestApi.getSummary(runId, {}, signal),
+      queryFn: ({ signal }: { signal: AbortSignal }) => backtestApi.getSummary(runId, {}, signal),
       enabled,
       retry: (failureCount: number, error: unknown) => {
         if (isNotFoundError(error)) return false;
@@ -237,8 +232,7 @@ export function useRolling(
 
   const { data, error, isLoading } = useQuery({
     queryKey: backtestKeys.rolling(runId!, windowDays, maxPoints),
-    queryFn: ({ signal }) =>
-      backtestApi.getRolling(runId!, { windowDays, maxPoints }, signal),
+    queryFn: ({ signal }) => backtestApi.getRolling(runId!, { windowDays, maxPoints }, signal),
     enabled,
     retry: (failureCount, error: unknown) => {
       if (isNotFoundError(error)) return false;
@@ -330,6 +324,29 @@ export function useAttributionExposure(
   const { data, error, isLoading } = useQuery({
     queryKey: backtestKeys.attributionExposure(runId!),
     queryFn: ({ signal }) => backtestApi.getAttributionExposure(runId!, signal),
+    enabled,
+    retry: (failureCount, error: unknown) => {
+      if (isNotFoundError(error)) return false;
+      return failureCount < 2;
+    }
+  });
+
+  return {
+    data,
+    loading: isLoading,
+    error: error ? formatSystemStatusText(error) : undefined
+  };
+}
+
+export function useExitRuleAttribution(
+  runId: string | undefined,
+  opts: { enabled?: boolean } = {}
+) {
+  const enabled = (opts.enabled ?? true) && !!runId;
+
+  const { data, error, isLoading } = useQuery({
+    queryKey: backtestKeys.exitRuleAttribution(runId!),
+    queryFn: ({ signal }) => backtestApi.getExitRuleAttribution(runId!, signal),
     enabled,
     retry: (failureCount, error: unknown) => {
       if (isNotFoundError(error)) return false;

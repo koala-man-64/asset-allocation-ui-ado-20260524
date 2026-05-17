@@ -1,5 +1,11 @@
 import { request } from '@/services/apiService';
 import type {
+  ExitPolicyPinImpactRequest,
+  ExitPolicyPinImpactResponse,
+  ExitRulePreviewRequest,
+  ExitRulePreviewResponse
+} from '@asset-allocation/contracts';
+import type {
   ConfigMutationResponse,
   ConfigSaveResponse,
   ExitRuleSetDetail,
@@ -40,6 +46,28 @@ export const exitRuleSetApi = {
     signal?: AbortSignal
   ): Promise<ConfigSaveResponse> {
     return request<ConfigSaveResponse>('/exit-rule-sets/', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal
+    });
+  },
+
+  async previewExitRuleSet(
+    payload: ExitRulePreviewRequest,
+    signal?: AbortSignal
+  ): Promise<ExitRulePreviewResponse> {
+    return request<ExitRulePreviewResponse>('/exit-rule-sets/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal
+    });
+  },
+
+  async previewExitPolicyPinImpact(
+    payload: ExitPolicyPinImpactRequest,
+    signal?: AbortSignal
+  ): Promise<ExitPolicyPinImpactResponse> {
+    return request<ExitPolicyPinImpactResponse>('/exit-rule-sets/pin-impact', {
       method: 'POST',
       body: JSON.stringify(payload),
       signal

@@ -2,8 +2,7 @@
 
 import type {
   ConfigIdentity,
-  ExitRule,
-  IntrabarConflictPolicy,
+  ExitRuleSetConfig as ContractExitRuleSetConfig,
   RankingSchemaConfig,
   RebalancePolicy,
   RegimeActivationPolicy,
@@ -21,7 +20,20 @@ export type {
   ConfigReference,
   ExitRule,
   ExitRuleAction,
+  ExitPolicyPinImpactRequest,
+  ExitPolicyPinImpactResponse,
+  ExitRuleAttributionResponse,
+  ExitRuleAttributionRow,
+  ExitRuleDiagnostic,
+  ExitRuleDiagnosticCode,
+  ExitRuleDiagnosticSeverity,
+  ExitRulePinImpact,
+  ExitRulePinImpactChangeType,
   ExitRulePriceField,
+  ExitRulePreviewCandidate,
+  ExitRulePreviewRequest,
+  ExitRulePreviewResponse,
+  ExitRulePreviewVerdict,
   ExitRuleReference,
   ExitRuleScope,
   ExitRuleType,
@@ -348,10 +360,7 @@ export interface StrategyRiskProfileUpsertRequest {
   config: StrategyRiskProfileConfig;
 }
 
-export interface ExitRuleSetConfig {
-  intrabarConflictPolicy: IntrabarConflictPolicy;
-  exits: ExitRule[];
-}
+export type ExitRuleSetConfig = ContractExitRuleSetConfig;
 
 export interface ExitRuleSetSummary extends ReusableConfigMetadata {
   name: string;

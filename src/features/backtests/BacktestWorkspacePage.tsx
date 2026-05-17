@@ -16,6 +16,7 @@ import {
   backtestKeys,
   useAttributionExposure,
   useClosedPositions,
+  useExitRuleAttribution,
   useReplayTimeline,
   useRolling,
   useRunDetail,
@@ -216,6 +217,9 @@ export function BacktestWorkspacePage() {
   const attributionQuery = useAttributionExposure(selectedRunId || undefined, {
     enabled: canFetchPublishedResults
   });
+  const exitRuleAttributionQuery = useExitRuleAttribution(selectedRunId || undefined, {
+    enabled: canFetchPublishedResults
+  });
 
   useEffect(() => {
     setReplayIndex(0);
@@ -335,8 +339,9 @@ export function BacktestWorkspacePage() {
           detail={detailQuery.data}
           summary={summaryQuery.data}
           attribution={attributionQuery.data}
-          loading={detailQuery.loading}
-          error={detailQuery.error}
+          exitRuleAttribution={exitRuleAttributionQuery.data}
+          loading={detailQuery.loading || exitRuleAttributionQuery.loading}
+          error={detailQuery.error || exitRuleAttributionQuery.error}
         />
       );
     }
@@ -420,8 +425,11 @@ export function BacktestWorkspacePage() {
           detail={detailQuery.data}
           validation={validationMutation.data}
           attribution={attributionQuery.data}
-          loading={detailQuery.loading || attributionQuery.loading}
-          error={detailQuery.error || attributionQuery.error}
+          exitRuleAttribution={exitRuleAttributionQuery.data}
+          loading={
+            detailQuery.loading || attributionQuery.loading || exitRuleAttributionQuery.loading
+          }
+          error={detailQuery.error || attributionQuery.error || exitRuleAttributionQuery.error}
         />
 
         <section className="rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/60 p-4">

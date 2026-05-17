@@ -30,6 +30,8 @@ vi.mock('@/services/exitRuleSetApi', () => ({
     listExitRuleSets: vi.fn(),
     getExitRuleSetDetail: vi.fn(),
     saveExitRuleSet: vi.fn(),
+    previewExitRuleSet: vi.fn(),
+    previewExitPolicyPinImpact: vi.fn(),
     archiveExitRuleSet: vi.fn()
   }
 }));
@@ -148,6 +150,26 @@ describe('StrategyConfigurationHubPage', () => {
       status: 'success',
       message: 'saved',
       version: 2
+    });
+    vi.mocked(exitRuleSetApi.previewExitRuleSet).mockResolvedValue({
+      verdict: 'pass',
+      normalizedConfig: null,
+      diagnostics: [],
+      candidates: [],
+      selectedRuleId: null
+    });
+    vi.mocked(exitRuleSetApi.previewExitPolicyPinImpact).mockResolvedValue({
+      strategyName: 'standard-exits',
+      strategyVersion: null,
+      currentExitPolicyName: 'standard-exits',
+      currentExitPolicyVersion: 1,
+      proposedExitPolicyName: 'standard-exits',
+      proposedExitPolicyVersion: 2,
+      currentConfigHash: null,
+      proposedConfigHash: null,
+      diagnostics: [],
+      ruleImpacts: [],
+      changedRuleCount: 0
     });
     vi.mocked(exitRuleSetApi.archiveExitRuleSet).mockResolvedValue({
       status: 'success',
@@ -335,6 +357,7 @@ describe('StrategyConfigurationHubPage', () => {
     const description = await screen.findByLabelText('Rule Description');
     expect(description).toHaveValue('Original fixed stop desk note.');
     expect(screen.getByRole('img', { name: /fixed stop visual preview, 8%/i })).toBeInTheDocument();
+    expect(await screen.findByText('Revision Diff')).toBeInTheDocument();
 
     fireEvent.change(description, {
       target: { value: 'Updated stop-loss rationale for operator review.' }
@@ -358,6 +381,119 @@ describe('StrategyConfigurationHubPage', () => {
         })
       );
     });
+  });
+
+  it('shows exit-rule preview diagnostics, field errors, and revision impact', async () => {
+    vi.mocked(exitRuleSetApi.listExitRuleSets).mockResolvedValue([
+      {
+        name: 'diagnostic-exits',
+        description: 'Diagnostics example',
+        version: 2,
+        ruleCount: 2
+      }
+    ]);
+    vi.mocked(exitRuleSetApi.getExitRuleSetDetail).mockResolvedValue({
+      ruleSet: {
+        name: 'diagnostic-exits',
+        description: 'Diagnostics example',
+        version: 2,
+        ruleCount: 2
+      },
+      activeRevision: {
+        name: 'diagnostic-exits',
+        version: 2,
+        description: 'Diagnostics example',
+        config: {
+          intrabarConflictPolicy: 'stop_first',
+          exits: [
+            {
+              id: 'dup-rule',
+              type: 'rank_decay',
+              description: 'Rank decay test.',
+              visualKey: 'rank_decay',
+              scope: 'position',
+              action: 'exit_full',
+              minHoldBars: 0,
+              rankThreshold: 50,
+              priority: 0
+            },
+            {
+              id: 'dup-rule',
+              type: 'trailing_stop_atr',
+              description: 'ATR test.',
+              visualKey: 'trailing_stop_atr',
+              scope: 'position',
+              action: 'exit_full',
+              minHoldBars: 0,
+              priceField: 'low',
+              reference: 'highest_since_entry',
+              value: 3,
+              priority: 1
+            }
+          ]
+        }
+      },
+      revisions: []
+    });
+    vi.mocked(exitRuleSetApi.previewExitRuleSet).mockResolvedValue({
+      verdict: 'warning',
+      normalizedConfig: null,
+      diagnostics: [
+        {
+          code: 'unsupported_evaluator',
+          severity: 'warning',
+          message: 'rank_decay is contract-valid but evaluator-unsupported.',
+          ruleId: 'dup-rule',
+          field: 'type',
+          details: {}
+        }
+      ],
+      candidates: [
+        {
+          ruleId: 'dup-rule',
+          ruleType: 'rank_decay',
+          priority: 0,
+          triggered: false,
+          action: 'exit_full',
+          message: 'Rank decay preview is not executable.'
+        }
+      ],
+      selectedRuleId: null
+    });
+    vi.mocked(exitRuleSetApi.previewExitPolicyPinImpact).mockResolvedValue({
+      strategyName: 'diagnostic-exits',
+      strategyVersion: null,
+      currentExitPolicyName: 'diagnostic-exits',
+      currentExitPolicyVersion: 2,
+      proposedExitPolicyName: 'diagnostic-exits',
+      proposedExitPolicyVersion: 3,
+      currentConfigHash: 'sha256:old',
+      proposedConfigHash: 'sha256:new',
+      diagnostics: [],
+      ruleImpacts: [
+        {
+          ruleId: 'dup-rule',
+          changeType: 'modified',
+          ruleType: 'rank_decay',
+          visualKey: 'rank_decay',
+          previousPriority: 0,
+          proposedPriority: 0,
+          previousDescription: 'old',
+          proposedDescription: 'new'
+        }
+      ],
+      changedRuleCount: 1
+    });
+
+    renderHub('/strategy-configurations?tab=exit-rules');
+
+    expect(await screen.findByText('Preview Diagnostics')).toBeInTheDocument();
+    expect(screen.getByText('unsupported evaluator')).toBeInTheDocument();
+    expect(
+      screen.getByText('rank_decay is contract-valid but evaluator-unsupported.')
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Rule ID 'dup-rule' is duplicated.").length).toBeGreaterThan(0);
+    expect(screen.getByText('ATR column is required for trailing stop ATR.')).toBeInTheDocument();
   });
 
   it('renders existing rebalance policy controls and revision metadata', async () => {

@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BacktestWorkspacePage } from '@/features/backtests/BacktestWorkspacePage';
@@ -43,7 +44,21 @@ const mocks = vi.hoisted(() => ({
         strategy_version: 4,
         bar_size: '5m',
         results_ready_at: '2026-03-08T12:00:00Z',
-        results_schema_version: 4
+        results_schema_version: 4,
+        pins: {
+          strategyName: 'quality-trend',
+          strategyVersion: 4,
+          universeName: 'liquid-large-cap',
+          universeVersion: 3,
+          rankingSchemaName: 'quality-rank',
+          rankingSchemaVersion: 7,
+          riskPolicyName: 'balanced-risk',
+          riskPolicyVersion: 2,
+          exitPolicyName: 'standard-exits',
+          exitPolicyVersion: 3,
+          rebalancePolicyName: 'monthly-last',
+          rebalancePolicyVersion: 4
+        }
       },
       effectiveConfig: {},
       owner: 'pm@example.com',
@@ -80,7 +95,12 @@ const mocks = vi.hoisted(() => ({
       payoff_ratio: 1.4,
       expectancy_pnl: 120,
       profit_factor: 1.8,
-      metadata: { results_schema_version: 4, bar_size: '5m', periods_per_year: 19656, strategy_scope: 'long_only' }
+      metadata: {
+        results_schema_version: 4,
+        bar_size: '5m',
+        periods_per_year: 19656,
+        strategy_scope: 'long_only'
+      }
     },
     loading: false,
     error: undefined
@@ -124,6 +144,33 @@ const mocks = vi.hoisted(() => ({
     },
     loading: false,
     error: undefined
+  },
+  exitRuleAttribution: {
+    data: {
+      runId: 'run-1',
+      exitPolicyName: 'standard-exits',
+      exitPolicyVersion: 3,
+      exitPolicyConfigHash: 'sha256:exit',
+      rules: [
+        {
+          ruleId: 'lifecycle-stop',
+          ruleType: 'stop_loss_fixed',
+          description: 'Fixed stop.',
+          visualKey: 'stop_loss_fixed',
+          priority: 0,
+          closedPositionCount: 4,
+          realizedPnl: -1200,
+          averageRealizedReturn: -0.03,
+          winRate: 0.25,
+          averageHoldingPeriodBars: 12,
+          totalTransactionCost: 45
+        }
+      ],
+      unattributedExitCount: 1,
+      missingRuleIds: ['legacy-stop']
+    },
+    loading: false,
+    error: undefined
   }
 }));
 
@@ -145,7 +192,8 @@ vi.mock('@/services/backtestHooks', () => ({
   useTrades: () => mocks.emptyQuery,
   useClosedPositions: () => mocks.emptyQuery,
   useReplayTimeline: () => mocks.replay,
-  useAttributionExposure: () => mocks.attribution
+  useAttributionExposure: () => mocks.attribution,
+  useExitRuleAttribution: () => mocks.exitRuleAttribution
 }));
 
 describe('BacktestWorkspacePage', () => {
@@ -161,6 +209,7 @@ describe('BacktestWorkspacePage', () => {
     expect(screen.getAllByText('Desk Run').length).toBeGreaterThan(0);
     expect(screen.getByText('12.0%')).toBeInTheDocument();
     expect(screen.getByText('provenance complete')).toBeInTheDocument();
+    expect(screen.getByText('standard-exits')).toBeInTheDocument();
   });
 
   it('opens the replay tab and shows simulated replay evidence', async () => {
@@ -173,5 +222,18 @@ describe('BacktestWorkspacePage', () => {
       expect(screen.getAllByText('simulated').length).toBeGreaterThan(0);
     });
   });
-});
 
+  it('opens diagnostics and shows exit-rule attribution', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<BacktestWorkspacePage />);
+
+    expect((await screen.findAllByText('Desk Run')).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('tab', { name: 'Diagnostics' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Exit Rule Attribution')).toBeInTheDocument();
+      expect(screen.getByText('lifecycle-stop')).toBeInTheDocument();
+      expect(screen.getByText(/legacy-stop/)).toBeInTheDocument();
+    });
+  });
+});
