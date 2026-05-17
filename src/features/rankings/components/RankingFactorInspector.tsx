@@ -61,7 +61,7 @@ export function RankingFactorInspector({
 }: RankingFactorInspectorProps) {
   if (!factor) {
     return (
-      <div className="rounded-3xl border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-6 text-sm text-muted-foreground">
+      <div className="rounded-md border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-3 text-sm text-muted-foreground">
         Select a factor from the roster to inspect its source column, direction, missing-value
         policy, and transform chain.
       </div>
@@ -75,18 +75,20 @@ export function RankingFactorInspector({
     selectedColumn?.label || findFieldReferenceLabel(fieldReferences, factor.table, factor.column);
 
   return (
-    <div className="space-y-5 rounded-3xl border border-border/60 bg-card/85 p-5">
-      <div className="space-y-1">
+    <div className="space-y-3 rounded-md border border-border/60 bg-card/85 p-3">
+      <div className="space-y-0.5">
         <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
           Factor Inspector
         </div>
-        <h3 className="text-lg">{factor.name || 'Unnamed factor'}</h3>
-        <p className="text-sm text-muted-foreground">
+        <h3 className="truncate font-mono text-sm font-semibold">
+          {factor.name || 'Unnamed factor'}
+        </h3>
+        <p className="text-xs leading-4 text-muted-foreground">
           Tune the factor source and scoring rules without expanding the entire page.
         </p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-2">
         <div className="grid gap-2">
           <FieldLabel
             htmlFor="factor-name"
@@ -118,7 +120,7 @@ export function RankingFactorInspector({
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-2">
         <div className="grid gap-2">
           <FieldLabel
             htmlFor="factor-table"
@@ -183,7 +185,7 @@ export function RankingFactorInspector({
       ) : null}
 
       {selectedColumn ? (
-        <div className="grid gap-3 rounded-2xl border border-mcm-walnut/20 bg-mcm-paper/60 p-4 md:grid-cols-3">
+        <div className="grid gap-3 rounded-md border border-mcm-walnut/20 bg-mcm-paper/60 p-3 md:grid-cols-3">
           {selectedColumnLabel ? (
             <div className="space-y-1">
               <MetadataLabel
@@ -213,7 +215,7 @@ export function RankingFactorInspector({
         </div>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-2">
         <div className="grid gap-2">
           <FieldLabel
             htmlFor="factor-direction"

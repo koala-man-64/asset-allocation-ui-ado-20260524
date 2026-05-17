@@ -108,13 +108,13 @@ export function RankingDraftGeneratorPanel({
 
   return (
     <Card>
-      <CardHeader className="border-b border-border/40">
-        <div className="space-y-1">
+      <CardHeader className="border-b border-border/40 px-3 py-2">
+        <div className="space-y-0.5">
           <div className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">
             Generate Draft
           </div>
-          <CardTitle className="text-xl">Text to ranking</CardTitle>
-          <CardDescription>
+          <CardTitle className="text-sm">Text to ranking</CardTitle>
+          <CardDescription className="text-xs leading-4">
             Create an unsaved ranking draft from operator intent, then review it in the builder.
           </CardDescription>
         </div>
@@ -122,7 +122,7 @@ export function RankingDraftGeneratorPanel({
           <Badge variant="outline">Draft only</Badge>
         </CardAction>
       </CardHeader>
-      <CardContent className="space-y-5 pt-6">
+      <CardContent className="space-y-3 p-3">
         <div className="grid gap-2">
           <FieldLabel
             htmlFor="ranking-draft-plaintext"
@@ -134,7 +134,7 @@ export function RankingDraftGeneratorPanel({
             value={plaintext}
             onChange={(event) => onPlaintextChange(event.target.value)}
             placeholder="Example: rank large-cap names by quality and 20-day momentum, penalize missing values, and keep the output research-only."
-            className="min-h-[112px]"
+            className="min-h-[72px]"
             maxLength={4000}
           />
           <div className="flex justify-between gap-3 text-xs text-muted-foreground">
@@ -143,7 +143,7 @@ export function RankingDraftGeneratorPanel({
           </div>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-3">
           <div className="grid gap-2">
             <FieldLabel
               htmlFor="ranking-draft-name-hint"
@@ -191,7 +191,7 @@ export function RankingDraftGeneratorPanel({
           </div>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-3">
           <div className="grid gap-2">
             <FieldLabel
               htmlFor="ranking-draft-preview-strategy"
@@ -249,7 +249,7 @@ export function RankingDraftGeneratorPanel({
         </div>
 
         {result ? (
-          <div className="space-y-4 rounded-2xl border border-mcm-walnut/20 bg-mcm-paper/60 p-4">
+          <div className="space-y-3 rounded-md border border-mcm-walnut/20 bg-mcm-paper/60 p-3">
             <Alert>
               <Sparkles className="h-4 w-4" />
               <AlertTitle>Draft applied</AlertTitle>
@@ -264,7 +264,7 @@ export function RankingDraftGeneratorPanel({
               </Alert>
             ) : null}
 
-            <div className="grid gap-4 lg:grid-cols-3">
+            <div className="grid gap-3 lg:grid-cols-3">
               <div className="space-y-2">
                 <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                   Assumptions
@@ -280,7 +280,7 @@ export function RankingDraftGeneratorPanel({
                     result.fieldsUsed.map((field) => (
                       <div
                         key={`${field.table}.${field.column}`}
-                        className="rounded-2xl border border-mcm-walnut/15 bg-card/80 px-3 py-3"
+                        className="rounded-md border border-mcm-walnut/15 bg-card/80 px-3 py-2"
                       >
                         <div className="text-sm font-semibold text-foreground">
                           {field.label || `${field.table}.${field.column}`}
@@ -307,7 +307,7 @@ export function RankingDraftGeneratorPanel({
             </div>
 
             {result.preview ? (
-              <div className="space-y-3 rounded-2xl border border-border/60 bg-background/45 p-4">
+              <div className="space-y-3 rounded-md border border-border/60 bg-background/45 p-3">
                 <Alert>
                   <AlertTitle>Preview returned</AlertTitle>
                   <AlertDescription>

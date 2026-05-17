@@ -517,7 +517,7 @@ describe('RankingConfigPage', () => {
 
     const duplicateCard = within(groupOverviewCard as HTMLElement)
       .getByText('quality-copy')
-      .closest('.rounded-3xl');
+      .closest('[data-ranking-group-row]');
     expect(duplicateCard).not.toBeNull();
     fireEvent.click(
       within(duplicateCard as HTMLElement).getByRole('button', { name: /^Remove$/i })
@@ -570,7 +570,7 @@ describe('RankingConfigPage', () => {
     expect(activeGroupCard).not.toBeNull();
     const activeFactorTile = within(activeGroupCard as HTMLElement)
       .getAllByText('Composite-factor-1')[0]
-      .closest('.rounded-3xl');
+      .closest('[data-ranking-factor-row]');
     expect(activeFactorTile).not.toBeNull();
     fireEvent.click(
       within(activeFactorTile as HTMLElement).getByRole('button', { name: /^Remove$/i })

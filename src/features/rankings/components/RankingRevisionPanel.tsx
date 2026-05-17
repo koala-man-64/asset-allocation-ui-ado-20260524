@@ -55,26 +55,26 @@ export function RankingRevisionPanel({
 
   return (
     <Card>
-      <CardHeader className="border-b border-border/40">
-        <div className="space-y-1">
+      <CardHeader className="border-b border-border/40 px-3 py-2">
+        <div className="space-y-0.5">
           <div className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">
             Revision History
           </div>
-          <CardTitle className="text-xl">{schemaName}</CardTitle>
-          <CardDescription>
+          <CardTitle className="text-sm">{schemaName}</CardTitle>
+          <CardDescription className="text-xs leading-4">
             Inspect a saved revision read-only, then branch it into a new editable draft when you
             want to publish a changed variant.
           </CardDescription>
         </div>
       </CardHeader>
-      <CardContent className="space-y-4 pt-6">
-        <div className="rounded-2xl border border-mcm-walnut/25 bg-mcm-paper/70 p-4">
+      <CardContent className="space-y-3 p-3">
+        <div className="rounded-md border border-mcm-walnut/25 bg-mcm-paper/70 p-2">
           <MetadataLabel
             label="Current State"
             tooltip={RANKING_REVISION_HELP.currentState}
             className="tracking-[0.18em]"
           />
-          <div className="mt-2 flex items-center gap-2 text-sm text-foreground">
+          <div className="mt-1 flex items-center gap-2 text-sm text-foreground">
             <History className="h-4 w-4 text-muted-foreground" />
             <span>{activeLabel}</span>
           </div>

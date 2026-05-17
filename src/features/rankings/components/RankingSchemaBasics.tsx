@@ -47,10 +47,9 @@ interface RankingSchemaBasicsProps {
 
 function BasicsMetric({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <div className="rounded-2xl border border-mcm-walnut/25 bg-mcm-paper/70 p-4">
+    <div className="rounded-md border border-mcm-walnut/25 bg-mcm-paper/70 p-2">
       <MetadataLabel label={label} tooltip={detail} className="tracking-[0.18em]" />
-      <div className="mt-2 font-display text-xl text-foreground">{value}</div>
-      <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+      <div className="mt-1 font-mono text-sm font-semibold text-foreground">{value}</div>
     </div>
   );
 }
@@ -74,13 +73,13 @@ export function RankingSchemaBasics({
 
   return (
     <Card>
-      <CardHeader className="border-b border-border/40">
-        <div className="space-y-1">
+      <CardHeader className="border-b border-border/40 px-3 py-2">
+        <div className="space-y-0.5">
           <div className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">
             1. Basics
           </div>
-          <CardTitle className="text-xl">Schema foundation</CardTitle>
-          <CardDescription>
+          <CardTitle className="text-sm">Schema foundation</CardTitle>
+          <CardDescription className="text-xs leading-4">
             Name the schema, describe what it is optimizing for, and bind the ranking universe it
             should score against.
           </CardDescription>
@@ -94,8 +93,8 @@ export function RankingSchemaBasics({
           <Badge variant="outline">v{draft.version || 1}</Badge>
         </CardAction>
       </CardHeader>
-      <CardContent className="space-y-5 pt-6">
-        <div className="grid gap-4 md:grid-cols-2">
+      <CardContent className="space-y-3 p-3">
+        <div className="grid gap-3 md:grid-cols-2">
           <div className="grid gap-2">
             <FieldLabel
               htmlFor="ranking-name"
@@ -109,7 +108,7 @@ export function RankingSchemaBasics({
               onChange={(event) => onNameChange(event.target.value)}
               placeholder="e.g. quality-momentum"
             />
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs leading-4 text-muted-foreground">
               {selectedSchemaName
                 ? 'Saved schema names stay locked. Start a new draft if you need to publish a renamed variant.'
                 : 'Use a stable, API-friendly slug. This becomes the saved schema identifier.'}
@@ -137,7 +136,7 @@ export function RankingSchemaBasics({
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs leading-4 text-muted-foreground">
               Materialization intersects this ranking universe with the strategy universe attached
               to the selected strategy.
             </p>
@@ -156,25 +155,25 @@ export function RankingSchemaBasics({
             value={draft.description || ''}
             onChange={(event) => onDescriptionChange(event.target.value)}
             placeholder="Describe what signals this schema emphasizes and when to use it."
-            className="min-h-[112px]"
+            className="min-h-[52px]"
           />
         </div>
 
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-3">
           <BasicsMetric
             label="Groups"
             value={String(draft.config.groups.length)}
-            detail="Weighted scoring groups currently in the draft."
+            detail={RANKING_BASICS_HELP.groups}
           />
           <BasicsMetric
             label="Factors"
             value={String(factorCount)}
-            detail="Total factors referenced across all groups."
+            detail={RANKING_BASICS_HELP.factors}
           />
           <BasicsMetric
             label="Universe"
             value={draft.config.universeConfigName || 'Unset'}
-            detail="Ranking universe attached to this schema. Leave it unset only while drafting locally."
+            detail={RANKING_BASICS_HELP.universe}
           />
         </div>
       </CardContent>
