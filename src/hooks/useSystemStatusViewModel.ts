@@ -22,7 +22,8 @@ import {
   buildJobStates,
   buildLatestJobRunsIndex,
   buildManagedContainerJobs,
-  buildOperationalJobConsoleTargets
+  buildOperationalJobConsoleTargets,
+  buildSummary
 } from '@/features/system-status/lib/systemStatusViewModel';
 
 /**
@@ -128,6 +129,33 @@ export function useSystemStatusViewModel(
     [domainJobLogStreamJobs, operationalJobs]
   );
 
+  const lastRefreshedAt = statusMeta?.receivedAt || systemStatusView?.generatedAt || null;
+  const realtimeStatusKind = realtimeStatus?.status === 'connecting'
+    ? null
+    : (realtimeStatus?.status ?? null);
+
+  const summary = useMemo(
+    () =>
+      buildSummary({
+        systemHealth,
+        jobResourcesByKey,
+        displayDataLayers,
+        latestJobRuns,
+        jobStatesByKey: jobStates,
+        realtimeStatus: realtimeStatusKind,
+        lastRefreshedAt
+      }),
+    [
+      systemHealth,
+      jobResourcesByKey,
+      displayDataLayers,
+      latestJobRuns,
+      jobStates,
+      realtimeStatusKind,
+      lastRefreshedAt
+    ]
+  );
+
   const handleMetadataSnapshotChange = useCallback(
     (
       updater: (
@@ -171,6 +199,7 @@ export function useSystemStatusViewModel(
     domainJobLogStreamJobs,
     operationalJobs,
     jobConsoleStreamJobs,
+    summary,
     handleMetadataSnapshotChange
   };
 }

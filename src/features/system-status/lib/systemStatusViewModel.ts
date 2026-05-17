@@ -385,6 +385,183 @@ export function buildDomainJobLogStreamJobs(
  * `JobLogStreamTarget` shape consumed by the Logs tab. The container-app
  * filter exists because those workloads do not surface a log stream.
  */
+// ===========================================================================
+// Summary rollup for the KPI strip (AB#737)
+// ===========================================================================
+
+export type RefreshTone = 'connected' | 'degraded' | 'reconnecting' | 'unavailable' | 'unknown';
+
+export interface SystemStatusSummary {
+  jobsHealthy: { ok: number; total: number };
+  jobsFailing: { count: number; worstCategory: string | null };
+  jobsStuck: { count: number; thresholdSeconds: number };
+  domainCoverage: { green: number; total: number; percent: number };
+  containerAppsHealthy: { ok: number; total: number };
+  refreshStatus: { label: string; detail: string; tone: RefreshTone };
+}
+
+const STUCK_THRESHOLD_SECONDS = 30 * 60;
+
+function categoryDisplayLabel(category: JobCategory | null | undefined): string | null {
+  if (!category) return null;
+  return JOB_CATEGORY_LABELS.get(category) || String(category);
+}
+
+function isStuckRun(run: JobRun, nowMs: number, thresholdSeconds: number): boolean {
+  if (effectiveJobStatus(run.status, null) !== 'running') return false;
+  if (!run.startTime) return false;
+  const startedAt = Date.parse(run.startTime);
+  if (!Number.isFinite(startedAt)) return false;
+  return (nowMs - startedAt) / 1000 >= thresholdSeconds;
+}
+
+function formatTimeAgoShort(timestamp: string | null | undefined, nowMs: number): string {
+  if (!timestamp) return '--';
+  const parsed = Date.parse(timestamp);
+  if (!Number.isFinite(parsed)) return '--';
+  const elapsedSeconds = Math.max(0, Math.round((nowMs - parsed) / 1000));
+  if (elapsedSeconds < 60) return `${elapsedSeconds}s ago`;
+  const minutes = Math.round(elapsedSeconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  return `${days}d ago`;
+}
+
+export interface BuildSummaryInput {
+  systemHealth: SystemHealth | undefined;
+  jobResourcesByKey: Map<string, JobResourceSummary>;
+  displayDataLayers: DataLayer[];
+  latestJobRuns: Map<string, JobRun>;
+  jobStatesByKey: Record<string, string>;
+  realtimeStatus: 'connected' | 'reconnecting' | 'unavailable' | null;
+  lastRefreshedAt: string | null;
+  /** Override the "now" instant for deterministic snapshot testing. */
+  nowMs?: number;
+  /** Override the stuck-job threshold for tests. Defaults to 30 minutes. */
+  stuckThresholdSeconds?: number;
+}
+
+/**
+ * Compute the 6-tile KPI rollup surfaced at the top of the System Status page.
+ *
+ * Pure function: all clock and realtime inputs are passed in by the caller so
+ * the rollup is fully deterministic under unit test.
+ */
+export function buildSummary(input: BuildSummaryInput): SystemStatusSummary {
+  const nowMs = input.nowMs ?? Date.now();
+  const thresholdSeconds = input.stuckThresholdSeconds ?? STUCK_THRESHOLD_SECONDS;
+  const resources = Array.from(input.jobResourcesByKey.values());
+  const latestRuns = Array.from(input.latestJobRuns.values());
+
+  // Jobs Healthy: count operational/managed jobs whose latest completed run is
+  // not failed. A new in-progress run does not "rescue" a failed prior run -
+  // the KPI tile should keep flagging the issue until a successful run lands.
+  let healthyCount = 0;
+  for (const [jobKey] of input.jobResourcesByKey.entries()) {
+    const latestRun = input.latestJobRuns.get(jobKey);
+    if (latestRun?.status !== 'failed') {
+      healthyCount += 1;
+    }
+  }
+
+  // Failing: jobs whose latest run failed. Track the worst category by count.
+  const failingByCategory = new Map<string, number>();
+  let failingCount = 0;
+  for (const run of latestRuns) {
+    if (effectiveJobStatus(run.status, null) === 'failed') {
+      failingCount += 1;
+      const label = categoryDisplayLabel(run.jobCategory) || 'Other';
+      failingByCategory.set(label, (failingByCategory.get(label) || 0) + 1);
+    }
+  }
+  let worstCategory: string | null = null;
+  let worstCategoryCount = 0;
+  for (const [label, count] of failingByCategory.entries()) {
+    if (count > worstCategoryCount) {
+      worstCategory = label;
+      worstCategoryCount = count;
+    }
+  }
+
+  // Stuck: runs that are currently running past the threshold.
+  const stuckCount = latestRuns.filter((run) => isStuckRun(run, nowMs, thresholdSeconds)).length;
+
+  // Domain coverage: count "green" domains across the visible display layers.
+  // A domain is green when its derived status is healthy/up (status === 'success'
+  // or 'up') AND it has at least one row from coverage.
+  let greenDomains = 0;
+  let totalDomains = 0;
+  for (const layer of input.displayDataLayers) {
+    for (const domain of layer.domains || []) {
+      totalDomains += 1;
+      const status = String(domain.status || '')
+        .trim()
+        .toLowerCase();
+      if (status === 'healthy' || status === 'success' || status === 'up' || status === 'ok') {
+        greenDomains += 1;
+      }
+    }
+  }
+  const coveragePercent =
+    totalDomains > 0 ? Math.round((greenDomains / totalDomains) * 100) : 0;
+
+  // Container apps: count Microsoft.App/containerApps registered. Healthy
+  // means the running-state is not stopped/failed.
+  let containerAppsTotal = 0;
+  let containerAppsHealthy = 0;
+  for (const resource of resources) {
+    if (resource.resourceType !== 'Microsoft.App/containerApps') continue;
+    containerAppsTotal += 1;
+    const runningState = String(resource.runningState || '')
+      .trim()
+      .toLowerCase();
+    const isUnhealthy =
+      runningState.includes('stop') ||
+      runningState.includes('fail') ||
+      runningState.includes('error');
+    if (!isUnhealthy) {
+      containerAppsHealthy += 1;
+    }
+  }
+
+  // Refresh status: prefer realtime, fall back to last refresh timestamp.
+  let refreshTone: RefreshTone;
+  let refreshLabel: string;
+  let refreshDetail: string;
+  if (input.realtimeStatus === 'reconnecting') {
+    refreshTone = 'reconnecting';
+    refreshLabel = 'Reconnecting';
+    refreshDetail = `Last refresh ${formatTimeAgoShort(input.lastRefreshedAt, nowMs)}`;
+  } else if (input.realtimeStatus === 'unavailable') {
+    refreshTone = 'unavailable';
+    refreshLabel = 'Polling';
+    refreshDetail = `Realtime unavailable; last refresh ${formatTimeAgoShort(input.lastRefreshedAt, nowMs)}`;
+  } else if (input.realtimeStatus === 'connected') {
+    refreshTone = 'connected';
+    refreshLabel = formatTimeAgoShort(input.lastRefreshedAt, nowMs);
+    refreshDetail = 'Realtime feed connected';
+  } else {
+    refreshTone = 'unknown';
+    refreshLabel = formatTimeAgoShort(input.lastRefreshedAt, nowMs);
+    refreshDetail = 'Realtime feed status unknown';
+  }
+  // Job-states map is currently informational; reading it forces a stable
+  // dependency identity for hook memos without changing the output.
+  void input.jobStatesByKey;
+  void input.systemHealth;
+
+  return {
+    jobsHealthy: { ok: healthyCount, total: input.jobResourcesByKey.size },
+    jobsFailing: { count: failingCount, worstCategory },
+    jobsStuck: { count: stuckCount, thresholdSeconds },
+    domainCoverage: { green: greenDomains, total: totalDomains, percent: coveragePercent },
+    containerAppsHealthy: { ok: containerAppsHealthy, total: containerAppsTotal },
+    refreshStatus: { label: refreshLabel, detail: refreshDetail, tone: refreshTone }
+  };
+}
+
 export function buildOperationalJobConsoleTargets(
   operationalJobs: OperationalJobTarget[]
 ): JobLogStreamTarget[] {

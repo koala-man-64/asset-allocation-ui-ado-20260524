@@ -22,6 +22,53 @@ async function expectNoSeriousViolations(page: Page) {
   ).toEqual([]);
 }
 
+/**
+ * Assert the 6-tile KPI strip lays out cleanly at the current viewport.
+ *
+ * Mirrors expectSummaryCardsToFit from account-operations.spec.ts:
+ *   - 6 tiles render
+ *   - none overflows its own panel (scrollWidth <= clientWidth)
+ *   - no two tiles overlap geometrically
+ */
+async function expectKpiTilesToFit(page: Page) {
+  const strip = page.getByTestId('system-status-kpi-strip');
+  const tiles = strip.locator(':scope > [data-testid^="kpi-"]');
+  await expect(tiles).toHaveCount(6);
+
+  const boxes = await tiles.evaluateAll((items) =>
+    items.map((item) => {
+      const rect = item.getBoundingClientRect();
+      return {
+        bottom: rect.bottom,
+        clientWidth: item.clientWidth,
+        left: rect.left,
+        right: rect.right,
+        scrollWidth: item.scrollWidth,
+        text: item.textContent?.trim() ?? '',
+        top: rect.top
+      };
+    })
+  );
+
+  for (const box of boxes) {
+    expect(
+      box.scrollWidth,
+      `${box.text} KPI tile should fit inside its container`
+    ).toBeLessThanOrEqual(box.clientWidth + 1);
+  }
+
+  for (const [index, box] of boxes.entries()) {
+    for (const next of boxes.slice(index + 1)) {
+      const verticallyOverlaps = box.top < next.bottom && next.top < box.bottom;
+      const horizontallyOverlaps = box.left < next.right && next.left < box.right;
+      expect(
+        verticallyOverlaps && horizontallyOverlaps,
+        `${box.text} and ${next.text} KPI tiles should not overlap`
+      ).toBe(false);
+    }
+  }
+}
+
 test.beforeEach(async ({ page }) => {
   await registerUiApiMocks(page);
 });
@@ -42,6 +89,8 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
 
   await expect(page).toHaveURL(/\/system-status$/);
   await expect(page.getByRole('heading', { name: 'Operations Command Deck' })).toBeVisible();
+  await expect(page.getByTestId('system-status-kpi-strip')).toBeVisible();
+  await expectKpiTilesToFit(page);
   await expect(page.getByRole('tab', { name: 'Workflows' })).toHaveAttribute(
     'aria-selected',
     'true'

@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/ta
 import { PageLoader } from '@/app/components/common/PageLoader';
 import { useSystemStatusViewModel } from '@/hooks/useSystemStatusViewModel';
 import { JobStatusDebugOverlay } from '@/features/system-status/components/JobStatusDebugOverlay';
+import { SystemStatusSummaryPanel } from '@/features/system-status/components/SystemStatusSummaryPanel';
 
 // Lazy load components to reduce initial bundle size of the page
 const DomainLayerComparisonPanel = lazy(() =>
@@ -89,6 +90,7 @@ export function SystemStatusPage() {
     domainManagedContainerJobs,
     operationalJobs,
     jobConsoleStreamJobs,
+    summary,
     handleMetadataSnapshotChange
   } = useSystemStatusViewModel({ autoRefresh: true });
 
@@ -166,6 +168,8 @@ export function SystemStatusPage() {
             </AlertDescription>
           </Alert>
         ) : null}
+
+        <SystemStatusSummaryPanel summary={summary} />
 
         <Tabs value={activeSection} onValueChange={setActiveSection} className="gap-4">
           <div className="overflow-x-auto pb-1">

@@ -10,6 +10,7 @@ import {
   buildLatestJobRunsIndex,
   buildManagedContainerJobs,
   buildOperationalJobConsoleTargets,
+  buildSummary,
   type JobResourceExpectations,
   type JobResourceSummary
 } from '@/features/system-status/lib/systemStatusViewModel';
@@ -459,5 +460,103 @@ describe('buildOperationalJobConsoleTargets', () => {
       domainName: 'Regime',
       runningState: 'Running'
     });
+  });
+});
+
+describe('buildSummary', () => {
+  const NOW = Date.parse('2026-05-16T12:00:00Z');
+
+  function summaryInput(overrides: Partial<Parameters<typeof buildSummary>[0]> = {}) {
+    return {
+      systemHealth: undefined,
+      jobResourcesByKey: new Map<string, JobResourceSummary>(),
+      displayDataLayers: [] as DataLayer[],
+      latestJobRuns: new Map<string, JobRun>(),
+      jobStatesByKey: {} as Record<string, string>,
+      realtimeStatus: 'connected' as const,
+      lastRefreshedAt: '2026-05-16T11:59:30Z',
+      nowMs: NOW,
+      stuckThresholdSeconds: 30 * 60,
+      ...overrides
+    };
+  }
+
+  it('returns all-zero rollups for an empty input', () => {
+    const summary = buildSummary(summaryInput());
+    expect(summary.jobsHealthy).toEqual({ ok: 0, total: 0 });
+    expect(summary.jobsFailing).toEqual({ count: 0, worstCategory: null });
+    expect(summary.jobsStuck.count).toBe(0);
+    expect(summary.domainCoverage).toEqual({ green: 0, total: 0, percent: 0 });
+    expect(summary.containerAppsHealthy).toEqual({ ok: 0, total: 0 });
+    expect(summary.refreshStatus.tone).toBe('connected');
+    expect(summary.refreshStatus.label).toBe('30s ago');
+  });
+
+  it('counts healthy jobs when the latest run is not failed', () => {
+    const resources = new Map<string, JobResourceSummary>();
+    resources.set('job-a', { name: 'job-a', runningState: 'Running' });
+    resources.set('job-b', { name: 'job-b', runningState: 'Running' });
+    const latest = new Map<string, JobRun>();
+    latest.set('job-a', { jobName: 'job-a', jobType: 'data', status: 'success', startTime: '2026-05-16T11:50:00Z', triggeredBy: 'schedule' });
+    latest.set('job-b', { jobName: 'job-b', jobType: 'data', status: 'failed', startTime: '2026-05-16T11:55:00Z', triggeredBy: 'schedule' });
+    const summary = buildSummary(summaryInput({ jobResourcesByKey: resources, latestJobRuns: latest }));
+    expect(summary.jobsHealthy).toEqual({ ok: 1, total: 2 });
+    expect(summary.jobsFailing.count).toBe(1);
+    expect(summary.jobsFailing.worstCategory).toBe('Other');
+  });
+
+  it('reports the worst failing category by count', () => {
+    const latest = new Map<string, JobRun>();
+    latest.set('a', { jobName: 'a', jobType: 'd', status: 'failed', startTime: '2026-05-16T11:55:00Z', triggeredBy: 's', jobCategory: 'data-pipeline' });
+    latest.set('b', { jobName: 'b', jobType: 'd', status: 'failed', startTime: '2026-05-16T11:55:00Z', triggeredBy: 's', jobCategory: 'data-pipeline' });
+    latest.set('c', { jobName: 'c', jobType: 'd', status: 'failed', startTime: '2026-05-16T11:55:00Z', triggeredBy: 's', jobCategory: 'strategy-compute' });
+    const summary = buildSummary(summaryInput({ latestJobRuns: latest }));
+    expect(summary.jobsFailing).toEqual({ count: 3, worstCategory: 'Data Pipelines' });
+  });
+
+  it('flags stuck runs whose running start exceeds the threshold', () => {
+    const latest = new Map<string, JobRun>();
+    latest.set('a', { jobName: 'a', jobType: 'd', status: 'running', startTime: '2026-05-16T10:00:00Z', triggeredBy: 's' });
+    latest.set('b', { jobName: 'b', jobType: 'd', status: 'running', startTime: '2026-05-16T11:55:00Z', triggeredBy: 's' });
+    const summary = buildSummary(summaryInput({ latestJobRuns: latest }));
+    expect(summary.jobsStuck.count).toBe(1);
+    expect(summary.jobsStuck.thresholdSeconds).toBe(30 * 60);
+  });
+
+  it('computes coverage percent from visible domain status', () => {
+    const layers: DataLayer[] = [
+      {
+        name: 'Bronze',
+        description: 'Bronze layer',
+        status: 'healthy',
+        lastUpdated: '2026-05-16T00:00:00Z',
+        refreshFrequency: 'daily',
+        domains: [
+          { name: 'Domain A', type: 'blob', path: '/a', lastUpdated: null, status: 'healthy' },
+          { name: 'Domain B', type: 'blob', path: '/b', lastUpdated: null, status: 'stale' },
+          { name: 'Domain C', type: 'blob', path: '/c', lastUpdated: null, status: 'error' }
+        ]
+      }
+    ];
+    const summary = buildSummary(summaryInput({ displayDataLayers: layers }));
+    expect(summary.domainCoverage).toEqual({ green: 1, total: 3, percent: 33 });
+  });
+
+  it('counts container apps and marks stopped ones as unhealthy', () => {
+    const resources = new Map<string, JobResourceSummary>();
+    resources.set('a', { name: 'a', resourceType: 'Microsoft.App/containerApps', runningState: 'Running' });
+    resources.set('b', { name: 'b', resourceType: 'Microsoft.App/containerApps', runningState: 'Stopped' });
+    resources.set('c', { name: 'c', resourceType: 'Microsoft.App/jobs', runningState: 'Running' });
+    const summary = buildSummary(summaryInput({ jobResourcesByKey: resources }));
+    expect(summary.containerAppsHealthy).toEqual({ ok: 1, total: 2 });
+  });
+
+  it('surfaces realtime degradation in the refresh tile', () => {
+    const reconnecting = buildSummary(summaryInput({ realtimeStatus: 'reconnecting' }));
+    expect(reconnecting.refreshStatus.tone).toBe('reconnecting');
+    expect(reconnecting.refreshStatus.label).toBe('Reconnecting');
+    const unavailable = buildSummary(summaryInput({ realtimeStatus: 'unavailable' }));
+    expect(unavailable.refreshStatus.tone).toBe('unavailable');
+    expect(unavailable.refreshStatus.label).toBe('Polling');
   });
 });

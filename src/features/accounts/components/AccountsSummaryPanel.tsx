@@ -1,6 +1,6 @@
 import { Cable, CheckCircle2, Gauge, Landmark, ShieldAlert, Wallet } from 'lucide-react';
-import type { ReactNode } from 'react';
 
+import { SummaryMetric } from '@/app/components/common/SummaryMetric';
 import { formatCurrency } from '@/features/accounts/lib/accountPresentation';
 import type { AccountSummaryMetrics } from '@/features/accounts/lib/accountSummary';
 
@@ -57,33 +57,6 @@ function exposureDetail(summary: AccountSummaryMetrics, tradeDataUnavailable: bo
 function actionDetail(summary: AccountSummaryMetrics, writeRoleUnavailable: boolean): string {
   const base = `${summary.blockedAccountCount} blocked | ${summary.readOnlyAccountCount} read only | ${summary.alertAccountCount} alerts`;
   return writeRoleUnavailable ? `${base} | Writes disabled` : base;
-}
-
-function SummaryMetric({
-  label,
-  value,
-  detail,
-  icon
-}: {
-  label: string;
-  value: ReactNode;
-  detail: string;
-  icon: ReactNode;
-}) {
-  return (
-    <div className="grid min-h-[58px] grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-sm border border-border bg-[#0b1326] px-2 py-1.5 shadow-none">
-      <div className="min-w-0">
-        <div className="text-[10px] font-bold uppercase text-muted-foreground">{label}</div>
-        <div className="mt-0.5 break-words font-mono text-base font-semibold text-foreground">
-          {value}
-        </div>
-        <div className="mt-0.5 truncate text-[11px] text-muted-foreground" title={String(detail)}>
-          {detail}
-        </div>
-      </div>
-      <div className="text-muted-foreground">{icon}</div>
-    </div>
-  );
 }
 
 export function AccountsSummaryPanel({
