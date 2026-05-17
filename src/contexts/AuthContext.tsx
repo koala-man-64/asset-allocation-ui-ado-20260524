@@ -144,7 +144,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [enabled]
+    []
   );
 
   const login = useMemo(

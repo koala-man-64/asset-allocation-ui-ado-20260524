@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, SlidersHorizontal, X } from 'lucide-react';
 
 import { CandlestickChart } from '@/app/components/CandlestickChart';
@@ -103,30 +103,6 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
 
   const selectedDomainState = domainCache[selectedDomain];
 
-  useEffect(() => {
-    if (!isAddPopoverOpen) {
-      return;
-    }
-
-    if (selectedDomainState.discoveryStatus === 'idle') {
-      void loadDomainDiscovery(selectedDomain).catch(() => {});
-      return;
-    }
-
-    if (
-      selectedDomainState.discoveryStatus === 'ready' &&
-      (!selectedColumn || !selectedDomainState.numericColumns.includes(selectedColumn))
-    ) {
-      setSelectedColumn(selectedDomainState.numericColumns[0] ?? '');
-    }
-  }, [
-    isAddPopoverOpen,
-    selectedColumn,
-    selectedDomain,
-    selectedDomainState.discoveryStatus,
-    selectedDomainState.numericColumns
-  ]);
-
   const overlaySeries = useMemo<ChartOverlaySeries[]>(() => {
     return activeSeries
       .map((series) => {
@@ -159,7 +135,7 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
     !selectedDomainState.numericColumns.length ||
     !selectedColumn;
 
-  async function loadDomainDiscovery(domain: GoldDomain): Promise<CachedGoldDomainData> {
+  const loadDomainDiscovery = useCallback(async (domain: GoldDomain): Promise<CachedGoldDomainData> => {
     const existing = domainCache[domain];
     if (existing.discoveryStatus === 'ready') {
       return existing;
@@ -224,7 +200,32 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
       }));
       throw error;
     }
-  }
+  }, [domainCache, selectedDomain, ticker]);
+
+  useEffect(() => {
+    if (!isAddPopoverOpen) {
+      return;
+    }
+
+    if (selectedDomainState.discoveryStatus === 'idle') {
+      void loadDomainDiscovery(selectedDomain).catch(() => {});
+      return;
+    }
+
+    if (
+      selectedDomainState.discoveryStatus === 'ready' &&
+      (!selectedColumn || !selectedDomainState.numericColumns.includes(selectedColumn))
+    ) {
+      setSelectedColumn(selectedDomainState.numericColumns[0] ?? '');
+    }
+  }, [
+    isAddPopoverOpen,
+    loadDomainDiscovery,
+    selectedColumn,
+    selectedDomain,
+    selectedDomainState.discoveryStatus,
+    selectedDomainState.numericColumns
+  ]);
 
   async function loadFullDomainRows(domain: GoldDomain): Promise<CachedGoldDomainData> {
     const existing = domainCache[domain];

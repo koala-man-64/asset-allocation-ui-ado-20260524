@@ -265,30 +265,33 @@ export function GlobalMetricsFooter({ enabled }: { enabled: boolean }) {
   const availableFilterEnvironments = FILTER_ENVIRONMENTS.filter((environment) =>
     query.data?.coverage.environments.includes(environment) ?? false
   );
-  const availableFilterKey = availableFilterEnvironments.join('|');
 
   useEffect(() => {
     if (!query.data) {
       return;
     }
 
+    const nextAvailableFilterEnvironments = FILTER_ENVIRONMENTS.filter((environment) =>
+      query.data.coverage.environments.includes(environment)
+    );
+
     setSelectedEnvironments((current) => {
       const next = {
-        paper: availableFilterEnvironments.includes('paper') ? current.paper : false,
-        live: availableFilterEnvironments.includes('live') ? current.live : false
+        paper: nextAvailableFilterEnvironments.includes('paper') ? current.paper : false,
+        live: nextAvailableFilterEnvironments.includes('live') ? current.live : false
       };
 
       if (!next.paper && !next.live) {
-        if (availableFilterEnvironments.includes('paper')) {
+        if (nextAvailableFilterEnvironments.includes('paper')) {
           next.paper = true;
-        } else if (availableFilterEnvironments.includes('live')) {
+        } else if (nextAvailableFilterEnvironments.includes('live')) {
           next.live = true;
         }
       }
 
       return next.paper === current.paper && next.live === current.live ? current : next;
     });
-  }, [availableFilterKey]);
+  }, [query.data]);
 
   if (!enabled) {
     return (

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { PageHero } from '@/app/components/common/PageHero';
@@ -170,7 +170,11 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   const isPersistedSelection =
     Boolean(selectedSchemaName) && !isCreatingNew && !isInspectingRevision;
 
-  const applyDraftWorkspace = (
+  const resetPreviewState = useCallback(() => {
+    setLastPreviewSignature(null);
+  }, []);
+
+  const applyDraftWorkspace = useCallback((
     nextDraft: RankingSchemaDetail,
     options: {
       nextSelectedSchemaName: string | null;
@@ -196,7 +200,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     if (!options.preserveDraftGenerationResult) {
       setDraftGenerationResult(null);
     }
-  };
+  }, [resetPreviewState]);
 
   useEffect(() => {
     if (!selectedSchemaName && !isCreatingNew && schemas.length > 0) {
@@ -225,7 +229,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
       nextIsCreatingNew: false,
       nextRevisionVersionInput: String(detailQuery.data.version || 1)
     });
-  }, [detailQuery.data, isInspectingRevision]);
+  }, [applyDraftWorkspace, detailQuery.data, isInspectingRevision]);
 
   useEffect(() => {
     if (!revisionQuery.data || inspectedRevisionVersion === null) return;
@@ -236,7 +240,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
       nextInspectedRevisionVersion: inspectedRevisionVersion,
       nextRevisionVersionInput: String(inspectedRevisionVersion)
     });
-  }, [inspectedRevisionVersion, revisionQuery.data]);
+  }, [applyDraftWorkspace, inspectedRevisionVersion, revisionQuery.data]);
 
   useEffect(() => {
     setActiveGroupIndex((current) => clampIndex(current, draft.config.groups.length));
@@ -249,10 +253,6 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
 
   const updateDraft = (updater: (current: RankingSchemaDetail) => RankingSchemaDetail) => {
     setDraft((current) => updater(current));
-  };
-
-  const resetPreviewState = () => {
-    setLastPreviewSignature(null);
   };
 
   const confirmLeaveCurrentDraft = async (
