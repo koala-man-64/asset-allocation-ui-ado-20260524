@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen } from '@testing-library/react';
 
 import { renderWithProviders } from '@/test/utils';
 import { PullRequestSyncPanel } from '@/features/system-status/components/PullRequestSyncPanel';
@@ -93,21 +93,37 @@ function buildView(overrides: Partial<PullRequestSyncView> = {}): PullRequestSyn
 }
 
 describe('PullRequestSyncPanel', () => {
-  it('renders active pull requests with commit lineage and work item links', () => {
+  it('renders active pull requests as compact rows with expandable evidence', () => {
     renderWithProviders(<PullRequestSyncPanel pullRequestSync={buildView()} />);
 
     expect(screen.getByRole('heading', { name: 'Open Pull Requests' })).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Open PR 280' })[0]).toHaveAttribute(
+    expect(screen.getAllByRole('link', { name: 'Open pull request #280' })[0]).toHaveAttribute(
       'href',
       expect.stringContaining('/pullrequest/280')
     );
-    expect(screen.getByText('asset-allocation-ui')).toBeInTheDocument();
-    expect(screen.getByText('codex/AB863-pull-request-sync -> main')).toBeInTheDocument();
+    expect(screen.getAllByText('asset-allocation-ui').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('codex/AB863-pull-request-sync -> main').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Synced').length).toBeGreaterThan(0);
-    expect(screen.getByText('source')).toBeInTheDocument();
-    expect(screen.getAllByText('abcdef123456').length).toBeGreaterThan(0);
-    expect(screen.getByText('Add pull request sync panel')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open AB#863' })).toHaveAttribute(
+    expect(
+      screen.getByRole('button', { name: 'No pending pull request approvals' })
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'No failed pull request runs to retry' })
+    ).toBeDisabled();
+    expect(
+      screen.getAllByText((content) => content.includes('source abcdef123456')).length
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText('Add pull request sync panel')).not.toBeInTheDocument();
+
+    const expandButton = screen.getAllByRole('button', {
+      name: 'Show evidence for pull request #280'
+    })[0];
+    expect(expandButton).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(expandButton);
+    expect(expandButton).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByText('Commit Lineage').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Add pull request sync panel').length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Open AB#863' })[0]).toHaveAttribute(
       'href',
       expect.stringContaining('/_workitems/edit/863')
     );
@@ -130,9 +146,128 @@ describe('PullRequestSyncPanel', () => {
     );
 
     expect(screen.getAllByText('Target stale').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Target moved').length).toBeGreaterThan(0);
     expect(
-      screen.getByText('Target branch moved after the last merge evaluation.')
-    ).toBeInTheDocument();
+      screen.getAllByText('Target branch moved after the last merge evaluation.').length
+    ).toBeGreaterThan(0);
+  });
+
+  it('sorts pull requests by operator exception priority', () => {
+    renderWithProviders(
+      <PullRequestSyncPanel
+        pullRequestSync={buildView({
+          pullRequests: [
+            buildPullRequest({ pullRequestId: 1, result: 'synced', title: 'Synced PR' }),
+            buildPullRequest({
+              pullRequestId: 2,
+              result: 'target-stale',
+              title: 'Target stale PR'
+            }),
+            buildPullRequest({
+              pullRequestId: 3,
+              result: 'conflict',
+              mergeStatus: 'conflicts',
+              title: 'Conflict PR'
+            }),
+            buildPullRequest({
+              pullRequestId: 4,
+              result: 'synced',
+              title: 'Missing work item PR',
+              workItems: []
+            })
+          ]
+        })}
+      />
+    );
+
+    const rowIds = screen
+      .getAllByTestId('pull-request-row')
+      .map((row) => row.getAttribute('data-pr-id'));
+    expect(rowIds.slice(0, 4)).toEqual(['3', '2', '4', '1']);
+    expect(screen.getAllByText('No WI').length).toBeGreaterThan(0);
+  });
+
+  it('sorts pull request table rows when column headers are clicked', () => {
+    renderWithProviders(
+      <PullRequestSyncPanel
+        pullRequestSync={buildView({
+          pullRequests: [
+            buildPullRequest({
+              pullRequestId: 12,
+              title: 'Synced UI PR',
+              result: 'synced',
+              repo: 'asset-allocation-ui'
+            }),
+            buildPullRequest({
+              pullRequestId: 8,
+              title: 'Conflict jobs PR',
+              result: 'conflict',
+              mergeStatus: 'conflicts',
+              repo: 'asset-allocation-jobs'
+            }),
+            buildPullRequest({
+              pullRequestId: 15,
+              title: 'Target stale control-plane PR',
+              result: 'target-stale',
+              repo: 'asset-allocation-control-plane'
+            })
+          ]
+        })}
+      />
+    );
+
+    const visibleRowIds = () =>
+      screen
+        .getAllByTestId('pull-request-row')
+        .slice(0, 3)
+        .map((row) => row.getAttribute('data-pr-id'));
+
+    expect(visibleRowIds()).toEqual(['8', '15', '12']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sort pull requests by PR ascending' }));
+    expect(visibleRowIds()).toEqual(['8', '12', '15']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sort pull requests by PR descending' }));
+    expect(visibleRowIds()).toEqual(['15', '12', '8']);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Sort pull requests by Evidence ascending' })
+    );
+    expect(visibleRowIds()).toEqual(['15', '8', '12']);
+  });
+
+  it('does not treat an unavailable collector as a healthy empty state', () => {
+    renderWithProviders(
+      <PullRequestSyncPanel
+        pullRequestSync={buildView({
+          status: 'unavailable',
+          result: 'unavailable',
+          summary: {
+            totalPullRequests: 0,
+            drafts: 0,
+            ready: 0,
+            synced: 0,
+            targetStale: 0,
+            sourceStale: 0,
+            conflicts: 0,
+            unknown: 0,
+            unavailable: 1,
+            error: 0
+          },
+          pullRequests: [
+            buildPullRequest({
+              result: 'unavailable',
+              errors: ['Azure DevOps pull request sync is unavailable.']
+            })
+          ]
+        })}
+      />
+    );
+
+    expect(screen.getAllByText('Collector unavailable').length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText('Azure DevOps pull request sync is unavailable.').length
+    ).toBeGreaterThan(0);
   });
 
   it('renders an approve action when the payload says user approval is required', () => {
@@ -161,11 +296,91 @@ describe('PullRequestSyncPanel', () => {
       />
     );
 
-    expect(screen.getByText('Your approval required')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Approve PR 280' })).toHaveAttribute(
-      'href',
-      expect.stringContaining('/pullrequest/280')
-    );
+    expect(screen.getAllByText('Approval needed').length).toBeGreaterThan(0);
+    const expandButton = screen.getAllByRole('button', {
+      name: 'Show evidence for pull request #280'
+    })[0];
+    fireEvent.click(expandButton);
+    expect(screen.getAllByText('Your approval required').length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole('link', { name: 'Open approval for pull request #280' })[0]
+    ).toHaveAttribute('href', expect.stringContaining('/pullrequest/280'));
+  });
+
+  it('opens bulk approval and retry targets from the pull request header', () => {
+    const approvalUrl =
+      'https://dev.azure.com/example/_git/asset-allocation-ui/pullrequest/280?_a=overview';
+    const retryUrl = 'https://dev.azure.com/example/_build/results?buildId=1958';
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    try {
+      renderWithProviders(
+        <PullRequestSyncPanel
+          pullRequestSync={buildView({
+            pullRequests: [
+              buildPullRequest({
+                pullRequestId: 280,
+                approval: {
+                  requiresUserApproval: true,
+                  reviewerDisplayName: 'Rudy Prokes',
+                  reviewerUniqueName: 'rdprokes@example.com',
+                  vote: 'not-voted',
+                  reason: 'Minimum reviewer policy is waiting on your vote.',
+                  action: {
+                    kind: 'approve',
+                    label: 'Approve',
+                    href: approvalUrl,
+                    links: []
+                  },
+                  links: []
+                }
+              }),
+              buildPullRequest({
+                pullRequestId: 281,
+                result: 'error',
+                title: 'Failed validation PR',
+                stages: [
+                  {
+                    name: 'ci / Typecheck',
+                    status: 'failed',
+                    result: 'failed',
+                    runId: 1958,
+                    runName: 'ui-ci-20260517.1',
+                    pipelineName: 'asset-allocation-ui-ci',
+                    action: {
+                      kind: 'retry-stage',
+                      label: 'Retry ci / Typecheck',
+                      href: retryUrl,
+                      links: []
+                    },
+                    links: [],
+                    warnings: []
+                  }
+                ]
+              })
+            ]
+          })}
+        />
+      );
+
+      const approvalButton = screen.getByRole('button', {
+        name: 'Open approval for 1 pull request'
+      });
+      const retryButton = screen.getByRole('button', {
+        name: 'Open retry target for 1 failed pipeline run'
+      });
+
+      expect(approvalButton).not.toBeDisabled();
+      expect(retryButton).not.toBeDisabled();
+
+      fireEvent.click(approvalButton);
+      expect(openSpy).toHaveBeenCalledWith(approvalUrl, '_blank', 'noopener,noreferrer');
+
+      fireEvent.click(retryButton);
+      expect(openSpy).toHaveBeenCalledWith(retryUrl, '_blank', 'noopener,noreferrer');
+    } finally {
+      openSpy.mockRestore();
+    }
   });
 
   it('renders retry actions for failed pipeline stages', () => {
@@ -192,6 +407,22 @@ describe('PullRequestSyncPanel', () => {
                   },
                   links: [],
                   warnings: ['Typecheck failed.']
+                },
+                {
+                  name: 'e2e / System status',
+                  status: 'failed',
+                  result: 'failed',
+                  runId: 1959,
+                  runName: 'ui-ci-20260517.2',
+                  pipelineName: 'asset-allocation-ui-ci',
+                  action: {
+                    kind: 'retry-stage',
+                    label: 'Retry e2e / System status',
+                    href: 'https://dev.azure.com/example/_build/results?buildId=1959',
+                    links: []
+                  },
+                  links: [],
+                  warnings: []
                 }
               ]
             })
@@ -200,12 +431,21 @@ describe('PullRequestSyncPanel', () => {
       />
     );
 
-    expect(screen.getByText('1 failed stage')).toBeInTheDocument();
-    expect(screen.getByText('ci / Typecheck')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Retry failed stage for PR 280' })).toHaveAttribute(
-      'href',
-      expect.stringContaining('buildId=1958')
-    );
+    expect(screen.getAllByText('2 failed stages').length).toBeGreaterThan(0);
+    const expandButton = screen.getAllByRole('button', {
+      name: 'Show evidence for pull request #280'
+    })[0];
+    fireEvent.click(expandButton);
+    expect(screen.getAllByText('2 failed stages').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('ci / Typecheck').length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole('link', { name: 'Open retry target for pull request #280' })[0]
+    ).toHaveAttribute('href', expect.stringContaining('buildId=1958'));
+    expect(
+      screen.getAllByRole('link', {
+        name: 'Open failed stage e2e / System status for pull request #280'
+      })[0]
+    ).toHaveAttribute('href', expect.stringContaining('buildId=1959'));
   });
 
   it('renders unavailable and empty states explicitly', () => {
@@ -236,6 +476,6 @@ describe('PullRequestSyncPanel', () => {
     expect(
       screen.getByText('SYSTEM_STATUS_AZURE_DEVOPS_PAT is not configured.')
     ).toBeInTheDocument();
-    expect(screen.getByText('No open pull requests.')).toBeInTheDocument();
+    expect(screen.getByText('Pull request sync state unavailable.')).toBeInTheDocument();
   });
 });

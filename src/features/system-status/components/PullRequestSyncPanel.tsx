@@ -1,6 +1,11 @@
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   CheckCircle2,
+  ChevronDown,
   CircleHelp,
   ExternalLink,
   GitCommit,
@@ -24,6 +29,7 @@ import {
 } from '@/app/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/app/components/ui/tooltip';
 import type {
+  PullRequestCommitSummary,
   PullRequestPipelineStage,
   PullRequestSyncAction,
   PullRequestSyncRow,
@@ -46,25 +52,71 @@ type ResultConfig = {
   icon: typeof CheckCircle2;
 };
 
+type RetryTarget = {
+  key: string;
+  label: string;
+  href: string;
+};
+
+type BulkActionTarget = RetryTarget;
+
+type RowSeverity = 'stop' | 'blocked' | 'action' | 'review' | 'governance' | 'ready' | 'unknown';
+
+type PullRequestSortKey = 'pr' | 'state' | 'evidence' | 'actions';
+
+type PullRequestSortDirection = 'asc' | 'desc';
+
+type PullRequestSortState = {
+  key: PullRequestSortKey;
+  direction: PullRequestSortDirection;
+};
+
+type PullRequestRowView = {
+  row: PullRequestSyncRow;
+  rowKey: string;
+  detailsId: string;
+  href: string;
+  branchRoute: string;
+  result: PullRequestSyncStatus;
+  failedStages: PullRequestPipelineStage[];
+  failedStageCount: number;
+  hasFailedStageFallback: boolean;
+  approvalActionHref: string;
+  retryTargets: RetryTarget[];
+  latestCommit?: PullRequestCommitSummary;
+  hiddenCommitCount: number;
+  blockerLabel: string;
+  nextAction: string;
+  severity: RowSeverity;
+  sortRank: number;
+  primaryMessage: string;
+  isMissingWorkItem: boolean;
+};
+
+const DEFAULT_SORT_STATE: PullRequestSortState = {
+  key: 'state',
+  direction: 'asc'
+};
+
 const RESULT_CONFIG: Record<PullRequestSyncStatus, ResultConfig> = {
   synced: {
     label: 'Synced',
-    className: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700',
+    className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
     icon: CheckCircle2
   },
   'target-stale': {
     label: 'Target stale',
-    className: 'border-amber-500/25 bg-amber-500/10 text-amber-800',
+    className: 'border-amber-400/35 bg-amber-500/10 text-amber-200',
     icon: AlertTriangle
   },
   'source-stale': {
     label: 'Source stale',
-    className: 'border-amber-500/25 bg-amber-500/10 text-amber-800',
+    className: 'border-amber-400/35 bg-amber-500/10 text-amber-200',
     icon: AlertTriangle
   },
   conflict: {
     label: 'Conflict',
-    className: 'border-rose-500/25 bg-rose-500/10 text-rose-700',
+    className: 'border-rose-400/35 bg-rose-500/10 text-rose-200',
     icon: XCircle
   },
   unknown: {
@@ -79,7 +131,7 @@ const RESULT_CONFIG: Record<PullRequestSyncStatus, ResultConfig> = {
   },
   error: {
     label: 'Error',
-    className: 'border-destructive/25 bg-destructive/10 text-destructive',
+    className: 'border-destructive/35 bg-destructive/10 text-destructive',
     icon: XCircle
   }
 };
@@ -111,6 +163,10 @@ function stageHref(stage?: PullRequestPipelineStage | null): string {
   return stage?.links?.find((link) => link.href)?.href || actionHref(stage?.action);
 }
 
+function retryTargetKey(stage: PullRequestPipelineStage): string {
+  return `${stage.pipelineName || 'pipeline'}:${stage.name}:${stage.runId || 'run'}`;
+}
+
 function failedStages(row: PullRequestSyncRow): PullRequestPipelineStage[] {
   const failedValues = new Set(['failed', 'canceled']);
   return (row.stages || []).filter(
@@ -122,12 +178,253 @@ function hasFailedStageFallback(row: PullRequestSyncRow): boolean {
   return row.mergeStatus === 'failure' || row.mergeStatus === 'rejectedByPolicy';
 }
 
+function rowPrimaryMessage(row: PullRequestSyncRow): string {
+  return row.errors?.[0] || row.warnings?.[0] || '';
+}
+
+function compareText(left?: string | null, right?: string | null): number {
+  return String(left || '').localeCompare(String(right || ''), undefined, {
+    numeric: true,
+    sensitivity: 'base'
+  });
+}
+
+function compareNumbers(left: number, right: number): number {
+  return left - right;
+}
+
+function pluralizePullRequests(count: number): string {
+  return `${count} pull request${count === 1 ? '' : 's'}`;
+}
+
+function pluralizeFailedRuns(count: number): string {
+  return `${count} failed pipeline run${count === 1 ? '' : 's'}`;
+}
+
+function rowUpdatedAt(row: PullRequestSyncRow): number {
+  return new Date(row.updatedAt || row.createdAt || 0).getTime();
+}
+
+function severityClass(severity: RowSeverity): string {
+  const classes: Record<RowSeverity, string> = {
+    stop: 'border-l-rose-400/80',
+    blocked: 'border-l-destructive/80',
+    action: 'border-l-amber-400/80',
+    review: 'border-l-sky-400/75',
+    governance: 'border-l-mcm-mustard/90',
+    ready: 'border-l-emerald-400/70',
+    unknown: 'border-l-mcm-walnut/35'
+  };
+  return classes[severity];
+}
+
+function actionSortRank(view: PullRequestRowView): number {
+  if (view.approvalActionHref) return 0;
+  if (view.retryTargets.length) return 1;
+  if (view.href) return 2;
+  return 3;
+}
+
+function compareRowViewsBySortKey(
+  left: PullRequestRowView,
+  right: PullRequestRowView,
+  sortKey: PullRequestSortKey
+): number {
+  if (sortKey === 'pr') {
+    return (
+      compareNumbers(left.row.pullRequestId, right.row.pullRequestId) ||
+      compareText(left.row.title, right.row.title)
+    );
+  }
+
+  if (sortKey === 'state') {
+    return (
+      compareNumbers(left.sortRank, right.sortRank) ||
+      compareText(left.blockerLabel, right.blockerLabel) ||
+      compareText(left.row.mergeStatus, right.row.mergeStatus)
+    );
+  }
+
+  if (sortKey === 'evidence') {
+    return (
+      compareText(left.row.repo, right.row.repo) ||
+      compareText(left.branchRoute, right.branchRoute) ||
+      compareText(left.row.sourceHeadSha, right.row.sourceHeadSha)
+    );
+  }
+
+  return (
+    compareNumbers(actionSortRank(left), actionSortRank(right)) ||
+    compareText(left.nextAction, right.nextAction) ||
+    compareNumbers(right.retryTargets.length, left.retryTargets.length)
+  );
+}
+
+function compareRowViews(
+  left: PullRequestRowView,
+  right: PullRequestRowView,
+  sortState: PullRequestSortState
+): number {
+  const sortResult = compareRowViewsBySortKey(left, right, sortState.key);
+  if (sortResult !== 0) {
+    return sortState.direction === 'asc' ? sortResult : -sortResult;
+  }
+
+  return (
+    compareNumbers(rowUpdatedAt(right.row), rowUpdatedAt(left.row)) ||
+    compareNumbers(left.row.pullRequestId, right.row.pullRequestId)
+  );
+}
+
+function uniqueBulkActionTargets(targets: BulkActionTarget[]): BulkActionTarget[] {
+  const seen = new Set<string>();
+  const uniqueTargets: BulkActionTarget[] = [];
+  targets.forEach((target) => {
+    const href = target.href.trim();
+    if (!href || seen.has(href)) return;
+    seen.add(href);
+    uniqueTargets.push({ ...target, href });
+  });
+  return uniqueTargets;
+}
+
+function approvalBulkTargets(rowViews: PullRequestRowView[]): BulkActionTarget[] {
+  return uniqueBulkActionTargets(
+    rowViews
+      .filter((rowView) => rowView.approvalActionHref)
+      .map((rowView) => ({
+        key: rowView.rowKey,
+        label: `Approve pull request #${rowView.row.pullRequestId}`,
+        href: rowView.approvalActionHref
+      }))
+  );
+}
+
+function retryBulkTargets(rowViews: PullRequestRowView[]): BulkActionTarget[] {
+  return uniqueBulkActionTargets(
+    rowViews.flatMap((rowView) =>
+      rowView.retryTargets.map((target) => ({
+        key: `${rowView.rowKey}:${target.key}`,
+        label: `${target.label} for pull request #${rowView.row.pullRequestId}`,
+        href: target.href
+      }))
+    )
+  );
+}
+
+function openBulkActionTargets(targets: BulkActionTarget[]): void {
+  targets.forEach((target) => {
+    window.open(target.href, '_blank', 'noopener,noreferrer');
+  });
+}
+
+function deriveRowView(row: PullRequestSyncRow): PullRequestRowView {
+  const href = prHref(row);
+  const stages = failedStages(row);
+  const hasFallback = hasFailedStageFallback(row);
+  const failedStageCount = stages.length + (hasFallback ? 1 : 0);
+  const approvalActionHref = row.approval?.requiresUserApproval
+    ? actionHref(row.approval.action) || href
+    : '';
+  const retryTargets = stages.length
+    ? stages
+        .map((stage) => ({
+          key: retryTargetKey(stage),
+          label: stage.action?.label || `Retry ${stage.name}`,
+          href: actionHref(stage.action) || stageHref(stage) || href
+        }))
+        .filter((target) => Boolean(target.href))
+    : hasFallback && href
+      ? [
+          {
+            key: 'failed-policy-stage',
+            label: 'Retry failed stage',
+            href
+          }
+        ]
+      : [];
+  const latestCommit = row.commits?.[0];
+  const hiddenCommitCount = Math.max((row.commits?.length || 0) - (latestCommit ? 1 : 0), 0);
+  const isMissingWorkItem = !row.workItems?.length;
+  let blockerLabel = 'Ready';
+  let nextAction = 'Review policy gate';
+  let severity: RowSeverity = 'ready';
+  let sortRank = 70;
+
+  if (row.result === 'conflict' || row.mergeStatus === 'conflicts') {
+    blockerLabel = 'Resolve conflicts';
+    nextAction = 'Resolve merge conflicts';
+    severity = 'stop';
+    sortRank = 0;
+  } else if (row.result === 'unavailable' || (row.result === 'error' && row.errors?.length)) {
+    blockerLabel = row.result === 'error' ? 'Collector error' : 'Collector unavailable';
+    nextAction = 'Restore Azure DevOps sync evidence';
+    severity = 'blocked';
+    sortRank = 10;
+  } else if (row.result === 'target-stale') {
+    blockerLabel = 'Target moved';
+    nextAction = 'Rebase or re-evaluate merge';
+    severity = 'action';
+    sortRank = 20;
+  } else if (failedStageCount) {
+    blockerLabel = failedStageCount === 1 ? 'Failed stage' : `${failedStageCount} failed stages`;
+    nextAction = 'Retry failed stage';
+    severity = 'blocked';
+    sortRank = 30;
+  } else if (row.approval?.requiresUserApproval) {
+    blockerLabel = 'Approval needed';
+    nextAction = 'Approve pull request';
+    severity = 'review';
+    sortRank = 40;
+  } else if (isMissingWorkItem) {
+    blockerLabel = 'No work item';
+    nextAction = 'Link Azure Boards item';
+    severity = 'governance';
+    sortRank = 50;
+  } else if (row.result === 'source-stale') {
+    blockerLabel = 'Source moved';
+    nextAction = 'Refresh source branch evidence';
+    severity = 'action';
+    sortRank = 60;
+  } else if (row.result === 'synced') {
+    blockerLabel = 'Synced';
+    nextAction = 'Review policy gate';
+  } else {
+    blockerLabel = 'Unknown';
+    nextAction = 'Inspect PR evidence';
+    severity = 'unknown';
+    sortRank = 65;
+  }
+
+  return {
+    row,
+    rowKey: `${row.repo}:${row.pullRequestId}`,
+    detailsId: `pull-request-sync-${row.repo}-${row.pullRequestId}-details`,
+    href,
+    branchRoute: `${branchName(row.sourceRefName)} -> ${branchName(row.targetRefName)}`,
+    result: row.result || 'unknown',
+    failedStages: stages,
+    failedStageCount,
+    hasFailedStageFallback: hasFallback,
+    approvalActionHref,
+    retryTargets,
+    latestCommit,
+    hiddenCommitCount,
+    blockerLabel,
+    nextAction,
+    severity,
+    sortRank,
+    primaryMessage: rowPrimaryMessage(row),
+    isMissingWorkItem
+  };
+}
+
 function ResultBadge({ result }: { result: PullRequestSyncStatus }) {
   const config = RESULT_CONFIG[result] || RESULT_CONFIG.unknown;
   const Icon = config.icon;
   return (
     <span
-      className={`${StatusTypos.MONO} inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] ${config.className}`}
+      className={`${StatusTypos.MONO} inline-flex items-center gap-1 rounded-sm border px-2 py-1 text-[10px] font-black uppercase ${config.className}`}
     >
       <Icon className="h-3 w-3" />
       {config.label}
@@ -135,28 +432,52 @@ function ResultBadge({ result }: { result: PullRequestSyncStatus }) {
   );
 }
 
-function SummaryChip({ label, value }: { label: string; value: number }) {
+function SummaryMetric({
+  label,
+  value,
+  tone = 'neutral'
+}: {
+  label: string;
+  value: number;
+  tone?: 'neutral' | 'action' | 'ready';
+}) {
+  const toneClass =
+    tone === 'action'
+      ? 'border-amber-400/30 bg-amber-500/10 text-amber-100'
+      : tone === 'ready'
+        ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-100'
+        : 'border-mcm-walnut/12 bg-mcm-paper/70 text-mcm-walnut/80';
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-mcm-walnut/12 bg-mcm-paper/70 px-2.5 py-1 text-xs text-mcm-walnut/80">
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1 text-xs ${toneClass}`}
+    >
       <span className={StatusTypos.MONO}>{value}</span>
       {label}
     </span>
   );
 }
 
-function WorkItems({ row }: { row: PullRequestSyncRow }) {
+function WorkItems({ row, compact = false }: { row: PullRequestSyncRow; compact?: boolean }) {
   if (!row.workItems?.length) {
-    return <span className="text-xs text-mcm-walnut/55">None linked</span>;
+    return (
+      <Badge
+        variant="outline"
+        className="border-amber-400/35 bg-amber-500/10 text-amber-200"
+        title="No linked Azure Boards work item"
+      >
+        No WI
+      </Badge>
+    );
   }
   return (
-    <div className="flex max-w-[220px] flex-wrap gap-1">
+    <div className={`flex flex-wrap gap-1 ${compact ? 'max-w-[180px]' : 'max-w-[360px]'}`}>
       {row.workItems.map((item) => {
         const href = item.links?.find((link) => link.href)?.href;
         const label = `AB#${item.id}`;
         const chip = (
           <Badge
             variant="outline"
-            className="border-mcm-teal/25 bg-mcm-teal/5 text-mcm-teal"
+            className="border-mcm-teal/30 bg-mcm-teal/10 text-mcm-teal"
             title={item.title || undefined}
           >
             {label}
@@ -182,29 +503,25 @@ function WorkItems({ row }: { row: PullRequestSyncRow }) {
 }
 
 function CommitLineage({ row }: { row: PullRequestSyncRow }) {
-  const visibleCommits = (row.commits || []).slice(0, 5);
-  const hiddenCount = Math.max((row.commits?.length || 0) - visibleCommits.length, 0);
+  const visibleCommits = row.commits || [];
   return (
-    <div className="min-w-[280px] space-y-2">
+    <div className="space-y-2">
       <div
-        className={`${StatusTypos.MONO} grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-1 text-xs text-mcm-walnut/82`}
+        className={`${StatusTypos.MONO} grid gap-x-4 gap-y-1 text-xs text-mcm-walnut/82 sm:grid-cols-3`}
       >
-        <span className="text-mcm-walnut/55">source</span>
-        <span title={row.sourceHeadSha || undefined}>{shortSha(row.sourceHeadSha)}</span>
-        <span className="text-mcm-walnut/55">target</span>
-        <span title={row.targetHeadSha || undefined}>{shortSha(row.targetHeadSha)}</span>
-        <span className="text-mcm-walnut/55">merge</span>
-        <span title={row.lastMergeCommit || undefined}>{shortSha(row.lastMergeCommit)}</span>
+        <span title={row.sourceHeadSha || undefined}>source {shortSha(row.sourceHeadSha)}</span>
+        <span title={row.targetHeadSha || undefined}>target {shortSha(row.targetHeadSha)}</span>
+        <span title={row.lastMergeCommit || undefined}>merge {shortSha(row.lastMergeCommit)}</span>
       </div>
       {visibleCommits.length ? (
-        <div className="space-y-1">
+        <div className="grid gap-1">
           {visibleCommits.map((commit) => {
             const href = commit.links?.find((link) => link.href)?.href;
             const sha = shortSha(commit.commitId);
             return (
               <div
                 key={commit.commitId}
-                className="grid min-w-0 grid-cols-[5.75rem_1fr] gap-2 text-xs text-mcm-walnut/76"
+                className="grid min-w-0 gap-2 text-xs text-mcm-walnut/76 sm:grid-cols-[6rem_1fr]"
               >
                 <a
                   className={`${StatusTypos.MONO} inline-flex items-center gap-1 text-mcm-teal hover:text-mcm-teal/80`}
@@ -230,9 +547,6 @@ function CommitLineage({ row }: { row: PullRequestSyncRow }) {
               </div>
             );
           })}
-          {hiddenCount ? (
-            <div className="text-xs text-mcm-walnut/55">+{hiddenCount} more commits</div>
-          ) : null}
         </div>
       ) : (
         <div className="text-xs text-mcm-walnut/55">No commit evidence returned.</div>
@@ -241,18 +555,18 @@ function CommitLineage({ row }: { row: PullRequestSyncRow }) {
   );
 }
 
-function ApprovalAndStages({ row }: { row: PullRequestSyncRow }) {
+function ApprovalAndStages({ view }: { view: PullRequestRowView }) {
+  const { row, failedStages: stages } = view;
   const approval = row.approval;
-  const stages = failedStages(row);
   const approvalLabel = approval
     ? approval.requiresUserApproval
       ? 'Your approval required'
       : 'Approval clear'
     : 'Approval not reported';
   const approvalClass = approval?.requiresUserApproval
-    ? 'border-amber-500/25 bg-amber-500/10 text-amber-800'
+    ? 'border-amber-400/35 bg-amber-500/10 text-amber-200'
     : approval
-      ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700'
+      ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
       : 'border-mcm-walnut/12 bg-mcm-paper/70 text-mcm-walnut/62';
   const approvalTitle = [
     approval?.reviewerDisplayName,
@@ -263,9 +577,9 @@ function ApprovalAndStages({ row }: { row: PullRequestSyncRow }) {
     .join(' / ');
 
   return (
-    <div className="min-w-[190px] space-y-2">
+    <div className="space-y-2">
       <span
-        className={`${StatusTypos.MONO} inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] ${approvalClass}`}
+        className={`${StatusTypos.MONO} inline-flex items-center gap-1 rounded-sm border px-2 py-1 text-[10px] font-black uppercase ${approvalClass}`}
         title={approvalTitle || undefined}
       >
         {approval?.requiresUserApproval ? (
@@ -277,25 +591,42 @@ function ApprovalAndStages({ row }: { row: PullRequestSyncRow }) {
         )}
         {approvalLabel}
       </span>
+      {approvalTitle ? <div className="text-xs text-mcm-walnut/65">{approvalTitle}</div> : null}
       {stages.length ? (
         <div className="space-y-1">
           <div className={`${StatusTypos.MONO} text-xs text-destructive`}>
             {stages.length} failed stage{stages.length === 1 ? '' : 's'}
           </div>
-          {stages.slice(0, 2).map((stage) => (
-            <div
-              key={`${stage.pipelineName || 'pipeline'}:${stage.name}:${stage.runId || 'run'}`}
-              className="truncate text-xs text-mcm-walnut/70"
-              title={[stage.pipelineName, stage.runName, stage.name].filter(Boolean).join(' / ')}
-            >
-              {stage.name}
-            </div>
-          ))}
-          {stages.length > 2 ? (
-            <div className="text-xs text-mcm-walnut/55">+{stages.length - 2} more</div>
-          ) : null}
+          {stages.map((stage) => {
+            const target = view.retryTargets.find((item) => item.key === retryTargetKey(stage));
+            return (
+              <div
+                key={retryTargetKey(stage)}
+                className="text-xs text-mcm-walnut/75"
+                title={[stage.pipelineName, stage.runName, stage.name].filter(Boolean).join(' / ')}
+              >
+                {target?.href ? (
+                  <a
+                    className="inline-flex items-center gap-1 text-mcm-teal hover:text-mcm-teal/80"
+                    href={target.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Open failed stage ${stage.name} for pull request #${row.pullRequestId}`}
+                  >
+                    {stage.name}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : (
+                  stage.name
+                )}
+                {stage.warnings?.length ? (
+                  <span className="ml-2 text-amber-200">{stage.warnings.join(' ')}</span>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
-      ) : hasFailedStageFallback(row) ? (
+      ) : view.hasFailedStageFallback ? (
         <div className={`${StatusTypos.MONO} text-xs text-destructive`}>failed policy stage</div>
       ) : (
         <div className="text-xs text-mcm-walnut/55">No failed stages reported.</div>
@@ -304,72 +635,11 @@ function ApprovalAndStages({ row }: { row: PullRequestSyncRow }) {
   );
 }
 
-function PullRequestActions({ row }: { row: PullRequestSyncRow }) {
-  const href = prHref(row);
-  const approvalActionHref =
-    row.approval?.requiresUserApproval && (actionHref(row.approval.action) || href);
-  const stages = failedStages(row);
-  const retryTargets = stages.length
-    ? stages.map((stage) => ({
-        key: `${stage.pipelineName || 'pipeline'}:${stage.name}:${stage.runId || 'run'}`,
-        label: stage.action?.label || `Retry ${stage.name}`,
-        href: actionHref(stage.action) || stageHref(stage) || href
-      }))
-    : hasFailedStageFallback(row)
-      ? [
-          {
-            key: 'failed-policy-stage',
-            label: 'Retry failed stage',
-            href
-          }
-        ]
-      : [];
-
+function PullRequestActions({ view }: { view: PullRequestRowView }) {
+  const { row, href } = view;
   return (
-    <div className="flex min-w-[150px] flex-col items-start gap-2">
-      {approvalActionHref ? (
-        <Button
-          asChild
-          type="button"
-          size="sm"
-          variant="outline"
-          className="border-amber-500/30 bg-amber-500/10 text-amber-900 hover:bg-amber-500/15"
-        >
-          <a
-            href={approvalActionHref}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`Approve PR ${row.pullRequestId}`}
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Approve
-          </a>
-        </Button>
-      ) : null}
-      {retryTargets.map((target) =>
-        target.href ? (
-          <Button
-            key={target.key}
-            asChild
-            type="button"
-            size="sm"
-            variant="outline"
-            className="border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/15"
-          >
-            <a
-              href={target.href}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={`Retry failed stage for PR ${row.pullRequestId}`}
-              title={target.label}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Retry
-            </a>
-          </Button>
-        ) : null
-      )}
-      {href ? (
+    <div className="flex items-center justify-end gap-1">
+      {view.approvalActionHref ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -377,13 +647,54 @@ function PullRequestActions({ row }: { row: PullRequestSyncRow }) {
               type="button"
               size="icon"
               variant="outline"
-              className="h-8 w-8 rounded-full"
+              className="h-8 w-8 border-amber-400/35 bg-amber-500/10 text-amber-200 hover:bg-amber-500/15"
             >
+              <a
+                href={view.approvalActionHref}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`Open approval for pull request #${row.pullRequestId}`}
+              >
+                <ShieldCheck className="h-4 w-4" />
+              </a>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Open approval in Azure Repos</TooltipContent>
+        </Tooltip>
+      ) : null}
+      {view.retryTargets.slice(0, 1).map((target) => (
+        <Tooltip key={target.key}>
+          <TooltipTrigger asChild>
+            <Button
+              asChild
+              type="button"
+              size="icon"
+              variant="outline"
+              className="h-8 w-8 border-destructive/35 bg-destructive/10 text-destructive hover:bg-destructive/15"
+            >
+              <a
+                href={target.href}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`Open retry target for pull request #${row.pullRequestId}`}
+                title={target.label}
+              >
+                <RotateCcw className="h-4 w-4" />
+              </a>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{target.label}</TooltipContent>
+        </Tooltip>
+      ))}
+      {href ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button asChild type="button" size="icon" variant="outline" className="h-8 w-8">
               <a
                 href={href}
                 target="_blank"
                 rel="noreferrer"
-                aria-label={`Open PR ${row.pullRequestId}`}
+                aria-label={`Open pull request #${row.pullRequestId} in Azure Repos`}
               >
                 <ExternalLink className="h-4 w-4" />
               </a>
@@ -391,95 +702,291 @@ function PullRequestActions({ row }: { row: PullRequestSyncRow }) {
           </TooltipTrigger>
           <TooltipContent>Open pull request</TooltipContent>
         </Tooltip>
-      ) : approvalActionHref || retryTargets.some((target) => target.href) ? null : (
-        <span className="text-xs text-mcm-walnut/55">N/A</span>
-      )}
+      ) : null}
     </div>
   );
 }
 
-function PullRequestRow({ row }: { row: PullRequestSyncRow }) {
-  const href = prHref(row);
-  const branchRoute = `${branchName(row.sourceRefName)} -> ${branchName(row.targetRefName)}`;
+function PullRequestEvidenceDetails({ view }: { view: PullRequestRowView }) {
+  const { row } = view;
   return (
-    <TableRow>
-      <TableCell className="min-w-[280px] align-top">
-        <div className="flex min-w-0 items-start gap-2">
-          <GitPullRequest className="mt-0.5 h-4 w-4 shrink-0 text-mcm-teal" />
-          <div className="min-w-0 space-y-1">
-            <div className="flex min-w-0 items-start gap-1.5">
+    <div className="grid gap-4 rounded-sm border border-mcm-walnut/12 bg-background/35 p-3 md:grid-cols-[1.1fr_0.9fr]">
+      <div className="space-y-3">
+        <div>
+          <div className={StatusTypos.HEADER}>Commit Lineage</div>
+          <CommitLineage row={row} />
+        </div>
+        {row.errors?.length ? (
+          <div className="rounded-sm border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {row.errors.join(' ')}
+          </div>
+        ) : null}
+        {row.warnings?.length ? (
+          <div className="rounded-sm border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+            {row.warnings.join(' ')}
+          </div>
+        ) : null}
+      </div>
+      <div className="space-y-3">
+        <div>
+          <div className={StatusTypos.HEADER}>Branch Route</div>
+          <div className={`${StatusTypos.MONO} text-xs text-mcm-walnut/80`}>{view.branchRoute}</div>
+        </div>
+        <div>
+          <div className={StatusTypos.HEADER}>Work Items</div>
+          <WorkItems row={row} />
+        </div>
+        <div>
+          <div className={StatusTypos.HEADER}>Review / Stages</div>
+          <ApprovalAndStages view={view} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SortablePullRequestHead({
+  label,
+  sortKey,
+  sortState,
+  onToggleSort,
+  className = '',
+  align = 'left'
+}: {
+  label: string;
+  sortKey: PullRequestSortKey;
+  sortState: PullRequestSortState;
+  onToggleSort: (sortKey: PullRequestSortKey) => void;
+  className?: string;
+  align?: 'left' | 'right';
+}) {
+  const isActive = sortState.key === sortKey;
+  const Icon = isActive ? (sortState.direction === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
+  const nextDirection = isActive && sortState.direction === 'asc' ? 'descending' : 'ascending';
+
+  return (
+    <TableHead
+      className={className}
+      aria-sort={isActive ? (sortState.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
+    >
+      <button
+        type="button"
+        className={`inline-flex w-full items-center gap-1 rounded-sm py-0.5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${
+          align === 'right' ? 'justify-end' : 'justify-start'
+        }`}
+        onClick={() => onToggleSort(sortKey)}
+        aria-label={`Sort pull requests by ${label} ${nextDirection}`}
+      >
+        <span>{label}</span>
+        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
+    </TableHead>
+  );
+}
+
+function PullRequestCompactRow({
+  view,
+  isExpanded,
+  onToggle
+}: {
+  view: PullRequestRowView;
+  isExpanded: boolean;
+  onToggle: () => void;
+}) {
+  const { row } = view;
+  const latestSha = shortSha(view.latestCommit?.commitId || row.sourceHeadSha);
+  const detailsId = `${view.detailsId}-desktop`;
+  return (
+    <>
+      <TableRow
+        data-testid="pull-request-row"
+        data-pr-id={row.pullRequestId}
+        className={`border-l-4 ${severityClass(view.severity)}`}
+      >
+        <TableCell className="w-[38%] whitespace-normal align-top">
+          <div className="flex min-w-0 items-start gap-2">
+            <GitPullRequest className="mt-0.5 h-4 w-4 shrink-0 text-mcm-teal" />
+            <div className="min-w-0 space-y-1">
               <a
-                href={href || undefined}
-                target={href ? '_blank' : undefined}
-                rel={href ? 'noreferrer' : undefined}
-                className="min-w-0 truncate font-semibold text-mcm-walnut hover:text-mcm-teal"
+                href={view.href || undefined}
+                target={view.href ? '_blank' : undefined}
+                rel={view.href ? 'noreferrer' : undefined}
+                className="block truncate font-semibold text-mcm-walnut hover:text-mcm-teal"
                 title={row.title}
-                aria-label={href ? `Open PR ${row.pullRequestId}` : undefined}
+                aria-label={view.href ? `Open pull request #${row.pullRequestId}` : undefined}
               >
                 #{row.pullRequestId} {row.title}
               </a>
-              {href ? <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0 text-mcm-teal" /> : null}
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <Badge variant="outline">{row.status}</Badge>
-              {row.isDraft ? (
-                <Badge variant="secondary" className="bg-mcm-mustard/15 text-mcm-walnut">
-                  Draft
+              <div className="flex flex-wrap items-center gap-1">
+                <Badge variant="outline">{row.status}</Badge>
+                <Badge
+                  variant="secondary"
+                  className={
+                    row.isDraft
+                      ? 'bg-mcm-mustard/15 text-mcm-walnut'
+                      : 'bg-emerald-500/10 text-emerald-200'
+                  }
+                >
+                  {row.isDraft ? 'Draft' : 'Ready'}
                 </Badge>
-              ) : (
-                <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-700">
-                  Ready
-                </Badge>
-              )}
-            </div>
-            <div className="text-xs text-mcm-walnut/60">
-              {[row.createdByDisplayName, displayTime(row.updatedAt || row.createdAt)]
-                .filter((item) => item && item !== 'N/A')
-                .join(' / ') || 'No owner time'}
+                <span className="text-xs text-mcm-walnut/60">
+                  {[row.createdByDisplayName, displayTime(row.updatedAt || row.createdAt)]
+                    .filter((item) => item && item !== 'N/A')
+                    .join(' / ') || 'No owner time'}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
-      </TableCell>
-      <TableCell className="min-w-[220px] align-top">
-        <div className="space-y-2">
-          <Badge variant="outline" className="max-w-[200px] truncate border-mcm-walnut/15">
-            {row.repo}
-          </Badge>
-          <div
-            className={`${StatusTypos.MONO} max-w-[240px] truncate text-xs text-mcm-walnut/76`}
-            title={branchRoute}
+        </TableCell>
+        <TableCell className="w-[20%] whitespace-normal align-top">
+          <div className="space-y-1">
+            <ResultBadge result={view.result} />
+            <div className="font-semibold text-mcm-walnut">{view.blockerLabel}</div>
+            <div className="text-xs text-mcm-walnut/60">merge {row.mergeStatus}</div>
+          </div>
+        </TableCell>
+        <TableCell className="w-[30%] whitespace-normal align-top">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1">
+              <Badge variant="outline" className="max-w-[180px] truncate border-mcm-walnut/15">
+                {row.repo}
+              </Badge>
+              <WorkItems row={row} compact />
+            </div>
+            <div
+              className={`${StatusTypos.MONO} truncate text-xs text-mcm-walnut/74`}
+              title={view.branchRoute}
+            >
+              {view.branchRoute}
+            </div>
+            <div className={`${StatusTypos.MONO} truncate text-xs text-mcm-walnut/62`}>
+              source {shortSha(row.sourceHeadSha)} / target {shortSha(row.targetHeadSha)} / latest{' '}
+              {latestSha}
+              {view.hiddenCommitCount ? ` +${view.hiddenCommitCount}` : ''}
+            </div>
+            {view.primaryMessage ? (
+              <div
+                className={`truncate text-xs ${row.errors?.length ? 'text-destructive' : 'text-amber-200'}`}
+                title={view.primaryMessage}
+              >
+                {view.primaryMessage}
+              </div>
+            ) : null}
+          </div>
+        </TableCell>
+        <TableCell className="w-[12%] whitespace-normal align-top">
+          <div className="flex items-start justify-end gap-1">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-8 w-8"
+                  aria-label={`${isExpanded ? 'Hide' : 'Show'} evidence for pull request #${row.pullRequestId}`}
+                  aria-expanded={isExpanded}
+                  aria-controls={detailsId}
+                  onClick={onToggle}
+                >
+                  <ChevronDown
+                    className={`h-4 w-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                  />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{isExpanded ? 'Hide evidence' : 'Show evidence'}</TooltipContent>
+            </Tooltip>
+            <PullRequestActions view={view} />
+          </div>
+        </TableCell>
+      </TableRow>
+      {isExpanded ? (
+        <TableRow className="border-l-4 border-l-mcm-walnut/20 hover:[&>td]:bg-card">
+          <TableCell id={detailsId} colSpan={4} className="whitespace-normal p-2 align-top">
+            <PullRequestEvidenceDetails view={view} />
+          </TableCell>
+        </TableRow>
+      ) : null}
+    </>
+  );
+}
+
+function PullRequestMobileCard({
+  view,
+  isExpanded,
+  onToggle
+}: {
+  view: PullRequestRowView;
+  isExpanded: boolean;
+  onToggle: () => void;
+}) {
+  const { row } = view;
+  const detailsId = `${view.detailsId}-mobile`;
+  return (
+    <div
+      data-testid="pull-request-row"
+      data-pr-id={row.pullRequestId}
+      className={`space-y-3 rounded-sm border border-mcm-walnut/12 border-l-4 bg-card p-3 ${severityClass(view.severity)}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <a
+            href={view.href || undefined}
+            target={view.href ? '_blank' : undefined}
+            rel={view.href ? 'noreferrer' : undefined}
+            className="block truncate font-semibold text-mcm-walnut"
+            aria-label={view.href ? `Open pull request #${row.pullRequestId}` : undefined}
+            title={row.title}
           >
-            {branchRoute}
+            #{row.pullRequestId} {row.title}
+          </a>
+          <div className="text-xs text-mcm-walnut/60">
+            {[row.createdByDisplayName, displayTime(row.updatedAt || row.createdAt)]
+              .filter((item) => item && item !== 'N/A')
+              .join(' / ') || 'No owner time'}
           </div>
         </div>
-      </TableCell>
-      <TableCell className="align-top">
-        <CommitLineage row={row} />
-      </TableCell>
-      <TableCell className="align-top">
-        <WorkItems row={row} />
-      </TableCell>
-      <TableCell className="min-w-[180px] align-top">
-        <div className="space-y-2">
-          <ResultBadge result={row.result} />
-          <div className={`${StatusTypos.MONO} text-xs text-mcm-walnut/62`}>
-            merge {row.mergeStatus}
-          </div>
-          {row.errors?.length ? (
-            <div className="max-w-[260px] text-xs text-destructive">{row.errors.join(' ')}</div>
-          ) : null}
-          {row.warnings?.length ? (
-            <div className="max-w-[260px] text-xs text-amber-800">{row.warnings.join(' ')}</div>
-          ) : null}
+        <ResultBadge result={view.result} />
+      </div>
+      <div className="grid gap-2 text-xs text-mcm-walnut/76">
+        <div className="flex flex-wrap gap-1">
+          <Badge variant="outline">{row.repo}</Badge>
+          <WorkItems row={row} compact />
         </div>
-      </TableCell>
-      <TableCell className="align-top">
-        <ApprovalAndStages row={row} />
-      </TableCell>
-      <TableCell className="align-top">
-        <PullRequestActions row={row} />
-      </TableCell>
-    </TableRow>
+        <div className={StatusTypos.MONO}>{view.branchRoute}</div>
+        <div>
+          <span className="font-semibold text-mcm-walnut">{view.blockerLabel}</span>
+          <span className="mx-2 text-mcm-walnut/35">|</span>
+          {view.nextAction}
+        </div>
+        {view.primaryMessage ? (
+          <div className={row.errors?.length ? 'text-destructive' : 'text-amber-200'}>
+            {view.primaryMessage}
+          </div>
+        ) : null}
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-label={`${isExpanded ? 'Hide' : 'Show'} evidence for pull request #${row.pullRequestId}`}
+          aria-expanded={isExpanded}
+          aria-controls={detailsId}
+          onClick={onToggle}
+        >
+          <ChevronDown
+            className={`h-4 w-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+          />
+          Evidence
+        </Button>
+        <PullRequestActions view={view} />
+      </div>
+      {isExpanded ? (
+        <div id={detailsId}>
+          <PullRequestEvidenceDetails view={view} />
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -494,6 +1001,14 @@ export function PullRequestSyncPanel({
   const summary = view?.summary;
   const updatedAt = view?.checkedAt || null;
   const busy = isRefreshing || isFetching;
+  const [expandedRows, setExpandedRows] = useState<Set<string>>(() => new Set());
+  const [sortState, setSortState] = useState<PullRequestSortState>(DEFAULT_SORT_STATE);
+  const rowViews = useMemo(
+    () => rows.map(deriveRowView).sort((left, right) => compareRowViews(left, right, sortState)),
+    [rows, sortState]
+  );
+  const pendingApprovalTargets = useMemo(() => approvalBulkTargets(rowViews), [rowViews]);
+  const failedRunTargets = useMemo(() => retryBulkTargets(rowViews), [rowViews]);
   const approvalRequiredCount =
     summary?.approvalRequired ?? rows.filter((row) => row.approval?.requiresUserApproval).length;
   const failedStageCount =
@@ -502,58 +1017,139 @@ export function PullRequestSyncPanel({
       (count, row) => count + failedStages(row).length + (hasFailedStageFallback(row) ? 1 : 0),
       0
     );
+  const totalPullRequestCount = summary?.totalPullRequests ?? rows.length;
+  const draftCount = summary?.drafts ?? rows.filter((row) => row.isDraft).length;
+  const syncedCount =
+    summary?.synced ?? rowViews.filter((rowView) => rowView.result === 'synced').length;
+  const conflictCount =
+    summary?.conflicts ??
+    rowViews.filter(
+      (rowView) => rowView.result === 'conflict' || rowView.row.mergeStatus === 'conflicts'
+    ).length;
+  const targetStaleCount =
+    summary?.targetStale ?? rowViews.filter((rowView) => rowView.result === 'target-stale').length;
+  const missingWorkItemCount = rowViews.filter((rowView) => rowView.isMissingWorkItem).length;
+  const needsActionCount = rowViews.filter((rowView) => rowView.severity !== 'ready').length;
+  const unavailableCount = (summary?.unavailable ?? 0) + (summary?.error ?? 0);
+
+  const toggleExpanded = (rowKey: string) => {
+    setExpandedRows((current) => {
+      const next = new Set(current);
+      if (next.has(rowKey)) next.delete(rowKey);
+      else next.add(rowKey);
+      return next;
+    });
+  };
+  const toggleSort = (sortKey: PullRequestSortKey) => {
+    setSortState((current) =>
+      current.key === sortKey
+        ? { key: sortKey, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+        : { key: sortKey, direction: 'asc' }
+    );
+  };
 
   return (
     <Card className="overflow-hidden border-mcm-walnut/12 bg-mcm-paper/92 shadow-sm">
       <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-mcm-walnut/10">
-        <div>
+        <div className="min-w-0">
           <CardTitle className="flex items-center gap-2 text-lg text-mcm-walnut">
             <GitPullRequest className="h-5 w-5 text-mcm-teal" />
             Open Pull Requests
           </CardTitle>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <SummaryChip label="open" value={summary?.totalPullRequests ?? rows.length} />
-            <SummaryChip label="drafts" value={summary?.drafts ?? 0} />
-            <SummaryChip label="ready" value={summary?.ready ?? 0} />
-            <SummaryChip label="synced" value={summary?.synced ?? 0} />
-            <SummaryChip label="target stale" value={summary?.targetStale ?? 0} />
-            <SummaryChip label="source stale" value={summary?.sourceStale ?? 0} />
-            <SummaryChip label="conflicts" value={summary?.conflicts ?? 0} />
-            <SummaryChip label="approval" value={approvalRequiredCount} />
-            <SummaryChip label="failed stages" value={failedStageCount} />
-            <SummaryChip
-              label="unavailable"
-              value={(summary?.unavailable ?? 0) + (summary?.error ?? 0)}
-            />
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <SummaryMetric label="open" value={totalPullRequestCount} />
+            {needsActionCount ? (
+              <SummaryMetric label="needs action" value={needsActionCount} tone="action" />
+            ) : null}
+            {conflictCount ? (
+              <SummaryMetric label="conflicts" value={conflictCount} tone="action" />
+            ) : null}
+            {targetStaleCount ? (
+              <SummaryMetric label="target stale" value={targetStaleCount} tone="action" />
+            ) : null}
+            {approvalRequiredCount ? (
+              <SummaryMetric label="approval" value={approvalRequiredCount} tone="action" />
+            ) : null}
+            {failedStageCount ? (
+              <SummaryMetric label="failed stages" value={failedStageCount} tone="action" />
+            ) : null}
+            {missingWorkItemCount ? (
+              <SummaryMetric label="missing WI" value={missingWorkItemCount} tone="action" />
+            ) : null}
+            <SummaryMetric label="synced" value={syncedCount} tone="ready" />
+            {draftCount ? <SummaryMetric label="drafts" value={draftCount} /> : null}
+            {unavailableCount ? (
+              <SummaryMetric label="unavailable" value={unavailableCount} tone="action" />
+            ) : null}
           </div>
         </div>
-        {onRefresh ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                className="h-9 w-9 rounded-full"
-                onClick={onRefresh}
-                disabled={busy}
-                aria-label="Refresh pull requests"
-              >
-                <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Refresh pull requests</TooltipContent>
-          </Tooltip>
-        ) : null}
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="border-amber-400/35 bg-amber-500/10 text-amber-200 hover:bg-amber-500/15"
+            disabled={!pendingApprovalTargets.length}
+            onClick={() => openBulkActionTargets(pendingApprovalTargets)}
+            aria-label={
+              pendingApprovalTargets.length
+                ? `Open approval for ${pluralizePullRequests(pendingApprovalTargets.length)}`
+                : 'No pending pull request approvals'
+            }
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Open Approvals
+            {pendingApprovalTargets.length ? (
+              <span className={StatusTypos.MONO}>{pendingApprovalTargets.length}</span>
+            ) : null}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="border-destructive/35 bg-destructive/10 text-destructive hover:bg-destructive/15"
+            disabled={!failedRunTargets.length}
+            onClick={() => openBulkActionTargets(failedRunTargets)}
+            aria-label={
+              failedRunTargets.length
+                ? `Open retry target for ${pluralizeFailedRuns(failedRunTargets.length)}`
+                : 'No failed pull request runs to retry'
+            }
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Open Retries
+            {failedRunTargets.length ? (
+              <span className={StatusTypos.MONO}>{failedRunTargets.length}</span>
+            ) : null}
+          </Button>
+          {onRefresh ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-9 w-9"
+                  onClick={onRefresh}
+                  disabled={busy}
+                  aria-label="Refresh pull requests"
+                >
+                  <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Refresh pull requests</TooltipContent>
+            </Tooltip>
+          ) : null}
+        </div>
       </CardHeader>
       <CardContent className="space-y-4 p-4">
         {view?.errors?.length ? (
-          <div className="rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <div className="rounded-sm border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {view.errors.join(' ')}
           </div>
         ) : null}
         {view?.warnings?.length ? (
-          <div className="rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-800">
+          <div className="rounded-sm border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
             {view.warnings.join(' ')}
           </div>
         ) : null}
@@ -561,30 +1157,73 @@ export function PullRequestSyncPanel({
           <ResultBadge result={view?.result || 'unknown'} />
           <span>{updatedAt ? `Checked ${displayTime(updatedAt)}` : 'Checked N/A'}</span>
         </div>
-        {rows.length ? (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>PR</TableHead>
-                  <TableHead>Repo / Branches</TableHead>
-                  <TableHead>Commit Lineage</TableHead>
-                  <TableHead>Work Items</TableHead>
-                  <TableHead>Sync</TableHead>
-                  <TableHead>Review / Stages</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => (
-                  <PullRequestRow key={`${row.repo}:${row.pullRequestId}`} row={row} />
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+        {rowViews.length ? (
+          <>
+            <div className="hidden lg:block" data-testid="pull-request-desktop-list">
+              <Table className="table-fixed">
+                <TableHeader>
+                  <TableRow>
+                    <SortablePullRequestHead
+                      className="w-[38%]"
+                      label="PR"
+                      sortKey="pr"
+                      sortState={sortState}
+                      onToggleSort={toggleSort}
+                    />
+                    <SortablePullRequestHead
+                      className="w-[20%]"
+                      label="State"
+                      sortKey="state"
+                      sortState={sortState}
+                      onToggleSort={toggleSort}
+                    />
+                    <SortablePullRequestHead
+                      className="w-[30%]"
+                      label="Evidence"
+                      sortKey="evidence"
+                      sortState={sortState}
+                      onToggleSort={toggleSort}
+                    />
+                    <SortablePullRequestHead
+                      className="w-[12%] text-right"
+                      label="Actions"
+                      sortKey="actions"
+                      sortState={sortState}
+                      onToggleSort={toggleSort}
+                      align="right"
+                    />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rowViews.map((rowView) => (
+                    <PullRequestCompactRow
+                      key={rowView.rowKey}
+                      view={rowView}
+                      isExpanded={expandedRows.has(rowView.rowKey)}
+                      onToggle={() => toggleExpanded(rowView.rowKey)}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <div className="space-y-2 lg:hidden" data-testid="pull-request-mobile-list">
+              {rowViews.map((rowView) => (
+                <PullRequestMobileCard
+                  key={rowView.rowKey}
+                  view={rowView}
+                  isExpanded={expandedRows.has(rowView.rowKey)}
+                  onToggle={() => toggleExpanded(rowView.rowKey)}
+                />
+              ))}
+            </div>
+          </>
         ) : (
-          <div className="rounded-md border border-mcm-walnut/12 bg-mcm-paper/70 px-4 py-6 text-center text-sm text-mcm-walnut/70">
-            No open pull requests.
+          <div className="rounded-sm border border-mcm-walnut/12 bg-mcm-paper/70 px-4 py-6 text-center text-sm text-mcm-walnut/70">
+            {view?.status === 'unavailable' ||
+            view?.result === 'unavailable' ||
+            view?.result === 'error'
+              ? 'Pull request sync state unavailable.'
+              : 'No open pull requests.'}
           </div>
         )}
       </CardContent>
