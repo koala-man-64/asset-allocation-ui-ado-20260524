@@ -233,8 +233,24 @@ describe('apiService cookie auth transport', () => {
       sort: 'return_5d',
       direction: 'desc',
       sectors: ['Technology', 'Healthcare'],
+      industries: 'Software',
+      countries: ['US', 'CA'],
+      is_optionable: true,
+      above_sma_50: false,
+      has_silver: true,
       has_gold: true,
-      min_return_5d: 0.02
+      min_return_1d: -0.03,
+      max_return_1d: 0.01,
+      min_return_5d: 0.02,
+      max_return_5d: 0.08,
+      min_volume: 1000000,
+      max_volume: 5000000,
+      min_atr_14d: 1.25,
+      max_atr_14d: 4.75,
+      min_gap_atr: 0.4,
+      max_gap_atr: 1.2,
+      min_volume_pct_rank_252d: 0.6,
+      max_volume_pct_rank_252d: 0.95
     });
 
     const screenerUrl = new URL(String(fetchMock.mock.calls[1]?.[0]), 'http://test.local');
@@ -243,8 +259,24 @@ describe('apiService cookie auth transport', () => {
     expect(screenerUrl.searchParams.get('as_of')).toBe('2025-01-02');
     expect(screenerUrl.searchParams.has('asOf')).toBe(false);
     expect(screenerUrl.searchParams.get('sectors')).toBe('Technology,Healthcare');
+    expect(screenerUrl.searchParams.get('industries')).toBe('Software');
+    expect(screenerUrl.searchParams.get('countries')).toBe('US,CA');
+    expect(screenerUrl.searchParams.get('is_optionable')).toBe('true');
+    expect(screenerUrl.searchParams.get('above_sma_50')).toBe('false');
+    expect(screenerUrl.searchParams.get('has_silver')).toBe('true');
     expect(screenerUrl.searchParams.get('has_gold')).toBe('true');
+    expect(screenerUrl.searchParams.get('min_return_1d')).toBe('-0.03');
+    expect(screenerUrl.searchParams.get('max_return_1d')).toBe('0.01');
     expect(screenerUrl.searchParams.get('min_return_5d')).toBe('0.02');
+    expect(screenerUrl.searchParams.get('max_return_5d')).toBe('0.08');
+    expect(screenerUrl.searchParams.get('min_volume')).toBe('1000000');
+    expect(screenerUrl.searchParams.get('max_volume')).toBe('5000000');
+    expect(screenerUrl.searchParams.get('min_atr_14d')).toBe('1.25');
+    expect(screenerUrl.searchParams.get('max_atr_14d')).toBe('4.75');
+    expect(screenerUrl.searchParams.get('min_gap_atr')).toBe('0.4');
+    expect(screenerUrl.searchParams.get('max_gap_atr')).toBe('1.2');
+    expect(screenerUrl.searchParams.get('min_volume_pct_rank_252d')).toBe('0.6');
+    expect(screenerUrl.searchParams.get('max_volume_pct_rank_252d')).toBe('0.95');
   });
 
   it('throws an ApiError directly when the backend returns 401', async () => {
