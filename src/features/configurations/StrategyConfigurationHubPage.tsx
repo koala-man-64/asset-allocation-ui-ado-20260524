@@ -158,7 +158,7 @@ const REBALANCE_POLICY_HELP = {
   description:
     'Operator-facing summary of when this policy should be used, such as the strategy family, sleeve, or production/backtest intent.',
   cadence:
-    'Calendar interval for scheduled rebalance checks. This editor currently uses the published reusable cadence options: monthly and quarterly.',
+    'Calendar interval for scheduled rebalance checks. This editor currently uses the published reusable cadence options: daily, weekly, monthly, and quarterly.',
   dayRule:
     'Trading-calendar rule used inside the cadence window. It decides whether the policy evaluates on the first or last trading day of the period.',
   anchor:
@@ -1141,7 +1141,7 @@ function RebalancePolicyPanel() {
         isLoading={listQuery.isLoading}
         error={listQuery.error}
         emptyTitle="No Rebalance Policies"
-        emptyMessage="Create reusable monthly or quarterly rebalance policies for backtest grids."
+        emptyMessage="Create reusable daily, weekly, monthly, or quarterly rebalance policies for backtest grids."
         onCreate={createDraft}
         onSelect={setSelectedName}
       />
@@ -1221,6 +1221,8 @@ function RebalancePolicyPanel() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="daily">Daily</SelectItem>
+                      <SelectItem value="weekly">Weekly</SelectItem>
                       <SelectItem value="monthly">Monthly</SelectItem>
                       <SelectItem value="quarterly">Quarterly</SelectItem>
                     </SelectContent>

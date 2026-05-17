@@ -316,6 +316,7 @@ describe('StrategyConfigurationHubPage', () => {
   });
 
   it('renders existing rebalance policy controls and revision metadata', async () => {
+    const user = userEvent.setup();
     renderHub('/strategy-configurations?tab=rebalance-policy');
 
     expect(
@@ -324,6 +325,12 @@ describe('StrategyConfigurationHubPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('spinbutton', { name: /trade delay bars/i })).toHaveValue(1);
     });
+    await user.click(screen.getByRole('combobox', { name: /cadence/i }));
+    expect(await screen.findByRole('option', { name: 'Daily' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Weekly' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Monthly' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Quarterly' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
     expect(screen.getByRole('spinbutton', { name: /drift threshold bps/i })).toHaveValue(100);
     expect(screen.getByRole('spinbutton', { name: /max turnover ratio/i })).toHaveValue(0.25);
     expect(screen.getByRole('spinbutton', { name: /min trade notional/i })).toHaveValue(5000);
