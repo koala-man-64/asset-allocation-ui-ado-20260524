@@ -201,7 +201,9 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
 
       if (domain === selectedDomain && discovery.numericColumns.length > 0) {
         setSelectedColumn((current) =>
-          current && discovery.numericColumns.includes(current) ? current : discovery.numericColumns[0]
+          current && discovery.numericColumns.includes(current)
+            ? current
+            : discovery.numericColumns[0]
         );
       }
 
@@ -342,10 +344,16 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
         return;
       }
 
-      const rawPoints = buildGoldSeriesPoints(domainState.fullRows, domainState.dateKey, selectedColumn);
+      const rawPoints = buildGoldSeriesPoints(
+        domainState.fullRows,
+        domainState.dateKey,
+        selectedColumn
+      );
       const alignedPoints = alignSeriesToDates(normalizedDates, rawPoints);
       if (!alignedPoints.some((point) => point.value !== null)) {
-        setSeriesActionError('The selected series does not overlap the current silver market history.');
+        setSeriesActionError(
+          'The selected series does not overlap the current silver market history.'
+        );
         return;
       }
 
@@ -392,8 +400,12 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
   }
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-[1.35rem] border border-border/35 bg-background/60 p-4">
+    <section
+      className="space-y-4"
+      aria-label="Chart workspace"
+      data-testid="chart-workspace-primary"
+    >
+      <div className="rounded-md border border-border/35 bg-background/60 p-4">
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -413,9 +425,11 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
             </div>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_22rem]">
-            <div className="space-y-4">
-              <div className="rounded-[1.2rem] border border-border/35 bg-[#09111f]/80 p-4">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+            <div className="min-w-0 space-y-4">
+              <CandlestickChart data={visibleStats} overlaySeries={overlaySeries} height={560} />
+
+              <div className="rounded-md border border-border/35 bg-[#09111f]/80 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <SlidersHorizontal className="h-4 w-4 text-mcm-teal" />
@@ -431,7 +445,10 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
                         Add Gold Series
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent align="end" className="w-[22rem] space-y-4">
+                    <PopoverContent
+                      align="end"
+                      className="w-[22rem] max-w-[calc(100vw-2rem)] space-y-4"
+                    >
                       <div>
                         <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                           Gold Series Builder
@@ -484,14 +501,20 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
                       </div>
 
                       {selectedDomainState.discoveryStatus === 'loading' ? (
-                        <PageLoader text="Scanning gold fields..." variant="inline" className="min-h-[7rem]" />
+                        <PageLoader
+                          text="Scanning gold fields..."
+                          variant="inline"
+                          className="min-h-[7rem]"
+                        />
                       ) : null}
 
                       {selectedDomainState.discoveryStatus === 'error' ? (
                         <StatePanel
                           tone="error"
                           title="Gold Discovery Failed"
-                          message={selectedDomainState.error ?? 'Unable to inspect the selected domain.'}
+                          message={
+                            selectedDomainState.error ?? 'Unable to inspect the selected domain.'
+                          }
                         />
                       ) : null}
 
@@ -505,10 +528,18 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
                       ) : null}
 
                       {seriesActionError ? (
-                        <StatePanel tone="warning" title="Series Not Added" message={seriesActionError} />
+                        <StatePanel
+                          tone="warning"
+                          title="Series Not Added"
+                          message={seriesActionError}
+                        />
                       ) : null}
 
-                      <Button type="button" onClick={() => void handleAddSeries()} disabled={addSeriesDisabled}>
+                      <Button
+                        type="button"
+                        onClick={() => void handleAddSeries()}
+                        disabled={addSeriesDisabled}
+                      >
                         <Plus className="h-4 w-4" />
                         Plot Series
                       </Button>
@@ -550,20 +581,21 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
 
                   <div className="flex flex-wrap gap-2 text-[11px] font-mono uppercase tracking-[0.14em] text-muted-foreground">
                     <span>
-                      {formatChartDateLabel(visibleStartDate)} to {formatChartDateLabel(visibleEndDate)}
+                      {formatChartDateLabel(visibleStartDate)} to{' '}
+                      {formatChartDateLabel(visibleEndDate)}
                     </span>
-                    <span>·</span>
+                    <span>|</span>
                     <span>{stats.length} loaded bars</span>
                   </div>
                 </div>
               </div>
 
               {activeSeries.length ? (
-                <div className="grid gap-3 lg:grid-cols-2">
+                <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
                   {activeSeries.map((series) => (
                     <div
                       key={series.id}
-                      className="rounded-[1.1rem] border border-border/35 bg-background/65 p-3"
+                      className="rounded-md border border-border/35 bg-background/65 p-3"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -597,7 +629,9 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
                             id={`series-pane-${series.id}`}
                             aria-label={`Pane for ${series.label}`}
                             value={series.pane}
-                            onChange={(event) => updateSeriesPlacement(series.id, event.target.value as PanePlacement)}
+                            onChange={(event) =>
+                              updateSeriesPlacement(series.id, event.target.value as PanePlacement)
+                            }
                             className={controlClass}
                           >
                             <option value="same">Same Plot</option>
@@ -612,7 +646,10 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
                             aria-label={`Y axis for ${series.label}`}
                             value={series.axis}
                             onChange={(event) =>
-                              updateSeriesAxis(series.id, event.target.value as 'primary' | 'secondary')
+                              updateSeriesAxis(
+                                series.id,
+                                event.target.value as 'primary' | 'secondary'
+                              )
                             }
                             className={controlClass}
                           >
@@ -625,30 +662,23 @@ export function StockChartWorkspace({ ticker, stats }: StockChartWorkspaceProps)
                   ))}
                 </div>
               ) : null}
-
-              <CandlestickChart data={visibleStats} overlaySeries={overlaySeries} height={420} />
             </div>
 
-            <div className="rounded-[1.2rem] border border-border/35 bg-background/70 p-4">
+            <div className="grid gap-3 border border-border/35 bg-background/55 p-3 text-sm text-muted-foreground xl:grid-cols-3">
               <div className="page-kicker">Overlay Rules</div>
-              <div className="mt-3 space-y-3 text-sm text-muted-foreground">
-                <p>
-                  Gold series align only on exact dates from the loaded silver history. Gaps stay visible
-                  instead of being filled forward.
-                </p>
-                <p>
-                  Moving a series onto the candle pane automatically defaults it to the secondary axis so the
-                  price scale stays readable.
-                </p>
-                <p>
-                  Separate panes are shared. The first pass supports ticker-scoped gold datasets only:
-                  market, finance, earnings, and price target.
-                </p>
-              </div>
+              <p>
+                Gold series align only on exact dates from the loaded silver history; gaps stay
+                visible.
+              </p>
+              <p>Same-pane overlays default to the secondary axis so price stays readable.</p>
+              <p>
+                Separate panes are shared across ticker-scoped gold market, finance, earnings, and
+                target fields.
+              </p>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }
