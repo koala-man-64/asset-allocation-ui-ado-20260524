@@ -120,7 +120,6 @@ export function useSystemStatusViewModel(
         jobStates,
         jobStatusesByKey
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [displayDataLayers, jobStates, jobStatusesByKey, managedContainerJobs, recentJobs]
   );
 
