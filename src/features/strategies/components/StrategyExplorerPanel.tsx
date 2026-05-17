@@ -30,7 +30,7 @@ import type {
   StrategyComparisonResponse,
   StrategyScenarioForecastResponse
 } from '@/types/strategyAnalytics';
-import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
+import { formatStrategyWorkspaceError } from '@/features/strategies/lib/formatStrategyWorkspaceError';
 
 interface StrategyExplorerPanelProps {
   selectedStrategyName: string | null;
@@ -345,15 +345,30 @@ export function StrategyExplorerPanel({
 
   const equalWeight = selectedNames.length ? 1 / selectedNames.length : 0;
   const comparisonError = comparisonMutation.error
-    ? formatSystemStatusText(comparisonMutation.error)
+    ? formatStrategyWorkspaceError(
+        comparisonMutation.error,
+        'Strategy comparison is temporarily unavailable.'
+      )
     : '';
   const forecastError = forecastMutation.error
-    ? formatSystemStatusText(forecastMutation.error)
+    ? formatStrategyWorkspaceError(
+        forecastMutation.error,
+        'Strategy forecast is temporarily unavailable.'
+      )
     : '';
   const allocationError = allocationsQuery.error
-    ? formatSystemStatusText(allocationsQuery.error)
+    ? formatStrategyWorkspaceError(
+        allocationsQuery.error,
+        'Current allocations are temporarily unavailable.'
+      )
     : '';
-  const tradeError = tradeHistoryQuery.error ? formatSystemStatusText(tradeHistoryQuery.error) : '';
+  const tradeError = tradeHistoryQuery.error
+    ? formatStrategyWorkspaceError(
+        tradeHistoryQuery.error,
+        'Trade history is temporarily unavailable.'
+      )
+    : '';
+  const historicalPerformanceError = summaryQuery.error || timeseriesQuery.error || rollingQuery.error;
 
   return (
     <section className="mcm-panel flex min-h-0 flex-col overflow-hidden">
@@ -499,10 +514,11 @@ export function StrategyExplorerPanel({
             >
               {!latestCompletedRun ? (
                 <EmptyPanel>No backtest runs are available for this strategy.</EmptyPanel>
-              ) : summaryQuery.error || timeseriesQuery.error || rollingQuery.error ? (
+              ) : historicalPerformanceError ? (
                 <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-                  {formatSystemStatusText(
-                    summaryQuery.error || timeseriesQuery.error || rollingQuery.error
+                  {formatStrategyWorkspaceError(
+                    historicalPerformanceError,
+                    'Historical performance is temporarily unavailable.'
                   )}
                 </div>
               ) : (

@@ -26,6 +26,7 @@ import {
   sortStrategies,
   type StrategyLibrarySort
 } from '@/features/strategies/lib/strategySummary';
+import { formatStrategyWorkspaceError } from '@/features/strategies/lib/formatStrategyWorkspaceError';
 import { toast } from 'sonner';
 
 interface StrategyEditorState {
@@ -162,9 +163,18 @@ export function StrategyConfigPage() {
     }
   });
 
-  const strategiesErrorMessage = formatSystemStatusText(strategiesError);
-  const detailErrorMessage = formatSystemStatusText(detailQuery.error);
-  const recentRunsErrorMessage = formatSystemStatusText(recentRunsQuery.error);
+  const strategiesErrorMessage = formatStrategyWorkspaceError(
+    strategiesError,
+    'Unable to load the strategy library.'
+  );
+  const detailErrorMessage = formatStrategyWorkspaceError(
+    detailQuery.error,
+    'Unable to load the selected strategy.'
+  );
+  const recentRunsErrorMessage = formatStrategyWorkspaceError(
+    recentRunsQuery.error,
+    'Unable to load recent backtest runs.'
+  );
 
   const editorSourceDetail =
     editorState?.strategyName && editorState.strategyName === selectedStrategyName
