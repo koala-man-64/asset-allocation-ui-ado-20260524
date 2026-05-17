@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 
 import { renderWithProviders } from '@/test/utils';
 import { DeploymentProvenancePanel } from '@/features/system-status/components/DeploymentProvenancePanel';
@@ -108,13 +108,58 @@ describe('DeploymentProvenancePanel', () => {
   it('renders healthy deployed resource provenance with pipeline links', () => {
     renderWithProviders(<DeploymentProvenancePanel deploymentProvenance={buildView()} />);
 
-    expect(screen.getByText('Deployed Versions')).toBeInTheDocument();
-    expect(screen.getByText('vg-aa-prod-ui')).toBeInTheDocument();
+    const repoRegion = screen.getByRole('region', { name: 'asset-allocation-ui deployment flow' });
+
+    expect(screen.getByText('Deployments by Repo')).toBeInTheDocument();
+    expect(screen.getByText(/Development originates in the repos\./)).toBeInTheDocument();
+    expect(within(repoRegion).getByText('vg-aa-prod-ui')).toBeInTheDocument();
     expect(screen.getByText('sha abcdef123456')).toBeInTheDocument();
     expect(screen.getAllByText('Consistent').length).toBeGreaterThan(0);
     expect(
       screen.getAllByRole('link', { name: 'Open asset-allocation-ui-deploy 20260513.2' })[0]
     ).toHaveAttribute('href', expect.stringContaining('buildId=5132'));
+  });
+
+  it('groups deployment provenance under repos before listing Azure resources', () => {
+    renderWithProviders(
+      <DeploymentProvenancePanel
+        deploymentProvenance={buildView({
+          resources: [
+            buildResource({
+              resourceName: 'aca-ui-prod',
+              resourceType: 'Microsoft.App/containerApps',
+              repo: 'asset-allocation-ui'
+            }),
+            buildResource({
+              resourceName: 'aca-ui-staging',
+              resourceType: 'Microsoft.App/containerApps',
+              repo: 'asset-allocation-ui',
+              environment: 'staging'
+            }),
+            buildResource({
+              resourceName: 'aca-job-backtest-runner',
+              resourceType: 'Microsoft.App/jobs',
+              repo: 'asset-allocation-jobs',
+              artifactDigest: 'mcr.io/asset-allocation/jobs@sha256:abcdef1234567890abcdef1234567890',
+              releaseRun: null,
+              deployRun: null,
+              latestSuccessfulRun: null
+            })
+          ]
+        })}
+      />
+    );
+
+    const uiRegion = screen.getByRole('region', { name: 'asset-allocation-ui deployment flow' });
+    const jobsRegion = screen.getByRole('region', {
+      name: 'asset-allocation-jobs deployment flow'
+    });
+
+    expect(within(uiRegion).getByText('aca-ui-prod')).toBeInTheDocument();
+    expect(within(uiRegion).getByText('aca-ui-staging')).toBeInTheDocument();
+    expect(within(uiRegion).getByText('2 resources')).toBeInTheDocument();
+    expect(within(jobsRegion).getByText('aca-job-backtest-runner')).toBeInTheDocument();
+    expect(within(jobsRegion).getAllByText('jobs').length).toBeGreaterThan(0);
   });
 
   it('renders stale resources with operator warnings', () => {
@@ -134,8 +179,8 @@ describe('DeploymentProvenancePanel', () => {
 
     expect(screen.getAllByText('Stale').length).toBeGreaterThan(0);
     expect(
-      screen.getByText('Live source SHA differs from latest successful deploy run.')
-    ).toBeInTheDocument();
+      screen.getAllByText('Live source SHA differs from latest successful deploy run.').length
+    ).toBeGreaterThan(0);
   });
 
   it('renders mismatches and unavailable collector failures', () => {

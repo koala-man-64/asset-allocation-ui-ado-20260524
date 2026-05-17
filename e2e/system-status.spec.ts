@@ -56,7 +56,7 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
     'true'
   );
   await page.getByRole('tab', { name: 'Deployments' }).click();
-  await expect(page.getByRole('heading', { name: 'Deployed Versions' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Deployments by Repo' })).toBeVisible();
   await expect(page.getByText('asset-allocation-ui').first()).toBeVisible();
   await page.getByRole('tab', { name: 'Pull Requests' }).click();
   await expect(page.getByRole('heading', { name: 'Open Pull Requests' })).toBeVisible();
