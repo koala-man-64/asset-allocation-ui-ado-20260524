@@ -51,7 +51,7 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
 
   await expect(page).toHaveURL(/\/system-status$/);
   await expect(page.getByRole('heading', { name: 'Operations Command Deck' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Workflows' })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: 'Operational' })).toHaveAttribute(
     'aria-selected',
     'true'
   );
@@ -87,7 +87,7 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
     pullRequestDesktopList.getByRole('link', { name: 'Open commit abcdef123456' })
   ).toBeVisible();
   await expectNoPageHorizontalOverflow(page);
-  await page.getByRole('tab', { name: 'Workflows' }).click();
+  await page.getByRole('tab', { name: 'Operational' }).click();
   const operationalJobsHeading = 'Operational Workflows and Control Jobs';
   await expect(page.getByRole('heading', { name: operationalJobsHeading })).toBeVisible();
   const operationalJobs = page.getByRole('region', {
