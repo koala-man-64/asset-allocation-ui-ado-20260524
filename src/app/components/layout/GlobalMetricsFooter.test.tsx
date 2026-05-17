@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import type { TradeMetricFeedResponse } from '@asset-allocation/contracts';
 
 import { formatTradeMetricValue, GlobalMetricsFooter } from './GlobalMetricsFooter';
@@ -40,7 +41,22 @@ function feed(overrides: Partial<TradeMetricFeedResponse> = {}): TradeMetricFeed
         valueType: 'count',
         status: 'available',
         asOf: '2026-05-15T15:00:00Z',
-        segments: [],
+        segments: [
+          {
+            segmentId: 'paper',
+            environment: 'paper',
+            accountCount: 1,
+            value: 1,
+            status: 'available'
+          },
+          {
+            segmentId: 'live',
+            environment: 'live',
+            accountCount: 1,
+            value: 1,
+            status: 'available'
+          }
+        ],
         warnings: []
       },
       {
@@ -126,6 +142,22 @@ describe('GlobalMetricsFooter', () => {
     expect(screen.getByText('Buying Power $350,000')).toBeInTheDocument();
     expect(screen.getByText('Total P/L $4,260')).toBeInTheDocument();
     expect(screen.getByText('Mixed environment')).toBeInTheDocument();
+  });
+
+  it('filters the feed by selected account environments without inventing missing segmented totals', async () => {
+    const user = userEvent.setup();
+    mockedGetGlobal.mockResolvedValue(feed());
+
+    renderFooter(true);
+
+    expect(await screen.findByText('Open Positions 2')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('checkbox', { name: /live/i }));
+
+    expect(screen.getByText('Open Positions 1')).toBeInTheDocument();
+    expect(screen.getByText('Buying Power $200,000')).toBeInTheDocument();
+    expect(screen.getByText('Total P/L Unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('Mixed environment')).not.toBeInTheDocument();
   });
 
   it('renders partial and mixed-currency states truthfully', async () => {
