@@ -9,6 +9,10 @@ import { tradeMetricsApi, tradeMetricsKeys } from '@/services/tradeMetricsApi';
 
 const GLOBAL_METRICS_POLL_MS = 30_000;
 const numberFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const timestampFormatter = new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'medium',
+  timeStyle: 'short'
+});
 const FILTER_ENVIRONMENTS = ['paper', 'live'] as const;
 type FilterEnvironment = (typeof FILTER_ENVIRONMENTS)[number];
 type TradeMetricSegment = TradeMetricValue['segments'][number];
@@ -38,6 +42,32 @@ function formatCurrency(value: number, currency: string | null | undefined): str
   }).format(value);
 }
 
+function formatTimestamp(value: string | null | undefined): string {
+  if (!value) {
+    return 'Not available';
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+
+  return timestampFormatter.format(parsed);
+}
+
+function formatAccountCount(value: number | null | undefined): string {
+  if (!isFiniteNumber(value)) {
+    return 'account count unavailable';
+  }
+
+  const formatted = numberFormatter.format(value);
+  return `${formatted} ${value === 1 ? 'account' : 'accounts'}`;
+}
+
+function formatAccountCountValue(value: number | null | undefined): string {
+  return isFiniteNumber(value) ? numberFormatter.format(value) : 'account count unavailable';
+}
+
 export function formatTradeMetricValue(metric: TradeMetricValue): string {
   if (!isFiniteNumber(metric.value)) {
     return metric.status === 'partial' ? 'Partial' : 'Unavailable';
@@ -52,12 +82,19 @@ export function tradeMetricTone(metric: TradeMetricValue): 'focus' | 'warning' {
   return metric.status === 'available' ? 'focus' : 'warning';
 }
 
+function environmentLabel(environment: string): string {
+  return isFilterEnvironment(environment) ? FILTER_LABELS[environment] : environment;
+}
+
+function metricStatusLabel(status: TradeMetricValue['status']): string {
+  return status.slice(0, 1).toUpperCase() + status.slice(1);
+}
+
 function summarizeSegments(
   metric: TradeMetricValue,
   selectedEnvironments?: FilterEnvironment[]
 ): string | null {
   const summaries = metric.segments
-    .filter((segment) => isFiniteNumber(segment.value))
     .filter(
       (segment) =>
         !selectedEnvironments?.length ||
@@ -65,17 +102,24 @@ function summarizeSegments(
           selectedEnvironments.includes(segment.environment))
     )
     .map((segment) => {
-      const value =
-        metric.valueType === 'currency'
-          ? formatCurrency(segment.value as number, segment.currency ?? metric.currency)
-          : numberFormatter.format(segment.value as number);
-      return `${segment.environment}: ${value}`;
+      const value = isFiniteNumber(segment.value)
+        ? metric.valueType === 'currency'
+          ? formatCurrency(segment.value, segment.currency ?? metric.currency)
+          : numberFormatter.format(segment.value)
+        : metricStatusLabel(segment.status);
+      return `${environmentLabel(segment.environment)} (${formatAccountCount(segment.accountCount)}): ${value}`;
     });
   return summaries.length ? summaries.join('; ') : null;
 }
 
-function metricTitle(metric: TradeMetricValue, selectedEnvironments?: FilterEnvironment[]): string {
+function metricTitle(
+  metric: TradeMetricValue,
+  generatedAt: string | null | undefined,
+  selectedEnvironments?: FilterEnvironment[]
+): string {
   const parts = [`${metric.label}: ${formatTradeMetricValue(metric)}`];
+  parts.push(`Generated: ${formatTimestamp(generatedAt)}`);
+  parts.push(`As of: ${formatTimestamp(metric.asOf)}`);
   if (selectedEnvironments?.length) {
     parts.push(
       `Scope: ${selectedEnvironments.map((environment) => FILTER_LABELS[environment]).join(', ')}`
@@ -84,9 +128,14 @@ function metricTitle(metric: TradeMetricValue, selectedEnvironments?: FilterEnvi
   const segments = summarizeSegments(metric, selectedEnvironments);
   if (segments) {
     parts.push(`Segments: ${segments}`);
+  } else if (!metric.segments.length) {
+    parts.push('Segments: No segmented account breakdown returned.');
+  }
+  if (metric.status !== 'available') {
+    parts.push(`Status: ${metricStatusLabel(metric.status)}`);
   }
   if (metric.warnings.length) {
-    parts.push(metric.warnings.join(' '));
+    parts.push(`Warnings: ${metric.warnings.join(' ')}`);
   }
   return parts.join(' | ');
 }
@@ -230,6 +279,43 @@ function environmentFilterTitle(selectedEnvironments: FilterEnvironment[]): stri
     .join(', ')}.`;
 }
 
+function accountCoverageTitle({
+  generatedAt,
+  accountCount,
+  includedAccountCount,
+  availableFilterEnvironments,
+  activeSelectedEnvironments,
+  warnings
+}: {
+  generatedAt: string | null | undefined;
+  accountCount: number | null | undefined;
+  includedAccountCount: number | null | undefined;
+  availableFilterEnvironments: FilterEnvironment[];
+  activeSelectedEnvironments: FilterEnvironment[];
+  warnings: string[];
+}): string {
+  const parts = [
+    `Global metrics generated ${formatTimestamp(generatedAt)}.`,
+    `Feed coverage: ${formatAccountCountValue(includedAccountCount)} of ${formatAccountCount(accountCount)}.`
+  ];
+
+  if (availableFilterEnvironments.length) {
+    parts.push(
+      `Feed environments: ${availableFilterEnvironments
+        .map((environment) => FILTER_LABELS[environment])
+        .join(', ')}.`
+    );
+  }
+
+  parts.push(environmentFilterTitle(activeSelectedEnvironments));
+
+  if (warnings.length) {
+    parts.push(`Warnings: ${warnings.join(' ')}`);
+  }
+
+  return parts.join(' ');
+}
+
 function StatusChip({
   children,
   title,
@@ -333,7 +419,17 @@ export function GlobalMetricsFooter({ enabled }: { enabled: boolean }) {
 
   return (
     <>
-      <StatusChip title={environmentFilterTitle(activeSelectedEnvironments)} tone="focus">
+      <StatusChip
+        title={accountCoverageTitle({
+          generatedAt: query.data.generatedAt,
+          accountCount: coverage.accountCount,
+          includedAccountCount: coverage.includedAccountCount,
+          availableFilterEnvironments,
+          activeSelectedEnvironments,
+          warnings
+        })}
+        tone="focus"
+      >
         <span className="mr-1 text-[9px] text-muted-foreground">Accounts</span>
         {FILTER_ENVIRONMENTS.map((environment) => {
           const checkboxId = `global-metrics-filter-${environment}`;
@@ -371,7 +467,7 @@ export function GlobalMetricsFooter({ enabled }: { enabled: boolean }) {
         <StatusChip
           key={metric.metricId}
           tone={tradeMetricTone(metric)}
-          title={metricTitle(metric, isNarrowedEnvironmentSelection ? activeSelectedEnvironments : undefined)}
+          title={metricTitle(metric, query.data.generatedAt, activeSelectedEnvironments)}
         >
           {`${metric.label} ${formatTradeMetricValue(metric)}`}
         </StatusChip>

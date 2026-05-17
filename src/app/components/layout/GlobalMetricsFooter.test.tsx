@@ -142,6 +142,21 @@ describe('GlobalMetricsFooter', () => {
     expect(screen.getByText('Buying Power $350,000')).toBeInTheDocument();
     expect(screen.getByText('Total P/L $4,260')).toBeInTheDocument();
     expect(screen.getByText('Mixed environment')).toBeInTheDocument();
+
+    const accountsChip = screen.getByText('Accounts').closest('.status-chip');
+    expect(accountsChip).toHaveAttribute('title', expect.stringContaining('Global metrics generated'));
+    expect(accountsChip).toHaveAttribute(
+      'title',
+      expect.stringContaining('Feed coverage: 2 of 2 accounts.')
+    );
+
+    const openPositionsChip = screen.getByText('Open Positions 2').closest('.status-chip');
+    expect(openPositionsChip).toHaveAttribute('title', expect.stringContaining('Generated:'));
+    expect(openPositionsChip).toHaveAttribute('title', expect.stringContaining('As of:'));
+    expect(openPositionsChip).toHaveAttribute(
+      'title',
+      expect.stringContaining('Segments: Paper (1 account): 1; Live (1 account): 1')
+    );
   });
 
   it('filters the feed by selected account environments without inventing missing segmented totals', async () => {
@@ -158,6 +173,20 @@ describe('GlobalMetricsFooter', () => {
     expect(screen.getByText('Buying Power $200,000')).toBeInTheDocument();
     expect(screen.getByText('Total P/L Unavailable')).toBeInTheDocument();
     expect(screen.queryByText('Mixed environment')).not.toBeInTheDocument();
+
+    const filteredPositionChip = screen.getByText('Open Positions 1').closest('.status-chip');
+    expect(filteredPositionChip).toHaveAttribute('title', expect.stringContaining('Scope: Paper'));
+    expect(filteredPositionChip).toHaveAttribute(
+      'title',
+      expect.stringContaining('Segments: Paper (1 account): 1')
+    );
+
+    const totalPnlChip = screen.getByText('Total P/L Unavailable').closest('.status-chip');
+    expect(totalPnlChip).toHaveAttribute('title', expect.stringContaining('Status: Unavailable'));
+    expect(totalPnlChip).toHaveAttribute(
+      'title',
+      expect.stringContaining('Warnings: Selected environment filter is not available for this metric.')
+    );
   });
 
   it('renders partial and mixed-currency states truthfully', async () => {
@@ -201,6 +230,17 @@ describe('GlobalMetricsFooter', () => {
 
     expect(await screen.findByText('Buying Power Partial')).toBeInTheDocument();
     expect(screen.getByText('Mixed currency')).toBeInTheDocument();
+
+    const buyingPowerChip = screen.getByText('Buying Power Partial').closest('.status-chip');
+    expect(buyingPowerChip).toHaveAttribute('title', expect.stringContaining('Status: Partial'));
+    expect(buyingPowerChip).toHaveAttribute(
+      'title',
+      expect.stringContaining('Segments: Paper (1 account): $200,000')
+    );
+    expect(buyingPowerChip).toHaveAttribute(
+      'title',
+      expect.stringContaining('Warnings: Buying Power spans multiple account currencies.')
+    );
   });
 
   it('classifies service errors without stale synthetic metric values', async () => {
