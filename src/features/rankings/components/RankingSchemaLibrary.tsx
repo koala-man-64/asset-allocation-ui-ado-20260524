@@ -1,7 +1,6 @@
-import { FileStack, Plus } from 'lucide-react';
+import { FileStack } from 'lucide-react';
 import { PageLoader } from '@/app/components/common/PageLoader';
 import { Badge } from '@/app/components/ui/badge';
-import { Button } from '@/app/components/ui/button';
 import {
   Card,
   CardAction,
@@ -10,7 +9,13 @@ import {
   CardHeader,
   CardTitle
 } from '@/app/components/ui/card';
-import { ScrollArea } from '@/app/components/ui/scroll-area';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/app/components/ui/select';
 import { cn } from '@/app/components/ui/utils';
 import type { RankingSchemaSummary } from '@/types/strategy';
 import { formatTimestamp } from './rankingEditorUtils';
@@ -41,9 +46,11 @@ export function RankingSchemaLibrary({
   className
 }: RankingSchemaLibraryProps) {
   const draftLabel = draftName.trim() || 'Untitled draft';
+  const activeSchema = schemas.find((schema) => schema.name === selectedSchemaName) ?? null;
+  const selectorValue = isCreatingNew ? '__new__' : (selectedSchemaName ?? '__new__');
 
   return (
-    <Card className={cn('h-full min-h-[420px]', className)}>
+    <Card className={cn(className)}>
       <CardHeader className="border-b border-border/40 px-3 py-2">
         <div className="space-y-0.5">
           <div className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">
@@ -57,13 +64,38 @@ export function RankingSchemaLibrary({
         </div>
         <CardAction className="flex items-center gap-2">
           <Badge variant="secondary">{schemas.length} total</Badge>
-          <Button type="button" size="sm" onClick={onCreateNew}>
-            <Plus className="h-4 w-4" />
-            New Draft
-          </Button>
         </CardAction>
       </CardHeader>
-      <CardContent className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+      <CardContent className="space-y-3 p-3">
+        <div className="grid gap-2">
+          <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+            Saved schema
+          </div>
+          <Select
+            value={selectorValue}
+            disabled={isLoading || Boolean(error) || schemas.length === 0}
+            onValueChange={(value) => {
+              if (value === '__new__') {
+                onCreateNew();
+                return;
+              }
+              onSelectSchema(value);
+            }}
+          >
+            <SelectTrigger aria-label="Saved ranking schema">
+              <SelectValue placeholder="Select a saved ranking schema" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__new__">New draft</SelectItem>
+              {schemas.map((schema) => (
+                <SelectItem key={schema.name} value={schema.name}>
+                  {schema.name} v{schema.version}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
         <div className="rounded-md border border-mcm-walnut/25 bg-mcm-cream/60 p-2">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 space-y-0.5">
@@ -84,7 +116,7 @@ export function RankingSchemaLibrary({
         </div>
 
         {isLoading ? (
-          <PageLoader text="Loading ranking schemas..." className="h-52" />
+          <PageLoader text="Loading ranking schemas..." className="h-24" />
         ) : error ? (
           <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
             {error}
@@ -94,49 +126,34 @@ export function RankingSchemaLibrary({
             No ranking schemas have been saved yet. Build a draft and publish it when the readiness
             rail is clear.
           </div>
-        ) : (
-          <ScrollArea className="min-h-0 flex-1 pr-2">
-            <div className="space-y-1 pb-1">
-              {schemas.map((schema) => {
-                const isActive = !isCreatingNew && schema.name === selectedSchemaName;
-
-                return (
-                  <div
-                    key={schema.name}
-                    className={cn(
-                      'rounded-md border border-mcm-walnut/20 bg-card/85 p-2 transition-colors',
-                      isActive && 'border-mcm-walnut bg-mcm-cream'
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <button
-                        type="button"
-                        className="min-w-0 flex-1 text-left"
-                        onClick={() => onSelectSchema(schema.name)}
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <FileStack className="h-4 w-4 text-mcm-teal" />
-                          <span className="truncate font-mono text-sm font-semibold text-foreground">
-                            {schema.name}
-                          </span>
-                        </div>
-                        <p className="mt-1 line-clamp-2 text-xs leading-4 text-muted-foreground">
-                          {schema.description || 'No description provided.'}
-                        </p>
-                      </button>
-                      <div className="flex shrink-0 flex-col items-end gap-1">
-                        <Badge variant={isActive ? 'default' : 'outline'}>v{schema.version}</Badge>
-                        {isActive ? <Badge variant="secondary">Active</Badge> : null}
-                      </div>
-                    </div>
-                    <div className="mt-2 font-mono text-[11px] text-muted-foreground">
-                      Last updated {formatTimestamp(schema.updated_at)}
-                    </div>
-                  </div>
-                );
-              })}
+        ) : activeSchema ? (
+          <div className="rounded-md border border-mcm-walnut/20 bg-card/85 p-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-2">
+                  <FileStack className="h-4 w-4 text-mcm-teal" />
+                  <span className="truncate font-mono text-sm font-semibold text-foreground">
+                    {activeSchema.name}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs leading-4 text-muted-foreground">
+                  {activeSchema.description || 'No description provided.'}
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                <Badge variant="default">v{activeSchema.version}</Badge>
+                {!isCreatingNew ? <Badge variant="secondary">Loaded</Badge> : null}
+              </div>
             </div>
-          </ScrollArea>
+            <div className="mt-2 font-mono text-[11px] text-muted-foreground">
+              Last updated {formatTimestamp(activeSchema.updated_at)}
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-md border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-3 text-sm text-muted-foreground">
+            Draft mode is active. Select a saved schema from the dropdown to load it into the
+            builder.
+          </div>
         )}
       </CardContent>
     </Card>

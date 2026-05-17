@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LayoutPanelLeft, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { PageHero } from '@/app/components/common/PageHero';
 import { PageLoader } from '@/app/components/common/PageLoader';
 import { StatePanel } from '@/app/components/common/StatePanel';
@@ -12,14 +12,6 @@ import {
   CollapsibleContent,
   CollapsibleTrigger
 } from '@/app/components/ui/collapsible';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger
-} from '@/app/components/ui/sheet';
 import { Textarea } from '@/app/components/ui/textarea';
 import { RankingGroupOverview } from '@/features/rankings/components/RankingGroupOverview';
 import { RankingGroupWorkspace } from '@/features/rankings/components/RankingGroupWorkspace';
@@ -66,7 +58,6 @@ interface RankingConfigPageProps {
 export function RankingConfigPage({ embedded = false }: RankingConfigPageProps = {}) {
   const queryClient = useQueryClient();
   const [isCreatingNew, setIsCreatingNew] = useState(false);
-  const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [selectedSchemaName, setSelectedSchemaName] = useState<string | null>(null);
   const [inspectedRevisionVersion, setInspectedRevisionVersion] = useState<number | null>(null);
@@ -200,7 +191,6 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     setActiveGroupIndex(0);
     setActiveFactorIndex(0);
     setIsAdvancedOpen(false);
-    setIsLibraryOpen(false);
     setLastMaterializeResult(null);
     resetPreviewState();
     if (!options.preserveDraftGenerationResult) {
@@ -292,7 +282,6 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
 
   const loadSchema = async (name: string) => {
     if (!isCreatingNew && selectedSchemaName === name) {
-      setIsLibraryOpen(false);
       return;
     }
 
@@ -303,7 +292,6 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     setInspectedRevisionVersion(null);
     setRevisionVersionInput('');
     setIsAdvancedOpen(false);
-    setIsLibraryOpen(false);
     setLastMaterializeResult(null);
     setDraftGenerationResult(null);
     resetPreviewState();
@@ -811,56 +799,16 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
           title="Ranking Workbench"
           subtitle="Build ranking schemas as a guided scoring stack instead of managing one long ladder of dropdowns and nested buttons."
           actions={
-            <>
-              <Sheet open={isLibraryOpen} onOpenChange={setIsLibraryOpen}>
-                <SheetTrigger asChild>
-                  <Button type="button" variant="outline" className="xl:hidden">
-                    <LayoutPanelLeft className="h-4 w-4" />
-                    Browse Schemas
-                  </Button>
-                </SheetTrigger>
-                <SheetContent
-                  side="left"
-                  className="w-[92vw] border-mcm-walnut bg-background p-0 sm:max-w-xl"
-                >
-                  <SheetHeader className="border-b border-border/40">
-                    <SheetTitle>Ranking Schema Library</SheetTitle>
-                    <SheetDescription>
-                      Switch between saved schemas or open a new draft workspace.
-                    </SheetDescription>
-                  </SheetHeader>
-                  <div className="h-[calc(100vh-84px)] overflow-hidden p-4">
-                    <RankingSchemaLibrary
-                      schemas={schemas}
-                      selectedSchemaName={selectedSchemaName}
-                      isCreatingNew={isCreatingNew}
-                      hasUnsavedChanges={hasUnsavedChanges}
-                      draftName={draft.name}
-                      isLoading={isSchemasLoading}
-                      error={listError}
-                      onCreateNew={() => {
-                        void openNewDraft();
-                      }}
-                      onSelectSchema={(name) => {
-                        void loadSchema(name);
-                      }}
-                      className="h-full border-0 shadow-none before:hidden after:hidden"
-                    />
-                  </div>
-                </SheetContent>
-              </Sheet>
-
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  void openNewDraft();
-                }}
-              >
-                <Plus className="h-4 w-4" />
-                New Draft
-              </Button>
-            </>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                void openNewDraft();
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              New Draft
+            </Button>
           }
           metrics={[
             {
@@ -901,26 +849,23 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
         </span>
       </div>
 
-      <div className="grid min-h-0 gap-2 xl:grid-cols-[18rem_minmax(0,1fr)_22rem] 2xl:grid-cols-[19rem_minmax(0,1fr)_23rem]">
-        <div className="min-h-0 xl:sticky xl:top-2 xl:max-h-[calc(100vh-13rem)]">
-          <RankingSchemaLibrary
-            schemas={schemas}
-            selectedSchemaName={selectedSchemaName}
-            isCreatingNew={isCreatingNew}
-            hasUnsavedChanges={hasUnsavedChanges}
-            draftName={draft.name}
-            isLoading={isSchemasLoading}
-            error={listError}
-            onCreateNew={() => {
-              void openNewDraft();
-            }}
-            onSelectSchema={(name) => {
-              void loadSchema(name);
-            }}
-            className="min-h-[18rem] xl:h-[calc(100vh-13rem)]"
-          />
-        </div>
+      <RankingSchemaLibrary
+        schemas={schemas}
+        selectedSchemaName={selectedSchemaName}
+        isCreatingNew={isCreatingNew}
+        hasUnsavedChanges={hasUnsavedChanges}
+        draftName={draft.name}
+        isLoading={isSchemasLoading}
+        error={listError}
+        onCreateNew={() => {
+          void openNewDraft();
+        }}
+        onSelectSchema={(name) => {
+          void loadSchema(name);
+        }}
+      />
 
+      <div className="grid min-h-0 gap-2 xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_23rem]">
         <div className="min-w-0 space-y-2">
           {detailQuery.isLoading && selectedSchemaName && !isCreatingNew ? (
             <PageLoader
