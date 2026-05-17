@@ -215,7 +215,7 @@ export const DataExplorerPage: React.FC = () => {
             Data Explorer
           </span>
         }
-        subtitle="Browse ADLS hierarchies with a dedicated navigation pane, then inspect text, parquet, and delta-backed assets in a structured preview dossier."
+        subtitle="Browse ADLS scope, hierarchy, and previews in a vertical read path with full-width space for long paths and tabular assets."
         metrics={[
           {
             label: 'Desk Scope',
@@ -240,7 +240,7 @@ export const DataExplorerPage: React.FC = () => {
         ]}
       />
 
-      <div className="desk-grid-explorer flex-1">
+      <div className="data-explorer-stack flex-1">
         <DataExplorerRail
           layer={layer}
           domain={domain}

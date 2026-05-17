@@ -5,8 +5,8 @@
   --font-size: 16px;
   --font-body: 'IBM Plex Sans Condensed', 'Aptos Narrow', 'Arial Narrow', 'Segoe UI', sans-serif;
   --font-display: var(--font-body);
-  --font-code: 'IBM Plex Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono',
-    monospace;
+  --font-code:
+    'IBM Plex Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
   --font-sans: var(--font-body);
 
   --terminal-canvas: #050812;
@@ -242,7 +242,8 @@
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     background-color: var(--terminal-canvas);
-    background-image: linear-gradient(rgb(31 43 67 / 0.16) 1px, transparent 1px),
+    background-image:
+      linear-gradient(rgb(31 43 67 / 0.16) 1px, transparent 1px),
       linear-gradient(90deg, rgb(31 43 67 / 0.12) 1px, transparent 1px),
       linear-gradient(180deg, #070d19 0%, #050812 44%, #03050c 100%);
     background-size:
@@ -425,7 +426,8 @@
   }
 
   .terminal-grid-bg {
-    background-image: linear-gradient(rgb(35 49 79 / 0.5) 1px, transparent 1px),
+    background-image:
+      linear-gradient(rgb(35 49 79 / 0.5) 1px, transparent 1px),
       linear-gradient(90deg, rgb(35 49 79 / 0.42) 1px, transparent 1px);
     background-size: 32px 32px;
   }
@@ -698,6 +700,20 @@
     @apply grid min-w-0 gap-2 xl:grid-cols-[18rem_minmax(0,1fr)_22rem];
   }
 
+  .data-explorer-stack {
+    @apply flex min-w-0 flex-col gap-2;
+  }
+
+  .data-explorer-control,
+  .data-explorer-tree,
+  .data-explorer-preview {
+    min-height: auto;
+  }
+
+  .data-explorer-tree-body {
+    min-height: 26rem;
+  }
+
   .desk-grid-portfolio {
     @apply grid min-w-0 gap-2 2xl:grid-cols-[18rem_minmax(0,1.08fr)_21rem];
   }
@@ -713,6 +729,28 @@
 
     .desk-pane-scroll {
       overflow: auto;
+    }
+
+    .data-explorer-control {
+      min-height: auto;
+    }
+
+    .data-explorer-control .desk-pane-scroll,
+    .data-explorer-preview .desk-pane-scroll {
+      overflow: visible;
+    }
+
+    .data-explorer-tree {
+      min-height: clamp(30rem, calc(100vh - 15rem), 46rem);
+    }
+
+    .data-explorer-tree .desk-pane-scroll {
+      max-height: min(46rem, calc(100vh - 16rem));
+      overflow: auto;
+    }
+
+    .data-explorer-preview {
+      min-height: auto;
     }
   }
 

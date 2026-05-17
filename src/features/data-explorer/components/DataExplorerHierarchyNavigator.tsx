@@ -52,16 +52,16 @@ export function DataExplorerHierarchyNavigator({
               aria-expanded={isExpanded}
               aria-level={depth + 1}
               onClick={() => onToggleFolder(folderPath)}
-              className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left font-mono text-sm transition-colors hover:bg-accent"
+              className="flex min-h-10 w-full items-start gap-2 rounded-xl px-2 py-2 text-left font-mono text-sm leading-5 transition-colors hover:bg-accent"
               style={{ paddingLeft: `${depth * 14 + 8}px` }}
             >
               {isExpanded ? (
-                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               ) : (
-                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               )}
-              <Folder className="h-4 w-4 shrink-0 text-mcm-teal" />
-              <span className="truncate">{entry.name}</span>
+              <Folder className="mt-0.5 h-4 w-4 shrink-0 text-mcm-teal" />
+              <span className="min-w-0 flex-1 break-words">{entry.name}</span>
             </button>
 
             {isExpanded ? (
@@ -102,18 +102,18 @@ export function DataExplorerHierarchyNavigator({
           aria-level={depth + 1}
           aria-selected={isSelected}
           onClick={() => onSelectFile(normalizedFilePath)}
-          className={`flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left font-mono text-sm transition-colors hover:bg-accent ${
+          className={`flex min-h-10 w-full items-start gap-2 rounded-xl px-2 py-2 text-left font-mono text-sm leading-5 transition-colors hover:bg-accent ${
             isSelected ? 'bg-accent/80' : ''
           }`}
           style={{ paddingLeft: `${depth * 14 + 26}px` }}
         >
           {textLike ? (
-            <FileText className="h-4 w-4 shrink-0 text-mcm-rust" />
+            <FileText className="mt-0.5 h-4 w-4 shrink-0 text-mcm-rust" />
           ) : (
-            <File className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <File className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           )}
-          <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-          <span className="shrink-0 text-[11px] text-muted-foreground">
+          <span className="min-w-0 flex-1 break-words">{entry.name}</span>
+          <span className="mt-0.5 shrink-0 text-[11px] text-muted-foreground">
             {formatBytes(entry.size)}
           </span>
         </button>
@@ -122,30 +122,30 @@ export function DataExplorerHierarchyNavigator({
   };
 
   return (
-    <section className="desk-pane">
+    <section className="desk-pane data-explorer-tree">
       <div className="border-b border-border/40 px-6 py-5">
         <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
           Hierarchy Navigator
         </p>
         <h2 className="mt-1 font-display text-xl text-foreground">ADLS Tree</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Browse the folder hierarchy in the center pane and keep tree loading states contained to
-          the navigator.
+        <p className="mt-2 max-w-[90ch] text-sm text-muted-foreground">
+          Browse the folder hierarchy in a wide reading pane before moving down to the selected
+          asset preview.
         </p>
       </div>
 
-      <div className="border-b border-border/40 bg-mcm-paper/55 px-6 py-4">
-        <p className="font-mono text-xs text-muted-foreground">
+      <div className="grid gap-3 border-b border-border/40 bg-mcm-paper/55 px-6 py-4 md:grid-cols-[minmax(0,1fr)_auto]">
+        <p className="min-w-0 break-all font-mono text-xs text-muted-foreground">
           {rootMeta ? `container=${rootMeta.container}` : 'container=...'} | path={rootPath || '/'}
         </p>
         {rootMeta?.truncated ? (
-          <p className="mt-1 font-mono text-xs text-amber-600">
+          <p className="font-mono text-xs text-amber-600">
             Listing truncated at {rootMeta.scanLimit.toLocaleString()} scanned blobs.
           </p>
         ) : null}
       </div>
 
-      <div className="desk-pane-scroll p-4">
+      <div className="desk-pane-scroll data-explorer-tree-body p-4">
         {error ? (
           <div className="rounded-[1.5rem] border border-destructive/30 bg-destructive/10 p-4 font-mono text-sm text-destructive">
             <strong>Error:</strong> {error}
@@ -158,7 +158,7 @@ export function DataExplorerHierarchyNavigator({
           <div
             role="tree"
             aria-label="ADLS hierarchy"
-            className="space-y-1 rounded-[1.8rem] border border-mcm-walnut/20 bg-mcm-paper/80 p-3"
+            className="space-y-1 rounded-[1.8rem] border border-mcm-walnut/20 bg-mcm-paper/80 p-4"
           >
             {renderEntries(rootEntries, 0)}
           </div>
