@@ -31,6 +31,7 @@ describe('DataExplorerPage', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.pushState({}, 'Data Explorer', '/data-explorer');
     vi.mocked(DataService.getAdlsTree).mockResolvedValue({
       layer: 'gold',
       container: 'gold',
@@ -88,24 +89,12 @@ describe('DataExplorerPage', () => {
     expect(screen.getByText(/delta snapshot/i)).toBeInTheDocument();
   });
 
-  it('reloads the tree when the domain filter changes', async () => {
-    const user = userEvent.setup();
-
+  it('loads the selected domain root from query state', async () => {
+    window.history.pushState({}, 'Data Explorer', '/data-explorer?layer=gold&domain=earnings');
     renderWithProviders(<DataExplorerPage />);
 
     await waitFor(() => {
       expect(DataService.getAdlsTree).toHaveBeenCalledWith({
-        layer: 'gold',
-        path: 'market/buckets/',
-        maxEntries: 5000
-      });
-    });
-
-    await user.click(screen.getByRole('combobox', { name: /domain/i }));
-    await user.click(await screen.findByRole('option', { name: 'Earnings' }));
-
-    await waitFor(() => {
-      expect(DataService.getAdlsTree).toHaveBeenLastCalledWith({
         layer: 'gold',
         path: 'earnings/buckets/',
         maxEntries: 5000
@@ -114,17 +103,82 @@ describe('DataExplorerPage', () => {
   });
 
   it('uses the finance domain root for gold instead of jumping straight to buckets', async () => {
-    const user = userEvent.setup();
+    window.history.pushState({}, 'Data Explorer', '/data-explorer?layer=gold&domain=finance');
+    renderWithProviders(<DataExplorerPage />);
+
+    await waitFor(() => {
+      expect(DataService.getAdlsTree).toHaveBeenCalledWith({
+        layer: 'gold',
+        path: 'finance/',
+        maxEntries: 5000
+      });
+    });
+  });
+
+  it('loads economic catalyst from query params and keeps the scope deep-linkable', async () => {
+    window.history.pushState(
+      {},
+      'Data Explorer',
+      '/data-explorer?layer=bronze&domain=economic-catalyst&deltaFiles=3'
+    );
 
     renderWithProviders(<DataExplorerPage />);
 
-    await user.click(screen.getByRole('combobox', { name: /domain/i }));
-    await user.click(await screen.findByRole('option', { name: 'Finance' }));
+    await waitFor(() => {
+      expect(DataService.getAdlsTree).toHaveBeenCalledWith({
+        layer: 'bronze',
+        path: 'economic-catalyst/runs/',
+        maxEntries: 5000
+      });
+    });
+    expect(screen.getByText('bronze / economic-catalyst')).toBeInTheDocument();
+    expect(window.location.search).toContain('layer=bronze');
+    expect(window.location.search).toContain('domain=economic-catalyst');
+    expect(window.location.search).toContain('deltaFiles=03');
+  });
+
+  it('normalizes query aliases and invalid layer-domain pairs', async () => {
+    window.history.pushState({}, 'Data Explorer', '/data-explorer?layer=gold&domain=quiver');
+
+    const { unmount } = renderWithProviders(<DataExplorerPage />);
 
     await waitFor(() => {
-      expect(DataService.getAdlsTree).toHaveBeenLastCalledWith({
+      expect(DataService.getAdlsTree).toHaveBeenCalledWith({
         layer: 'gold',
-        path: 'finance/',
+        path: 'quiver/',
+        maxEntries: 5000
+      });
+    });
+    expect(window.location.search).toContain('domain=quiver-data');
+
+    unmount();
+    vi.clearAllMocks();
+    window.history.pushState({}, 'Data Explorer', '/data-explorer?layer=platinum&domain=quiver-data');
+    renderWithProviders(<DataExplorerPage />);
+
+    await waitFor(() => {
+      expect(DataService.getAdlsTree).toHaveBeenCalledWith({
+        layer: 'platinum',
+        path: 'market/buckets/',
+        maxEntries: 5000
+      });
+    });
+    expect(screen.getByText('platinum / market')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['bronze', 'quiver-data/runs/'],
+    ['silver', 'quiver-data/'],
+    ['gold', 'quiver/']
+  ] as const)('routes %s quiver data scopes to the layer-specific ADLS root', async (layer, path) => {
+    window.history.pushState({}, 'Data Explorer', `/data-explorer?layer=${layer}&domain=quiver-data`);
+
+    renderWithProviders(<DataExplorerPage />);
+
+    await waitFor(() => {
+      expect(DataService.getAdlsTree).toHaveBeenCalledWith({
+        layer,
+        path,
         maxEntries: 5000
       });
     });

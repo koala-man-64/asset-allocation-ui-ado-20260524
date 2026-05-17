@@ -807,6 +807,11 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
       })
     );
 
+    expect(
+      screen.getByRole('menuitem', {
+        name: 'Open Bronze economic-catalyst in Data Explorer'
+      })
+    ).toHaveAttribute('href', '/data-explorer?layer=bronze&domain=economic-catalyst');
     expect(screen.getByRole('menuitem', { name: 'Open job in Azure' })).toHaveAttribute(
       'href',
       BRONZE_ECONOMIC_CATALYST_JOB_PORTAL_URL

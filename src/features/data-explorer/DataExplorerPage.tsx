@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { PageHero } from '@/app/components/common/PageHero';
 import { DataExplorerHierarchyNavigator } from '@/features/data-explorer/components/DataExplorerHierarchyNavigator';
 import { DataExplorerPreviewDossier } from '@/features/data-explorer/components/DataExplorerPreviewDossier';
@@ -6,6 +7,8 @@ import { DataExplorerRail } from '@/features/data-explorer/components/DataExplor
 import {
   DOMAIN_OPTIONS_BY_LAYER,
   EXPLORER_ROOT_PATHS,
+  coerceExplorerDomain,
+  coerceExplorerLayer,
   normalizeFilePath,
   normalizeFolderPath,
   type DomainKey,
@@ -35,11 +38,25 @@ function getPreviewStatusLabel(preview: AdlsFilePreviewResponse | null): string 
   }
 }
 
+function coerceDeltaFilesParam(value: string | null | undefined): string {
+  const parsed = Number.parseInt(String(value || '').trim(), 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return '0';
+  }
+  return String(Math.min(parsed, 25)).padStart(2, '0');
+}
+
 export const DataExplorerPage: React.FC = () => {
-  const [layer, setLayer] = useState<LayerKey>('gold');
-  const [domain, setDomain] = useState<DomainKey>('market');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialLayer = coerceExplorerLayer(searchParams.get('layer'));
+  const [layer, setLayer] = useState<LayerKey>(initialLayer);
+  const [domain, setDomain] = useState<DomainKey>(() =>
+    coerceExplorerDomain(searchParams.get('domain'), initialLayer)
+  );
   const domainOptions = useMemo(() => DOMAIN_OPTIONS_BY_LAYER[layer], [layer]);
-  const [maxDeltaFiles, setMaxDeltaFiles] = useState<string>('0');
+  const [maxDeltaFiles, setMaxDeltaFiles] = useState<string>(() =>
+    coerceDeltaFilesParam(searchParams.get('deltaFiles'))
+  );
   const rootPath = useMemo(
     () => normalizeFolderPath(EXPLORER_ROOT_PATHS[layer][domain]),
     [domain, layer]
@@ -59,6 +76,9 @@ export const DataExplorerPage: React.FC = () => {
 
   const [error, setError] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const queryLayer = coerceExplorerLayer(searchParams.get('layer'));
+  const queryDomain = coerceExplorerDomain(searchParams.get('domain'), queryLayer);
+  const queryMaxDeltaFiles = coerceDeltaFilesParam(searchParams.get('deltaFiles'));
 
   const loadFolder = useCallback(
     async (folderPath: string) => {
@@ -127,6 +147,33 @@ export const DataExplorerPage: React.FC = () => {
   }, [domain, domainOptions]);
 
   useEffect(() => {
+    if (layer !== queryLayer) {
+      setLayer(queryLayer);
+    }
+    if (domain !== queryDomain) {
+      setDomain(queryDomain);
+    }
+    if (maxDeltaFiles !== queryMaxDeltaFiles) {
+      setMaxDeltaFiles(queryMaxDeltaFiles);
+    }
+  }, [domain, layer, maxDeltaFiles, queryDomain, queryLayer, queryMaxDeltaFiles]);
+
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams);
+    const previous = next.toString();
+    next.set('layer', layer);
+    next.set('domain', domain);
+    if (maxDeltaFiles === '0') {
+      next.delete('deltaFiles');
+    } else {
+      next.set('deltaFiles', maxDeltaFiles);
+    }
+    if (next.toString() !== previous) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [domain, layer, maxDeltaFiles, searchParams, setSearchParams]);
+
+  useEffect(() => {
     setTreeByPath({});
     setTreeMetaByPath({});
     setExpandedFolders({});
@@ -150,6 +197,18 @@ export const DataExplorerPage: React.FC = () => {
       }
     },
     [expandedFolders, loadFolder, treeByPath]
+  );
+
+  const handleLayerChange = useCallback((value: LayerKey) => {
+    setLayer(value);
+    setDomain((current) => coerceExplorerDomain(current, value));
+  }, []);
+
+  const handleDomainChange = useCallback(
+    (value: DomainKey) => {
+      setDomain(coerceExplorerDomain(value, layer));
+    },
+    [layer]
   );
 
   const handleSelectFile = useCallback(
@@ -252,8 +311,8 @@ export const DataExplorerPage: React.FC = () => {
           selectedFilePath={selectedFilePath}
           preview={preview}
           refreshing={refreshing}
-          onLayerChange={setLayer}
-          onDomainChange={setDomain}
+          onLayerChange={handleLayerChange}
+          onDomainChange={handleDomainChange}
           onMaxDeltaFilesChange={handleDeltaFilesChange}
           onRefresh={() => void refreshExplorer()}
         />
