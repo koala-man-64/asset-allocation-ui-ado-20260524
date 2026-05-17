@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 
 import { PageHero } from '@/app/components/common/PageHero';
 import { StatePanel } from '@/app/components/common/StatePanel';
+import { FieldLabel, MetadataLabel } from '@/app/components/common/FieldHelp';
 import { UniverseRuleBuilder } from '@/features/universes/components/UniverseRuleBuilder';
 import {
   buildEmptyUniverse,
@@ -22,7 +23,6 @@ import {
   CardTitle
 } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -44,6 +44,26 @@ function buildEmptyUniverseConfig(): UniverseConfigDetail {
     config: buildEmptyUniverse()
   };
 }
+
+const UNIVERSE_CONFIG_HELP = {
+  savedUniverse:
+    'Saved universe definition loaded into the editor. Selecting an existing universe edits a versioned symbol-eligibility rule set; New draft starts an unsaved definition.',
+  universeName:
+    'Stable identifier for the reusable universe. Ranking schemas and strategies reference this name, so saved names stay read-only.',
+  description:
+    'Desk-facing summary of the eligible symbol set, intended strategy family, and any liquidity or listing assumptions.',
+  version:
+    'Current saved revision loaded in the editor. Strategies and ranking schemas can pin exact versions for reproducibility.',
+  source:
+    'Upstream data layer used by the universe rules. This editor builds eligibility from Postgres gold data.',
+  currentScope:
+    'Count of active rule conditions and referenced fields. More restrictive rules narrow breadth and can raise concentration risk.',
+  plaintextDescription:
+    'Plain-English universe intent sent to the draft generator. It creates an unsaved rule tree that still requires review and explicit save.',
+  serializedDefinition:
+    'Read-only normalized JSON for the active universe rule tree. Use it to inspect exactly what will be persisted.',
+  definitionSummary: 'Human-readable summary of the active rule tree before save or preview.'
+} as const;
 
 interface UniverseConfigPageProps {
   embedded?: boolean;
@@ -250,7 +270,11 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="universe-selector">Saved universe</Label>
+                <FieldLabel
+                  htmlFor="universe-selector"
+                  label="Saved universe"
+                  tooltip={UNIVERSE_CONFIG_HELP.savedUniverse}
+                />
                 <Select value={universeSelectorValue} onValueChange={handleUniverseSelection}>
                   <SelectTrigger id="universe-selector" aria-label="Saved universe">
                     <SelectValue placeholder="Select a saved universe" />
@@ -342,7 +366,11 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
               <div className="space-y-4">
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="grid gap-2">
-                    <Label htmlFor="universe-name">Universe Name</Label>
+                    <FieldLabel
+                      htmlFor="universe-name"
+                      label="Universe Name"
+                      tooltip={UNIVERSE_CONFIG_HELP.universeName}
+                    />
                     <Input
                       id="universe-name"
                       readOnly={Boolean(selectedUniverseName)}
@@ -354,7 +382,11 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                     />
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="universe-description">Description</Label>
+                    <FieldLabel
+                      htmlFor="universe-description"
+                      label="Description"
+                      tooltip={UNIVERSE_CONFIG_HELP.description}
+                    />
                     <Input
                       id="universe-description"
                       value={draft.description || ''}
@@ -370,9 +402,11 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                 </div>
 
                 <div className="universe-summary-card rounded-xl border p-4">
-                  <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                    Definition summary
-                  </div>
+                  <MetadataLabel
+                    label="Definition summary"
+                    tooltip={UNIVERSE_CONFIG_HELP.definitionSummary}
+                    className="tracking-[0.08em]"
+                  />
                   <div className="mt-2 text-sm font-medium text-foreground">{draftSummary}</div>
                   <div className="mt-1 text-sm text-muted-foreground">
                     Saved universes are reused by run configurations and ranking schemas after
@@ -383,25 +417,31 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
 
               <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
                 <div className="universe-metric-card rounded-xl border px-4 py-3">
-                  <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                    Version
-                  </div>
+                  <MetadataLabel
+                    label="Version"
+                    tooltip={UNIVERSE_CONFIG_HELP.version}
+                    className="tracking-[0.08em]"
+                  />
                   <div className="mt-2 font-mono text-lg font-semibold text-foreground">
                     v{draft.version || 1}
                   </div>
                 </div>
                 <div className="universe-metric-card rounded-xl border px-4 py-3">
-                  <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                    Source
-                  </div>
+                  <MetadataLabel
+                    label="Source"
+                    tooltip={UNIVERSE_CONFIG_HELP.source}
+                    className="tracking-[0.08em]"
+                  />
                   <div className="mt-2 font-mono text-lg font-semibold text-foreground">
                     {draft.config.source}
                   </div>
                 </div>
                 <div className="universe-metric-card rounded-xl border px-4 py-3">
-                  <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                    Current scope
-                  </div>
+                  <MetadataLabel
+                    label="Current scope"
+                    tooltip={UNIVERSE_CONFIG_HELP.currentScope}
+                    className="tracking-[0.08em]"
+                  />
                   <div className="mt-2 text-sm font-medium text-foreground">
                     {conditionCount} conditions across {fieldCount} fields
                   </div>
@@ -427,7 +467,11 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
 
               <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-end">
                 <div className="grid gap-2">
-                  <Label htmlFor="universe-draft-generator-prompt">Plaintext description</Label>
+                  <FieldLabel
+                    htmlFor="universe-draft-generator-prompt"
+                    label="Plaintext description"
+                    tooltip={UNIVERSE_CONFIG_HELP.plaintextDescription}
+                  />
                   <Textarea
                     id="universe-draft-generator-prompt"
                     className="min-h-[118px] border-border/70 bg-card text-sm leading-6"
@@ -557,7 +601,11 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
 
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-start">
               <div className="space-y-2">
-                <Label htmlFor="universe-config-preview">Serialized Definition</Label>
+                <FieldLabel
+                  htmlFor="universe-config-preview"
+                  label="Serialized Definition"
+                  tooltip={UNIVERSE_CONFIG_HELP.serializedDefinition}
+                />
                 <Textarea
                   id="universe-config-preview"
                   readOnly

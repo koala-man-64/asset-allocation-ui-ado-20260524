@@ -15,7 +15,7 @@ test('configuration library tabs keep rendering after visiting Universe', async 
   await page.getByRole('tab', { name: 'Universe' }).click();
   await expect(page).toHaveURL(/\/strategy-configurations\?tab=universe$/);
   await expect(page.getByRole('heading', { name: 'Universe Editor' })).toBeVisible();
-  await expect(page.getByLabel('Saved universe')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Saved universe', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Saved ranking schemas' })).toHaveCount(0);
 
   await page.getByRole('tab', { name: 'Exit Rules' }).click();
@@ -37,14 +37,16 @@ test('strategy library tab renders saved strategy assemblies and pinned config r
   await expect(page.getByRole('heading', { name: 'Universe Library' })).toHaveCount(0);
 });
 
-test('exit rule editor renders persisted descriptions and inline visual previews', async ({ page }) => {
+test('exit rule editor renders persisted descriptions and inline visual previews', async ({
+  page
+}) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/strategy-configurations?tab=exit-rules');
 
   await expect(page.getByRole('heading', { name: 'Exit Rule Set Editor' })).toBeVisible();
-  await expect(page.getByLabel('Rule Description').first()).toHaveValue(
-    'Limit single-name downside when low price breaches the fixed stop from entry.'
-  );
+  await expect(
+    page.getByRole('textbox', { name: 'Rule Description', exact: true }).first()
+  ).toHaveValue('Limit single-name downside when low price breaches the fixed stop from entry.');
   await expect(page.getByRole('img', { name: /fixed stop visual preview, 8%/i })).toBeVisible();
   await expect(page.getByRole('img', { name: /profit target visual preview, 15%/i })).toBeVisible();
   await expect(
@@ -59,16 +61,20 @@ test('plaintext universe generation applies an unsaved editor draft', async ({ p
   await expect(page.getByRole('heading', { name: 'Universe Editor' })).toBeVisible();
 
   await page
-    .getByLabel('Plaintext description')
+    .getByRole('textbox', { name: 'Plaintext description', exact: true })
     .fill('Liquid primary listings with close above 10.');
   await page.getByRole('button', { name: 'Generate Draft' }).click();
 
   await expect(page.getByText('Draft applied')).toBeVisible();
-  await expect(page.getByLabel('Universe Name')).toHaveValue('generated-liquid-quality');
+  await expect(page.getByRole('textbox', { name: 'Universe Name', exact: true })).toHaveValue(
+    'generated-liquid-quality'
+  );
   await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(
     'Generated liquid quality universe'
   );
-  await expect(page.getByLabel('Serialized Definition')).toHaveValue(/"field": "market.close"/);
+  await expect(
+    page.getByRole('textbox', { name: 'Serialized Definition', exact: true })
+  ).toHaveValue(/"field": "market.close"/);
 });
 
 test('universe preview renders company rows for the active draft', async ({ page }) => {
@@ -76,7 +82,7 @@ test('universe preview renders company rows for the active draft', async ({ page
   await page.goto('/strategy-configurations?tab=universe');
 
   await expect(page.getByRole('heading', { name: 'Universe Preview' })).toBeVisible();
-  await page.getByRole('button', { name: 'Preview Universe' }).click();
+  await page.getByRole('button', { name: 'Preview Universe', exact: true }).click();
 
   await expect(page.getByText('Apple Inc.')).toBeVisible();
   await expect(page.getByText('Microsoft Corp.')).toBeVisible();
@@ -94,7 +100,7 @@ test('ranking configuration supports revision browse, draft generation, save, an
     'Quality and momentum factors'
   );
 
-  await page.getByLabel('Revision to inspect').fill('1');
+  await page.getByRole('spinbutton', { name: 'Revision to inspect', exact: true }).fill('1');
   await page.getByRole('button', { name: 'Load Revision' }).click();
   await expect(page.getByText('Historical revision loaded read-only')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(
@@ -105,9 +111,9 @@ test('ranking configuration supports revision browse, draft generation, save, an
   await expect(page.getByText('Unsaved draft').first()).toBeVisible();
 
   await page
-    .getByLabel('Ranking intent')
+    .getByRole('textbox', { name: 'Ranking intent', exact: true })
     .fill('Rank large-cap names by quality and 20 day momentum.');
-  await page.getByLabel('Preview sample limit').fill('15');
+  await page.getByRole('spinbutton', { name: 'Preview sample limit', exact: true }).fill('15');
   await page.getByRole('button', { name: 'Generate Draft' }).click();
 
   await expect(page.getByText('Draft applied')).toBeVisible();
@@ -116,8 +122,10 @@ test('ranking configuration supports revision browse, draft generation, save, an
   await page.getByRole('button', { name: 'Save Ranking Schema' }).click();
   await expect(page.getByText('Saved schema', { exact: true }).first()).toBeVisible();
 
-  await page.getByLabel('Materialize start date').fill('2026-05-01');
-  await page.getByLabel('Materialize end date').fill('2026-05-16');
+  await page
+    .getByRole('textbox', { name: 'Materialize start date', exact: true })
+    .fill('2026-05-01');
+  await page.getByRole('textbox', { name: 'Materialize end date', exact: true }).fill('2026-05-16');
   await page.getByRole('button', { name: 'Materialize Attached Schema' }).click();
 
   await expect(page.getByText('Materialize Result')).toBeVisible();

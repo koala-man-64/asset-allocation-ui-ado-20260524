@@ -206,6 +206,76 @@ describe('configuration library APIs', () => {
     });
   });
 
+  it('posts exit-rule preview and pin-impact requests through contract-owned routes', async () => {
+    mockedRequest
+      .mockResolvedValueOnce({ verdict: 'pass', diagnostics: [], candidates: [] })
+      .mockResolvedValueOnce({
+        strategyName: 'quality-trend',
+        proposedExitPolicyName: 'standard-exits',
+        diagnostics: [],
+        ruleImpacts: [],
+        changedRuleCount: 0
+      });
+
+    const config = {
+      intrabarConflictPolicy: 'stop_first' as const,
+      exits: [
+        {
+          id: 'stop',
+          type: 'stop_loss_fixed' as const,
+          description: 'Fixed stop.',
+          visualKey: 'stop_loss_fixed' as const,
+          scope: 'position' as const,
+          action: 'exit_full' as const,
+          minHoldBars: 0,
+          priceField: 'low' as const,
+          reference: 'entry_price' as const,
+          value: 0.08,
+          priority: 0
+        }
+      ]
+    };
+    const previewPayload = {
+      config,
+      sampleBar: { open: 100, high: 105, low: 92, close: 101 },
+      samplePosition: { entryPrice: 100, barsHeld: 4 }
+    };
+    const impactPayload = {
+      strategyName: 'quality-trend',
+      strategyVersion: 4,
+      currentExitPolicyName: 'standard-exits',
+      currentExitPolicyVersion: 1,
+      proposedExitPolicyName: 'standard-exits',
+      proposedExitPolicyVersion: 2,
+      currentConfig: config,
+      proposedConfig: config
+    };
+
+    await expect(exitRuleSetApi.previewExitRuleSet(previewPayload)).resolves.toEqual({
+      verdict: 'pass',
+      diagnostics: [],
+      candidates: []
+    });
+    await expect(exitRuleSetApi.previewExitPolicyPinImpact(impactPayload)).resolves.toEqual({
+      strategyName: 'quality-trend',
+      proposedExitPolicyName: 'standard-exits',
+      diagnostics: [],
+      ruleImpacts: [],
+      changedRuleCount: 0
+    });
+
+    expect(mockedRequest).toHaveBeenNthCalledWith(1, '/exit-rule-sets/preview', {
+      method: 'POST',
+      body: JSON.stringify(previewPayload),
+      signal: undefined
+    });
+    expect(mockedRequest).toHaveBeenNthCalledWith(2, '/exit-rule-sets/pin-impact', {
+      method: 'POST',
+      body: JSON.stringify(impactPayload),
+      signal: undefined
+    });
+  });
+
   it('posts ranking draft generation through the control-plane draft endpoint', async () => {
     mockedRequest.mockResolvedValue({
       draft: {

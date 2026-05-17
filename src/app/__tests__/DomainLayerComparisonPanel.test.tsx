@@ -624,6 +624,23 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
     expect((await screen.findAllByText(/updated Mar 3,?\s+06:00 CST/)).length).toBeGreaterThan(0);
   });
 
+  it('shows explanatory help tooltips for coverage jobs', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+
+    const helpButton = await screen.findByRole('button', {
+      name: /Bronze .* coverage job help/i
+    });
+    await user.hover(helpButton);
+
+    expect(
+      await screen.findAllByText(/Bronze coverage proves raw provider payloads/i)
+    ).not.toHaveLength(0);
+    expect(
+      await screen.findAllByText(/Use the coverage controls to refresh metadata/i)
+    ).not.toHaveLength(0);
+  });
+
   it('shows WARN for medallion-domain jobs with warning status codes', async () => {
     renderPanel({
       recentJobs: makeJobs('warning', 'SucceededWithWarnings')
@@ -807,6 +824,11 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
       })
     );
 
+    expect(
+      screen.getByRole('menuitem', {
+        name: 'Open Bronze economic-catalyst in Data Explorer'
+      })
+    ).toHaveAttribute('href', '/data-explorer?layer=bronze&domain=economic-catalyst');
     expect(screen.getByRole('menuitem', { name: 'Open job in Azure' })).toHaveAttribute(
       'href',
       BRONZE_ECONOMIC_CATALYST_JOB_PORTAL_URL

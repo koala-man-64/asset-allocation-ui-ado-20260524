@@ -67,6 +67,14 @@ async function expectKpiTilesToFit(page: Page) {
       ).toBe(false);
     }
   }
+
+async function expectNoPageHorizontalOverflow(page: Page) {
+  const layout = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth
+  }));
+
+  expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth + 1);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -100,12 +108,33 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
   await expect(page.getByText('asset-allocation-ui').first()).toBeVisible();
   await page.getByRole('tab', { name: 'Pull Requests' }).click();
   await expect(page.getByRole('heading', { name: 'Open Pull Requests' })).toBeVisible();
-  await expect(page.getByText('AB#178 Add system status deployment provenance')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open commit abcdef123456' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open AB#178' })).toHaveAttribute(
+  const pullRequestDesktopList = page.getByTestId('pull-request-desktop-list');
+  await expect(page.getByText('needs action')).toBeVisible();
+  await expect(pullRequestDesktopList.getByText('Target moved')).toBeVisible();
+  await expect(pullRequestDesktopList.getByText('Approval needed')).toBeVisible();
+  await expect(
+    pullRequestDesktopList.getByText('AB#178 Add system status deployment provenance')
+  ).toBeVisible();
+  await expect(
+    pullRequestDesktopList.getByRole('link', { name: 'Open approval for pull request #280' })
+  ).toHaveAttribute(
+    'href',
+    'https://dev.azure.com/example/_git/asset-allocation-ui/pullrequest/280'
+  );
+  await expect(
+    pullRequestDesktopList.getByRole('link', { name: 'Open commit abcdef123456' })
+  ).toHaveCount(0);
+  await expect(pullRequestDesktopList.getByRole('link', { name: 'Open AB#178' })).toHaveAttribute(
     'href',
     'https://dev.azure.com/example/_workitems/edit/178'
   );
+  await pullRequestDesktopList
+    .getByRole('button', { name: 'Show evidence for pull request #280' })
+    .click();
+  await expect(
+    pullRequestDesktopList.getByRole('link', { name: 'Open commit abcdef123456' })
+  ).toBeVisible();
+  await expectNoPageHorizontalOverflow(page);
   await page.getByRole('tab', { name: 'Workflows' }).click();
   const operationalJobsHeading = 'Operational Workflows and Control Jobs';
   await expect(page.getByRole('heading', { name: operationalJobsHeading })).toBeVisible();
@@ -157,4 +186,30 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
   await expect(page).toHaveURL(/\/system-status$/);
 
   await expectNoSeriousViolations(page);
+});
+
+test('pull request sync panel stays compact on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/system-status');
+
+  await page.getByRole('tab', { name: 'Pull Requests' }).click();
+  await expect(page.getByRole('heading', { name: 'Open Pull Requests' })).toBeVisible();
+  const pullRequestMobileList = page.getByTestId('pull-request-mobile-list');
+  await expect(
+    pullRequestMobileList.getByText('AB#178 Add system status deployment provenance')
+  ).toBeVisible();
+  await expect(
+    pullRequestMobileList.getByText('codex/deployment-provenance -> main')
+  ).toBeVisible();
+
+  const evidenceButton = pullRequestMobileList.getByRole('button', {
+    name: /evidence for pull request #280/
+  });
+  await expect(evidenceButton).toHaveAttribute('aria-expanded', 'false');
+  await evidenceButton.click();
+  await expect(evidenceButton).toHaveAttribute('aria-expanded', 'true');
+  await expect(
+    pullRequestMobileList.getByRole('link', { name: 'Open commit abcdef123456' })
+  ).toBeVisible();
+  await expectNoPageHorizontalOverflow(page);
 });

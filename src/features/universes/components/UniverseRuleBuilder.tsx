@@ -3,10 +3,10 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Eye, Plus, Trash2 } from 'lucide-react';
 
 import { StatePanel } from '@/app/components/common/StatePanel';
+import { FieldLabel, HelpTooltip, InlineFieldHelp } from '@/app/components/common/FieldHelp';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
 import { Textarea } from '@/app/components/ui/textarea';
 import { cn } from '@/app/components/ui/utils';
 import { universeApi } from '@/services/universeApi';
@@ -44,6 +44,25 @@ const selectClassName =
 
 const sectionClassName = 'universe-section-card rounded-xl border shadow-sm';
 const surfaceClassName = 'universe-condition-card rounded-lg border p-4';
+
+const UNIVERSE_RULE_HELP = {
+  values:
+    'Allowed values for a multi-value condition. Enter one value per line or comma-separated; each value is coerced to the selected field type.',
+  value:
+    'Comparison value for this condition. The input type follows the selected field kind from the universe catalog.',
+  field:
+    'Postgres gold catalog field used for symbol eligibility. This choice determines value type, allowed operators, and data lineage.',
+  operator:
+    'Boolean comparison applied to the selected field. Null and multi-value operators change whether a value editor is required.',
+  groupOperator:
+    'Controls how child clauses combine. Match all is restrictive; Match any broadens eligibility and may increase portfolio breadth.',
+  previewUniverse:
+    'Runs the current unsaved rule tree through the preview endpoint using latest available gold rows and a sample limit.',
+  previewAsOf:
+    'Timestamp or date returned by the preview endpoint. Treat sampled or stale previews as inspection aids, not complete production coverage.',
+  fieldsUsed:
+    'Catalog field ids referenced by the current preview result. Use them to verify lineage before saving the universe.'
+} as const;
 
 interface UniverseRuleBuilderProps {
   value: UniverseDefinition;
@@ -388,7 +407,11 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
     if (isMultiValueOperator(condition.operator)) {
       return (
         <div className="grid gap-2">
-          <Label htmlFor={`universe-values-${path.join('-')}`}>Values</Label>
+          <FieldLabel
+            htmlFor={`universe-values-${path.join('-')}`}
+            label="Values"
+            tooltip={UNIVERSE_RULE_HELP.values}
+          />
           <Textarea
             id={`universe-values-${path.join('-')}`}
             value={toMultiValueText(condition.values)}
@@ -402,7 +425,11 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
     if (valueKind === 'boolean') {
       return (
         <div className="grid gap-2">
-          <Label htmlFor={`universe-value-${path.join('-')}`}>Value</Label>
+          <FieldLabel
+            htmlFor={`universe-value-${path.join('-')}`}
+            label="Value"
+            tooltip={UNIVERSE_RULE_HELP.value}
+          />
           <select
             id={`universe-value-${path.join('-')}`}
             className={selectClassName}
@@ -427,7 +454,11 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
 
     return (
       <div className="grid gap-2">
-        <Label htmlFor={`universe-value-${path.join('-')}`}>Value</Label>
+        <FieldLabel
+          htmlFor={`universe-value-${path.join('-')}`}
+          label="Value"
+          tooltip={UNIVERSE_RULE_HELP.value}
+        />
         <Input
           id={`universe-value-${path.join('-')}`}
           type={type}
@@ -475,7 +506,11 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
 
           <div className="grid gap-3 md:grid-cols-3">
             <div className="grid gap-2">
-              <Label htmlFor={`universe-field-${path.join('-')}`}>Field</Label>
+              <FieldLabel
+                htmlFor={`universe-field-${path.join('-')}`}
+                label="Field"
+                tooltip={UNIVERSE_RULE_HELP.field}
+              />
               <select
                 id={`universe-field-${path.join('-')}`}
                 className={selectClassName}
@@ -493,7 +528,11 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor={`universe-operator-${path.join('-')}`}>Operator</Label>
+              <FieldLabel
+                htmlFor={`universe-operator-${path.join('-')}`}
+                label="Operator"
+                tooltip={UNIVERSE_RULE_HELP.operator}
+              />
               <select
                 id={`universe-operator-${path.join('-')}`}
                 className={selectClassName}
@@ -532,7 +571,10 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
               {path.length === 0 ? 'Root Group' : 'Nested Group'}
             </div>
             <div className="text-sm font-medium text-foreground">
-              {formatUniverseOperator(node.operator)}
+              <InlineFieldHelp
+                label={formatUniverseOperator(node.operator)}
+                tooltip={UNIVERSE_RULE_HELP.groupOperator}
+              />
             </div>
             <div className="text-xs text-muted-foreground">{node.clauses.length} clauses</div>
           </div>
@@ -627,6 +669,7 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
                   ? 'Refresh Preview'
                   : 'Preview Universe'}
             </Button>
+            <HelpTooltip label="Preview Universe">{UNIVERSE_RULE_HELP.previewUniverse}</HelpTooltip>
           </div>
         </div>
 
@@ -677,7 +720,10 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
               </div>
 
               <div className="flex flex-col gap-2 text-xs text-muted-foreground lg:flex-row lg:items-center lg:justify-between">
-                <span>As of {formatPreviewAsOf(preview?.asOf)}</span>
+                <span className="inline-flex items-center gap-1.5">
+                  As of {formatPreviewAsOf(preview?.asOf)}
+                  <HelpTooltip label="Preview as of">{UNIVERSE_RULE_HELP.previewAsOf}</HelpTooltip>
+                </span>
                 <span>
                   {preview?.truncated
                     ? `Showing ${rowsShown} of ${preview.rowCount} matching companies. Preview limited to ${preview.previewLimit} rows.`
@@ -690,9 +736,12 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
               {preview?.fieldsUsed.length ? (
                 <div className="flex flex-wrap items-center gap-2">
                   {preview.fieldsUsed.map((fieldName) => (
-                    <Badge key={fieldName} variant="outline">
-                      {fieldName}
-                    </Badge>
+                    <span key={fieldName} className="inline-flex items-center gap-1.5">
+                      <Badge variant="outline">{fieldName}</Badge>
+                      <HelpTooltip label={`${fieldName} field`}>
+                        {UNIVERSE_RULE_HELP.fieldsUsed}
+                      </HelpTooltip>
+                    </span>
                   ))}
                 </div>
               ) : null}

@@ -85,7 +85,7 @@ describe('UniverseRuleBuilder', () => {
     renderWithProviders(<BuilderHarness />);
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/field/i)).toHaveValue('market.close');
+      expect(screen.getByLabelText(/field/i, { selector: 'select' })).toHaveValue('market.close');
     });
 
     fireEvent.click(screen.getByRole('button', { name: /add group to universe group root/i }));
@@ -94,19 +94,19 @@ describe('UniverseRuleBuilder', () => {
       expect(screen.getByText(/nested group/i)).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getAllByLabelText(/field/i)[0], {
+    fireEvent.change(screen.getAllByLabelText(/field/i, { selector: 'select' })[0], {
       target: { value: 'quality.piotroski_f_score' }
     });
 
     await waitFor(() => {
-      expect(screen.getAllByLabelText(/operator/i)[0]).toHaveValue('gte');
+      expect(screen.getAllByLabelText(/operator/i, { selector: 'select' })[0]).toHaveValue('gte');
     });
 
-    fireEvent.change(screen.getAllByLabelText(/value/i)[0], {
+    fireEvent.change(screen.getAllByLabelText(/value/i, { selector: 'input' })[0], {
       target: { value: '7' }
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /preview universe/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^preview universe$/i }));
 
     await waitFor(() => {
       expect(universeApi.previewUniverse).toHaveBeenCalledWith({
@@ -139,14 +139,14 @@ describe('UniverseRuleBuilder', () => {
     renderWithProviders(<BuilderHarness />);
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/field/i)).toHaveValue('market.close');
+      expect(screen.getByLabelText(/field/i, { selector: 'select' })).toHaveValue('market.close');
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /preview universe/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^preview universe$/i }));
 
     expect(await screen.findByText('Apple Inc.')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/value/i), {
+    fireEvent.change(screen.getByLabelText(/value/i, { selector: 'input' }), {
       target: { value: '25' }
     });
 

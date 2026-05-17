@@ -523,7 +523,7 @@ describe('StrategyConfigPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /edit pins/i }));
     expect(await screen.findByRole('heading', { name: /edit strategy/i })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/desk note/i), {
+    fireEvent.change(screen.getByRole('textbox', { name: /^desk note$/i }), {
       target: { value: 'Updated note' }
     });
     fireEvent.click(screen.getByRole('button', { name: /save strategy/i }));
@@ -569,7 +569,7 @@ describe('StrategyConfigPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /edit pins/i }));
     expect(await screen.findByRole('heading', { name: /edit strategy/i })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/desk note/i), {
+    fireEvent.change(screen.getByRole('textbox', { name: /^desk note$/i }), {
       target: { value: 'Updated desk note' }
     });
     fireEvent.click(screen.getByRole('button', { name: /save strategy/i }));
@@ -686,7 +686,7 @@ describe('StrategyConfigPage', () => {
     expect(await screen.findByText(/no strategies found/i)).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: /create strategy/i })[0]);
 
-    fireEvent.change(screen.getByLabelText(/strategy name/i), {
+    fireEvent.change(screen.getByRole('textbox', { name: /^strategy name$/i }), {
       target: { value: 'new-draft' }
     });
 

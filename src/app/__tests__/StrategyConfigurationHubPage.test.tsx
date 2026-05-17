@@ -10,6 +10,8 @@ import { StrategyConfigurationHubPage } from '@/features/configurations/Strategy
 import { exitRuleSetApi } from '@/services/exitRuleSetApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
 import { regimePolicyApi } from '@/services/regimePolicyApi';
+import { riskPolicyApi } from '@/services/riskPolicyApi';
+import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
 
 vi.mock('@/features/universes/UniverseConfigPage', () => ({
   UniverseConfigPage: () => <div data-testid="universe-tab-body">Universe configuration body</div>
@@ -28,6 +30,8 @@ vi.mock('@/services/exitRuleSetApi', () => ({
     listExitRuleSets: vi.fn(),
     getExitRuleSetDetail: vi.fn(),
     saveExitRuleSet: vi.fn(),
+    previewExitRuleSet: vi.fn(),
+    previewExitPolicyPinImpact: vi.fn(),
     archiveExitRuleSet: vi.fn()
   }
 }));
@@ -91,6 +95,24 @@ vi.mock('@/services/regimePolicyApi', () => ({
   }
 }));
 
+vi.mock('@/services/riskPolicyApi', () => ({
+  riskPolicyApi: {
+    listRiskPolicies: vi.fn(),
+    getRiskPolicyDetail: vi.fn(),
+    saveRiskPolicy: vi.fn(),
+    archiveRiskPolicy: vi.fn()
+  }
+}));
+
+vi.mock('@/services/strategyRiskProfileApi', () => ({
+  strategyRiskProfileApi: {
+    listStrategyRiskProfiles: vi.fn(),
+    getStrategyRiskProfileDetail: vi.fn(),
+    saveStrategyRiskProfile: vi.fn(),
+    deleteStrategyRiskProfile: vi.fn()
+  }
+}));
+
 function LocationProbe() {
   const location = useLocation();
   return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
@@ -129,6 +151,26 @@ describe('StrategyConfigurationHubPage', () => {
       message: 'saved',
       version: 2
     });
+    vi.mocked(exitRuleSetApi.previewExitRuleSet).mockResolvedValue({
+      verdict: 'pass',
+      normalizedConfig: null,
+      diagnostics: [],
+      candidates: [],
+      selectedRuleId: null
+    });
+    vi.mocked(exitRuleSetApi.previewExitPolicyPinImpact).mockResolvedValue({
+      strategyName: 'standard-exits',
+      strategyVersion: null,
+      currentExitPolicyName: 'standard-exits',
+      currentExitPolicyVersion: 1,
+      proposedExitPolicyName: 'standard-exits',
+      proposedExitPolicyVersion: 2,
+      currentConfigHash: null,
+      proposedConfigHash: null,
+      diagnostics: [],
+      ruleImpacts: [],
+      changedRuleCount: 0
+    });
     vi.mocked(exitRuleSetApi.archiveExitRuleSet).mockResolvedValue({
       status: 'success',
       message: 'archived'
@@ -157,6 +199,30 @@ describe('StrategyConfigurationHubPage', () => {
     vi.mocked(regimePolicyApi.archiveRegimePolicy).mockResolvedValue({
       status: 'success',
       message: 'archived'
+    });
+    vi.mocked(riskPolicyApi.listRiskPolicies).mockResolvedValue([]);
+    vi.mocked(riskPolicyApi.getRiskPolicyDetail).mockRejectedValue(new Error('not mocked'));
+    vi.mocked(riskPolicyApi.saveRiskPolicy).mockResolvedValue({
+      status: 'success',
+      message: 'saved',
+      version: 2
+    });
+    vi.mocked(riskPolicyApi.archiveRiskPolicy).mockResolvedValue({
+      status: 'success',
+      message: 'archived'
+    });
+    vi.mocked(strategyRiskProfileApi.listStrategyRiskProfiles).mockResolvedValue([]);
+    vi.mocked(strategyRiskProfileApi.getStrategyRiskProfileDetail).mockRejectedValue(
+      new Error('not mocked')
+    );
+    vi.mocked(strategyRiskProfileApi.saveStrategyRiskProfile).mockResolvedValue({
+      status: 'success',
+      message: 'saved',
+      version: 2
+    });
+    vi.mocked(strategyRiskProfileApi.deleteStrategyRiskProfile).mockResolvedValue({
+      status: 'success',
+      message: 'deleted'
     });
   });
 
@@ -291,10 +357,12 @@ describe('StrategyConfigurationHubPage', () => {
     const description = await screen.findByLabelText('Rule Description');
     expect(description).toHaveValue('Original fixed stop desk note.');
     expect(screen.getByRole('img', { name: /fixed stop visual preview, 8%/i })).toBeInTheDocument();
+    expect(await screen.findByText('Revision Diff')).toBeInTheDocument();
 
-    await user.clear(description);
-    await user.type(description, 'Updated stop-loss rationale for operator review.');
-    await user.click(screen.getByRole('button', { name: /save exit rule set/i }));
+    fireEvent.change(description, {
+      target: { value: 'Updated stop-loss rationale for operator review.' }
+    });
+    await user.click(screen.getByRole('button', { name: /^save exit rule set$/i }));
 
     await waitFor(() => {
       expect(exitRuleSetApi.saveExitRuleSet).toHaveBeenCalledWith(
@@ -315,7 +383,121 @@ describe('StrategyConfigurationHubPage', () => {
     });
   });
 
+  it('shows exit-rule preview diagnostics, field errors, and revision impact', async () => {
+    vi.mocked(exitRuleSetApi.listExitRuleSets).mockResolvedValue([
+      {
+        name: 'diagnostic-exits',
+        description: 'Diagnostics example',
+        version: 2,
+        ruleCount: 2
+      }
+    ]);
+    vi.mocked(exitRuleSetApi.getExitRuleSetDetail).mockResolvedValue({
+      ruleSet: {
+        name: 'diagnostic-exits',
+        description: 'Diagnostics example',
+        version: 2,
+        ruleCount: 2
+      },
+      activeRevision: {
+        name: 'diagnostic-exits',
+        version: 2,
+        description: 'Diagnostics example',
+        config: {
+          intrabarConflictPolicy: 'stop_first',
+          exits: [
+            {
+              id: 'dup-rule',
+              type: 'rank_decay',
+              description: 'Rank decay test.',
+              visualKey: 'rank_decay',
+              scope: 'position',
+              action: 'exit_full',
+              minHoldBars: 0,
+              rankThreshold: 50,
+              priority: 0
+            },
+            {
+              id: 'dup-rule',
+              type: 'trailing_stop_atr',
+              description: 'ATR test.',
+              visualKey: 'trailing_stop_atr',
+              scope: 'position',
+              action: 'exit_full',
+              minHoldBars: 0,
+              priceField: 'low',
+              reference: 'highest_since_entry',
+              value: 3,
+              priority: 1
+            }
+          ]
+        }
+      },
+      revisions: []
+    });
+    vi.mocked(exitRuleSetApi.previewExitRuleSet).mockResolvedValue({
+      verdict: 'warning',
+      normalizedConfig: null,
+      diagnostics: [
+        {
+          code: 'unsupported_evaluator',
+          severity: 'warning',
+          message: 'rank_decay is contract-valid but evaluator-unsupported.',
+          ruleId: 'dup-rule',
+          field: 'type',
+          details: {}
+        }
+      ],
+      candidates: [
+        {
+          ruleId: 'dup-rule',
+          ruleType: 'rank_decay',
+          priority: 0,
+          triggered: false,
+          action: 'exit_full',
+          message: 'Rank decay preview is not executable.'
+        }
+      ],
+      selectedRuleId: null
+    });
+    vi.mocked(exitRuleSetApi.previewExitPolicyPinImpact).mockResolvedValue({
+      strategyName: 'diagnostic-exits',
+      strategyVersion: null,
+      currentExitPolicyName: 'diagnostic-exits',
+      currentExitPolicyVersion: 2,
+      proposedExitPolicyName: 'diagnostic-exits',
+      proposedExitPolicyVersion: 3,
+      currentConfigHash: 'sha256:old',
+      proposedConfigHash: 'sha256:new',
+      diagnostics: [],
+      ruleImpacts: [
+        {
+          ruleId: 'dup-rule',
+          changeType: 'modified',
+          ruleType: 'rank_decay',
+          visualKey: 'rank_decay',
+          previousPriority: 0,
+          proposedPriority: 0,
+          previousDescription: 'old',
+          proposedDescription: 'new'
+        }
+      ],
+      changedRuleCount: 1
+    });
+
+    renderHub('/strategy-configurations?tab=exit-rules');
+
+    expect(await screen.findByText('Preview Diagnostics')).toBeInTheDocument();
+    expect(screen.getByText('unsupported evaluator')).toBeInTheDocument();
+    expect(
+      screen.getByText('rank_decay is contract-valid but evaluator-unsupported.')
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Rule ID 'dup-rule' is duplicated.").length).toBeGreaterThan(0);
+    expect(screen.getByText('ATR column is required for trailing stop ATR.')).toBeInTheDocument();
+  });
+
   it('renders existing rebalance policy controls and revision metadata', async () => {
+    const user = userEvent.setup();
     renderHub('/strategy-configurations?tab=rebalance-policy');
 
     expect(
@@ -324,6 +506,12 @@ describe('StrategyConfigurationHubPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('spinbutton', { name: /trade delay bars/i })).toHaveValue(1);
     });
+    await user.click(screen.getByRole('combobox', { name: /cadence/i }));
+    expect(await screen.findByRole('option', { name: 'Daily' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Weekly' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Monthly' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Quarterly' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
     expect(screen.getByRole('spinbutton', { name: /drift threshold bps/i })).toHaveValue(100);
     expect(screen.getByRole('spinbutton', { name: /max turnover ratio/i })).toHaveValue(0.25);
     expect(screen.getByRole('spinbutton', { name: /min trade notional/i })).toHaveValue(5000);
@@ -404,15 +592,15 @@ describe('StrategyConfigurationHubPage', () => {
     renderHub('/strategy-configurations?tab=rebalance-policy');
 
     expect(await screen.findByText('desk-ops')).toBeInTheDocument();
-    const minTradeNotional = await screen.findByRole('spinbutton', {
-      name: /min trade notional/i
+    const minTradeNotional = await screen.findByLabelText(/min trade notional/i, {
+      selector: 'input'
     });
     fireEvent.change(minTradeNotional, { target: { value: '7500' } });
 
-    const cashBuffer = screen.getByRole('spinbutton', { name: /cash buffer %/i });
+    const cashBuffer = screen.getByLabelText(/cash buffer %/i, { selector: 'input' });
     fireEvent.change(cashBuffer, { target: { value: '3' } });
 
-    const maxTurnoverPct = screen.getByRole('spinbutton', { name: /max turnover %/i });
+    const maxTurnoverPct = screen.getByLabelText(/max turnover %/i, { selector: 'input' });
     fireEvent.change(maxTurnoverPct, { target: { value: '30' } });
 
     await user.click(screen.getByRole('checkbox', { name: /close removed positions/i }));
@@ -450,7 +638,7 @@ describe('StrategyConfigurationHubPage', () => {
     renderHub('/strategy-configurations?tab=rebalance-policy');
 
     expect(await screen.findByText('desk-ops')).toBeInTheDocument();
-    const cashBuffer = await screen.findByRole('spinbutton', { name: /cash buffer %/i });
+    const cashBuffer = await screen.findByLabelText(/cash buffer %/i, { selector: 'input' });
     fireEvent.change(cashBuffer, { target: { value: '100' } });
     await user.click(screen.getByRole('button', { name: /^save rebalance policy$/i }));
 
@@ -475,5 +663,118 @@ describe('StrategyConfigurationHubPage', () => {
     expect(screen.getByText('Allowed Regimes')).toBeInTheDocument();
     expect(screen.getByText('Blocked Regimes')).toBeInTheDocument();
     expect(screen.getByText('Inactive action: target zero')).toBeInTheDocument();
+  });
+
+  it('shows help tooltips for regime policy fields', async () => {
+    const user = userEvent.setup();
+
+    renderHub('/strategy-configurations?tab=regime-policy');
+
+    expect(await screen.findByText('Regime Policy Editor')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: 'Mode' }));
+    await user.click(await screen.findByRole('option', { name: 'Activation Gate' }));
+
+    const helpLabels = [
+      'Policy Name',
+      'Description',
+      'Regime Model',
+      'Model Version',
+      'Mode',
+      'Allowed Regimes',
+      'Blocked Regimes',
+      'Honor model halt',
+      'Block unclassified',
+      'Archive',
+      'Save Regime Policy'
+    ];
+
+    for (const label of helpLabels) {
+      expect(
+        screen.queryAllByRole('button', { name: `${label} help` }).length,
+        label
+      ).toBeGreaterThan(0);
+    }
+
+    await user.hover(screen.getByRole('button', { name: 'Mode help' }));
+    expect(await screen.findAllByText(/Observe Only records regime context/i)).not.toHaveLength(0);
+  });
+
+  it('shows help tooltips for risk profile and NAV circuit-breaker fields', async () => {
+    const user = userEvent.setup();
+
+    renderHub('/strategy-configurations?tab=risk-policy');
+
+    expect(await screen.findByText('Strategy Risk Controls')).toBeInTheDocument();
+
+    const helpLabels = [
+      'Profile Name',
+      'Preset Class',
+      'Target Size',
+      'Allowed Asset Classes',
+      'Require Order Confirmation',
+      'Policy Name',
+      'Operating Mode',
+      'Gross %',
+      'Options Mode',
+      'Allow Live Orders',
+      'ADV %',
+      'Corporate Action Policy',
+      'Require Symbol Identity Lock',
+      'Reentry Cooldown Bars',
+      'Save Risk Profile',
+      'Save NAV Policy'
+    ];
+
+    for (const label of helpLabels) {
+      expect(
+        screen.queryAllByRole('button', { name: `${label} help` }).length,
+        label
+      ).toBeGreaterThan(0);
+    }
+
+    await user.hover(screen.getByRole('button', { name: 'Operating Mode help' }));
+    expect(
+      await screen.findAllByText(/Review classification for the risk posture/i)
+    ).not.toHaveLength(0);
+  });
+
+  it('shows help tooltips for exit rule set fields', async () => {
+    const user = userEvent.setup();
+
+    renderHub('/strategy-configurations?tab=exit-rules');
+
+    expect(await screen.findByText('Exit Rule Set Editor')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^add rule$/i }));
+
+    const helpLabels = [
+      'Rule Set Name',
+      'Description',
+      'Intrabar Conflict Policy',
+      'New Rule Type',
+      'Rule Type',
+      'Rule ID',
+      'Rule Description',
+      'Visual Template',
+      'Priority',
+      'Min Hold Bars',
+      'Price Field',
+      'Value',
+      'ATR Column',
+      'Archive',
+      'Save Exit Rule Set'
+    ];
+
+    for (const label of helpLabels) {
+      expect(
+        screen.queryAllByRole('button', { name: `${label} help` }).length,
+        label
+      ).toBeGreaterThan(0);
+    }
+
+    await user.hover(screen.getByRole('button', { name: 'Value help' }));
+    expect(
+      await screen.findAllByText(/Primary threshold for the selected rule type/i)
+    ).not.toHaveLength(0);
   });
 });

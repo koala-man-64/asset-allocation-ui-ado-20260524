@@ -1,10 +1,18 @@
-import { AlertTriangle, BadgeDollarSign, Gauge, ShieldAlert, TrendingDown, TrendingUp } from 'lucide-react';
+import {
+  AlertTriangle,
+  BadgeDollarSign,
+  Gauge,
+  ShieldAlert,
+  TrendingDown,
+  TrendingUp
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Badge } from '@/app/components/ui/badge';
 import { StatePanel } from '@/app/components/common/StatePanel';
 import type {
   BacktestAttributionExposureResponse,
+  ExitRuleAttributionResponse,
   BacktestRunDetailResponse,
   BacktestSummary
 } from '@/services/backtestApi';
@@ -50,6 +58,7 @@ interface BacktestRunDossierProps {
   detail?: BacktestRunDetailResponse;
   summary?: BacktestSummary;
   attribution?: BacktestAttributionExposureResponse;
+  exitRuleAttribution?: ExitRuleAttributionResponse;
   loading: boolean;
   error?: string;
 }
@@ -58,6 +67,7 @@ export function BacktestRunDossier({
   detail,
   summary,
   attribution,
+  exitRuleAttribution,
   loading,
   error
 }: BacktestRunDossierProps) {
@@ -120,11 +130,45 @@ export function BacktestRunDossier({
           </div>
           <div className="grid min-w-[14rem] gap-2 text-sm text-muted-foreground xl:text-right">
             <span>Run ID {run.run_id}</span>
-            <span>Schema v{run.results_schema_version ?? summary?.metadata?.results_schema_version ?? 'n/a'}</span>
+            <span>
+              Schema v
+              {run.results_schema_version ?? summary?.metadata?.results_schema_version ?? 'n/a'}
+            </span>
             <span>{detail.owner || 'owner n/a'}</span>
           </div>
         </div>
       </section>
+
+      {run.pins ? (
+        <section className="grid gap-3 rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/60 p-4 md:grid-cols-2 xl:grid-cols-4">
+          <MetricTile
+            label="Universe Pin"
+            value={run.pins.universeName || 'n/a'}
+            detail={`Revision ${run.pins.universeVersion ?? 'n/a'}.`}
+            icon={<ShieldAlert className="h-4 w-4 text-mcm-walnut" />}
+          />
+          <MetricTile
+            label="Risk Pin"
+            value={run.pins.riskPolicyName || 'n/a'}
+            detail={`Revision ${run.pins.riskPolicyVersion ?? 'n/a'}.`}
+            icon={<Gauge className="h-4 w-4 text-mcm-olive" />}
+          />
+          <MetricTile
+            label="Exit Pin"
+            value={run.pins.exitPolicyName || exitRuleAttribution?.exitPolicyName || 'n/a'}
+            detail={`Revision ${
+              run.pins.exitPolicyVersion ?? exitRuleAttribution?.exitPolicyVersion ?? 'n/a'
+            }.`}
+            icon={<TrendingDown className="h-4 w-4 text-destructive" />}
+          />
+          <MetricTile
+            label="Rebalance Pin"
+            value={run.pins.rebalancePolicyName || 'n/a'}
+            detail={`Revision ${run.pins.rebalancePolicyVersion ?? 'n/a'}.`}
+            icon={<BadgeDollarSign className="h-4 w-4 text-mcm-mustard" />}
+          />
+        </section>
+      ) : null}
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <MetricTile
@@ -162,7 +206,11 @@ export function BacktestRunDossier({
         />
         <MetricTile
           label="Turnover"
-          value={attribution?.turnover === null || attribution?.turnover === undefined ? 'n/a' : formatPercent(attribution.turnover)}
+          value={
+            attribution?.turnover === null || attribution?.turnover === undefined
+              ? 'n/a'
+              : formatPercent(attribution.turnover)
+          }
           detail="Turnover remains backend-owned when available."
           icon={<Gauge className="h-4 w-4 text-mcm-olive" />}
         />
@@ -177,6 +225,12 @@ export function BacktestRunDossier({
           value={`${formatNumber(summary?.payoff_ratio)} / ${formatCurrency(summary?.expectancy_pnl)}`}
           detail={`Profit factor ${formatNumber(summary?.profit_factor)}.`}
           icon={<BadgeDollarSign className="h-4 w-4 text-mcm-mustard" />}
+        />
+        <MetricTile
+          label="Exit Attribution"
+          value={formatInteger(exitRuleAttribution?.rules?.length)}
+          detail={`${formatInteger(exitRuleAttribution?.unattributedExitCount)} unattributed exits.`}
+          icon={<TrendingDown className="h-4 w-4 text-destructive" />}
         />
       </section>
 

@@ -1,4 +1,5 @@
 import { Plus, Search } from 'lucide-react';
+import { HelpTooltip } from '@/app/components/common/FieldHelp';
 import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
 import { Input } from '@/app/components/ui/input';
@@ -19,6 +20,12 @@ import {
   STRATEGY_SORT_OPTIONS,
   type StrategyLibrarySort
 } from '@/features/strategies/lib/strategySummary';
+
+const STRATEGY_LIBRARY_RAIL_HELP = {
+  search:
+    'Filters saved strategies by name, type, or desk note before opening a configuration summary or editor.',
+  sort: 'Orders the visible strategy inventory. Sorting does not change saved strategies or configuration pins.'
+} as const;
 
 interface StrategyLibraryRailProps {
   layout?: 'rail' | 'stacked';
@@ -83,8 +90,13 @@ export function StrategyLibraryRail({
               value={searchText}
               onChange={(event) => onSearchChange(event.target.value)}
               placeholder="Search name, type, or note"
-              className="pl-9"
+              className="pr-9 pl-9"
             />
+            <div className="absolute top-1/2 right-2 -translate-y-1/2">
+              <HelpTooltip label="Search strategies">
+                {STRATEGY_LIBRARY_RAIL_HELP.search}
+              </HelpTooltip>
+            </div>
           </div>
 
           <div className={cn(isStacked ? 'contents' : 'flex flex-col gap-3')}>
@@ -92,9 +104,12 @@ export function StrategyLibraryRail({
               value={sortOrder}
               onValueChange={(value) => onSortOrderChange(value as StrategyLibrarySort)}
             >
-              <SelectTrigger aria-label="Sort strategies">
-                <SelectValue placeholder="Sort strategies" />
-              </SelectTrigger>
+              <div className="flex items-center gap-2">
+                <SelectTrigger aria-label="Sort strategies">
+                  <SelectValue placeholder="Sort strategies" />
+                </SelectTrigger>
+                <HelpTooltip label="Sort strategies">{STRATEGY_LIBRARY_RAIL_HELP.sort}</HelpTooltip>
+              </div>
               <SelectContent>
                 {STRATEGY_SORT_OPTIONS.map((option) => (
                   <SelectItem key={option.value} value={option.value}>

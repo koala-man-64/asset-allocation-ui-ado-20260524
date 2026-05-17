@@ -63,4 +63,13 @@ describe('backtestKeys', () => {
       'attribution-exposure'
     ]);
   });
+
+  it('builds exit rule attribution keys from run id only', () => {
+    expect(backtestKeys.exitRuleAttribution('run-1')).toEqual([
+      'backtest',
+      'runs',
+      'run-1',
+      'exit-rule-attribution'
+    ]);
+  });
 });

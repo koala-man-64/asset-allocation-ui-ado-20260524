@@ -5,6 +5,7 @@ import { PageHero } from '@/app/components/common/PageHero';
 import { PageLoader } from '@/app/components/common/PageLoader';
 import { StatePanel } from '@/app/components/common/StatePanel';
 import { useConfirmAction } from '@/app/components/common/ConfirmActionDialog';
+import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import {
   Collapsible,
@@ -545,6 +546,12 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
     previewMutation.isPending || !hasPreviewStrategy || validationIssues.length > 0;
   const saveDisabled =
     saveMutation.isPending || isInspectingRevision || !hasSchemaName || validationIssues.length > 0;
+  const readyCount = readinessItems.filter((item) => item.ready).length;
+  const stateLabel = isInspectingRevision
+    ? 'Revision'
+    : isPersistedSelection && !hasUnsavedChanges
+      ? 'Saved'
+      : 'Draft';
 
   const materializeBlockingReason = (() => {
     if (!previewStrategyName) {
@@ -797,7 +804,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   };
 
   return (
-    <div className={embedded ? 'space-y-6' : 'page-shell space-y-6'}>
+    <div className={embedded ? 'space-y-2' : 'page-shell space-y-2'}>
       {!embedded && (
         <PageHero
           kicker="Ranking Configuration"
@@ -877,8 +884,25 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
         />
       )}
 
-      <div className="grid gap-6">
-        <div>
+      <div className="terminal-strip flex-wrap rounded-md border">
+        <div className="min-w-0 flex-1 truncate">
+          <span className="font-mono text-muted-foreground">SCHEMA</span>{' '}
+          <span className="font-semibold text-foreground">{selectedSchemaLabel}</span>
+        </div>
+        <Badge variant={stateLabel === 'Saved' ? 'secondary' : 'outline'}>{stateLabel}</Badge>
+        <span className="font-mono text-muted-foreground">
+          READY {readyCount}/{readinessItems.length}
+        </span>
+        <span className="min-w-0 truncate font-mono text-muted-foreground">
+          UNIVERSE {draft.config.universeConfigName || 'UNSET'}
+        </span>
+        <span className="min-w-0 truncate font-mono text-muted-foreground">
+          ATTACH {selectedStrategyDetailQuery.isLoading ? 'CHECKING' : attachedSchemaName || 'NONE'}
+        </span>
+      </div>
+
+      <div className="grid min-h-0 gap-2 xl:grid-cols-[18rem_minmax(0,1fr)_22rem] 2xl:grid-cols-[19rem_minmax(0,1fr)_23rem]">
+        <div className="min-h-0 xl:sticky xl:top-2 xl:max-h-[calc(100vh-13rem)]">
           <RankingSchemaLibrary
             schemas={schemas}
             selectedSchemaName={selectedSchemaName}
@@ -893,11 +917,11 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
             onSelectSchema={(name) => {
               void loadSchema(name);
             }}
-            className="min-h-[360px]"
+            className="min-h-[18rem] xl:h-[calc(100vh-13rem)]"
           />
         </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-2">
           {detailQuery.isLoading && selectedSchemaName && !isCreatingNew ? (
             <PageLoader
               text="Loading ranking schema..."
@@ -927,49 +951,6 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
                     }
                   }))
                 }
-              />
-
-              <RankingRevisionPanel
-                schemaName={selectedSchemaName}
-                latestVersion={latestSchemaVersion}
-                activeVersion={draft.version || latestSchemaVersion}
-                revisionVersionInput={revisionVersionInput}
-                revisionLoading={revisionQuery.isLoading}
-                revisionError={revisionError}
-                isInspectingRevision={isInspectingRevision}
-                onRevisionVersionInputChange={setRevisionVersionInput}
-                onLoadRevision={() => {
-                  void handleLoadRevision();
-                }}
-                onLoadLatest={() => {
-                  void handleLoadLatestRevision();
-                }}
-                onBranchRevision={handleBranchRevision}
-              />
-
-              <RankingDraftGeneratorPanel
-                plaintext={draftGenerationPlaintext}
-                nameHint={draftGenerationNameHint}
-                descriptionHint={draftGenerationDescriptionHint}
-                universeConfigNameHint={draftGenerationUniverseHint}
-                previewStrategyName={draftGenerationPreviewStrategyName}
-                previewAsOfDate={draftGenerationPreviewDate}
-                previewSampleLimit={draftGenerationPreviewSampleLimit}
-                currentUniverseConfigName={draft.config.universeConfigName}
-                universeConfigs={universeConfigs}
-                strategies={strategies}
-                result={draftGenerationResult}
-                pending={generateDraftMutation.isPending}
-                onPlaintextChange={setDraftGenerationPlaintext}
-                onNameHintChange={setDraftGenerationNameHint}
-                onDescriptionHintChange={setDraftGenerationDescriptionHint}
-                onUniverseConfigNameHintChange={setDraftGenerationUniverseHint}
-                onPreviewStrategyNameChange={setDraftGenerationPreviewStrategyName}
-                onPreviewAsOfDateChange={setDraftGenerationPreviewDate}
-                onPreviewSampleLimitChange={setDraftGenerationPreviewSampleLimit}
-                onGenerate={() => {
-                  void handleGenerateDraft();
-                }}
               />
 
               <RankingGroupOverview
@@ -1048,12 +1029,55 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
                 readOnly={isInspectingRevision}
               />
 
-              <div className="flex justify-between gap-3 rounded-3xl border border-mcm-walnut/20 bg-mcm-paper/60 p-4">
-                <div className="space-y-1">
+              <RankingRevisionPanel
+                schemaName={selectedSchemaName}
+                latestVersion={latestSchemaVersion}
+                activeVersion={draft.version || latestSchemaVersion}
+                revisionVersionInput={revisionVersionInput}
+                revisionLoading={revisionQuery.isLoading}
+                revisionError={revisionError}
+                isInspectingRevision={isInspectingRevision}
+                onRevisionVersionInputChange={setRevisionVersionInput}
+                onLoadRevision={() => {
+                  void handleLoadRevision();
+                }}
+                onLoadLatest={() => {
+                  void handleLoadLatestRevision();
+                }}
+                onBranchRevision={handleBranchRevision}
+              />
+
+              <RankingDraftGeneratorPanel
+                plaintext={draftGenerationPlaintext}
+                nameHint={draftGenerationNameHint}
+                descriptionHint={draftGenerationDescriptionHint}
+                universeConfigNameHint={draftGenerationUniverseHint}
+                previewStrategyName={draftGenerationPreviewStrategyName}
+                previewAsOfDate={draftGenerationPreviewDate}
+                previewSampleLimit={draftGenerationPreviewSampleLimit}
+                currentUniverseConfigName={draft.config.universeConfigName}
+                universeConfigs={universeConfigs}
+                strategies={strategies}
+                result={draftGenerationResult}
+                pending={generateDraftMutation.isPending}
+                onPlaintextChange={setDraftGenerationPlaintext}
+                onNameHintChange={setDraftGenerationNameHint}
+                onDescriptionHintChange={setDraftGenerationDescriptionHint}
+                onUniverseConfigNameHintChange={setDraftGenerationUniverseHint}
+                onPreviewStrategyNameChange={setDraftGenerationPreviewStrategyName}
+                onPreviewAsOfDateChange={setDraftGenerationPreviewDate}
+                onPreviewSampleLimitChange={setDraftGenerationPreviewSampleLimit}
+                onGenerate={() => {
+                  void handleGenerateDraft();
+                }}
+              />
+
+              <div className="flex justify-between gap-3 rounded-md border border-mcm-walnut/20 bg-mcm-paper/60 p-3">
+                <div className="space-y-0.5">
                   <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                     Schema Lifecycle
                   </div>
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-xs leading-4 text-muted-foreground">
                     Delete the currently loaded saved schema only after you have moved dependent
                     strategies away from it.
                   </p>
@@ -1071,13 +1095,13 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
               </div>
 
               <Collapsible open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen}>
-                <div className="rounded-3xl border border-mcm-walnut/20 bg-mcm-paper/60">
-                  <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-                    <div className="space-y-1">
+                <div className="rounded-md border border-mcm-walnut/20 bg-mcm-paper/60">
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
+                    <div className="space-y-0.5">
                       <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                         Advanced
                       </div>
-                      <p className="text-sm text-muted-foreground">
+                      <p className="text-xs leading-4 text-muted-foreground">
                         Inspect the normalized JSON payload without keeping it in view during normal
                         editing.
                       </p>
@@ -1089,7 +1113,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
                     </CollapsibleTrigger>
                   </div>
                   <CollapsibleContent>
-                    <div className="px-5 pb-5">
+                    <div className="px-3 pb-3">
                       <Textarea
                         id="ranking-config-preview"
                         readOnly
@@ -1143,7 +1167,8 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
           strategyDetailError={strategyDetailError}
           materializeBlockingReason={materializeBlockingReason}
           hasUnsavedChanges={hasUnsavedChanges}
-          sticky={false}
+          sticky
+          className="xl:top-2 xl:max-h-[calc(100vh-13rem)]"
         />
       </div>
       {confirmationDialog}

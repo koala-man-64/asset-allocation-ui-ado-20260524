@@ -23,7 +23,14 @@ const TEXT_FILE_EXTENSIONS = new Set([
 ]);
 
 export type LayerKey = 'bronze' | 'silver' | 'gold' | 'platinum';
-export type DomainKey = 'market' | 'finance' | 'earnings' | 'price-target' | 'regime';
+export type DomainKey =
+  | 'market'
+  | 'finance'
+  | 'earnings'
+  | 'price-target'
+  | 'regime'
+  | 'economic-catalyst'
+  | 'quiver-data';
 
 export type TreeMeta = {
   container: string;
@@ -46,20 +53,26 @@ export const DOMAIN_OPTIONS_BY_LAYER: Record<
     { value: 'market', label: 'Market' },
     { value: 'finance', label: 'Finance' },
     { value: 'earnings', label: 'Earnings' },
-    { value: 'price-target', label: 'Targets' }
+    { value: 'price-target', label: 'Targets' },
+    { value: 'economic-catalyst', label: 'Economic Catalyst' },
+    { value: 'quiver-data', label: 'Quiver' }
   ],
   silver: [
     { value: 'market', label: 'Market' },
     { value: 'finance', label: 'Finance' },
     { value: 'earnings', label: 'Earnings' },
-    { value: 'price-target', label: 'Targets' }
+    { value: 'price-target', label: 'Targets' },
+    { value: 'economic-catalyst', label: 'Economic Catalyst' },
+    { value: 'quiver-data', label: 'Quiver' }
   ],
   gold: [
     { value: 'market', label: 'Market' },
     { value: 'finance', label: 'Finance' },
     { value: 'earnings', label: 'Earnings' },
     { value: 'price-target', label: 'Targets' },
-    { value: 'regime', label: 'Regime' }
+    { value: 'regime', label: 'Regime' },
+    { value: 'economic-catalyst', label: 'Economic Catalyst' },
+    { value: 'quiver-data', label: 'Quiver' }
   ],
   platinum: [
     { value: 'market', label: 'Market' },
@@ -75,30 +88,71 @@ export const EXPLORER_ROOT_PATHS: Record<LayerKey, Record<DomainKey, string>> = 
     finance: 'finance-data/',
     earnings: 'earnings-data/',
     'price-target': 'price-target-data/',
-    regime: 'regime/'
+    regime: 'regime/',
+    'economic-catalyst': 'economic-catalyst/runs/',
+    'quiver-data': 'quiver-data/runs/'
   },
   silver: {
     market: 'market-data/buckets/',
     finance: 'finance-data/',
     earnings: 'earnings-data/buckets/',
     'price-target': 'price-target-data/buckets/',
-    regime: 'regime/'
+    regime: 'regime/',
+    'economic-catalyst': 'economic-catalyst/',
+    'quiver-data': 'quiver-data/'
   },
   gold: {
     market: 'market/buckets/',
     finance: 'finance/',
     earnings: 'earnings/buckets/',
     'price-target': 'targets/buckets/',
-    regime: 'regime/'
+    regime: 'regime/',
+    'economic-catalyst': 'economic-catalyst/',
+    'quiver-data': 'quiver/'
   },
   platinum: {
     market: 'market/buckets/',
     finance: 'finance/',
     earnings: 'earnings/buckets/',
     'price-target': 'targets/buckets/',
-    regime: 'regime/'
+    regime: 'regime/',
+    'economic-catalyst': 'economic-catalyst/',
+    'quiver-data': 'quiver/'
   }
 };
+
+const DOMAIN_QUERY_ALIASES: Record<string, DomainKey> = {
+  quiver: 'quiver-data',
+  economic: 'economic-catalyst',
+  catalyst: 'economic-catalyst',
+  targets: 'price-target',
+  'price-targets': 'price-target',
+  price_target: 'price-target'
+};
+
+export const DEFAULT_EXPLORER_LAYER: LayerKey = 'gold';
+export const DEFAULT_EXPLORER_DOMAIN: DomainKey = 'market';
+
+export function normalizeExplorerDomainQuery(value: string | null | undefined): string {
+  const raw = String(value || '').trim().toLowerCase();
+  return DOMAIN_QUERY_ALIASES[raw] ?? raw;
+}
+
+export function coerceExplorerLayer(value: string | null | undefined): LayerKey {
+  const normalized = String(value || '').trim().toLowerCase();
+  const option = CONTAINER_OPTIONS.find((candidate) => candidate.value === normalized);
+  return option?.value ?? DEFAULT_EXPLORER_LAYER;
+}
+
+export function coerceExplorerDomain(
+  value: string | null | undefined,
+  layer: LayerKey
+): DomainKey {
+  const normalized = normalizeExplorerDomainQuery(value);
+  const options = DOMAIN_OPTIONS_BY_LAYER[layer] || [];
+  const option = options.find((candidate) => candidate.value === normalized);
+  return option?.value ?? options[0]?.value ?? DEFAULT_EXPLORER_DOMAIN;
+}
 
 export const DELTA_PREVIEW_FILE_OPTIONS = [
   { value: '0', label: '0' },

@@ -1,4 +1,5 @@
 import { AlertTriangle, CheckCircle2, Eye, RefreshCcw, Save } from 'lucide-react';
+import { FieldLabel, MetadataLabel } from '@/app/components/common/FieldHelp';
 import { Alert, AlertDescription, AlertTitle } from '@/app/components/ui/alert';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
@@ -10,7 +11,6 @@ import {
   CardTitle
 } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -79,6 +79,23 @@ interface RankingPreviewRailProps {
   className?: string;
 }
 
+const RANKING_PREVIEW_HELP = {
+  status:
+    'Whether the ranking workspace is editing a saved schema, unsaved draft, or historical read-only revision.',
+  structure:
+    'Current count of groups and factors. More factors can improve breadth but also increase data-quality and overfitting risk.',
+  attachment:
+    'Ranking schema currently attached to the selected strategy. Materialization uses that saved attachment, not the unsaved draft on this page.',
+  previewStrategy:
+    'Strategy used for draft preview rows. Preview uses the current draft directly and does not require the strategy to be attached to this schema.',
+  previewDate:
+    'As-of date for previewing the current draft. It controls which source rows and ranking outputs are sampled.',
+  materializeStart:
+    'Inclusive start date for materializing the ranking schema attached to the selected strategy. Blank means earliest available data.',
+  materializeEnd:
+    'Inclusive end date for materializing the attached saved schema. Blank means latest available data.'
+} as const;
+
 export function RankingPreviewRail({
   draft,
   schemaLabel,
@@ -117,28 +134,56 @@ export function RankingPreviewRail({
 }: RankingPreviewRailProps) {
   const groupCount = draft.config.groups.length;
   const factorCount = countFactors(draft.config.groups);
+  const readyCount = readinessItems.filter((item) => item.ready).length;
+  const isBlocked = validationIssues.length > 0 || Boolean(materializeBlockingReason);
 
   return (
     <Card className={cn(sticky && 'xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)]', className)}>
-      <CardHeader className="border-b border-border/40">
-        <div className="space-y-1">
+      <CardHeader className="border-b border-border/40 px-3 py-2">
+        <div className="space-y-0.5">
           <div className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">
             Preview + Actions
           </div>
-          <CardTitle className="text-xl">{schemaLabel}</CardTitle>
-          <CardDescription>
+          <CardTitle className="truncate text-sm">{schemaLabel}</CardTitle>
+          <CardDescription className="text-xs leading-4">
             Preview uses the draft on this page. Materialize runs the ranking schema attached to the
             selected strategy.
           </CardDescription>
         </div>
       </CardHeader>
-      <CardContent className={cn('space-y-5 pt-6', sticky && 'xl:overflow-y-auto')}>
-        <div className={cn('grid gap-3 sm:grid-cols-3', sticky && 'xl:grid-cols-1')}>
-          <div className="rounded-2xl border border-mcm-walnut/25 bg-mcm-paper/70 p-4">
+      <CardContent className={cn('space-y-3 p-3', sticky && 'xl:overflow-y-auto')}>
+        <div
+          className={cn(
+            'rounded-md border p-2',
+            isBlocked
+              ? 'border-mcm-mustard/45 bg-mcm-mustard/10'
+              : 'border-mcm-teal/35 bg-mcm-teal/10'
+          )}
+        >
+          <div className="flex items-center justify-between gap-3">
             <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-              Status
+              Desk Gate
             </div>
-            <div className="mt-2 flex items-center gap-2">
+            <Badge variant={isBlocked ? 'outline' : 'secondary'}>
+              {isBlocked ? 'Blocked / Review' : 'Ready'}
+            </Badge>
+          </div>
+          <p className="mt-1 text-xs leading-4 text-muted-foreground">
+            {materializeBlockingReason
+              ? `Blocked: ${materializeBlockingReason}`
+              : validationIssues[0] ||
+                'Save, preview, and materialize controls are clear for the selected context.'}
+          </p>
+        </div>
+
+        <div className={cn('grid gap-2 sm:grid-cols-3', sticky && 'xl:grid-cols-1')}>
+          <div className="rounded-md border border-mcm-walnut/25 bg-mcm-paper/70 p-2">
+            <MetadataLabel
+              label="Status"
+              tooltip={RANKING_PREVIEW_HELP.status}
+              className="tracking-[0.18em]"
+            />
+            <div className="mt-1 flex items-center gap-2">
               <Badge
                 variant={
                   isInspectingRevision || !isPersistedSelection || hasUnsavedChanges
@@ -154,19 +199,23 @@ export function RankingPreviewRail({
               </Badge>
             </div>
           </div>
-          <div className="rounded-2xl border border-mcm-walnut/25 bg-mcm-paper/70 p-4">
-            <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-              Structure
-            </div>
-            <div className="mt-2 font-display text-lg text-foreground">
+          <div className="rounded-md border border-mcm-walnut/25 bg-mcm-paper/70 p-2">
+            <MetadataLabel
+              label="Structure"
+              tooltip={RANKING_PREVIEW_HELP.structure}
+              className="tracking-[0.18em]"
+            />
+            <div className="mt-1 font-mono text-sm font-semibold text-foreground">
               {groupCount} groups / {factorCount} factors
             </div>
           </div>
-          <div className="rounded-2xl border border-mcm-walnut/25 bg-mcm-paper/70 p-4">
-            <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-              Strategy Attachment
-            </div>
-            <div className="mt-2 text-sm text-foreground">
+          <div className="rounded-md border border-mcm-walnut/25 bg-mcm-paper/70 p-2">
+            <MetadataLabel
+              label="Strategy Attachment"
+              tooltip={RANKING_PREVIEW_HELP.attachment}
+              className="tracking-[0.18em]"
+            />
+            <div className="mt-1 truncate text-sm text-foreground">
               {strategyDetailLoading
                 ? 'Checking attachment...'
                 : attachedSchemaName || 'No ranking schema attached'}
@@ -174,30 +223,30 @@ export function RankingPreviewRail({
           </div>
         </div>
 
-        <div className="space-y-3 rounded-3xl border border-border/60 bg-background/45 p-4">
-          <div className="space-y-1">
+        <div className="space-y-2 rounded-md border border-border/60 bg-background/45 p-3">
+          <div className="space-y-0.5">
             <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-              Readiness Checklist
+              Readiness Checklist ({readyCount}/{readinessItems.length})
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs leading-4 text-muted-foreground">
               Make the draft explicit before saving or promoting it into a strategy-backed
               materialization run.
             </p>
           </div>
-          <div className="space-y-2">
+          <div className="space-y-1">
             {readinessItems.map((item) => (
               <div
                 key={item.label}
-                className="flex items-start gap-3 rounded-2xl border border-mcm-walnut/15 bg-card/80 px-3 py-3"
+                className="flex items-start gap-2 rounded-md border border-mcm-walnut/15 bg-card/80 px-2 py-2"
               >
                 {item.ready ? (
                   <CheckCircle2 className="mt-0.5 h-4 w-4 text-mcm-teal" />
                 ) : (
                   <AlertTriangle className="mt-0.5 h-4 w-4 text-mcm-mustard" />
                 )}
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-0.5">
                   <div className="text-sm font-semibold text-foreground">{item.label}</div>
-                  <p className="text-xs text-muted-foreground">{item.detail}</p>
+                  <p className="text-xs leading-4 text-muted-foreground">{item.detail}</p>
                 </div>
               </div>
             ))}
@@ -218,15 +267,19 @@ export function RankingPreviewRail({
           </Alert>
         ) : null}
 
-        <div className="space-y-3">
+        <div className="space-y-2">
           <Button type="button" className="w-full" onClick={onSave} disabled={saveDisabled}>
             <Save className="h-4 w-4" />
             {savePending ? 'Saving draft...' : 'Save Ranking Schema'}
           </Button>
 
-          <div className={cn('grid gap-3 sm:grid-cols-2', sticky && 'xl:grid-cols-1')}>
+          <div className={cn('grid gap-2 sm:grid-cols-2', sticky && 'xl:grid-cols-1')}>
             <div className="grid gap-2">
-              <Label htmlFor="preview-strategy">Preview Strategy</Label>
+              <FieldLabel
+                htmlFor="preview-strategy"
+                label="Preview Strategy"
+                tooltip={RANKING_PREVIEW_HELP.previewStrategy}
+              />
               <Select value={previewStrategyName} onValueChange={onPreviewStrategyNameChange}>
                 <SelectTrigger id="preview-strategy">
                   <SelectValue placeholder="Select strategy" />
@@ -242,7 +295,11 @@ export function RankingPreviewRail({
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor="preview-date">As Of Date</Label>
+              <FieldLabel
+                htmlFor="preview-date"
+                label="As Of Date"
+                tooltip={RANKING_PREVIEW_HELP.previewDate}
+              />
               <Input
                 id="preview-date"
                 type="date"
@@ -273,9 +330,13 @@ export function RankingPreviewRail({
             {materializePending ? 'Materializing...' : 'Materialize Attached Schema'}
           </Button>
 
-          <div className={cn('grid gap-3 sm:grid-cols-2', sticky && 'xl:grid-cols-1')}>
+          <div className={cn('grid gap-2 sm:grid-cols-2', sticky && 'xl:grid-cols-1')}>
             <div className="grid gap-2">
-              <Label htmlFor="materialize-start-date">Materialize start date</Label>
+              <FieldLabel
+                htmlFor="materialize-start-date"
+                label="Materialize start date"
+                tooltip={RANKING_PREVIEW_HELP.materializeStart}
+              />
               <Input
                 id="materialize-start-date"
                 type="date"
@@ -284,7 +345,11 @@ export function RankingPreviewRail({
               />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="materialize-end-date">Materialize end date</Label>
+              <FieldLabel
+                htmlFor="materialize-end-date"
+                label="Materialize end date"
+                tooltip={RANKING_PREVIEW_HELP.materializeEnd}
+              />
               <Input
                 id="materialize-end-date"
                 type="date"
@@ -321,27 +386,27 @@ export function RankingPreviewRail({
         ) : null}
 
         {materializeResult ? (
-          <div className="space-y-3 rounded-3xl border border-border/60 bg-background/45 p-4">
-            <div className="space-y-1">
+          <div className="space-y-3 rounded-md border border-border/60 bg-background/45 p-3">
+            <div className="space-y-0.5">
               <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                 Materialize Result
               </div>
-              <div className="font-display text-lg text-foreground">
+              <div className="font-mono text-sm font-semibold text-foreground">
                 {materializeResult.rankingSchemaName} v{materializeResult.rankingSchemaVersion}
               </div>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs leading-4 text-muted-foreground">
                 Run {materializeResult.runId} wrote {materializeResult.rowCount} rows across{' '}
                 {materializeResult.dateCount} dates to platinum.{materializeResult.outputTableName}.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-2xl border border-mcm-walnut/15 bg-card/80 px-3 py-3">
+              <div className="rounded-md border border-mcm-walnut/15 bg-card/80 px-3 py-2">
                 <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                   Strategy
                 </div>
                 <div className="mt-1 text-sm text-foreground">{materializeResult.strategyName}</div>
               </div>
-              <div className="rounded-2xl border border-mcm-walnut/15 bg-card/80 px-3 py-3">
+              <div className="rounded-md border border-mcm-walnut/15 bg-card/80 px-3 py-2">
                 <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                   Date Window
                 </div>
@@ -355,16 +420,16 @@ export function RankingPreviewRail({
         ) : null}
 
         {previewResult ? (
-          <div className="space-y-3 rounded-3xl border border-border/60 bg-background/45 p-4">
+          <div className="space-y-3 rounded-md border border-border/60 bg-background/45 p-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                   Preview Result
                 </div>
-                <div className="font-display text-lg text-foreground">
+                <div className="font-mono text-sm font-semibold text-foreground">
                   {previewResult.strategyName} on {previewResult.asOfDate}
                 </div>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs leading-4 text-muted-foreground">
                   {previewResult.rowCount} symbols ranked against the current draft.
                 </p>
               </div>
@@ -415,7 +480,7 @@ export function RankingPreviewRail({
             </ScrollArea>
           </div>
         ) : (
-          <div className="rounded-3xl border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-5 text-sm text-muted-foreground">
+          <div className="rounded-md border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-3 text-sm text-muted-foreground">
             Choose a strategy and date, then preview the current draft before promoting the saved
             schema into a materialization run.
           </div>

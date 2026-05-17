@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Activity, AlertCircle, Loader2, Search, Table as TableIcon, TrendingUp } from 'lucide-react';
+import {
+  Activity,
+  AlertCircle,
+  Loader2,
+  Search,
+  Table as TableIcon,
+  TrendingUp
+} from 'lucide-react';
 
 import { PageHero } from '@/app/components/common/PageHero';
 import { PageLoader } from '@/app/components/common/PageLoader';
@@ -183,6 +190,7 @@ export function StockDetailPage() {
             <div className="relative min-w-0 flex-1 sm:min-w-[18rem]">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label="Symbol"
                 placeholder="ENTER SYMBOL (e.g. SPY)"
                 value={ticker}
                 onChange={(event) => setTicker(event.target.value)}
@@ -238,7 +246,10 @@ export function StockDetailPage() {
       ) : null}
 
       {warning ? (
-        <div className="rounded-2xl border border-mcm-mustard/35 bg-mcm-mustard/10 px-4 py-3 text-sm text-mcm-walnut">
+        <div
+          role="status"
+          className="rounded-2xl border border-mcm-mustard/35 bg-mcm-mustard/10 px-4 py-3 text-sm text-mcm-walnut"
+        >
           {warning}
         </div>
       ) : null}
@@ -246,180 +257,153 @@ export function StockDetailPage() {
       {loading ? <PageLoader text="Loading Live Market Data..." className="h-[60vh]" /> : null}
 
       {!loading && stats.length > 0 ? (
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_360px]">
-          <section className="mcm-panel overflow-hidden">
-            <div className="border-b border-border/40 px-5 py-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="page-kicker">Price Action</div>
-                  <h2 className="text-lg">Quote Dossier</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Daily silver-layer market history rendered into a lightweight local chart.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge
-                    variant="secondary"
-                    className="font-mono text-[11px] uppercase tracking-[0.18em]"
-                  >
-                    {stats.length} data points
-                  </Badge>
-                  <Badge
-                    variant="outline"
-                    className="font-mono text-[11px] uppercase tracking-[0.18em]"
-                  >
-                    Silver market data
-                  </Badge>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
+        <section className="mcm-panel overflow-hidden" data-testid="stock-chart-workbench">
+          <div className="border-b border-border/40 px-4 py-4 sm:px-5">
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
               <div className="min-w-0">
-                <StockChartWorkspace ticker={paramTicker?.toUpperCase() ?? ''} stats={stats} />
+                <div className="page-kicker">Price Action</div>
+                <h2 className="text-lg">Quote Dossier</h2>
+                <p className="mt-1 max-w-4xl text-sm text-muted-foreground">
+                  Chart-first silver market tape with visible-window controls, exact-date gold
+                  overlays, and compact quote context.
+                </p>
               </div>
 
-              <div className="space-y-4">
-                <div className="rounded-[1.5rem] border border-border/35 bg-background/70 p-4">
-                  <div className="page-kicker">Latest Quote</div>
-                  <div className="mt-2 font-display text-3xl">
+              <div className="grid min-w-0 gap-2 text-sm sm:grid-cols-3 lg:min-w-[34rem]">
+                <div className="border border-border/45 bg-background/55 px-3 py-2">
+                  <div className="page-kicker">Last Close</div>
+                  <div className="mt-1 font-display text-2xl">
                     {formatPrice(latestPrice?.close)}
                   </div>
-                  <div className={`mt-2 font-mono text-sm ${quoteToneClass}`}>
+                </div>
+                <div className="border border-border/45 bg-background/55 px-3 py-2">
+                  <div className="page-kicker">Day Change</div>
+                  <div className={`mt-1 font-mono text-sm ${quoteToneClass}`}>
                     {latestPrice && previousPrice
                       ? `${formatSignedPriceChange(priceChange)} (${formatSignedPercent(percentChange)})`
                       : '--'}
                   </div>
-                  <div className="mt-3 text-sm text-muted-foreground">
-                    Session date {formatDate(latestPrice?.date)}
-                  </div>
                 </div>
-
-                <div className="rounded-[1.5rem] border border-border/35 bg-background/70 p-4">
-                  <div className="page-kicker">Range</div>
-                  <div className="mt-3 grid gap-3 text-sm">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-muted-foreground">Open</span>
-                      <span className="font-mono">{formatPrice(latestPrice?.open)}</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-muted-foreground">High</span>
-                      <span className="font-mono">{formatPrice(latestPrice?.high)}</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-muted-foreground">Low</span>
-                      <span className="font-mono">{formatPrice(latestPrice?.low)}</span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-muted-foreground">Volume</span>
-                      <span className="font-mono">{formatVolume(latestPrice?.volume)}</span>
-                    </div>
-                  </div>
+                <div className="border border-border/45 bg-background/55 px-3 py-2">
+                  <div className="page-kicker">Session</div>
+                  <div className="mt-1 font-mono text-sm">{formatDate(latestPrice?.date)}</div>
                 </div>
               </div>
             </div>
-          </section>
 
-          <div className="space-y-6">
-            <section className="mcm-panel overflow-hidden">
-              <div className="border-b border-border/40 px-5 py-4">
-                <div className="flex items-center gap-2">
-                  <TableIcon className="h-4 w-4 text-mcm-olive" />
-                  <div>
-                    <div className="page-kicker">Quote Detail</div>
-                    <h2 className="text-lg">Quote Detail</h2>
-                  </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Badge
+                variant="secondary"
+                className="font-mono text-[11px] uppercase tracking-[0.18em]"
+              >
+                {stats.length} data points
+              </Badge>
+              <Badge
+                variant="outline"
+                className="font-mono text-[11px] uppercase tracking-[0.18em]"
+              >
+                Silver market data
+              </Badge>
+              <Badge
+                variant="outline"
+                className="font-mono text-[11px] uppercase tracking-[0.18em]"
+              >
+                {financeRows.length} fundamental fields
+              </Badge>
+            </div>
+          </div>
+
+          <div className="grid min-w-0 gap-0 2xl:grid-cols-[minmax(0,1fr)_18rem]">
+            <div className="min-w-0 p-3 sm:p-5">
+              <StockChartWorkspace ticker={paramTicker?.toUpperCase() ?? ''} stats={stats} />
+            </div>
+
+            <aside
+              className="border-t border-border/40 p-4 2xl:border-l 2xl:border-t-0"
+              aria-labelledby="quote-detail-heading"
+              data-testid="quote-context-rail"
+            >
+              <div className="flex items-center gap-2">
+                <TableIcon className="h-4 w-4 text-mcm-olive" />
+                <div>
+                  <div className="page-kicker">Quote Detail</div>
+                  <h2 id="quote-detail-heading" className="text-base">
+                    Quote Detail
+                  </h2>
                 </div>
               </div>
-              <div className="p-4">
+
+              <div className="mt-4 grid gap-3 text-sm md:grid-cols-2 2xl:grid-cols-1">
+                <div className="flex items-center justify-between gap-4 border-b border-border/35 pb-2">
+                  <span className="text-muted-foreground">Open</span>
+                  <span className="font-mono">{formatPrice(latestPrice?.open)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-4 border-b border-border/35 pb-2">
+                  <span className="text-muted-foreground">High</span>
+                  <span className="font-mono">{formatPrice(latestPrice?.high)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-4 border-b border-border/35 pb-2">
+                  <span className="text-muted-foreground">Low</span>
+                  <span className="font-mono">{formatPrice(latestPrice?.low)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-4 border-b border-border/35 pb-2">
+                  <span className="text-muted-foreground">Volume</span>
+                  <span className="font-mono">{formatVolume(latestPrice?.volume)}</span>
+                </div>
+              </div>
+            </aside>
+          </div>
+
+          <section
+            className="border-t border-border/40 px-4 py-4 sm:px-5"
+            aria-labelledby="fundamental-data-heading"
+          >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Activity className="h-4 w-4 text-mcm-teal" />
+                <div>
+                  <div className="page-kicker">Secondary Data</div>
+                  <h2 id="fundamental-data-heading" className="text-base">
+                    Fundamental Data
+                  </h2>
+                </div>
+              </div>
+              <Badge
+                variant="outline"
+                className="font-mono text-[11px] uppercase tracking-[0.18em]"
+              >
+                {financeRows.length ? `${financeRows.length} fields` : 'Unavailable'}
+              </Badge>
+            </div>
+
+            <div className="max-h-[18rem] overflow-auto">
+              {financeRows.length > 0 ? (
                 <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Field</TableHead>
+                      <TableHead className="text-right">Value</TableHead>
+                    </TableRow>
+                  </TableHeader>
                   <TableBody>
-                    <TableRow>
-                      <TableCell className="text-xs font-black uppercase tracking-[0.14em] text-muted-foreground">
-                        Open
-                      </TableCell>
-                      <TableCell className="text-right font-mono">
-                        {formatPrice(latestPrice?.open)}
-                      </TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell className="text-xs font-black uppercase tracking-[0.14em] text-muted-foreground">
-                        High
-                      </TableCell>
-                      <TableCell className="text-right font-mono">
-                        {formatPrice(latestPrice?.high)}
-                      </TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell className="text-xs font-black uppercase tracking-[0.14em] text-muted-foreground">
-                        Low
-                      </TableCell>
-                      <TableCell className="text-right font-mono">
-                        {formatPrice(latestPrice?.low)}
-                      </TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell className="text-xs font-black uppercase tracking-[0.14em] text-muted-foreground">
-                        Volume
-                      </TableCell>
-                      <TableCell className="text-right font-mono">
-                        {formatVolume(latestPrice?.volume)}
-                      </TableCell>
-                    </TableRow>
-                    <TableRow>
-                      <TableCell className="text-xs font-black uppercase tracking-[0.14em] text-muted-foreground">
-                        Date
-                      </TableCell>
-                      <TableCell className="text-right font-mono">
-                        {formatDate(latestPrice?.date)}
-                      </TableCell>
-                    </TableRow>
+                    {financeRows.map((row) => (
+                      <TableRow key={row.id}>
+                        <TableCell className="text-xs font-mono text-muted-foreground">
+                          {row.key}
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-xs">{row.value}</TableCell>
+                      </TableRow>
+                    ))}
                   </TableBody>
                 </Table>
-              </div>
-            </section>
-
-            <section className="mcm-panel overflow-hidden">
-              <div className="border-b border-border/40 px-5 py-4">
-                <div className="flex items-center gap-2">
-                  <Activity className="h-4 w-4 text-mcm-teal" />
-                  <div>
-                    <div className="page-kicker">Fundamental Data</div>
-                    <h2 className="text-lg">Fundamental Data</h2>
-                  </div>
+              ) : (
+                <div className="py-8 text-center font-mono text-xs text-muted-foreground">
+                  NO FUNDAMENTAL DATA AVAILABLE
                 </div>
-              </div>
-              <div className="max-h-[24rem] overflow-auto p-4">
-                {financeRows.length > 0 ? (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Field</TableHead>
-                        <TableHead className="text-right">Value</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {financeRows.map((row) => (
-                        <TableRow key={row.id}>
-                          <TableCell className="text-xs font-mono text-muted-foreground">
-                            {row.key}
-                          </TableCell>
-                          <TableCell className="text-right font-mono text-xs">
-                            {row.value}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                ) : (
-                  <div className="py-8 text-center font-mono text-xs text-muted-foreground">
-                    NO FUNDAMENTAL DATA AVAILABLE
-                  </div>
-                )}
-              </div>
-            </section>
-          </div>
-        </div>
+              )}
+            </div>
+          </section>
+        </section>
       ) : null}
 
       {!loading && !error && stats.length === 0 && financeRows.length > 0 ? (

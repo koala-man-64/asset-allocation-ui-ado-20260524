@@ -9,6 +9,9 @@ export type {
   StockScreenerSummary
 } from '@/services/apiService';
 import { request as apiRequest } from '@/services/apiService';
+import type { ExitRuleAttributionResponse, RunPinsResponse } from '@asset-allocation/contracts';
+
+export type { ExitRuleAttributionResponse, RunPinsResponse } from '@asset-allocation/contracts';
 
 export type RunStatus = 'queued' | 'running' | 'completed' | 'failed';
 export type DataDomain = 'market' | 'earnings' | 'price-target';
@@ -209,17 +212,6 @@ export interface BacktestRunRequest {
   barSize: string;
   runName?: string | null;
   assumptions?: BacktestExecutionAssumptions | null;
-}
-
-export interface RunPinsResponse {
-  strategyName?: string | null;
-  strategyVersion?: number | null;
-  rankingSchemaName?: string | null;
-  rankingSchemaVersion?: number | null;
-  universeName?: string | null;
-  universeVersion?: number | null;
-  regimeModelName?: string | null;
-  regimeModelVersion?: number | null;
 }
 
 export interface BacktestRunResponse {
@@ -548,12 +540,9 @@ export const backtestApi = {
   },
 
   async getRunDetail(runId: string, signal?: AbortSignal): Promise<BacktestRunDetailResponse> {
-    return apiRequest<BacktestRunDetailResponse>(
-      `/backtests/${encodeURIComponent(runId)}/detail`,
-      {
-        signal
-      }
-    );
+    return apiRequest<BacktestRunDetailResponse>(`/backtests/${encodeURIComponent(runId)}/detail`, {
+      signal
+    });
   },
 
   async getSummary(
@@ -623,6 +612,18 @@ export const backtestApi = {
   ): Promise<BacktestAttributionExposureResponse> {
     return apiRequest<BacktestAttributionExposureResponse>(
       `/backtests/${encodeURIComponent(runId)}/attribution-exposure`,
+      {
+        signal
+      }
+    );
+  },
+
+  async getExitRuleAttribution(
+    runId: string,
+    signal?: AbortSignal
+  ): Promise<ExitRuleAttributionResponse> {
+    return apiRequest<ExitRuleAttributionResponse>(
+      `/backtests/${encodeURIComponent(runId)}/exit-rule-attribution`,
       {
         signal
       }

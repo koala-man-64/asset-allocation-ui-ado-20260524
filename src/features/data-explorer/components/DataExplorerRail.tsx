@@ -78,20 +78,20 @@ export function DataExplorerRail({
   const selectedAsset = selectedFilePath?.split('/').pop() || 'No file selected';
 
   return (
-    <aside className="desk-pane">
+    <aside className="desk-pane data-explorer-control">
       <div className="border-b border-border/40 px-5 py-5">
         <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
-          Explorer Rail
+          Explorer Controls
         </p>
-        <h2 className="mt-1 font-display text-xl text-foreground">Scope And Refresh</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Keep storage scope, delta depth, and metadata refresh controls on the rail instead of in
-          the browsing surface.
+        <h2 className="mt-1 font-display text-xl text-foreground">Scope, Refresh, And Root</h2>
+        <p className="mt-2 max-w-[86ch] text-sm text-muted-foreground">
+          Set the storage scope first, then browse the hierarchy and inspect the selected asset in
+          the full-width readout below.
         </p>
       </div>
 
-      <div className="desk-pane-scroll space-y-5 p-5">
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-1">
+      <div className="desk-pane-scroll grid items-start gap-4 p-5 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.05fr)] 2xl:grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
           <RailMetric
             label="Folders"
             value={String(entrySummary.folders).padStart(2, '0')}
@@ -104,7 +104,7 @@ export function DataExplorerRail({
           />
         </div>
 
-        <section className="space-y-4 rounded-[1.8rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-4">
+        <section className="h-fit space-y-4 rounded-[1.8rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-4">
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
               Scope
@@ -174,7 +174,7 @@ export function DataExplorerRail({
           </Button>
         </section>
 
-        <section className="space-y-4 rounded-[1.8rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-4">
+        <section className="h-fit space-y-4 rounded-[1.8rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-4 lg:col-span-2 2xl:col-span-1">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
@@ -201,13 +201,13 @@ export function DataExplorerRail({
           </div>
         </section>
 
-        <section className="space-y-4 rounded-[1.8rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-4">
+        <section className="h-fit space-y-4 rounded-[1.8rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-4 lg:col-span-2 2xl:col-span-1">
           <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
             <Database className="h-3.5 w-3.5" />
             Operations Brief
           </div>
 
-          <div className="grid gap-3">
+          <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-1">
             <div className="rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-cream/60 p-4">
               <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                 Preview Mode
@@ -222,7 +222,7 @@ export function DataExplorerRail({
               <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                 Selected Asset
               </div>
-              <div className="mt-2 break-all text-sm font-semibold text-foreground">
+              <div className="mt-2 break-all font-mono text-sm font-semibold text-foreground">
                 {selectedAsset}
               </div>
               <div className="mt-2 text-sm text-muted-foreground">

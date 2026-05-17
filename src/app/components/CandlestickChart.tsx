@@ -204,7 +204,9 @@ export function CandlestickChart({
       ...pricePaneSeries
         .filter((series) => series.axis === 'primary')
         .flatMap((series) =>
-          series.points.map((point) => point.value).filter((value): value is number => value !== null)
+          series.points
+            .map((point) => point.value)
+            .filter((value): value is number => value !== null)
         )
     ],
     priceTop,
@@ -366,7 +368,12 @@ export function CandlestickChart({
     });
 
   return (
-    <figure className="terminal-grid-bg flex h-full min-w-0 flex-col rounded-sm border border-border bg-card p-3">
+    <figure
+      className="terminal-grid-bg flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-sm border border-border bg-card p-3"
+      style={{ minHeight: chartHeight + 88 }}
+      data-testid="candlestick-chart"
+      data-chart-height={chartHeight}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-2">
         <div>
           <div className="page-kicker">Market Tape</div>
@@ -408,18 +415,18 @@ export function CandlestickChart({
         </div>
       </div>
 
-      <div className="mt-4 flex-1">
+      <div className="mt-4 min-w-0 max-w-full overflow-x-auto pb-1">
         <svg
           viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-          className="h-full w-full"
+          className="h-auto min-w-[48rem] max-w-none w-full"
           role="img"
           aria-labelledby={chartTitleId}
           aria-describedby={chartDescriptionId}
         >
           <title id={chartTitleId}>Daily price, volume, and supplemental gold-series chart</title>
           <desc id={chartDescriptionId}>
-            Candlestick chart showing daily open, high, low, close, volume, and optional ticker-scoped
-            gold series aligned to the loaded silver history.
+            Candlestick chart showing daily open, high, low, close, volume, and optional
+            ticker-scoped gold series aligned to the loaded silver history.
           </desc>
 
           {hasAbovePane ? (

@@ -21,6 +21,7 @@ import {
   TableHeader,
   TableRow
 } from '@/app/components/ui/table';
+import { HelpTooltip } from '@/app/components/common/FieldHelp';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/app/components/ui/tooltip';
 import { cn } from '@/app/components/ui/utils';
 import {
@@ -38,6 +39,7 @@ import {
   type OperationalJobCategory,
   type OperationalJobTarget
 } from '@/features/system-status/lib/operationalJobs';
+import { getOperationalJobHelpText } from '@/features/system-status/lib/jobHelpText';
 import { useJobSuspend } from '@/hooks/useJobSuspend';
 import { useJobTrigger } from '@/hooks/useJobTrigger';
 
@@ -173,12 +175,18 @@ export function OperationalJobMonitorPanel({
                     : getAzureJobPortalUrl(job.jobUrl);
                   const resourceLabel = isContainerApp ? 'Azure container app' : 'Azure job';
                   const managedLabel = isContainerApp ? 'Managed Container App' : 'Managed job';
+                  const jobHelpText = getOperationalJobHelpText(job);
 
                   return (
                     <TableRow key={job.name}>
                       <TableCell>
                         <div className="min-w-0">
-                          <div className="font-medium text-foreground">{job.name}</div>
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <div className="truncate font-medium text-foreground">{job.name}</div>
+                            <HelpTooltip label={job.name} side="right">
+                              {jobHelpText}
+                            </HelpTooltip>
+                          </div>
                           <div className="mt-1 text-xs capitalize text-muted-foreground">
                             {job.jobType ? job.jobType.replaceAll('-', ' ') : managedLabel}
                           </div>

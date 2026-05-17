@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TradeMetricFeedResponse } from '@asset-allocation/contracts';
 
 import { formatTradeMetricValue, GlobalMetricsFooter } from './GlobalMetricsFooter';
+import { ApiError } from '@/services/apiService';
 import { tradeMetricsApi } from '@/services/tradeMetricsApi';
 
 vi.mock('@/services/tradeMetricsApi', () => ({
@@ -170,12 +171,34 @@ describe('GlobalMetricsFooter', () => {
     expect(screen.getByText('Mixed currency')).toBeInTheDocument();
   });
 
-  it('shows endpoint errors without stale synthetic metric values', async () => {
-    mockedGetGlobal.mockRejectedValue(new Error('503 Service Unavailable'));
+  it('classifies service errors without stale synthetic metric values', async () => {
+    mockedGetGlobal.mockRejectedValue(new ApiError(503, '503 Service Unavailable'));
 
     renderFooter(true);
 
-    expect(await screen.findByText('Global metrics feed unavailable')).toBeInTheDocument();
+    expect(await screen.findByText('Global metrics service degraded')).toBeInTheDocument();
+    expect(screen.queryByText(/Buying Power/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [401, 'Global metrics auth required'],
+    [403, 'Global metrics access denied'],
+    [404, 'Global metrics endpoint missing']
+  ])('classifies API status %s failures', async (status, label) => {
+    mockedGetGlobal.mockRejectedValue(new ApiError(status, `HTTP ${status}`));
+
+    renderFooter(true);
+
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    expect(screen.queryByText(/Buying Power/)).not.toBeInTheDocument();
+  });
+
+  it('classifies network failures', async () => {
+    mockedGetGlobal.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    renderFooter(true);
+
+    expect(await screen.findByText('Global metrics network unavailable')).toBeInTheDocument();
     expect(screen.queryByText(/Buying Power/)).not.toBeInTheDocument();
   });
 

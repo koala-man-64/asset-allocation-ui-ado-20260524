@@ -36,7 +36,7 @@ export function DataExplorerPreviewDossier({
   const displayedPreviewRows = Math.min(previewRowCount, previewRowLimit);
 
   return (
-    <section className="desk-pane">
+    <section className="desk-pane data-explorer-preview">
       <div className="border-b border-border/40 px-6 py-5">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
@@ -44,9 +44,9 @@ export function DataExplorerPreviewDossier({
               Preview Dossier
             </p>
             <h2 className="font-display text-xl text-foreground">Asset Readout</h2>
-            <p className="text-sm text-muted-foreground">
-              Selected file identity, preview metadata, and the dominant read pane stay together on
-              the right.
+            <p className="max-w-[92ch] text-sm text-muted-foreground">
+              Selected file identity, preview metadata, and table or text output use the full page
+              width for inspection.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -66,7 +66,7 @@ export function DataExplorerPreviewDossier({
 
       <div className="border-b border-border/40 bg-mcm-paper/55 px-6 py-4">
         <p className="font-mono text-xs text-muted-foreground">Selected File</p>
-        <p className="truncate font-mono text-sm">
+        <p className="break-all font-mono text-sm">
           {selectedFilePath ? selectedFilePath : 'Select a file from the hierarchy'}
         </p>
       </div>
@@ -158,7 +158,7 @@ export function DataExplorerPreviewDossier({
             </div>
 
             {previewTableColumns.length ? (
-              <div className="max-h-[60vh] overflow-auto rounded-[1.6rem] border border-mcm-walnut/20 bg-background">
+              <div className="max-h-[72vh] overflow-auto rounded-[1.6rem] border border-mcm-walnut/20 bg-background">
                 <table className="min-w-full border-collapse font-mono text-xs">
                   <thead className="sticky top-0 z-10 bg-mcm-paper">
                     <tr className="border-b border-border/60">
@@ -168,7 +168,7 @@ export function DataExplorerPreviewDossier({
                       {previewTableColumns.map((column) => (
                         <th
                           key={column}
-                          className="border-r border-border/50 px-3 py-2 text-left text-[10px] uppercase tracking-[0.2em] text-muted-foreground last:border-r-0"
+                          className="border-r border-border/50 px-4 py-3 text-left text-[10px] uppercase tracking-[0.2em] text-muted-foreground last:border-r-0"
                         >
                           {column}
                         </th>
@@ -190,7 +190,7 @@ export function DataExplorerPreviewDossier({
                             return (
                               <td
                                 key={`${selectedFilePath}-${rowIndex}-${column}`}
-                                className="max-w-[18rem] border-r border-border/40 px-3 py-2 last:border-r-0"
+                                className="max-w-[28rem] border-r border-border/40 px-4 py-3 leading-5 last:border-r-0"
                                 title={displayValue}
                               >
                                 <div className="truncate">{displayValue}</div>
@@ -282,7 +282,7 @@ export function DataExplorerPreviewDossier({
               Preview Body
             </div>
 
-            <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded-[1.6rem] border border-mcm-walnut/20 bg-background p-4 font-mono text-xs leading-5">
+            <pre className="max-h-[72vh] overflow-auto whitespace-pre-wrap break-words rounded-[1.6rem] border border-mcm-walnut/20 bg-background p-5 font-mono text-xs leading-5">
               {formattedPreviewContent}
             </pre>
           </div>

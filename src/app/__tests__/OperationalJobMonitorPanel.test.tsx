@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { renderWithProviders } from '@/test/utils';
 import { OperationalJobMonitorPanel } from '@/features/system-status/components/OperationalJobMonitorPanel';
@@ -132,6 +133,18 @@ describe('OperationalJobMonitorPanel', () => {
     expect(screen.queryByRole('button', { name: /Rankings/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Intraday Monitoring/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /View logs for/i })).not.toBeInTheDocument();
+  });
+
+  it('shows explanatory help tooltips for workflow jobs', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<OperationalJobMonitorPanel jobs={JOBS} />);
+
+    for (const job of JOBS) {
+      expect(screen.getByRole('button', { name: `${job.name} help` })).toBeInTheDocument();
+    }
+
+    await user.hover(screen.getByRole('button', { name: 'aca-job-backtest-runner help' }));
+    expect(await screen.findAllByText(/Executes strategy backtest workloads/i)).not.toHaveLength(0);
   });
 
   it('links Azure actions to the concrete Container App Job overview blade', () => {

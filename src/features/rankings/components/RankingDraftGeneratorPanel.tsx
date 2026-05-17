@@ -1,4 +1,5 @@
 import { AlertTriangle, Sparkles } from 'lucide-react';
+import { FieldLabel } from '@/app/components/common/FieldHelp';
 import { Alert, AlertDescription, AlertTitle } from '@/app/components/ui/alert';
 import { Badge } from '@/app/components/ui/badge';
 import {
@@ -11,7 +12,6 @@ import {
 } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
 import { ScrollArea } from '@/app/components/ui/scroll-area';
 import {
   Table,
@@ -50,6 +50,22 @@ interface RankingDraftGeneratorPanelProps {
   onPreviewSampleLimitChange: (value: string) => void;
   onGenerate: () => void;
 }
+
+const RANKING_DRAFT_HELP = {
+  intent:
+    'Plain-English ranking objective sent to the generator. The result is an unsaved draft and must be reviewed before saving or materializing.',
+  nameHint:
+    'Optional identifier hint for the generated schema. The generated draft can still be edited before save.',
+  descriptionHint:
+    'Optional desk-note hint that helps the generator describe strategy intent and review caveats.',
+  universeHint:
+    'Optional universe-config name hint. If omitted, generation may use the current ranking universe when available.',
+  previewStrategy:
+    'Optional strategy used by generation preview rows. Preview does not save or materialize a schema.',
+  previewDate: 'As-of date for draft preview rows returned by the generator.',
+  previewLimit:
+    'Maximum number of preview rows requested from generation. This is a sample limit, not full coverage.'
+} as const;
 
 function NotesList({ items, emptyText }: { items: string[]; emptyText: string }) {
   if (items.length === 0) {
@@ -92,13 +108,13 @@ export function RankingDraftGeneratorPanel({
 
   return (
     <Card>
-      <CardHeader className="border-b border-border/40">
-        <div className="space-y-1">
+      <CardHeader className="border-b border-border/40 px-3 py-2">
+        <div className="space-y-0.5">
           <div className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">
             Generate Draft
           </div>
-          <CardTitle className="text-xl">Text to ranking</CardTitle>
-          <CardDescription>
+          <CardTitle className="text-sm">Text to ranking</CardTitle>
+          <CardDescription className="text-xs leading-4">
             Create an unsaved ranking draft from operator intent, then review it in the builder.
           </CardDescription>
         </div>
@@ -106,15 +122,19 @@ export function RankingDraftGeneratorPanel({
           <Badge variant="outline">Draft only</Badge>
         </CardAction>
       </CardHeader>
-      <CardContent className="space-y-5 pt-6">
+      <CardContent className="space-y-3 p-3">
         <div className="grid gap-2">
-          <Label htmlFor="ranking-draft-plaintext">Ranking intent</Label>
+          <FieldLabel
+            htmlFor="ranking-draft-plaintext"
+            label="Ranking intent"
+            tooltip={RANKING_DRAFT_HELP.intent}
+          />
           <Textarea
             id="ranking-draft-plaintext"
             value={plaintext}
             onChange={(event) => onPlaintextChange(event.target.value)}
             placeholder="Example: rank large-cap names by quality and 20-day momentum, penalize missing values, and keep the output research-only."
-            className="min-h-[112px]"
+            className="min-h-[72px]"
             maxLength={4000}
           />
           <div className="flex justify-between gap-3 text-xs text-muted-foreground">
@@ -123,9 +143,13 @@ export function RankingDraftGeneratorPanel({
           </div>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-3">
           <div className="grid gap-2">
-            <Label htmlFor="ranking-draft-name-hint">Name hint</Label>
+            <FieldLabel
+              htmlFor="ranking-draft-name-hint"
+              label="Name hint"
+              tooltip={RANKING_DRAFT_HELP.nameHint}
+            />
             <Input
               id="ranking-draft-name-hint"
               value={nameHint}
@@ -134,7 +158,11 @@ export function RankingDraftGeneratorPanel({
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="ranking-draft-description-hint">Description hint</Label>
+            <FieldLabel
+              htmlFor="ranking-draft-description-hint"
+              label="Description hint"
+              tooltip={RANKING_DRAFT_HELP.descriptionHint}
+            />
             <Input
               id="ranking-draft-description-hint"
               value={descriptionHint}
@@ -143,7 +171,11 @@ export function RankingDraftGeneratorPanel({
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="ranking-draft-universe-hint">Universe hint</Label>
+            <FieldLabel
+              htmlFor="ranking-draft-universe-hint"
+              label="Universe hint"
+              tooltip={RANKING_DRAFT_HELP.universeHint}
+            />
             <Input
               id="ranking-draft-universe-hint"
               list="ranking-draft-universe-options"
@@ -159,9 +191,13 @@ export function RankingDraftGeneratorPanel({
           </div>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-3">
           <div className="grid gap-2">
-            <Label htmlFor="ranking-draft-preview-strategy">Preview strategy</Label>
+            <FieldLabel
+              htmlFor="ranking-draft-preview-strategy"
+              label="Preview strategy"
+              tooltip={RANKING_DRAFT_HELP.previewStrategy}
+            />
             <Input
               id="ranking-draft-preview-strategy"
               list="ranking-draft-preview-strategy-options"
@@ -176,7 +212,11 @@ export function RankingDraftGeneratorPanel({
             </datalist>
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="ranking-draft-preview-date">Preview as of date</Label>
+            <FieldLabel
+              htmlFor="ranking-draft-preview-date"
+              label="Preview as of date"
+              tooltip={RANKING_DRAFT_HELP.previewDate}
+            />
             <Input
               id="ranking-draft-preview-date"
               type="date"
@@ -185,7 +225,11 @@ export function RankingDraftGeneratorPanel({
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="ranking-draft-preview-limit">Preview sample limit</Label>
+            <FieldLabel
+              htmlFor="ranking-draft-preview-limit"
+              label="Preview sample limit"
+              tooltip={RANKING_DRAFT_HELP.previewLimit}
+            />
             <Input
               id="ranking-draft-preview-limit"
               type="number"
@@ -205,7 +249,7 @@ export function RankingDraftGeneratorPanel({
         </div>
 
         {result ? (
-          <div className="space-y-4 rounded-2xl border border-mcm-walnut/20 bg-mcm-paper/60 p-4">
+          <div className="space-y-3 rounded-md border border-mcm-walnut/20 bg-mcm-paper/60 p-3">
             <Alert>
               <Sparkles className="h-4 w-4" />
               <AlertTitle>Draft applied</AlertTitle>
@@ -220,7 +264,7 @@ export function RankingDraftGeneratorPanel({
               </Alert>
             ) : null}
 
-            <div className="grid gap-4 lg:grid-cols-3">
+            <div className="grid gap-3 lg:grid-cols-3">
               <div className="space-y-2">
                 <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                   Assumptions
@@ -236,7 +280,7 @@ export function RankingDraftGeneratorPanel({
                     result.fieldsUsed.map((field) => (
                       <div
                         key={`${field.table}.${field.column}`}
-                        className="rounded-2xl border border-mcm-walnut/15 bg-card/80 px-3 py-3"
+                        className="rounded-md border border-mcm-walnut/15 bg-card/80 px-3 py-2"
                       >
                         <div className="text-sm font-semibold text-foreground">
                           {field.label || `${field.table}.${field.column}`}
@@ -263,7 +307,7 @@ export function RankingDraftGeneratorPanel({
             </div>
 
             {result.preview ? (
-              <div className="space-y-3 rounded-2xl border border-border/60 bg-background/45 p-4">
+              <div className="space-y-3 rounded-md border border-border/60 bg-background/45 p-3">
                 <Alert>
                   <AlertTitle>Preview returned</AlertTitle>
                   <AlertDescription>

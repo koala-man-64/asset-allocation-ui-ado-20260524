@@ -202,9 +202,8 @@ describe('backtestApi', () => {
     });
 
     it('fetches summary without a source query parameter', async () => {
-      await invokeWithWarmup(
-        jsonResponse({ run_id: 'run-1', sharpe_ratio: 1.2 }),
-        (api) => api.getSummary('run-1')
+      await invokeWithWarmup(jsonResponse({ run_id: 'run-1', sharpe_ratio: 1.2 }), (api) =>
+        api.getSummary('run-1')
       );
 
       const url = new URL(fetchMock.mock.calls[1]?.[0] as string, 'http://localhost');
@@ -271,6 +270,23 @@ describe('backtestApi', () => {
 
       const url = new URL(fetchMock.mock.calls[1]?.[0] as string, 'http://localhost');
       expect(url.pathname).toBe('/api/backtests/run-1/attribution-exposure');
+    });
+
+    it('fetches exit rule attribution', async () => {
+      await invokeWithWarmup(
+        jsonResponse({
+          runId: 'run-1',
+          exitPolicyName: 'standard-exits',
+          exitPolicyVersion: 3,
+          rules: [],
+          unattributedExitCount: 0,
+          missingRuleIds: []
+        }),
+        (api) => api.getExitRuleAttribution('run-1')
+      );
+
+      const url = new URL(fetchMock.mock.calls[1]?.[0] as string, 'http://localhost');
+      expect(url.pathname).toBe('/api/backtests/run-1/exit-rule-attribution');
     });
 
     it('posts run comparison', async () => {

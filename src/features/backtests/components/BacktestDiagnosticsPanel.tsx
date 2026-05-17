@@ -5,12 +5,14 @@ import { Badge } from '@/app/components/ui/badge';
 import { StatePanel } from '@/app/components/common/StatePanel';
 import type {
   BacktestAttributionExposureResponse,
+  ExitRuleAttributionResponse,
   BacktestRunDetailResponse,
   BacktestValidationReport
 } from '@/services/backtestApi';
 import {
   formatBps,
   formatCurrency,
+  formatInteger,
   formatNumber,
   formatPercent,
   validationBadgeVariant
@@ -20,6 +22,7 @@ interface BacktestDiagnosticsPanelProps {
   detail?: BacktestRunDetailResponse;
   validation?: BacktestValidationReport | null;
   attribution?: BacktestAttributionExposureResponse;
+  exitRuleAttribution?: ExitRuleAttributionResponse;
   loading?: boolean;
   error?: string;
 }
@@ -37,6 +40,7 @@ export function BacktestDiagnosticsPanel({
   detail,
   validation,
   attribution,
+  exitRuleAttribution,
   loading,
   error
 }: BacktestDiagnosticsPanelProps) {
@@ -77,7 +81,9 @@ export function BacktestDiagnosticsPanel({
             <ShieldCheck className="h-4 w-4" />
             Validation
           </div>
-          {report ? <Badge variant={validationBadgeVariant(report.verdict)}>{report.verdict}</Badge> : null}
+          {report ? (
+            <Badge variant={validationBadgeVariant(report.verdict)}>{report.verdict}</Badge>
+          ) : null}
         </div>
         {report ? (
           <div className="space-y-2">
@@ -148,6 +154,69 @@ export function BacktestDiagnosticsPanel({
                 <span>{formatCurrency(slice.contributionPnl)}</span>
               </div>
             ))}
+          </div>
+        ) : null}
+      </section>
+
+      <section className="rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/60 p-4 xl:col-span-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+            <Fingerprint className="h-4 w-4" />
+            Exit Rule Attribution
+          </div>
+          {exitRuleAttribution?.exitPolicyName ? (
+            <Badge variant="outline">
+              {exitRuleAttribution.exitPolicyName} v{exitRuleAttribution.exitPolicyVersion ?? 'n/a'}
+            </Badge>
+          ) : null}
+        </div>
+        {exitRuleAttribution?.rules?.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead className="text-left text-[10px] font-black uppercase tracking-[0.16em] text-muted-foreground">
+                <tr>
+                  <th className="pb-2 pr-3">Rule</th>
+                  <th className="pb-2 pr-3">Type</th>
+                  <th className="pb-2 pr-3 text-right">Closed</th>
+                  <th className="pb-2 pr-3 text-right">P&amp;L</th>
+                  <th className="pb-2 pr-3 text-right">Win Rate</th>
+                  <th className="pb-2 pr-3 text-right">Avg Return</th>
+                  <th className="pb-2 text-right">Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {exitRuleAttribution.rules.map((rule) => (
+                  <tr key={rule.ruleId} className="border-t border-mcm-walnut/10">
+                    <td className="py-2 pr-3 font-semibold">{rule.ruleId}</td>
+                    <td className="py-2 pr-3 text-muted-foreground">
+                      {rule.ruleType?.replaceAll('_', ' ') || 'n/a'}
+                    </td>
+                    <td className="py-2 pr-3 text-right">
+                      {formatInteger(rule.closedPositionCount)}
+                    </td>
+                    <td className="py-2 pr-3 text-right">{formatCurrency(rule.realizedPnl)}</td>
+                    <td className="py-2 pr-3 text-right">{formatPercent(rule.winRate)}</td>
+                    <td className="py-2 pr-3 text-right">
+                      {formatPercent(rule.averageRealizedReturn)}
+                    </td>
+                    <td className="py-2 text-right">{formatCurrency(rule.totalTransactionCost)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="text-sm text-muted-foreground">
+            No exit-rule attribution returned for this run.
+          </div>
+        )}
+        {exitRuleAttribution?.unattributedExitCount ? (
+          <div className="mt-3 rounded-xl border border-mcm-mustard/30 bg-mcm-mustard/10 p-3 text-xs text-muted-foreground">
+            {formatInteger(exitRuleAttribution.unattributedExitCount)} exits were not attributed to
+            a pinned rule.
+            {exitRuleAttribution.missingRuleIds.length
+              ? ` Missing ids: ${exitRuleAttribution.missingRuleIds.join(', ')}.`
+              : ''}
           </div>
         ) : null}
       </section>

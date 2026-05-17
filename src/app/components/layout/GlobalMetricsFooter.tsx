@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { TradeMetricValue } from '@asset-allocation/contracts';
 
+import { ApiError } from '@/services/apiService';
 import { tradeMetricsApi, tradeMetricsKeys } from '@/services/tradeMetricsApi';
 
 const GLOBAL_METRICS_POLL_MS = 30_000;
@@ -61,6 +62,49 @@ function metricTitle(metric: TradeMetricValue): string {
   return parts.join(' | ');
 }
 
+function summarizeFeedError(error: unknown): { label: string; title: string } {
+  const message = error instanceof Error ? error.message : 'Endpoint request failed.';
+
+  if (error instanceof ApiError) {
+    if (error.status === 401) {
+      return {
+        label: 'Global metrics auth required',
+        title: message
+      };
+    }
+    if (error.status === 403) {
+      return {
+        label: 'Global metrics access denied',
+        title: message
+      };
+    }
+    if (error.status === 404) {
+      return {
+        label: 'Global metrics endpoint missing',
+        title: message
+      };
+    }
+    if (error.status >= 500) {
+      return {
+        label: 'Global metrics service degraded',
+        title: message
+      };
+    }
+  }
+
+  if (error instanceof TypeError) {
+    return {
+      label: 'Global metrics network unavailable',
+      title: message
+    };
+  }
+
+  return {
+    label: 'Global metrics feed unavailable',
+    title: message
+  };
+}
+
 function StatusChip({
   children,
   title,
@@ -95,8 +139,8 @@ export function GlobalMetricsFooter({ enabled }: { enabled: boolean }) {
   }
 
   if (query.isError) {
-    const message = query.error instanceof Error ? query.error.message : 'Endpoint request failed.';
-    return <StatusChip title={message}>Global metrics feed unavailable</StatusChip>;
+    const errorSummary = summarizeFeedError(query.error);
+    return <StatusChip title={errorSummary.title}>{errorSummary.label}</StatusChip>;
   }
 
   if (!query.data) {

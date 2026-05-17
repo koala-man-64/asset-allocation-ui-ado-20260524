@@ -9,11 +9,13 @@ import {
   type ReactNode
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ChevronDown,
   CirclePause,
   CirclePlay,
+  Database,
   EllipsisVertical,
   ExternalLink,
   FolderOpen,
@@ -45,6 +47,7 @@ import {
   TableHeader,
   TableRow
 } from '@/app/components/ui/table';
+import { HelpTooltip } from '@/app/components/common/FieldHelp';
 import { queryKeys } from '@/hooks/useDataQueries';
 import { DataService } from '@/services/DataService';
 import type { DomainMetadataSnapshotResponse } from '@/services/apiService';
@@ -61,6 +64,10 @@ import {
   normalizeLayerKey
 } from '@/features/system-status/components/SystemPurgeControls';
 import { getDomainOrderEntries } from '@/features/system-status/lib/domainOrdering';
+import {
+  DOMAIN_OPTIONS_BY_LAYER,
+  normalizeExplorerDomainQuery
+} from '@/features/data-explorer/lib/dataExplorer';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/app/components/ui/tooltip';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 import {
@@ -100,6 +107,7 @@ import {
 } from '@/features/system-status/lib/SystemStatusHelpers';
 import { formatMetadataTimestamp } from '@/features/system-status/lib/systemStatusClock';
 import { isDomainLayerCoverageDomainVisible } from '@/features/system-status/lib/coverageDomains';
+import { getCoverageJobHelpText } from '@/features/system-status/lib/jobHelpText';
 
 const LAYER_ORDER = ['bronze', 'silver', 'gold', 'platinum'] as const;
 type LayerKey = (typeof LAYER_ORDER)[number];
@@ -147,6 +155,22 @@ const FINANCE_SUBFOLDER_ITEMS = [
   { key: 'valuation', label: 'Valuation' }
 ] as const;
 const ROW_PRIMARY_METADATA_DOMAINS = new Set(['economic-catalyst', 'quiver', 'quiver-data']);
+
+function buildDataExplorerLink(layerKey: LayerKey, domainKey: string): string | null {
+  const normalizedDomain = normalizeExplorerDomainQuery(normalizeDomainKey(domainKey));
+  const supportsDomain = (DOMAIN_OPTIONS_BY_LAYER[layerKey] || []).some(
+    (option) => option.value === normalizedDomain
+  );
+  if (!supportsDomain) {
+    return null;
+  }
+  const params = new URLSearchParams({
+    layer: layerKey,
+    domain: normalizedDomain
+  });
+  return `/data-explorer?${params.toString()}`;
+}
+
 const LAYER_VISUALS: Record<LayerKey, LayerVisualConfig> = {
   bronze: {
     accent: '#ffbf86',
@@ -2214,6 +2238,7 @@ export function DomainLayerComparisonPanel({
                         ? domainConfigByLayer.get(layerColumn.key)?.get(row.key)
                         : undefined;
                       const baseFolderUrl = normalizeAzurePortalUrl(domainConfig?.portalUrl) || '';
+                      const dataExplorerUrl = buildDataExplorerLink(layerColumn.key, row.key);
                       const jobName = resolveRunnableJobName({
                         jobName: domainConfig?.jobName,
                         jobUrl: domainConfig?.jobUrl
@@ -2249,6 +2274,15 @@ export function DomainLayerComparisonPanel({
                           ''
                       ).trim();
                       const scheduleDisplay = scheduleRaw ? formatSchedule(scheduleRaw) : '-';
+                      const jobHelpText = getCoverageJobHelpText({
+                        jobName,
+                        layerLabel: layerColumn.label,
+                        domainLabel: row.label,
+                        description: domainConfig?.description,
+                        dataType: domainConfig?.type,
+                        path: domainConfig?.path,
+                        schedule: scheduleRaw ? scheduleDisplay : null
+                      });
 
                       const dataStatusKey =
                         String(domainConfig?.status || '')
@@ -2374,6 +2408,7 @@ export function DomainLayerComparisonPanel({
                         isClearingThisLock,
                         domainConfig,
                         baseFolderUrl,
+                        dataExplorerUrl,
                         jobName,
                         run,
                         dataStatusKey,
@@ -2383,6 +2418,7 @@ export function DomainLayerComparisonPanel({
                         jobConfig,
                         jobLabel,
                         jobStatusCode,
+                        jobHelpText,
                         lastStartDisplay,
                         latestRuntimeSummary,
                         latestRuntimeDetail,
@@ -2621,7 +2657,7 @@ export function DomainLayerComparisonPanel({
                                         </span>
                                       </span>
                                     ) : null}
-                                    <div className="flex max-w-[8.5rem] flex-wrap justify-end gap-1.5">
+                                    <div className="flex max-w-[9.75rem] flex-wrap justify-end gap-1.5">
                                       <CoverageStatusBadge
                                         icon={DataIcon}
                                         label={model.dataLabel}
@@ -2637,6 +2673,15 @@ export function DomainLayerComparisonPanel({
                                         color={model.jobConfig.text}
                                         borderColor={model.jobConfig.border}
                                       />
+                                      {model.jobName ? (
+                                        <HelpTooltip
+                                          label={`${model.layerColumn.label} ${row.label} coverage job`}
+                                          side="left"
+                                          className="text-mcm-walnut/64 hover:text-mcm-walnut"
+                                        >
+                                          {model.jobHelpText}
+                                        </HelpTooltip>
+                                      ) : null}
                                     </div>
                                   </div>
                                 </div>
@@ -2907,6 +2952,17 @@ export function DomainLayerComparisonPanel({
                                                 ? 'Loading metadata...'
                                                 : 'Refresh'}
                                           </DropdownMenuItem>
+                                          {model.dataExplorerUrl ? (
+                                            <DropdownMenuItem asChild>
+                                              <Link
+                                                to={model.dataExplorerUrl}
+                                                aria-label={`Open ${model.layerColumn.label} ${row.label} in Data Explorer`}
+                                              >
+                                                <Database className="h-4 w-4" />
+                                                Open in Data Explorer
+                                              </Link>
+                                            </DropdownMenuItem>
+                                          ) : null}
                                           {model.baseFolderUrl ? (
                                             <DropdownMenuItem asChild>
                                               <a

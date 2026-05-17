@@ -1,9 +1,9 @@
 import { useRef } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { FieldLabel, HelpTooltip } from '@/app/components/common/FieldHelp';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -20,6 +20,14 @@ import {
   parseParamValue,
   TRANSFORM_OPTIONS
 } from './rankingEditorUtils';
+
+const TRANSFORM_HELP = {
+  transform:
+    'Transform applied at this step in sequence. Factor transforms run before group aggregation; group transforms run after factor aggregation; overall transforms run last.',
+  parameter:
+    'Parameter for the selected transform. It changes clipping, winsorization, coalescing, or scaling behavior depending on transform type.',
+  add: 'Adds a transform at the end of this sequence. Transform order matters because each step consumes the previous step output.'
+} as const;
 
 interface RankingTransformSequenceEditorProps {
   title: string;
@@ -60,17 +68,14 @@ export function RankingTransformSequenceEditor({
 
   return (
     <div
-      className={cn(
-        'space-y-3 rounded-3xl border border-border/60 bg-background/45 p-4',
-        className
-      )}
+      className={cn('space-y-2 rounded-md border border-border/60 bg-background/45 p-3', className)}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
             {title}
           </div>
-          <p className="text-sm text-muted-foreground">{description}</p>
+          <p className="text-xs leading-4 text-muted-foreground">{description}</p>
         </div>
         <Button
           type="button"
@@ -82,26 +87,31 @@ export function RankingTransformSequenceEditor({
           <Plus className="h-4 w-4" />
           {addLabel}
         </Button>
+        <HelpTooltip label={addLabel}>{TRANSFORM_HELP.add}</HelpTooltip>
       </div>
 
       {transforms.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-mcm-walnut/35 bg-mcm-cream/60 p-4 text-sm text-muted-foreground">
+        <div className="rounded-md border border-dashed border-mcm-walnut/35 bg-mcm-cream/60 p-3 text-sm text-muted-foreground">
           {emptyLabel}
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {transforms.map((transform, index) => {
             const paramFields = getTransformParamConfig(transform.type);
 
             return (
               <div
                 key={getTransformKey(transform)}
-                className="rounded-2xl border border-border/60 bg-card/85 p-4 shadow-[4px_4px_0px_0px_rgba(119,63,26,0.08)]"
+                className="rounded-md border border-border/60 bg-card/85 p-3"
               >
                 <div className="flex flex-wrap items-center gap-3">
                   <Badge variant="secondary">Step {index + 1}</Badge>
                   <div className="min-w-[220px] flex-1">
-                    <Label htmlFor={`${idPrefix}-transform-${index}`}>Transform</Label>
+                    <FieldLabel
+                      htmlFor={`${idPrefix}-transform-${index}`}
+                      label="Transform"
+                      tooltip={TRANSFORM_HELP.transform}
+                    />
                     <Select
                       value={transform.type}
                       onValueChange={(value) => {
@@ -127,7 +137,7 @@ export function RankingTransformSequenceEditor({
                     </Select>
                   </div>
 
-                  <div className="ml-auto flex items-center gap-2">
+                  <div className="ml-auto flex items-center gap-1.5">
                     <Button
                       type="button"
                       variant="ghost"
@@ -164,10 +174,14 @@ export function RankingTransformSequenceEditor({
                 </div>
 
                 {paramFields.length > 0 ? (
-                  <div className="mt-4 grid gap-3 md:grid-cols-2">
+                  <div className="mt-3 grid gap-3 md:grid-cols-2">
                     {paramFields.map((field) => (
                       <div key={field.key} className="grid gap-2">
-                        <Label htmlFor={`${idPrefix}-${index}-${field.key}`}>{field.label}</Label>
+                        <FieldLabel
+                          htmlFor={`${idPrefix}-${index}-${field.key}`}
+                          label={field.label}
+                          tooltip={TRANSFORM_HELP.parameter}
+                        />
                         <Input
                           id={`${idPrefix}-${index}-${field.key}`}
                           value={String(transform.params[field.key] ?? '')}

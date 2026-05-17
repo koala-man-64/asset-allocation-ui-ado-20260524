@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from 'lucide-react';
+import { FieldLabel } from '@/app/components/common/FieldHelp';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import {
@@ -10,7 +11,6 @@ import {
   CardTitle
 } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
 import { cn } from '@/app/components/ui/utils';
 import type {
   RankingCatalogColumn,
@@ -22,6 +22,13 @@ import type {
 import { formatDirectionLabel, formatMissingPolicyLabel } from './rankingEditorUtils';
 import { RankingFactorInspector } from './RankingFactorInspector';
 import { RankingTransformSequenceEditor } from './RankingTransformSequenceEditor';
+
+const RANKING_GROUP_HELP = {
+  groupName:
+    'Readable name for this signal family. Keep it clear enough for review, validation, and attribution.',
+  groupWeight:
+    'Relative contribution of this group to the final ranking score after factor-level aggregation and group transforms.'
+} as const;
 
 interface RankingGroupWorkspaceProps {
   group: RankingGroup | null;
@@ -63,20 +70,20 @@ export function RankingGroupWorkspace({
   if (!group) {
     return (
       <Card>
-        <CardHeader className="border-b border-border/40">
-          <div className="space-y-1">
+        <CardHeader className="border-b border-border/40 px-3 py-2">
+          <div className="space-y-0.5">
             <div className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">
               3. Active Group
             </div>
-            <CardTitle className="text-xl">Group workspace</CardTitle>
-            <CardDescription>
+            <CardTitle className="text-sm">Group workspace</CardTitle>
+            <CardDescription className="text-xs leading-4">
               Pick a group from the overview to edit its weighting, group transforms, and factor
               roster.
             </CardDescription>
           </div>
         </CardHeader>
-        <CardContent className="pt-6">
-          <div className="rounded-2xl border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-6 text-sm text-muted-foreground">
+        <CardContent className="p-3">
+          <div className="rounded-md border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-3 text-sm text-muted-foreground">
             There is no active group yet. Add a group in the section above to continue building the
             schema.
           </div>
@@ -89,13 +96,13 @@ export function RankingGroupWorkspace({
 
   return (
     <Card>
-      <CardHeader className="border-b border-border/40">
-        <div className="space-y-1">
+      <CardHeader className="border-b border-border/40 px-3 py-2">
+        <div className="space-y-0.5">
           <div className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">
             3. Active Group
           </div>
-          <CardTitle className="text-xl">{group.name || `Group ${groupIndex + 1}`}</CardTitle>
-          <CardDescription>
+          <CardTitle className="text-sm">{group.name || `Group ${groupIndex + 1}`}</CardTitle>
+          <CardDescription className="text-xs leading-4">
             Edit one group at a time so factor details stay readable instead of cascading into a
             single long form.
           </CardDescription>
@@ -105,10 +112,14 @@ export function RankingGroupWorkspace({
           <Badge variant="outline">Weight {group.weight}</Badge>
         </CardAction>
       </CardHeader>
-      <CardContent className="space-y-6 pt-6">
-        <div className="grid gap-4 md:grid-cols-2">
+      <CardContent className="space-y-3 p-3">
+        <div className="grid gap-3 md:grid-cols-2">
           <div className="grid gap-2">
-            <Label htmlFor="group-name">Group Name</Label>
+            <FieldLabel
+              htmlFor="group-name"
+              label="Group Name"
+              tooltip={RANKING_GROUP_HELP.groupName}
+            />
             <Input
               id="group-name"
               value={group.name}
@@ -117,7 +128,11 @@ export function RankingGroupWorkspace({
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="group-weight">Group Weight</Label>
+            <FieldLabel
+              htmlFor="group-weight"
+              label="Group Weight"
+              tooltip={RANKING_GROUP_HELP.groupWeight}
+            />
             <Input
               id="group-weight"
               type="number"
@@ -142,13 +157,13 @@ export function RankingGroupWorkspace({
           readOnly={readOnly}
         />
 
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="space-y-0.5">
               <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                 Factor Roster
               </div>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs leading-4 text-muted-foreground">
                 Pick a factor from the roster, then review its source, direction, policy, and
                 transforms below.
               </p>
@@ -159,10 +174,10 @@ export function RankingGroupWorkspace({
             </Button>
           </div>
 
-          <div className="space-y-5">
-            <div className="space-y-3">
+          <div className="grid gap-3 lg:grid-cols-[minmax(12rem,0.65fr)_minmax(0,1.35fr)]">
+            <div className="space-y-1">
               {group.factors.length === 0 ? (
-                <div className="rounded-3xl border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-5 text-sm text-muted-foreground">
+                <div className="rounded-md border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-3 text-sm text-muted-foreground">
                   No factors yet. Add one to connect this group to a numeric gold column.
                 </div>
               ) : (
@@ -172,28 +187,29 @@ export function RankingGroupWorkspace({
                   return (
                     <div
                       key={`${factor.name}-${factorIndex}`}
+                      data-ranking-factor-row
                       className={cn(
-                        'rounded-3xl border border-mcm-walnut/20 bg-card/85 p-4 shadow-[4px_4px_0px_0px_rgba(119,63,26,0.08)] transition-colors',
+                        'rounded-md border border-mcm-walnut/20 bg-card/85 p-2 transition-colors',
                         isActive && 'border-mcm-walnut bg-mcm-cream'
                       )}
                     >
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start justify-between gap-2">
                         <button
                           type="button"
-                          className="flex flex-1 flex-col items-start gap-2 text-left"
+                          className="min-w-0 flex-1 text-left"
                           onClick={() => onSelectFactor(factorIndex)}
                           aria-current={isActive ? 'step' : undefined}
                         >
-                          <div className="flex items-center gap-2">
-                            <span className="font-display text-lg text-foreground">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="truncate font-mono text-sm font-semibold text-foreground">
                               {factor.name || `Factor ${factorIndex + 1}`}
                             </span>
                             {isActive ? <Badge variant="secondary">Inspecting</Badge> : null}
                           </div>
-                          <p className="text-sm text-muted-foreground">
+                          <p className="mt-1 truncate text-xs text-muted-foreground">
                             {factor.table}.{factor.column}
                           </p>
-                          <p className="text-xs text-muted-foreground">
+                          <p className="font-mono text-[11px] text-muted-foreground">
                             Weight {factor.weight} · {formatDirectionLabel(factor.direction)} ·{' '}
                             {formatMissingPolicyLabel(factor.missingValuePolicy)}
                           </p>
@@ -201,7 +217,7 @@ export function RankingGroupWorkspace({
                         <Badge variant="outline">#{factorIndex + 1}</Badge>
                       </div>
 
-                      <div className="mt-4 flex flex-wrap gap-2">
+                      <div className="mt-2 flex flex-wrap gap-1.5">
                         <Button
                           type="button"
                           variant="ghost"
