@@ -166,7 +166,8 @@ test('@visual terminal shell desktop', async ({ page }) => {
   await expect(page.getByText('Asset Allocation Workstation')).toBeVisible();
   await expect(page.getByRole('link', { name: 'System Status' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Operations Command Deck' })).toBeVisible();
-  await expect(page.getByText('Global positions feed unavailable')).toBeVisible();
+  await expect(page.getByText('Open Positions 2')).toBeVisible();
+  await expect(page.getByText('Buying Power $350,000')).toBeVisible();
   await expectVisualSnapshot(page, 'terminal-shell-desktop');
 });
 

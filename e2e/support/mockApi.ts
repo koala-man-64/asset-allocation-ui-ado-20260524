@@ -1645,6 +1645,126 @@ const tradeAccountById = Object.fromEntries(
   tradeAccounts.map((account) => [account.accountId, account])
 );
 
+const tradeMetricFeed = {
+  scope: 'global',
+  generatedAt: NOW,
+  coverage: {
+    accountCount: 2,
+    includedAccountCount: 2,
+    environments: ['paper', 'live'],
+    currencies: ['USD'],
+    mixedEnvironment: true,
+    mixedCurrency: false
+  },
+  metrics: [
+    {
+      metricId: 'open_positions',
+      label: 'Open Positions',
+      value: 2,
+      valueType: 'count',
+      currency: null,
+      status: 'available',
+      asOf: NOW,
+      segments: [
+        {
+          segmentId: 'paper',
+          environment: 'paper',
+          accountCount: 1,
+          value: 1,
+          status: 'available',
+          asOf: NOW,
+          currency: null
+        },
+        {
+          segmentId: 'live',
+          environment: 'live',
+          accountCount: 1,
+          value: 1,
+          status: 'available',
+          asOf: NOW,
+          currency: null
+        }
+      ],
+      warnings: []
+    },
+    {
+      metricId: 'buying_power',
+      label: 'Buying Power',
+      value: 350000,
+      valueType: 'currency',
+      currency: 'USD',
+      status: 'available',
+      asOf: NOW,
+      segments: [
+        {
+          segmentId: 'paper',
+          environment: 'paper',
+          accountCount: 1,
+          value: 100000,
+          status: 'available',
+          asOf: NOW,
+          currency: 'USD'
+        },
+        {
+          segmentId: 'live',
+          environment: 'live',
+          accountCount: 1,
+          value: 250000,
+          status: 'available',
+          asOf: NOW,
+          currency: 'USD'
+        }
+      ],
+      warnings: []
+    },
+    {
+      metricId: 'total_pnl',
+      label: 'Total P/L',
+      value: 4260,
+      valueType: 'currency',
+      currency: 'USD',
+      status: 'available',
+      asOf: NOW,
+      segments: [],
+      warnings: []
+    },
+    {
+      metricId: 'day_pnl',
+      label: 'Daily P/L',
+      value: -15,
+      valueType: 'currency',
+      currency: 'USD',
+      status: 'available',
+      asOf: NOW,
+      segments: [],
+      warnings: []
+    },
+    {
+      metricId: 'realized_pnl',
+      label: 'Realized P/L',
+      value: 4400,
+      valueType: 'currency',
+      currency: 'USD',
+      status: 'available',
+      asOf: NOW,
+      segments: [],
+      warnings: []
+    },
+    {
+      metricId: 'unrealized_pnl',
+      label: 'Unrealized P/L',
+      value: -140,
+      valueType: 'currency',
+      currency: 'USD',
+      status: 'available',
+      asOf: NOW,
+      segments: [],
+      warnings: []
+    }
+  ],
+  warnings: ['Global metrics cover multiple execution environments.']
+};
+
 type TradeAccountMock = (typeof tradeAccounts)[number];
 
 function brokerCapabilitiesFromTrade(account: TradeAccountMock) {
@@ -2830,6 +2950,10 @@ async function handleApiRoute(route: Route) {
 
   if (apiPath === '/trade-accounts') {
     return json(route, { accounts: tradeAccounts, generatedAt: NOW });
+  }
+
+  if (apiPath === '/trade-metrics/global') {
+    return json(route, tradeMetricFeed);
   }
 
   if (apiPath.startsWith('/trade-accounts/')) {

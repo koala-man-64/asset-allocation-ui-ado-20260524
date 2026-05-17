@@ -40,6 +40,10 @@ const mockAuth = vi.hoisted(() => ({
   signOutAndRestart: vi.fn()
 }));
 
+const mockTradeMetrics = vi.hoisted(() => ({
+  getGlobal: vi.fn()
+}));
+
 const consumePostLoginRedirectPath = vi.hoisted(() => vi.fn(() => '/system-status'));
 const consumePostLogoutRestartPath = vi.hoisted(() => vi.fn(() => null));
 const peekPostLoginRedirectPath = vi.hoisted(() => vi.fn(() => '/postgres-explorer?foo=1#bar'));
@@ -94,6 +98,14 @@ vi.mock('@/services/DataService', () => ({
   }
 }));
 
+vi.mock('@/services/tradeMetricsApi', () => ({
+  tradeMetricsApi: mockTradeMetrics,
+  tradeMetricsKeys: {
+    all: () => ['trade-metrics'] as const,
+    global: () => ['trade-metrics', 'global'] as const
+  }
+}));
+
 vi.mock('@/features/system-status/SystemStatusPage', () => ({
   SystemStatusPage: () => <div data-testid="mock-system-status">Mock System Status</div>
 }));
@@ -145,6 +157,21 @@ describe('App OIDC auth flow', () => {
       new ApiError(401, 'API Error: 401 Unauthorized')
     );
     vi.mocked(DataService.getSystemHealthWithMeta).mockReset();
+    mockTradeMetrics.getGlobal.mockReset();
+    mockTradeMetrics.getGlobal.mockResolvedValue({
+      scope: 'global',
+      generatedAt: '2026-05-15T15:00:00Z',
+      coverage: {
+        accountCount: 0,
+        includedAccountCount: 0,
+        environments: [],
+        currencies: [],
+        mixedEnvironment: false,
+        mixedCurrency: false
+      },
+      metrics: [],
+      warnings: []
+    });
   });
 
   afterEach(() => {
@@ -227,6 +254,27 @@ describe('App OIDC auth flow', () => {
     expect(await findMockSystemStatus()).toBeInTheDocument();
     expect(DataService.getAuthSessionStatusWithMeta).toHaveBeenCalledTimes(1);
     expect(mockUseRealtime).toHaveBeenCalledWith({ enabled: true });
+  });
+
+  it('waits for protected session acceptance before fetching global metrics', async () => {
+    let resolveSession: (value: ReturnType<typeof validSessionResponse>) => void = () => undefined;
+    vi.mocked(DataService.getAuthSessionStatusWithMeta).mockReturnValue(
+      new Promise((resolve) => {
+        resolveSession = resolve;
+      })
+    );
+    window.history.pushState({}, 'System Status', '/system-status');
+
+    renderWithProviders(<App />);
+
+    expect(mockTradeMetrics.getGlobal).not.toHaveBeenCalled();
+
+    resolveSession(validSessionResponse());
+
+    expect(await findMockSystemStatus()).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockTradeMetrics.getGlobal).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('renders each clicked left-navigation route after protected session revalidation', async () => {
