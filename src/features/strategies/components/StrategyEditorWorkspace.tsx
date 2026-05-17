@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { PageLoader } from '@/app/components/common/PageLoader';
+import { FieldLabel, HelpTooltip, InlineFieldHelp } from '@/app/components/common/FieldHelp';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -18,7 +19,6 @@ import {
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -77,6 +77,43 @@ type ConfigSummary =
   | ExitRuleSetSummary;
 
 const NO_SELECTION = '__none__';
+
+const STRATEGY_FIELD_HELP = {
+  strategyName:
+    'Stable strategy identifier saved in Postgres and used by backtests, analytics, and strategy library lookups. Existing strategy names stay read-only to preserve references.',
+  strategyType:
+    'Classifies whether this strategy is fully assembled from reusable configuration pins or backed by custom code. Configured strategies resolve library snapshots on save.',
+  deskNote:
+    'Desk-facing rationale for the strategy objective, market fit, and caveats. This note travels with the saved strategy revision for review.',
+  riskProfile:
+    'Reusable position-sizing profile pinned to this strategy. It controls target size, max size, allowed asset classes, and order confirmation snapshot.',
+  rebalanceFrequency:
+    'Strategy-local rebalance frequency retained on the strategy revision. It shapes run cadence when a reusable rebalance policy does not override the execution schedule.',
+  topN: 'Number of highest-ranked names selected after universe and ranking filters. Lower values increase concentration and turnover sensitivity; higher values dilute signal strength.',
+  lookbackBars:
+    'Number of bars used for strategy-local lookback calculations. The unit is bars, not calendar days, so bar size changes alter the effective history window.',
+  holdingBars:
+    'Target holding period measured in bars. It influences turnover, exit timing, and backtest comparability across bar sizes.',
+  costModel:
+    'Identifier for the transaction-cost model applied to backtests or runtime analytics. Use stable names so results remain reproducible.',
+  longOnly:
+    'Limits the strategy to long exposure. Turning this off permits long/short behavior when risk, account, and borrow controls also allow it.'
+} as const;
+
+const COMPONENT_PIN_HELP: Record<string, string> = {
+  universe:
+    'Saved universe definition that determines eligible symbols before ranking. Pinning a version keeps later universe edits from changing this strategy silently.',
+  ranking:
+    'Saved ranking schema used to score and order the eligible universe. Pinning a version preserves signal composition for this strategy revision.',
+  'regime-policy':
+    'Saved regime gate or observation policy resolved by the control plane. It can annotate regime context or make the strategy inactive depending on policy mode.',
+  'rebalance-policy':
+    'Saved cadence and execution policy for scheduled rebalances. It controls timing, drift, turnover, cash buffer, and removed-position behavior when pinned.',
+  'risk-policy':
+    'Saved NAV circuit-breaker and trading-permission policy resolved into the strategy snapshot.',
+  'exit-rules':
+    'Saved ordered exit-rule set. It defines stop, time, rank-decay, and conflict-handling behavior for this strategy.'
+};
 
 const SECTION_IDS = ['metadata', 'assembly', 'execution'] as const;
 const SECTION_LABELS: Record<(typeof SECTION_IDS)[number], string> = {
@@ -201,6 +238,9 @@ function VersionPinSelector({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="font-display text-base text-foreground">{label}</h4>
+            <HelpTooltip label={label}>
+              {COMPONENT_PIN_HELP[tab] || COMPONENT_PIN_HELP.ranking}
+            </HelpTooltip>
             <Badge variant={selectedName ? 'secondary' : 'outline'}>
               {selectedName ? formatVersion(selectedVersion) : 'No pin'}
             </Badge>
@@ -226,7 +266,11 @@ function VersionPinSelector({
 
       <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_140px_auto] md:items-end">
         <div className="grid gap-2">
-          <Label htmlFor={`${controlId}-name`}>{label} Name</Label>
+          <FieldLabel
+            htmlFor={`${controlId}-name`}
+            label={`${label} Name`}
+            tooltip={`${COMPONENT_PIN_HELP[tab] || COMPONENT_PIN_HELP.ranking} This field selects the reusable configuration object to pin.`}
+          />
           <Select
             value={selectedName || NO_SELECTION}
             disabled={isLoading || Boolean(errorMessage)}
@@ -265,7 +309,11 @@ function VersionPinSelector({
         </div>
 
         <div className="grid gap-2">
-          <Label htmlFor={`${controlId}-version`}>{label} Version</Label>
+          <FieldLabel
+            htmlFor={`${controlId}-version`}
+            label={`${label} Version`}
+            tooltip="Exact saved revision pinned to the strategy. Pinning a version preserves reproducibility and prevents later library edits from silently changing this strategy."
+          />
           <Input
             id={`${controlId}-version`}
             type="number"
@@ -663,7 +711,11 @@ export function StrategyEditorWorkspace({
 
                 <div className="grid gap-4 xl:grid-cols-2">
                   <div className="grid gap-2">
-                    <Label htmlFor="name">Strategy Name</Label>
+                    <FieldLabel
+                      htmlFor="name"
+                      label="Strategy Name"
+                      tooltip={STRATEGY_FIELD_HELP.strategyName}
+                    />
                     <Input
                       id="name"
                       readOnly={mode === 'edit'}
@@ -680,7 +732,11 @@ export function StrategyEditorWorkspace({
                   </div>
 
                   <div className="grid gap-2">
-                    <Label htmlFor="type">Strategy Type</Label>
+                    <FieldLabel
+                      htmlFor="type"
+                      label="Strategy Type"
+                      tooltip={STRATEGY_FIELD_HELP.strategyType}
+                    />
                     <Select
                       value={watchedType}
                       onOpenChange={(open) => {
@@ -711,7 +767,11 @@ export function StrategyEditorWorkspace({
                 </div>
 
                 <div className="grid gap-2">
-                  <Label htmlFor="description">Desk Note</Label>
+                  <FieldLabel
+                    htmlFor="description"
+                    label="Desk Note"
+                    tooltip={STRATEGY_FIELD_HELP.deskNote}
+                  />
                   <Textarea
                     id="description"
                     {...register('description')}
@@ -888,7 +948,11 @@ export function StrategyEditorWorkspace({
                   <div className="space-y-3 rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/60 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <Label htmlFor="risk-profile">Risk Profile</Label>
+                        <FieldLabel
+                          htmlFor="risk-profile"
+                          label="Risk Profile"
+                          tooltip={STRATEGY_FIELD_HELP.riskProfile}
+                        />
                         <p className="mt-1 text-sm text-muted-foreground">
                           Position sizing and order-confirmation snapshot.
                         </p>
@@ -974,7 +1038,11 @@ export function StrategyEditorWorkspace({
 
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                   <div className="grid gap-2">
-                    <Label htmlFor="rebalance">Rebalance Frequency</Label>
+                    <FieldLabel
+                      htmlFor="rebalance"
+                      label="Rebalance Frequency"
+                      tooltip={STRATEGY_FIELD_HELP.rebalanceFrequency}
+                    />
                     <Select
                       value={watchedRebalance}
                       onOpenChange={(open) => {
@@ -1008,7 +1076,7 @@ export function StrategyEditorWorkspace({
                   </div>
 
                   <div className="grid gap-2">
-                    <Label htmlFor="top-n">Top N</Label>
+                    <FieldLabel htmlFor="top-n" label="Top N" tooltip={STRATEGY_FIELD_HELP.topN} />
                     <Input
                       id="top-n"
                       type="number"
@@ -1017,7 +1085,11 @@ export function StrategyEditorWorkspace({
                     />
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="lookback">Lookback Bars</Label>
+                    <FieldLabel
+                      htmlFor="lookback"
+                      label="Lookback Bars"
+                      tooltip={STRATEGY_FIELD_HELP.lookbackBars}
+                    />
                     <Input
                       id="lookback"
                       type="number"
@@ -1026,7 +1098,11 @@ export function StrategyEditorWorkspace({
                     />
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="holding">Holding Bars</Label>
+                    <FieldLabel
+                      htmlFor="holding"
+                      label="Holding Bars"
+                      tooltip={STRATEGY_FIELD_HELP.holdingBars}
+                    />
                     <Input
                       id="holding"
                       type="number"
@@ -1038,13 +1114,22 @@ export function StrategyEditorWorkspace({
 
                 <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_260px]">
                   <div className="grid gap-2">
-                    <Label htmlFor="cost-model">Cost Model</Label>
+                    <FieldLabel
+                      htmlFor="cost-model"
+                      label="Cost Model"
+                      tooltip={STRATEGY_FIELD_HELP.costModel}
+                    />
                     <Input id="cost-model" {...register('config.costModel')} />
                   </div>
                   <div className="rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/65 p-4">
                     <div className="flex items-center justify-between gap-3">
                       <div>
-                        <p className="font-medium text-foreground">Long Only</p>
+                        <p className="font-medium text-foreground">
+                          <InlineFieldHelp
+                            label="Long Only"
+                            tooltip={STRATEGY_FIELD_HELP.longOnly}
+                          />
+                        </p>
                         <p className="text-sm text-muted-foreground">Basic execution stance.</p>
                       </div>
                       <Switch

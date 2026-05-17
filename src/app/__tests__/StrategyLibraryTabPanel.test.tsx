@@ -15,13 +15,7 @@ vi.mock('@/services/strategyApi', () => ({
 }));
 
 vi.mock('@/features/strategies/components/StrategyEditorWorkspace', () => ({
-  StrategyEditorWorkspace: ({
-    mode,
-    onCancel
-  }: {
-    mode: string;
-    onCancel: () => void;
-  }) => (
+  StrategyEditorWorkspace: ({ mode, onCancel }: { mode: string; onCancel: () => void }) => (
     <div data-testid="strategy-editor-workspace">
       <div>{mode}</div>
       <button type="button" onClick={onCancel}>
@@ -168,6 +162,40 @@ describe('StrategyLibraryTabPanel', () => {
       'href',
       '/strategy-configurations?tab=risk-policy'
     );
+  });
+
+  it('shows help tooltips for strategy library filters, summary fields, and pinned revisions', async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(<StrategyLibraryTabPanel />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Strategy Library Summary' })
+    ).toBeInTheDocument();
+    expect(await screen.findByText('observe_only_default')).toBeInTheDocument();
+    expect(await screen.findByText('balanced-sizing')).toBeInTheDocument();
+
+    const helpLabels = [
+      'Search strategies',
+      'Sort strategies',
+      'Selection',
+      'Execution',
+      'Output',
+      'Universe',
+      'Ranking',
+      'Rebalance Policy',
+      'Regime Policy',
+      'Risk Policy',
+      'Risk Profile',
+      'Exit Rule Set'
+    ];
+
+    for (const label of helpLabels) {
+      expect(screen.getByRole('button', { name: `${label} help` })).toBeInTheDocument();
+    }
+
+    await user.hover(screen.getByRole('button', { name: 'Search strategies help' }));
+    expect(await screen.findAllByText(/Filters saved strategies by name/i)).not.toHaveLength(0);
   });
 
   it('opens the create strategy editor from the library rail', async () => {

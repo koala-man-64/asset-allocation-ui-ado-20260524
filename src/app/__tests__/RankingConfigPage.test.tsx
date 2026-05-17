@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RankingConfigPage } from '@/features/rankings/RankingConfigPage';
@@ -302,12 +303,61 @@ describe('RankingConfigPage', () => {
     expect(screen.getByRole('button', { name: /Show JSON Preview/i })).toBeInTheDocument();
   });
 
+  it('shows help tooltips across ranking schema fields, factor controls, and preview actions', async () => {
+    const user = userEvent.setup();
+
+    renderPage();
+
+    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
+
+    const helpLabels = [
+      'Schema Name',
+      'Ranking Universe Config',
+      'Description',
+      'Groups',
+      'Factors',
+      'Universe',
+      'Current State',
+      'Revision to inspect',
+      'Group Name',
+      'Group Weight',
+      'Add Transform',
+      'Factor Name',
+      'Weight',
+      'Gold Table',
+      'Column',
+      'Direction',
+      'Missing Policy',
+      'Ranking intent',
+      'Name hint',
+      'Preview strategy',
+      'Preview as of date',
+      'Preview sample limit',
+      'Status',
+      'Structure',
+      'Strategy Attachment',
+      'Preview Strategy',
+      'As Of Date',
+      'Materialize start date',
+      'Materialize end date'
+    ];
+
+    for (const label of helpLabels) {
+      expect(screen.getAllByRole('button', { name: `${label} help` }).length).toBeGreaterThan(0);
+    }
+
+    await user.hover(screen.getByRole('button', { name: 'Schema Name help' }));
+    expect(
+      await screen.findAllByText(/Stable identifier for this reusable ranking schema/i)
+    ).not.toHaveLength(0);
+  });
+
   it('previews the current draft schema', async () => {
     renderPage();
 
     expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Group Weight'), {
+    fireEvent.change(screen.getByRole('spinbutton', { name: /^group weight$/i }), {
       target: { value: '2' }
     });
 
@@ -332,7 +382,7 @@ describe('RankingConfigPage', () => {
 
     expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Ranking intent'), {
+    fireEvent.change(screen.getByRole('textbox', { name: /^ranking intent$/i }), {
       target: { value: 'Rank large caps by quality and 20 day momentum.' }
     });
     fireEvent.change(screen.getByLabelText('Name hint'), {
@@ -362,7 +412,9 @@ describe('RankingConfigPage', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Schema Name')).toHaveValue('generated-quality-momentum');
+      expect(screen.getByRole('textbox', { name: /^schema name$/i })).toHaveValue(
+        'generated-quality-momentum'
+      );
     });
     expect(screen.getByDisplayValue('Generated quality momentum')).toBeInTheDocument();
     expect(screen.getByText('Mapped momentum to return_20d.')).toBeInTheDocument();
@@ -380,10 +432,10 @@ describe('RankingConfigPage', () => {
 
     expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Description'), {
+    fireEvent.change(screen.getByRole('textbox', { name: /^description$/i }), {
       target: { value: 'Changed but not saved' }
     });
-    fireEvent.change(screen.getByLabelText('Ranking intent'), {
+    fireEvent.change(screen.getByRole('textbox', { name: /^ranking intent$/i }), {
       target: { value: 'Replace this draft with a generated ranking.' }
     });
 
@@ -405,7 +457,7 @@ describe('RankingConfigPage', () => {
 
     expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Ranking intent'), {
+    fireEvent.change(screen.getByRole('textbox', { name: /^ranking intent$/i }), {
       target: { value: 'Generate a ranking draft.' }
     });
     fireEvent.click(screen.getByRole('button', { name: /Generate Draft/i }));
@@ -424,7 +476,7 @@ describe('RankingConfigPage', () => {
 
     expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Description'), {
+    fireEvent.change(screen.getByRole('textbox', { name: /^description$/i }), {
       target: { value: 'Changed but not saved' }
     });
 
@@ -487,10 +539,7 @@ describe('RankingConfigPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Load Revision/i }));
 
     await waitFor(() => {
-      expect(rankingApi.getRankingSchemaRevision).toHaveBeenCalledWith(
-        'quality-momentum',
-        1
-      );
+      expect(rankingApi.getRankingSchemaRevision).toHaveBeenCalledWith('quality-momentum', 1);
     });
 
     expect(await screen.findByDisplayValue('Composite ranking v1')).toBeInTheDocument();
@@ -513,7 +562,7 @@ describe('RankingConfigPage', () => {
       expect(screen.getByText('Unset')).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByLabelText('Group Weight'), {
+    fireEvent.change(screen.getByRole('spinbutton', { name: /^group weight$/i }), {
       target: { value: '0' }
     });
 

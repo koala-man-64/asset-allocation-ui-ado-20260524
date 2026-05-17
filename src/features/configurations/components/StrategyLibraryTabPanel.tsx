@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { PageLoader } from '@/app/components/common/PageLoader';
+import { MetadataLabel } from '@/app/components/common/FieldHelp';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { strategyApi } from '@/services/strategyApi';
@@ -47,9 +48,7 @@ function EmptySection({ children }: { children: string }) {
 function SummaryTile({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
     <div className="rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-cream/65 p-4">
-      <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-        {label}
-      </div>
+      <MetadataLabel label={label} tooltip={detail} className="text-[10px] tracking-[0.18em]" />
       <div className="mt-2 text-base font-semibold text-foreground">{value}</div>
       <div className="mt-2 text-sm text-muted-foreground">{detail}</div>
     </div>
@@ -73,9 +72,7 @@ function StrategyPinnedCard({
     <div className="rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-cream/65 p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-            {label}
-          </div>
+          <MetadataLabel label={label} tooltip={detail} className="text-[10px] tracking-[0.18em]" />
           <div className="mt-2 truncate font-mono text-sm font-semibold text-foreground">
             {name || 'Not pinned'}
           </div>

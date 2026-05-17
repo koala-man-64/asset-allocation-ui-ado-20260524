@@ -1,7 +1,14 @@
 import { Badge } from '@/app/components/ui/badge';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle
+} from '@/app/components/ui/card';
+import { FieldLabel, MetadataLabel } from '@/app/components/common/FieldHelp';
 import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -12,6 +19,20 @@ import {
 import { Textarea } from '@/app/components/ui/textarea';
 import type { RankingSchemaDetail, UniverseConfigSummary } from '@/types/strategy';
 import { countFactors } from './rankingEditorUtils';
+
+const RANKING_BASICS_HELP = {
+  schemaName:
+    'Stable identifier for this reusable ranking schema. Strategies pin the schema name and version, so saved names stay read-only.',
+  universeConfig:
+    'Reusable universe the ranking schema scores against. Materialization intersects this ranking universe with the universe attached to the selected strategy.',
+  description:
+    'Desk-facing summary of the signals, intended regime, and review caveats for this ranking schema.',
+  groups:
+    'Weighted scoring groups currently in the draft. Group weights determine how much each signal family contributes to the final score.',
+  factors:
+    'Total factor definitions across all groups. Each factor maps to a numeric gold-table column.',
+  universe: 'Ranking universe attached to this schema. Leave unset only while drafting locally.'
+} as const;
 
 interface RankingSchemaBasicsProps {
   draft: RankingSchemaDetail;
@@ -24,18 +45,10 @@ interface RankingSchemaBasicsProps {
   onUniverseConfigChange: (value?: string) => void;
 }
 
-function BasicsMetric({
-  label,
-  value,
-  detail
-}: {
-  label: string;
-  value: string;
-  detail: string;
-}) {
+function BasicsMetric({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
     <div className="rounded-2xl border border-mcm-walnut/25 bg-mcm-paper/70 p-4">
-      <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">{label}</div>
+      <MetadataLabel label={label} tooltip={detail} className="tracking-[0.18em]" />
       <div className="mt-2 font-display text-xl text-foreground">{value}</div>
       <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
     </div>
@@ -68,11 +81,14 @@ export function RankingSchemaBasics({
           </div>
           <CardTitle className="text-xl">Schema foundation</CardTitle>
           <CardDescription>
-            Name the schema, describe what it is optimizing for, and bind the ranking universe it should score against.
+            Name the schema, describe what it is optimizing for, and bind the ranking universe it
+            should score against.
           </CardDescription>
         </div>
         <CardAction className="flex items-center gap-2">
-          <Badge variant={readOnly || !selectedSchemaName || hasUnsavedChanges ? 'default' : 'secondary'}>
+          <Badge
+            variant={readOnly || !selectedSchemaName || hasUnsavedChanges ? 'default' : 'secondary'}
+          >
             {statusLabel}
           </Badge>
           <Badge variant="outline">v{draft.version || 1}</Badge>
@@ -81,7 +97,11 @@ export function RankingSchemaBasics({
       <CardContent className="space-y-5 pt-6">
         <div className="grid gap-4 md:grid-cols-2">
           <div className="grid gap-2">
-            <Label htmlFor="ranking-name">Schema Name</Label>
+            <FieldLabel
+              htmlFor="ranking-name"
+              label="Schema Name"
+              tooltip={RANKING_BASICS_HELP.schemaName}
+            />
             <Input
               id="ranking-name"
               readOnly={Boolean(selectedSchemaName) || readOnly}
@@ -96,7 +116,11 @@ export function RankingSchemaBasics({
             </p>
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="ranking-universe-config">Ranking Universe Config</Label>
+            <FieldLabel
+              htmlFor="ranking-universe-config"
+              label="Ranking Universe Config"
+              tooltip={RANKING_BASICS_HELP.universeConfig}
+            />
             <Select
               value={draft.config.universeConfigName ?? ''}
               onValueChange={(value) => onUniverseConfigChange(value || undefined)}
@@ -114,13 +138,18 @@ export function RankingSchemaBasics({
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-              Materialization intersects this ranking universe with the strategy universe attached to the selected strategy.
+              Materialization intersects this ranking universe with the strategy universe attached
+              to the selected strategy.
             </p>
           </div>
         </div>
 
         <div className="grid gap-2">
-          <Label htmlFor="ranking-description">Description</Label>
+          <FieldLabel
+            htmlFor="ranking-description"
+            label="Description"
+            tooltip={RANKING_BASICS_HELP.description}
+          />
           <Textarea
             id="ranking-description"
             readOnly={readOnly}

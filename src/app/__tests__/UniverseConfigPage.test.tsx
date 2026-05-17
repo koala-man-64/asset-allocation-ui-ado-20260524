@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { UniverseConfigPage } from '@/features/universes/UniverseConfigPage';
@@ -188,9 +189,50 @@ describe('UniverseConfigPage', () => {
     );
 
     expect(await screen.findByDisplayValue('Large cap cohort')).toBeInTheDocument();
-    expect(screen.getByLabelText(/saved universe/i)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /^saved universe$/i })).toBeInTheDocument();
     expect(screen.getAllByText('large-cap-quality').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /^archive$/i })).toBeInTheDocument();
+  });
+
+  it('shows help tooltips for universe configuration fields and rule builder controls', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <UniverseConfigPage />
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByDisplayValue('Large cap cohort')).toBeInTheDocument();
+
+    const helpLabels = [
+      'Saved universe',
+      'Universe Name',
+      'Description',
+      'Definition summary',
+      'Version',
+      'Source',
+      'Current scope',
+      'Plaintext description',
+      'Serialized Definition',
+      'Field',
+      'Operator',
+      'Value',
+      'Preview Universe'
+    ];
+
+    for (const label of helpLabels) {
+      expect(screen.queryAllByRole('button', { name: `${label} help` }).length).toBeGreaterThan(0);
+    }
+
+    await user.hover(screen.getByRole('button', { name: 'Field help' }));
+    expect(
+      await screen.findAllByText(/Postgres gold catalog field used for symbol eligibility/i)
+    ).not.toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: /^preview universe$/i }));
+    expect(await screen.findByText('Apple Inc.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Preview as of help' })).toBeInTheDocument();
   });
 
   it('saves the current universe configuration draft', async () => {
@@ -229,7 +271,7 @@ describe('UniverseConfigPage', () => {
 
     expect(await screen.findByDisplayValue('Large cap cohort')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/plaintext description/i), {
+    fireEvent.change(screen.getByLabelText(/plaintext description/i, { selector: 'textarea' }), {
       target: { value: 'Liquid quality stocks with positive six month returns.' }
     });
     fireEvent.click(screen.getByRole('button', { name: /generate draft/i }));
@@ -267,13 +309,13 @@ describe('UniverseConfigPage', () => {
 
     expect(await screen.findByDisplayValue('Large cap cohort')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/plaintext description/i), {
+    fireEvent.change(screen.getByLabelText(/plaintext description/i, { selector: 'textarea' }), {
       target: { value: 'Build a universe from liquid active listings.' }
     });
     fireEvent.click(screen.getByRole('button', { name: /generate draft/i }));
 
     expect(await screen.findByText(/ai relay unavailable/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/plaintext description/i)).toHaveValue(
+    expect(screen.getByLabelText(/plaintext description/i, { selector: 'textarea' })).toHaveValue(
       'Build a universe from liquid active listings.'
     );
   });
@@ -287,7 +329,7 @@ describe('UniverseConfigPage', () => {
 
     expect(await screen.findByDisplayValue('Large cap cohort')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /preview universe/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^preview universe$/i }));
 
     await waitFor(() => {
       expect(universeApi.previewUniverse).toHaveBeenCalledWith(

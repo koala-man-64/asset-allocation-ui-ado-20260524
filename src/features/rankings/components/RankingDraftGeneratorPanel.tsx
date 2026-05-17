@@ -1,4 +1,5 @@
 import { AlertTriangle, Sparkles } from 'lucide-react';
+import { FieldLabel } from '@/app/components/common/FieldHelp';
 import { Alert, AlertDescription, AlertTitle } from '@/app/components/ui/alert';
 import { Badge } from '@/app/components/ui/badge';
 import {
@@ -11,7 +12,6 @@ import {
 } from '@/app/components/ui/card';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
 import { ScrollArea } from '@/app/components/ui/scroll-area';
 import {
   Table,
@@ -50,6 +50,22 @@ interface RankingDraftGeneratorPanelProps {
   onPreviewSampleLimitChange: (value: string) => void;
   onGenerate: () => void;
 }
+
+const RANKING_DRAFT_HELP = {
+  intent:
+    'Plain-English ranking objective sent to the generator. The result is an unsaved draft and must be reviewed before saving or materializing.',
+  nameHint:
+    'Optional identifier hint for the generated schema. The generated draft can still be edited before save.',
+  descriptionHint:
+    'Optional desk-note hint that helps the generator describe strategy intent and review caveats.',
+  universeHint:
+    'Optional universe-config name hint. If omitted, generation may use the current ranking universe when available.',
+  previewStrategy:
+    'Optional strategy used by generation preview rows. Preview does not save or materialize a schema.',
+  previewDate: 'As-of date for draft preview rows returned by the generator.',
+  previewLimit:
+    'Maximum number of preview rows requested from generation. This is a sample limit, not full coverage.'
+} as const;
 
 function NotesList({ items, emptyText }: { items: string[]; emptyText: string }) {
   if (items.length === 0) {
@@ -108,7 +124,11 @@ export function RankingDraftGeneratorPanel({
       </CardHeader>
       <CardContent className="space-y-5 pt-6">
         <div className="grid gap-2">
-          <Label htmlFor="ranking-draft-plaintext">Ranking intent</Label>
+          <FieldLabel
+            htmlFor="ranking-draft-plaintext"
+            label="Ranking intent"
+            tooltip={RANKING_DRAFT_HELP.intent}
+          />
           <Textarea
             id="ranking-draft-plaintext"
             value={plaintext}
@@ -125,7 +145,11 @@ export function RankingDraftGeneratorPanel({
 
         <div className="grid gap-4 md:grid-cols-3">
           <div className="grid gap-2">
-            <Label htmlFor="ranking-draft-name-hint">Name hint</Label>
+            <FieldLabel
+              htmlFor="ranking-draft-name-hint"
+              label="Name hint"
+              tooltip={RANKING_DRAFT_HELP.nameHint}
+            />
             <Input
               id="ranking-draft-name-hint"
               value={nameHint}
@@ -134,7 +158,11 @@ export function RankingDraftGeneratorPanel({
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="ranking-draft-description-hint">Description hint</Label>
+            <FieldLabel
+              htmlFor="ranking-draft-description-hint"
+              label="Description hint"
+              tooltip={RANKING_DRAFT_HELP.descriptionHint}
+            />
             <Input
               id="ranking-draft-description-hint"
               value={descriptionHint}
@@ -143,7 +171,11 @@ export function RankingDraftGeneratorPanel({
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="ranking-draft-universe-hint">Universe hint</Label>
+            <FieldLabel
+              htmlFor="ranking-draft-universe-hint"
+              label="Universe hint"
+              tooltip={RANKING_DRAFT_HELP.universeHint}
+            />
             <Input
               id="ranking-draft-universe-hint"
               list="ranking-draft-universe-options"
@@ -161,7 +193,11 @@ export function RankingDraftGeneratorPanel({
 
         <div className="grid gap-4 md:grid-cols-3">
           <div className="grid gap-2">
-            <Label htmlFor="ranking-draft-preview-strategy">Preview strategy</Label>
+            <FieldLabel
+              htmlFor="ranking-draft-preview-strategy"
+              label="Preview strategy"
+              tooltip={RANKING_DRAFT_HELP.previewStrategy}
+            />
             <Input
               id="ranking-draft-preview-strategy"
               list="ranking-draft-preview-strategy-options"
@@ -176,7 +212,11 @@ export function RankingDraftGeneratorPanel({
             </datalist>
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="ranking-draft-preview-date">Preview as of date</Label>
+            <FieldLabel
+              htmlFor="ranking-draft-preview-date"
+              label="Preview as of date"
+              tooltip={RANKING_DRAFT_HELP.previewDate}
+            />
             <Input
               id="ranking-draft-preview-date"
               type="date"
@@ -185,7 +225,11 @@ export function RankingDraftGeneratorPanel({
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="ranking-draft-preview-limit">Preview sample limit</Label>
+            <FieldLabel
+              htmlFor="ranking-draft-preview-limit"
+              label="Preview sample limit"
+              tooltip={RANKING_DRAFT_HELP.previewLimit}
+            />
             <Input
               id="ranking-draft-preview-limit"
               type="number"

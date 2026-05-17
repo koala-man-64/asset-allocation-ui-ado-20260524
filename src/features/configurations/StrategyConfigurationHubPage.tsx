@@ -1,16 +1,6 @@
-import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Archive,
-  ArrowDown,
-  ArrowUp,
-  CircleHelp,
-  ExternalLink,
-  Plus,
-  Save,
-  Trash2
-} from 'lucide-react';
+import { Archive, ArrowDown, ArrowUp, ExternalLink, Plus, Save, Trash2 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -18,6 +8,12 @@ import { toast } from 'sonner';
 import { PageHero } from '@/app/components/common/PageHero';
 import { PageLoader } from '@/app/components/common/PageLoader';
 import { StatePanel } from '@/app/components/common/StatePanel';
+import {
+  FieldLabel,
+  HelpTooltip,
+  InlineFieldHelp,
+  MetadataLabel
+} from '@/app/components/common/FieldHelp';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import {
@@ -30,7 +26,6 @@ import {
 } from '@/app/components/ui/card';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -40,7 +35,6 @@ import {
 } from '@/app/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { Textarea } from '@/app/components/ui/textarea';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/app/components/ui/tooltip';
 import { cn } from '@/app/components/ui/utils';
 import { StrategyLibraryTabPanel } from '@/features/configurations/components/StrategyLibraryTabPanel';
 import { RankingConfigPage } from '@/features/rankings/RankingConfigPage';
@@ -192,6 +186,185 @@ const REBALANCE_POLICY_HELP = {
   save: 'Validates and persists the current policy draft as the reusable rebalance policy configuration.'
 } as const;
 
+const REGIME_POLICY_HELP = {
+  policyName:
+    'Stable identifier for the reusable regime policy. Strategies pin this name and version, so saved names stay read-only for reproducibility.',
+  description:
+    'Desk-facing note describing the model source, intended strategy family, and when the regime gate should be applied.',
+  modelName:
+    'Name of the published regime model or monitor that supplies classifications for this policy. It ties the policy to model provenance, not to a local UI-only rule.',
+  modelVersion:
+    'Exact regime model revision to reference. Pinning a version keeps later model changes from silently changing strategy eligibility.',
+  mode: 'Observe Only records regime context without blocking the strategy. Activation Gate can make the strategy inactive and target-zero when gate rules fail.',
+  allowedRegimes:
+    'Regime classifications in which the strategy may remain eligible. Empty means the policy does not add an allow-list constraint.',
+  blockedRegimes:
+    'Regime classifications that make the strategy inactive and target-zero when activation gating is enabled.',
+  honorModelHalt:
+    'Treats a halt signal from the regime model as a hard activation block. Use this when model-level stress or data-quality halts should override the allow list.',
+  blockWhenUnclassified:
+    'Blocks the strategy when the latest regime is unclassified. This is conservative and avoids trading when model context is missing or unresolved.',
+  archive:
+    'Archives the selected regime policy from normal library selection. Existing strategy revisions may still reference prior saved versions.',
+  save: 'Validates and persists the current regime policy draft as a versioned reusable strategy gate.'
+} as const;
+
+const RISK_PROFILE_HELP = {
+  profileName:
+    'Stable identifier for a reusable position-sizing profile. Strategies pin this name and version, so saved names stay read-only.',
+  description:
+    'Desk-facing note describing sizing intent, strategy family, account sleeve, and any production/backtest caveats.',
+  presetClass:
+    'High-level sizing posture used for review and defaults. The concrete target size, max size, and confirmation rules below are what the profile snapshots.',
+  targetMode:
+    'Unit used for normal target position sizing. Percent mode is based on allocatable capital; notional mode is entered in base currency.',
+  targetSize:
+    'Normal intended per-position size before portfolio-level and risk-policy limits are applied.',
+  maxMode:
+    'Unit used for the hard per-position cap. Keep it aligned with target mode unless review explicitly expects a different basis.',
+  maxSize:
+    'Largest permitted per-position size for this profile. It should be greater than or equal to the target size on the same basis.',
+  maxOpenPositions:
+    'Maximum number of simultaneous open positions allowed by this sizing profile. Lower values raise concentration; higher values dilute signal strength.',
+  allowedAssetClasses:
+    'Asset classes this profile permits before strategy and account controls are considered.',
+  requireOrderConfirmation:
+    'Requires an explicit confirmation step before orders using this profile can proceed. Keep enabled for production-sensitive or manually supervised strategies.',
+  delete:
+    'Deletes the selected custom profile from normal selection. System profiles and profiles pinned by strategy revisions require extra review before removal.',
+  save: 'Validates and persists the current position-sizing profile as a reusable snapshot.'
+} as const;
+
+const RISK_POLICY_HELP = {
+  policyName:
+    'Stable identifier for a reusable NAV circuit-breaker policy. Strategies pin this name and version for reproducible risk behavior.',
+  description:
+    'Desk-facing note describing the limit intent, target strategy family, and production or research use.',
+  enabled:
+    'Turns this risk policy on for strategies that pin it. Disabled policies remain saved for review but should not enforce tripwires.',
+  scope:
+    'Controls whether NAV tripwires apply at full strategy level or sleeve level. The selected scope defines the capital base for drawdown and gain checks.',
+  operatingMode:
+    'Review classification for the risk posture. It does not guarantee a specific cut in exposure by itself; concrete limits and actions below drive enforcement.',
+  maxGrossExposurePct:
+    'Maximum gross exposure as a 0-100 percent limit on the applicable strategy or sleeve capital base.',
+  maxNetExposurePct:
+    'Maximum directional net exposure as a 0-100 percent limit after long and short exposure offset.',
+  maxSingleNamePct:
+    'Maximum exposure allowed in one symbol as a percent of the applicable capital base.',
+  maxSectorPct:
+    'Maximum exposure allowed in one sector as a percent of the applicable capital base.',
+  maxCorrelatedClusterPct:
+    'Maximum exposure allowed across a correlated group of holdings as a percent of the applicable capital base.',
+  dailyLossLimitPct:
+    'Daily loss tripwire as a percent of the selected policy scope. Use it to stop new risk-taking after an intraday or session loss breach.',
+  weeklyLossLimitPct:
+    'Weekly loss tripwire as a percent of the selected policy scope. It should normally be greater than or equal to the daily loss limit.',
+  drawdownBlockPct:
+    'Drawdown level, in percent, that blocks new risk-taking or forces the selected stop behavior.',
+  allowedSides:
+    'Permitted trade directions before strategy and account controls are considered. Removing short can materially change hedge and alpha behavior.',
+  allowedAssetClasses:
+    'Asset classes this policy allows. Option modes require option to remain enabled here.',
+  optionsMode:
+    'Controls whether options are blocked, limited to covered or defined-risk structures, or require approval.',
+  auditRetentionDays:
+    'Number of days to retain risk-policy audit evidence. Longer retention improves compliance traceability at higher storage and review cost.',
+  allowLiveOrders:
+    'Allows this policy to support live order flow when all other controls pass. Keep off for research-only or paper-only policies.',
+  requireOrderConfirmation:
+    'Requires explicit confirmation before orders can pass this policy. It is a human control on top of automated limits.',
+  requireDifferentApprover:
+    'Requires an approver different from the requester. Use for separation of duties on production-sensitive actions.',
+  requireBorrowLocate: 'Requires borrow or locate evidence before short exposure is allowed.',
+  reduceOnly:
+    'Restricts activity to exposure-reducing trades. This can prevent new risk while allowing exits and de-risking.',
+  maxAdvParticipationPct:
+    'Maximum trade participation as a percent of average daily volume. Lower values reduce market impact but may slow execution.',
+  minLiquidityScore:
+    'Minimum liquidity score required before a position or order passes the policy. The score source comes from upstream market-data processing.',
+  maxExitHorizonDays:
+    'Maximum acceptable estimated days to exit the position. Higher values permit less-liquid holdings and increase unwind risk.',
+  maxBidAskSpreadBps:
+    'Maximum allowed bid/ask spread in basis points. Wider spreads raise transaction-cost and slippage risk.',
+  maxSlippageBps:
+    'Maximum expected slippage in basis points. Use it to cap execution drag before an order is released.',
+  maxQuoteAgeSeconds:
+    'Maximum age of quote data allowed for risk checks. Stale quotes can produce false liquidity and exposure decisions.',
+  maxSecurityMasterAgeSeconds:
+    'Maximum age of security-master data allowed for identity and classification checks.',
+  minVendorQuorum:
+    'Minimum number of vendors that must agree or provide coverage before the data-quality gate passes.',
+  minCoveragePct:
+    'Minimum required data coverage percentage before the policy trusts the input set.',
+  corporateActionPolicy:
+    'Action to take when corporate-action data is incomplete or conflicted: freeze, warn, or allow.',
+  requireSymbolIdentityLock:
+    'Requires a stable symbol identity mapping before risk checks pass. This avoids trading through ambiguous ticker or corporate-action changes.',
+  stopEnabled:
+    'Enables the stop-loss leg of this policy. When disabled, the saved stop fields remain for review but do not drive action.',
+  stopRuleId:
+    'Stable identifier for the stop-loss rule inside the policy snapshot and audit records.',
+  stopBasis:
+    'NAV basis used to measure drawdown for the stop-loss rule: full strategy NAV or sleeve NAV.',
+  stopThresholdPct:
+    'Drawdown threshold, entered as a 0-100 percent value, that triggers the stop-loss action.',
+  stopAction:
+    'Action taken when the stop-loss threshold is breached, such as reducing exposure, liquidating, or freezing buys.',
+  stopReductionPct:
+    'Percent of exposure to reduce when the stop action is reduce exposure. Leave blank when the selected action does not need a reduction size.',
+  takeProfitEnabled:
+    'Enables the take-profit leg of this policy. When disabled, the saved take-profit fields remain for review but do not drive action.',
+  takeProfitRuleId:
+    'Stable identifier for the take-profit rule inside the policy snapshot and audit records.',
+  takeProfitBasis:
+    'NAV basis used to measure gains for the take-profit rule: full strategy NAV or sleeve NAV.',
+  takeProfitThresholdPct:
+    'Gain threshold, entered as a 0-100 percent value, that triggers the take-profit action.',
+  takeProfitAction:
+    'Action taken when the gain threshold is reached, such as reducing exposure or rebalancing back to target.',
+  takeProfitReductionPct:
+    'Percent of exposure to reduce when the take-profit action is reduce exposure.',
+  reentryCooldownBars:
+    'Number of bars to wait after a risk trigger before new entries are allowed again.',
+  requireApprovalForReentry:
+    'Requires explicit approval before reentry after a risk trigger, even after the cooldown period has elapsed.',
+  archive:
+    'Archives the selected risk policy from normal library selection. Review strategy pins before archiving.',
+  save: 'Validates and persists the current risk policy as a reusable NAV circuit-breaker snapshot.'
+} as const;
+
+const EXIT_RULE_HELP = {
+  ruleSetName:
+    'Stable identifier for a reusable exit-rule set. Strategies pin this name and version, so saved names stay read-only.',
+  description:
+    'Desk-facing note explaining rule ordering, intended holding horizon, and any backtest/live interpretation caveats.',
+  intrabarConflictPolicy:
+    'Tie-breaker when multiple exit conditions occur inside the same bar. This affects backtest interpretation and live execution precedence.',
+  newRuleType:
+    'Template used for the next exit rule added to this set. Review the generated value field because each rule type uses different units.',
+  ruleType:
+    'Exit condition family for this row, such as fixed stop, ATR trailing stop, time stop, or rank decay.',
+  ruleId:
+    'Stable identifier for this exit rule within the set. It appears in audit records and should stay unique.',
+  ruleDescription:
+    'Operator-facing rationale for why this exit exists and when the desk should expect it to fire.',
+  visualTemplate:
+    'Visual explanation template shown in review surfaces. It does not change rule math; it helps operators inspect the rule quickly.',
+  priority:
+    'Ordering value used when rules need precedence. Lower priority rules should represent the most urgent or conservative exits.',
+  minHoldBars: 'Minimum number of bars a position must be held before this rule can fire.',
+  priceField:
+    'Bar price field used to evaluate this rule. Low/high/close choices can materially change stop and take-profit behavior.',
+  ruleValue:
+    'Primary threshold for the selected rule type. Units depend on the rule: percent/ratio for price rules, bars for time stops, or rank for decay rules.',
+  atrColumn:
+    'Input column containing ATR values for trailing ATR stops. Disabled for rule types that do not consume ATR data.',
+  archive:
+    'Archives the selected exit-rule set from normal library selection. Review pinned strategy versions before archiving.',
+  save: 'Validates and persists the current ordered exit-rule set as a reusable strategy component.'
+} as const;
+
 const STOP_LOSS_BASIS_OPTIONS: Array<{ value: StrategyRiskStopLossBasis; label: string }> = [
   { value: 'strategy_nav_drawdown', label: 'Strategy NAV Drawdown' },
   { value: 'sleeve_nav_drawdown', label: 'Sleeve NAV Drawdown' }
@@ -248,59 +421,6 @@ function isConfigTab(value: string | null): value is ConfigTab {
 function getConfigTabFromSearch(search: string): ConfigTab {
   const requestedTab = new URLSearchParams(search).get('tab');
   return isConfigTab(requestedTab) ? requestedTab : 'universe';
-}
-
-function HelpTooltip({
-  label,
-  children,
-  side = 'top'
-}: {
-  label: string;
-  children: ReactNode;
-  side?: 'top' | 'right' | 'bottom' | 'left';
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={`${label} help`}
-          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
-        >
-          <CircleHelp className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side={side} className="max-w-sm text-left leading-relaxed">
-        {children}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-function FieldLabel({
-  htmlFor,
-  label,
-  tooltip
-}: {
-  htmlFor: string;
-  label: string;
-  tooltip: string;
-}) {
-  return (
-    <div className="flex items-center gap-1.5">
-      <Label htmlFor={htmlFor}>{label}</Label>
-      <HelpTooltip label={label}>{tooltip}</HelpTooltip>
-    </div>
-  );
-}
-
-function MetadataLabel({ label, tooltip }: { label: string; tooltip: string }) {
-  return (
-    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase text-muted-foreground">
-      <span>{label}</span>
-      <HelpTooltip label={label}>{tooltip}</HelpTooltip>
-    </div>
-  );
 }
 
 function ConfigTabContent({ activeTab }: { activeTab: ConfigTab }) {
@@ -817,7 +937,11 @@ function RegimePolicyPanel() {
             <>
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="grid gap-2">
-                  <Label htmlFor="regime-policy-name">Policy Name</Label>
+                  <FieldLabel
+                    htmlFor="regime-policy-name"
+                    label="Policy Name"
+                    tooltip={REGIME_POLICY_HELP.policyName}
+                  />
                   <Input
                     id="regime-policy-name"
                     readOnly={Boolean(selectedName)}
@@ -832,7 +956,11 @@ function RegimePolicyPanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="regime-policy-description">Description</Label>
+                  <FieldLabel
+                    htmlFor="regime-policy-description"
+                    label="Description"
+                    tooltip={REGIME_POLICY_HELP.description}
+                  />
                   <Input
                     id="regime-policy-description"
                     value={draft.policy.description || ''}
@@ -849,7 +977,11 @@ function RegimePolicyPanel() {
 
               <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_180px_180px]">
                 <div className="grid gap-2">
-                  <Label htmlFor="regime-policy-model">Regime Model</Label>
+                  <FieldLabel
+                    htmlFor="regime-policy-model"
+                    label="Regime Model"
+                    tooltip={REGIME_POLICY_HELP.modelName}
+                  />
                   <Input
                     id="regime-policy-model"
                     value={config.modelName}
@@ -865,7 +997,11 @@ function RegimePolicyPanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="regime-policy-model-version">Model Version</Label>
+                  <FieldLabel
+                    htmlFor="regime-policy-model-version"
+                    label="Model Version"
+                    tooltip={REGIME_POLICY_HELP.modelVersion}
+                  />
                   <Input
                     id="regime-policy-model-version"
                     type="number"
@@ -883,7 +1019,11 @@ function RegimePolicyPanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="regime-policy-mode">Mode</Label>
+                  <FieldLabel
+                    htmlFor="regime-policy-mode"
+                    label="Mode"
+                    tooltip={REGIME_POLICY_HELP.mode}
+                  />
                   <Select
                     value={config.mode}
                     onValueChange={(value) =>
@@ -909,7 +1049,10 @@ function RegimePolicyPanel() {
                 <div className="grid gap-4 border-t border-border/60 pt-5 lg:grid-cols-2">
                   <div className="space-y-3">
                     <div>
-                      <Label>Allowed Regimes</Label>
+                      <InlineFieldHelp
+                        label="Allowed Regimes"
+                        tooltip={REGIME_POLICY_HELP.allowedRegimes}
+                      />
                       <p className="text-xs text-muted-foreground">
                         Empty allows any regime not blocked below.
                       </p>
@@ -933,7 +1076,10 @@ function RegimePolicyPanel() {
                   </div>
                   <div className="space-y-3">
                     <div>
-                      <Label>Blocked Regimes</Label>
+                      <InlineFieldHelp
+                        label="Blocked Regimes"
+                        tooltip={REGIME_POLICY_HELP.blockedRegimes}
+                      />
                       <p className="text-xs text-muted-foreground">
                         Blocked regimes target-zero the strategy sleeve.
                       </p>
@@ -966,7 +1112,10 @@ function RegimePolicyPanel() {
                           })
                         }
                       />
-                      <span>Honor model halt</span>
+                      <InlineFieldHelp
+                        label="Honor model halt"
+                        tooltip={REGIME_POLICY_HELP.honorModelHalt}
+                      />
                     </label>
                     <label className="flex items-center gap-3 rounded-md border border-border/60 px-3 py-2 text-sm">
                       <Checkbox
@@ -978,7 +1127,10 @@ function RegimePolicyPanel() {
                           })
                         }
                       />
-                      <span>Block unclassified</span>
+                      <InlineFieldHelp
+                        label="Block unclassified"
+                        tooltip={REGIME_POLICY_HELP.blockWhenUnclassified}
+                      />
                     </label>
                     <Badge variant="secondary">Inactive action: target zero</Badge>
                   </div>
@@ -995,6 +1147,7 @@ function RegimePolicyPanel() {
                   <Archive className="h-4 w-4" />
                   {archiveMutation.isPending ? 'Archiving...' : 'Archive'}
                 </Button>
+                <HelpTooltip label="Archive">{REGIME_POLICY_HELP.archive}</HelpTooltip>
                 <Button
                   type="button"
                   onClick={() => saveMutation.mutate()}
@@ -1003,6 +1156,7 @@ function RegimePolicyPanel() {
                   <Save className="h-4 w-4" />
                   {saveMutation.isPending ? 'Saving...' : 'Save Regime Policy'}
                 </Button>
+                <HelpTooltip label="Save Regime Policy">{REGIME_POLICY_HELP.save}</HelpTooltip>
               </div>
             </>
           )}
@@ -1641,7 +1795,11 @@ function RiskProfilePanel() {
             <>
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="grid gap-2">
-                  <Label htmlFor="risk-profile-name">Profile Name</Label>
+                  <FieldLabel
+                    htmlFor="risk-profile-name"
+                    label="Profile Name"
+                    tooltip={RISK_PROFILE_HELP.profileName}
+                  />
                   <Input
                     id="risk-profile-name"
                     readOnly={Boolean(selectedName)}
@@ -1651,7 +1809,11 @@ function RiskProfilePanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="risk-profile-description">Description</Label>
+                  <FieldLabel
+                    htmlFor="risk-profile-description"
+                    label="Description"
+                    tooltip={RISK_PROFILE_HELP.description}
+                  />
                   <Input
                     id="risk-profile-description"
                     disabled={systemLocked}
@@ -1664,7 +1826,11 @@ function RiskProfilePanel() {
 
               <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-5">
                 <div className="grid gap-2">
-                  <Label htmlFor="risk-profile-preset">Preset Class</Label>
+                  <FieldLabel
+                    htmlFor="risk-profile-preset"
+                    label="Preset Class"
+                    tooltip={RISK_PROFILE_HELP.presetClass}
+                  />
                   <Select
                     value={draft.config.presetClass}
                     disabled={systemLocked}
@@ -1692,7 +1858,11 @@ function RiskProfilePanel() {
                   </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="risk-profile-target-mode">Target Mode</Label>
+                  <FieldLabel
+                    htmlFor="risk-profile-target-mode"
+                    label="Target Mode"
+                    tooltip={RISK_PROFILE_HELP.targetMode}
+                  />
                   <Select
                     value={targetPositionSize.mode}
                     disabled={systemLocked}
@@ -1715,7 +1885,11 @@ function RiskProfilePanel() {
                   </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="risk-profile-target-value">Target Size</Label>
+                  <FieldLabel
+                    htmlFor="risk-profile-target-value"
+                    label="Target Size"
+                    tooltip={RISK_PROFILE_HELP.targetSize}
+                  />
                   <Input
                     id="risk-profile-target-value"
                     type="number"
@@ -1731,7 +1905,11 @@ function RiskProfilePanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="risk-profile-max-mode">Max Mode</Label>
+                  <FieldLabel
+                    htmlFor="risk-profile-max-mode"
+                    label="Max Mode"
+                    tooltip={RISK_PROFILE_HELP.maxMode}
+                  />
                   <Select
                     value={maxPositionSize.mode}
                     disabled={systemLocked}
@@ -1754,7 +1932,11 @@ function RiskProfilePanel() {
                   </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="risk-profile-max-value">Max Size</Label>
+                  <FieldLabel
+                    htmlFor="risk-profile-max-value"
+                    label="Max Size"
+                    tooltip={RISK_PROFILE_HELP.maxSize}
+                  />
                   <Input
                     id="risk-profile-max-value"
                     type="number"
@@ -1770,7 +1952,11 @@ function RiskProfilePanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="risk-profile-open-positions">Max Open Positions</Label>
+                  <FieldLabel
+                    htmlFor="risk-profile-open-positions"
+                    label="Max Open Positions"
+                    tooltip={RISK_PROFILE_HELP.maxOpenPositions}
+                  />
                   <Input
                     id="risk-profile-open-positions"
                     type="number"
@@ -1786,7 +1972,10 @@ function RiskProfilePanel() {
                   />
                 </div>
                 <div className="space-y-2 md:col-span-2">
-                  <Label>Allowed Asset Classes</Label>
+                  <InlineFieldHelp
+                    label="Allowed Asset Classes"
+                    tooltip={RISK_PROFILE_HELP.allowedAssetClasses}
+                  />
                   <div className="flex flex-wrap gap-2">
                     {RISK_ASSET_CLASS_OPTIONS.map((assetClass) => {
                       const selected = positionPolicy.allowedAssetClasses.includes(assetClass);
@@ -1823,7 +2012,10 @@ function RiskProfilePanel() {
                       updatePositionPolicy({ requireOrderConfirmation: Boolean(checked) })
                     }
                   />
-                  <span>Require Order Confirmation</span>
+                  <InlineFieldHelp
+                    label="Require Order Confirmation"
+                    tooltip={RISK_PROFILE_HELP.requireOrderConfirmation}
+                  />
                 </label>
               </div>
 
@@ -1837,6 +2029,7 @@ function RiskProfilePanel() {
                   <Trash2 className="h-4 w-4" />
                   {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
                 </Button>
+                <HelpTooltip label="Delete">{RISK_PROFILE_HELP.delete}</HelpTooltip>
                 <Button
                   type="button"
                   onClick={() => saveMutation.mutate()}
@@ -1845,6 +2038,7 @@ function RiskProfilePanel() {
                   <Save className="h-4 w-4" />
                   {saveMutation.isPending ? 'Saving...' : 'Save Risk Profile'}
                 </Button>
+                <HelpTooltip label="Save Risk Profile">{RISK_PROFILE_HELP.save}</HelpTooltip>
               </div>
             </>
           )}
@@ -2059,7 +2253,11 @@ function RiskPolicyLibraryPanel() {
             <>
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="grid gap-2">
-                  <Label htmlFor="risk-policy-name">Policy Name</Label>
+                  <FieldLabel
+                    htmlFor="risk-policy-name"
+                    label="Policy Name"
+                    tooltip={RISK_POLICY_HELP.policyName}
+                  />
                   <Input
                     id="risk-policy-name"
                     readOnly={Boolean(selectedName)}
@@ -2074,7 +2272,11 @@ function RiskPolicyLibraryPanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="risk-policy-description">Description</Label>
+                  <FieldLabel
+                    htmlFor="risk-policy-description"
+                    label="Description"
+                    tooltip={RISK_POLICY_HELP.description}
+                  />
                   <Input
                     id="risk-policy-description"
                     value={draft.policy.description || ''}
@@ -2097,10 +2299,14 @@ function RiskPolicyLibraryPanel() {
                       updatePolicy((current) => ({ ...current, enabled: Boolean(checked) }))
                     }
                   />
-                  <span>Enabled</span>
+                  <InlineFieldHelp label="Enabled" tooltip={RISK_POLICY_HELP.enabled} />
                 </label>
                 <div className="grid gap-2 md:col-span-2">
-                  <Label htmlFor="risk-policy-scope">Scope</Label>
+                  <FieldLabel
+                    htmlFor="risk-policy-scope"
+                    label="Scope"
+                    tooltip={RISK_POLICY_HELP.scope}
+                  />
                   <Select
                     value={policy.scope}
                     onValueChange={(value) =>
@@ -2123,7 +2329,11 @@ function RiskPolicyLibraryPanel() {
 
               <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-4">
                 <div className="grid gap-2 md:col-span-2">
-                  <Label htmlFor="risk-policy-operating-mode">Operating Mode</Label>
+                  <FieldLabel
+                    htmlFor="risk-policy-operating-mode"
+                    label="Operating Mode"
+                    tooltip={RISK_POLICY_HELP.operatingMode}
+                  />
                   <Select
                     value={policy.operatingMode || 'core_diversified_long'}
                     onValueChange={(value) =>
@@ -2147,18 +2357,22 @@ function RiskPolicyLibraryPanel() {
                 </div>
                 {(
                   [
-                    ['maxGrossExposurePct', 'Gross %'],
-                    ['maxNetExposurePct', 'Net %'],
-                    ['maxSingleNamePct', 'Single Name %'],
-                    ['maxSectorPct', 'Sector %'],
-                    ['maxCorrelatedClusterPct', 'Cluster %'],
-                    ['dailyLossLimitPct', 'Daily Loss %'],
-                    ['weeklyLossLimitPct', 'Weekly Loss %'],
-                    ['drawdownBlockPct', 'Drawdown Block %']
+                    ['maxGrossExposurePct', 'Gross %', RISK_POLICY_HELP.maxGrossExposurePct],
+                    ['maxNetExposurePct', 'Net %', RISK_POLICY_HELP.maxNetExposurePct],
+                    ['maxSingleNamePct', 'Single Name %', RISK_POLICY_HELP.maxSingleNamePct],
+                    ['maxSectorPct', 'Sector %', RISK_POLICY_HELP.maxSectorPct],
+                    [
+                      'maxCorrelatedClusterPct',
+                      'Cluster %',
+                      RISK_POLICY_HELP.maxCorrelatedClusterPct
+                    ],
+                    ['dailyLossLimitPct', 'Daily Loss %', RISK_POLICY_HELP.dailyLossLimitPct],
+                    ['weeklyLossLimitPct', 'Weekly Loss %', RISK_POLICY_HELP.weeklyLossLimitPct],
+                    ['drawdownBlockPct', 'Drawdown Block %', RISK_POLICY_HELP.drawdownBlockPct]
                   ] as const
-                ).map(([field, label]) => (
+                ).map(([field, label, tooltip]) => (
                   <div key={field} className="grid gap-2">
-                    <Label htmlFor={`risk-policy-${field}`}>{label}</Label>
+                    <FieldLabel htmlFor={`risk-policy-${field}`} label={label} tooltip={tooltip} />
                     <Input
                       id={`risk-policy-${field}`}
                       type="number"
@@ -2176,7 +2390,10 @@ function RiskPolicyLibraryPanel() {
               {tradingPermissions ? (
                 <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 lg:grid-cols-2">
                   <div className="space-y-2">
-                    <Label>Allowed Sides</Label>
+                    <InlineFieldHelp
+                      label="Allowed Sides"
+                      tooltip={RISK_POLICY_HELP.allowedSides}
+                    />
                     <div className="flex flex-wrap gap-2">
                       {RISK_SIDE_OPTIONS.map((side) => {
                         const selected = tradingPermissions.allowedSides.includes(side);
@@ -2213,7 +2430,10 @@ function RiskPolicyLibraryPanel() {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label>Allowed Asset Classes</Label>
+                    <InlineFieldHelp
+                      label="Allowed Asset Classes"
+                      tooltip={RISK_POLICY_HELP.allowedAssetClasses}
+                    />
                     <div className="flex flex-wrap gap-2">
                       {RISK_ASSET_CLASS_OPTIONS.map((assetClass) => {
                         const selected =
@@ -2251,7 +2471,11 @@ function RiskPolicyLibraryPanel() {
                     </div>
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="risk-policy-options-mode">Options Mode</Label>
+                    <FieldLabel
+                      htmlFor="risk-policy-options-mode"
+                      label="Options Mode"
+                      tooltip={RISK_POLICY_HELP.optionsMode}
+                    />
                     <Select
                       value={tradingPermissions.optionsMode}
                       onValueChange={(value) =>
@@ -2277,7 +2501,11 @@ function RiskPolicyLibraryPanel() {
                     </Select>
                   </div>
                   <div className="grid gap-2">
-                    <Label htmlFor="risk-policy-audit-retention">Audit Retention Days</Label>
+                    <FieldLabel
+                      htmlFor="risk-policy-audit-retention"
+                      label="Audit Retention Days"
+                      tooltip={RISK_POLICY_HELP.auditRetentionDays}
+                    />
                     <Input
                       id="risk-policy-audit-retention"
                       type="number"
@@ -2301,13 +2529,25 @@ function RiskPolicyLibraryPanel() {
                   </div>
                   {(
                     [
-                      ['allowLiveOrders', 'Allow Live Orders'],
-                      ['requireOrderConfirmation', 'Require Confirmation'],
-                      ['requireDifferentApprover', 'Different Approver'],
-                      ['requireBorrowLocate', 'Borrow/Locate Required'],
-                      ['reduceOnly', 'Reduce Only']
+                      ['allowLiveOrders', 'Allow Live Orders', RISK_POLICY_HELP.allowLiveOrders],
+                      [
+                        'requireOrderConfirmation',
+                        'Require Confirmation',
+                        RISK_POLICY_HELP.requireOrderConfirmation
+                      ],
+                      [
+                        'requireDifferentApprover',
+                        'Different Approver',
+                        RISK_POLICY_HELP.requireDifferentApprover
+                      ],
+                      [
+                        'requireBorrowLocate',
+                        'Borrow/Locate Required',
+                        RISK_POLICY_HELP.requireBorrowLocate
+                      ],
+                      ['reduceOnly', 'Reduce Only', RISK_POLICY_HELP.reduceOnly]
                     ] as const
-                  ).map(([field, label]) => (
+                  ).map(([field, label, tooltip]) => (
                     <label
                       key={field}
                       className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm"
@@ -2324,7 +2564,7 @@ function RiskPolicyLibraryPanel() {
                           }))
                         }
                       />
-                      <span>{label}</span>
+                      <InlineFieldHelp label={label} tooltip={tooltip} />
                     </label>
                   ))}
                 </div>
@@ -2333,15 +2573,15 @@ function RiskPolicyLibraryPanel() {
               <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-5">
                 {(
                   [
-                    ['maxAdvParticipationPct', 'ADV %'],
-                    ['minLiquidityScore', 'Min Liquidity'],
-                    ['maxExitHorizonDays', 'Exit Days'],
-                    ['maxBidAskSpreadBps', 'Spread bps'],
-                    ['maxSlippageBps', 'Slippage bps']
+                    ['maxAdvParticipationPct', 'ADV %', RISK_POLICY_HELP.maxAdvParticipationPct],
+                    ['minLiquidityScore', 'Min Liquidity', RISK_POLICY_HELP.minLiquidityScore],
+                    ['maxExitHorizonDays', 'Exit Days', RISK_POLICY_HELP.maxExitHorizonDays],
+                    ['maxBidAskSpreadBps', 'Spread bps', RISK_POLICY_HELP.maxBidAskSpreadBps],
+                    ['maxSlippageBps', 'Slippage bps', RISK_POLICY_HELP.maxSlippageBps]
                   ] as const
-                ).map(([field, label]) => (
+                ).map(([field, label, tooltip]) => (
                   <div key={field} className="grid gap-2">
-                    <Label htmlFor={`risk-policy-${field}`}>{label}</Label>
+                    <FieldLabel htmlFor={`risk-policy-${field}`} label={label} tooltip={tooltip} />
                     <Input
                       id={`risk-policy-${field}`}
                       type="number"
@@ -2360,14 +2600,26 @@ function RiskPolicyLibraryPanel() {
                 <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-4">
                   {(
                     [
-                      ['maxQuoteAgeSeconds', 'Quote Age Seconds'],
-                      ['maxSecurityMasterAgeSeconds', 'Security Master Age Seconds'],
-                      ['minVendorQuorum', 'Vendor Quorum'],
-                      ['minCoveragePct', 'Coverage %']
+                      [
+                        'maxQuoteAgeSeconds',
+                        'Quote Age Seconds',
+                        RISK_POLICY_HELP.maxQuoteAgeSeconds
+                      ],
+                      [
+                        'maxSecurityMasterAgeSeconds',
+                        'Security Master Age Seconds',
+                        RISK_POLICY_HELP.maxSecurityMasterAgeSeconds
+                      ],
+                      ['minVendorQuorum', 'Vendor Quorum', RISK_POLICY_HELP.minVendorQuorum],
+                      ['minCoveragePct', 'Coverage %', RISK_POLICY_HELP.minCoveragePct]
                     ] as const
-                  ).map(([field, label]) => (
+                  ).map(([field, label, tooltip]) => (
                     <div key={field} className="grid gap-2">
-                      <Label htmlFor={`risk-policy-${field}`}>{label}</Label>
+                      <FieldLabel
+                        htmlFor={`risk-policy-${field}`}
+                        label={label}
+                        tooltip={tooltip}
+                      />
                       <Input
                         id={`risk-policy-${field}`}
                         type="number"
@@ -2381,7 +2633,11 @@ function RiskPolicyLibraryPanel() {
                     </div>
                   ))}
                   <div className="grid gap-2">
-                    <Label htmlFor="risk-policy-corporate-action">Corporate Action Policy</Label>
+                    <FieldLabel
+                      htmlFor="risk-policy-corporate-action"
+                      label="Corporate Action Policy"
+                      tooltip={RISK_POLICY_HELP.corporateActionPolicy}
+                    />
                     <Select
                       value={dataQualityGates.corporateActionPolicy}
                       onValueChange={(value) =>
@@ -2408,7 +2664,10 @@ function RiskPolicyLibraryPanel() {
                         updateDataQualityGate('requireSymbolIdentityLock', Boolean(checked))
                       }
                     />
-                    <span>Require Symbol Identity Lock</span>
+                    <InlineFieldHelp
+                      label="Require Symbol Identity Lock"
+                      tooltip={RISK_POLICY_HELP.requireSymbolIdentityLock}
+                    />
                   </label>
                 </div>
               ) : null}
@@ -2435,12 +2694,16 @@ function RiskPolicyLibraryPanel() {
                           }))
                         }
                       />
-                      <span>Enabled</span>
+                      <InlineFieldHelp label="Enabled" tooltip={RISK_POLICY_HELP.stopEnabled} />
                     </label>
                   </div>
                   <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                     <div className="grid gap-2 xl:col-span-2">
-                      <Label htmlFor="risk-policy-stop-id">Rule Id</Label>
+                      <FieldLabel
+                        htmlFor="risk-policy-stop-id"
+                        label="Rule Id"
+                        tooltip={RISK_POLICY_HELP.stopRuleId}
+                      />
                       <Input
                         id="risk-policy-stop-id"
                         value={stopLoss.id}
@@ -2456,7 +2719,11 @@ function RiskPolicyLibraryPanel() {
                       />
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="risk-policy-stop-basis">Basis</Label>
+                      <FieldLabel
+                        htmlFor="risk-policy-stop-basis"
+                        label="Basis"
+                        tooltip={RISK_POLICY_HELP.stopBasis}
+                      />
                       <Select
                         value={stopLoss.basis}
                         onValueChange={(value) =>
@@ -2482,7 +2749,11 @@ function RiskPolicyLibraryPanel() {
                       </Select>
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="risk-policy-stop-threshold">Threshold %</Label>
+                      <FieldLabel
+                        htmlFor="risk-policy-stop-threshold"
+                        label="Threshold %"
+                        tooltip={RISK_POLICY_HELP.stopThresholdPct}
+                      />
                       <Input
                         id="risk-policy-stop-threshold"
                         type="number"
@@ -2502,7 +2773,11 @@ function RiskPolicyLibraryPanel() {
                       />
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="risk-policy-stop-action">Action</Label>
+                      <FieldLabel
+                        htmlFor="risk-policy-stop-action"
+                        label="Action"
+                        tooltip={RISK_POLICY_HELP.stopAction}
+                      />
                       <Select
                         value={stopLoss.action}
                         onValueChange={(value) =>
@@ -2528,7 +2803,11 @@ function RiskPolicyLibraryPanel() {
                       </Select>
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="risk-policy-stop-reduction">Reduction %</Label>
+                      <FieldLabel
+                        htmlFor="risk-policy-stop-reduction"
+                        label="Reduction %"
+                        tooltip={RISK_POLICY_HELP.stopReductionPct}
+                      />
                       <Input
                         id="risk-policy-stop-reduction"
                         type="number"
@@ -2577,12 +2856,19 @@ function RiskPolicyLibraryPanel() {
                           }))
                         }
                       />
-                      <span>Enabled</span>
+                      <InlineFieldHelp
+                        label="Enabled"
+                        tooltip={RISK_POLICY_HELP.takeProfitEnabled}
+                      />
                     </label>
                   </div>
                   <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                     <div className="grid gap-2 xl:col-span-2">
-                      <Label htmlFor="risk-policy-profit-id">Rule Id</Label>
+                      <FieldLabel
+                        htmlFor="risk-policy-profit-id"
+                        label="Rule Id"
+                        tooltip={RISK_POLICY_HELP.takeProfitRuleId}
+                      />
                       <Input
                         id="risk-policy-profit-id"
                         value={takeProfit.id}
@@ -2598,7 +2884,11 @@ function RiskPolicyLibraryPanel() {
                       />
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="risk-policy-profit-basis">Basis</Label>
+                      <FieldLabel
+                        htmlFor="risk-policy-profit-basis"
+                        label="Basis"
+                        tooltip={RISK_POLICY_HELP.takeProfitBasis}
+                      />
                       <Select
                         value={takeProfit.basis}
                         onValueChange={(value) =>
@@ -2624,7 +2914,11 @@ function RiskPolicyLibraryPanel() {
                       </Select>
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="risk-policy-profit-threshold">Threshold %</Label>
+                      <FieldLabel
+                        htmlFor="risk-policy-profit-threshold"
+                        label="Threshold %"
+                        tooltip={RISK_POLICY_HELP.takeProfitThresholdPct}
+                      />
                       <Input
                         id="risk-policy-profit-threshold"
                         type="number"
@@ -2644,7 +2938,11 @@ function RiskPolicyLibraryPanel() {
                       />
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="risk-policy-profit-action">Action</Label>
+                      <FieldLabel
+                        htmlFor="risk-policy-profit-action"
+                        label="Action"
+                        tooltip={RISK_POLICY_HELP.takeProfitAction}
+                      />
                       <Select
                         value={takeProfit.action}
                         onValueChange={(value) =>
@@ -2670,7 +2968,11 @@ function RiskPolicyLibraryPanel() {
                       </Select>
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="risk-policy-profit-reduction">Reduction %</Label>
+                      <FieldLabel
+                        htmlFor="risk-policy-profit-reduction"
+                        label="Reduction %"
+                        tooltip={RISK_POLICY_HELP.takeProfitReductionPct}
+                      />
                       <Input
                         id="risk-policy-profit-reduction"
                         type="number"
@@ -2699,7 +3001,11 @@ function RiskPolicyLibraryPanel() {
 
               <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2">
                 <div className="grid gap-2">
-                  <Label htmlFor="risk-policy-cooldown">Reentry Cooldown Bars</Label>
+                  <FieldLabel
+                    htmlFor="risk-policy-cooldown"
+                    label="Reentry Cooldown Bars"
+                    tooltip={RISK_POLICY_HELP.reentryCooldownBars}
+                  />
                   <Input
                     id="risk-policy-cooldown"
                     type="number"
@@ -2730,7 +3036,10 @@ function RiskPolicyLibraryPanel() {
                       }))
                     }
                   />
-                  <span>Require Approval For Reentry</span>
+                  <InlineFieldHelp
+                    label="Require Approval For Reentry"
+                    tooltip={RISK_POLICY_HELP.requireApprovalForReentry}
+                  />
                 </label>
               </div>
 
@@ -2744,6 +3053,7 @@ function RiskPolicyLibraryPanel() {
                   <Archive className="h-4 w-4" />
                   {archiveMutation.isPending ? 'Archiving...' : 'Archive'}
                 </Button>
+                <HelpTooltip label="Archive">{RISK_POLICY_HELP.archive}</HelpTooltip>
                 <Button
                   type="button"
                   onClick={() => saveMutation.mutate()}
@@ -2752,6 +3062,7 @@ function RiskPolicyLibraryPanel() {
                   <Save className="h-4 w-4" />
                   {saveMutation.isPending ? 'Saving...' : 'Save NAV Policy'}
                 </Button>
+                <HelpTooltip label="Save NAV Policy">{RISK_POLICY_HELP.save}</HelpTooltip>
               </div>
             </>
           )}
@@ -2935,7 +3246,11 @@ function ExitRuleSetPanel() {
             <>
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="grid gap-2">
-                  <Label htmlFor="exit-rule-set-name">Rule Set Name</Label>
+                  <FieldLabel
+                    htmlFor="exit-rule-set-name"
+                    label="Rule Set Name"
+                    tooltip={EXIT_RULE_HELP.ruleSetName}
+                  />
                   <Input
                     id="exit-rule-set-name"
                     readOnly={Boolean(selectedName)}
@@ -2950,7 +3265,11 @@ function ExitRuleSetPanel() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="exit-rule-set-description">Description</Label>
+                  <FieldLabel
+                    htmlFor="exit-rule-set-description"
+                    label="Description"
+                    tooltip={EXIT_RULE_HELP.description}
+                  />
                   <Input
                     id="exit-rule-set-description"
                     value={draft.ruleSet.description || ''}
@@ -2967,7 +3286,11 @@ function ExitRuleSetPanel() {
 
               <div className="grid gap-4 md:grid-cols-[280px_minmax(0,1fr)]">
                 <div className="grid gap-2">
-                  <Label htmlFor="exit-rule-set-conflict">Intrabar Conflict Policy</Label>
+                  <FieldLabel
+                    htmlFor="exit-rule-set-conflict"
+                    label="Intrabar Conflict Policy"
+                    tooltip={EXIT_RULE_HELP.intrabarConflictPolicy}
+                  />
                   <Select
                     value={config.intrabarConflictPolicy}
                     onValueChange={(value) =>
@@ -2990,6 +3313,7 @@ function ExitRuleSetPanel() {
                   </Select>
                 </div>
                 <div className="flex items-end justify-end gap-2">
+                  <HelpTooltip label="New Rule Type">{EXIT_RULE_HELP.newRuleType}</HelpTooltip>
                   <Select
                     value={newRuleType}
                     onValueChange={(value) => setNewRuleType(value as ExitRuleType)}
@@ -3030,7 +3354,11 @@ function ExitRuleSetPanel() {
                       >
                         <div className="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)_auto] md:items-end">
                           <div className="grid gap-2">
-                            <Label htmlFor={`exit-rule-type-${index}`}>Rule Type</Label>
+                            <FieldLabel
+                              htmlFor={`exit-rule-type-${index}`}
+                              label="Rule Type"
+                              tooltip={EXIT_RULE_HELP.ruleType}
+                            />
                             <Select
                               value={ruleType}
                               onValueChange={(value) =>
@@ -3056,7 +3384,11 @@ function ExitRuleSetPanel() {
                             </Select>
                           </div>
                           <div className="grid gap-2">
-                            <Label htmlFor={`exit-rule-id-${index}`}>Rule ID</Label>
+                            <FieldLabel
+                              htmlFor={`exit-rule-id-${index}`}
+                              label="Rule ID"
+                              tooltip={EXIT_RULE_HELP.ruleId}
+                            />
                             <Input
                               id={`exit-rule-id-${index}`}
                               value={rule.id}
@@ -3105,9 +3437,11 @@ function ExitRuleSetPanel() {
 
                         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
                           <div className="grid gap-2">
-                            <Label htmlFor={`exit-rule-description-${index}`}>
-                              Rule Description
-                            </Label>
+                            <FieldLabel
+                              htmlFor={`exit-rule-description-${index}`}
+                              label="Rule Description"
+                              tooltip={EXIT_RULE_HELP.ruleDescription}
+                            />
                             <Textarea
                               id={`exit-rule-description-${index}`}
                               className="min-h-[124px] resize-y"
@@ -3118,7 +3452,11 @@ function ExitRuleSetPanel() {
                             />
                           </div>
                           <div className="grid gap-2">
-                            <Label htmlFor={`exit-rule-visual-${index}`}>Visual Template</Label>
+                            <FieldLabel
+                              htmlFor={`exit-rule-visual-${index}`}
+                              label="Visual Template"
+                              tooltip={EXIT_RULE_HELP.visualTemplate}
+                            />
                             <Select
                               value={visualKey}
                               onValueChange={(value) =>
@@ -3145,7 +3483,11 @@ function ExitRuleSetPanel() {
 
                         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                           <div className="grid gap-2">
-                            <Label htmlFor={`exit-rule-priority-${index}`}>Priority</Label>
+                            <FieldLabel
+                              htmlFor={`exit-rule-priority-${index}`}
+                              label="Priority"
+                              tooltip={EXIT_RULE_HELP.priority}
+                            />
                             <Input
                               id={`exit-rule-priority-${index}`}
                               type="number"
@@ -3159,7 +3501,11 @@ function ExitRuleSetPanel() {
                             />
                           </div>
                           <div className="grid gap-2">
-                            <Label htmlFor={`exit-rule-min-hold-${index}`}>Min Hold Bars</Label>
+                            <FieldLabel
+                              htmlFor={`exit-rule-min-hold-${index}`}
+                              label="Min Hold Bars"
+                              tooltip={EXIT_RULE_HELP.minHoldBars}
+                            />
                             <Input
                               id={`exit-rule-min-hold-${index}`}
                               type="number"
@@ -3174,7 +3520,11 @@ function ExitRuleSetPanel() {
                             />
                           </div>
                           <div className="grid gap-2">
-                            <Label htmlFor={`exit-rule-price-field-${index}`}>Price Field</Label>
+                            <FieldLabel
+                              htmlFor={`exit-rule-price-field-${index}`}
+                              label="Price Field"
+                              tooltip={EXIT_RULE_HELP.priceField}
+                            />
                             <Select
                               value={rule.priceField || 'close'}
                               disabled={ruleType === 'rank_decay'}
@@ -3198,9 +3548,11 @@ function ExitRuleSetPanel() {
                             </Select>
                           </div>
                           <div className="grid gap-2">
-                            <Label htmlFor={`exit-rule-value-${index}`}>
-                              {getRuleValueLabel(ruleType)}
-                            </Label>
+                            <FieldLabel
+                              htmlFor={`exit-rule-value-${index}`}
+                              label={getRuleValueLabel(ruleType)}
+                              tooltip={EXIT_RULE_HELP.ruleValue}
+                            />
                             <Input
                               id={`exit-rule-value-${index}`}
                               type="number"
@@ -3235,7 +3587,11 @@ function ExitRuleSetPanel() {
                             />
                           </div>
                           <div className="grid gap-2">
-                            <Label htmlFor={`exit-rule-atr-${index}`}>ATR Column</Label>
+                            <FieldLabel
+                              htmlFor={`exit-rule-atr-${index}`}
+                              label="ATR Column"
+                              tooltip={EXIT_RULE_HELP.atrColumn}
+                            />
                             <Input
                               id={`exit-rule-atr-${index}`}
                               value={rule.atrColumn || ''}
@@ -3265,6 +3621,7 @@ function ExitRuleSetPanel() {
                   <Archive className="h-4 w-4" />
                   {archiveMutation.isPending ? 'Archiving...' : 'Archive'}
                 </Button>
+                <HelpTooltip label="Archive">{EXIT_RULE_HELP.archive}</HelpTooltip>
                 <Button
                   type="button"
                   onClick={() => saveMutation.mutate()}
@@ -3273,6 +3630,7 @@ function ExitRuleSetPanel() {
                   <Save className="h-4 w-4" />
                   {saveMutation.isPending ? 'Saving...' : 'Save Exit Rule Set'}
                 </Button>
+                <HelpTooltip label="Save Exit Rule Set">{EXIT_RULE_HELP.save}</HelpTooltip>
               </div>
             </>
           )}

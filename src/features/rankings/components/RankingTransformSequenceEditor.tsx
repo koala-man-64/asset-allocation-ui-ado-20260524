@@ -1,9 +1,9 @@
 import { useRef } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { FieldLabel, HelpTooltip } from '@/app/components/common/FieldHelp';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -20,6 +20,14 @@ import {
   parseParamValue,
   TRANSFORM_OPTIONS
 } from './rankingEditorUtils';
+
+const TRANSFORM_HELP = {
+  transform:
+    'Transform applied at this step in sequence. Factor transforms run before group aggregation; group transforms run after factor aggregation; overall transforms run last.',
+  parameter:
+    'Parameter for the selected transform. It changes clipping, winsorization, coalescing, or scaling behavior depending on transform type.',
+  add: 'Adds a transform at the end of this sequence. Transform order matters because each step consumes the previous step output.'
+} as const;
 
 interface RankingTransformSequenceEditorProps {
   title: string;
@@ -82,6 +90,7 @@ export function RankingTransformSequenceEditor({
           <Plus className="h-4 w-4" />
           {addLabel}
         </Button>
+        <HelpTooltip label={addLabel}>{TRANSFORM_HELP.add}</HelpTooltip>
       </div>
 
       {transforms.length === 0 ? (
@@ -101,7 +110,11 @@ export function RankingTransformSequenceEditor({
                 <div className="flex flex-wrap items-center gap-3">
                   <Badge variant="secondary">Step {index + 1}</Badge>
                   <div className="min-w-[220px] flex-1">
-                    <Label htmlFor={`${idPrefix}-transform-${index}`}>Transform</Label>
+                    <FieldLabel
+                      htmlFor={`${idPrefix}-transform-${index}`}
+                      label="Transform"
+                      tooltip={TRANSFORM_HELP.transform}
+                    />
                     <Select
                       value={transform.type}
                       onValueChange={(value) => {
@@ -167,7 +180,11 @@ export function RankingTransformSequenceEditor({
                   <div className="mt-4 grid gap-3 md:grid-cols-2">
                     {paramFields.map((field) => (
                       <div key={field.key} className="grid gap-2">
-                        <Label htmlFor={`${idPrefix}-${index}-${field.key}`}>{field.label}</Label>
+                        <FieldLabel
+                          htmlFor={`${idPrefix}-${index}-${field.key}`}
+                          label={field.label}
+                          tooltip={TRANSFORM_HELP.parameter}
+                        />
                         <Input
                           id={`${idPrefix}-${index}-${field.key}`}
                           value={String(transform.params[field.key] ?? '')}

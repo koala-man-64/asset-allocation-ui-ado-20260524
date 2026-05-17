@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from 'lucide-react';
+import { FieldLabel } from '@/app/components/common/FieldHelp';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import {
@@ -10,7 +11,6 @@ import {
   CardTitle
 } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
 import { cn } from '@/app/components/ui/utils';
 import type {
   RankingCatalogColumn,
@@ -22,6 +22,13 @@ import type {
 import { formatDirectionLabel, formatMissingPolicyLabel } from './rankingEditorUtils';
 import { RankingFactorInspector } from './RankingFactorInspector';
 import { RankingTransformSequenceEditor } from './RankingTransformSequenceEditor';
+
+const RANKING_GROUP_HELP = {
+  groupName:
+    'Readable name for this signal family. Keep it clear enough for review, validation, and attribution.',
+  groupWeight:
+    'Relative contribution of this group to the final ranking score after factor-level aggregation and group transforms.'
+} as const;
 
 interface RankingGroupWorkspaceProps {
   group: RankingGroup | null;
@@ -108,7 +115,11 @@ export function RankingGroupWorkspace({
       <CardContent className="space-y-6 pt-6">
         <div className="grid gap-4 md:grid-cols-2">
           <div className="grid gap-2">
-            <Label htmlFor="group-name">Group Name</Label>
+            <FieldLabel
+              htmlFor="group-name"
+              label="Group Name"
+              tooltip={RANKING_GROUP_HELP.groupName}
+            />
             <Input
               id="group-name"
               value={group.name}
@@ -117,7 +128,11 @@ export function RankingGroupWorkspace({
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="group-weight">Group Weight</Label>
+            <FieldLabel
+              htmlFor="group-weight"
+              label="Group Weight"
+              tooltip={RANKING_GROUP_HELP.groupWeight}
+            />
             <Input
               id="group-weight"
               type="number"
