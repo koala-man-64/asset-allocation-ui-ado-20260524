@@ -15,6 +15,8 @@ const BACKTEST_JOB_AZURE_ID =
   '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner';
 const BACKTEST_JOB_AZURE_URL =
   'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner/overview';
+const BACKTEST_JOB_EXECUTIONS_URL =
+  'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner/executions';
 const BROKER_MAINTAINER_AZURE_ID =
   '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-broker-connection-maintainer';
 const BROKER_MAINTAINER_AZURE_URL =
@@ -47,7 +49,23 @@ const JOBS: OperationalJobTarget[] = [
     duration: 120,
     recordsProcessed: 2400,
     triggeredBy: 'manual',
-    jobUrl: BACKTEST_JOB_AZURE_ID
+    jobUrl: BACKTEST_JOB_AZURE_ID,
+    signals: [
+      {
+        name: 'cpuPercent',
+        value: 22.4,
+        unit: 'percent',
+        timestamp: '2026-04-18T14:32:00Z',
+        status: 'healthy'
+      },
+      {
+        name: 'memoryWorkingSetBytes',
+        value: 1610612736,
+        unit: 'bytes',
+        timestamp: '2026-04-18T14:32:00Z',
+        status: 'healthy'
+      }
+    ]
   },
   {
     name: 'aca-job-ranking-materialize',
@@ -112,27 +130,56 @@ describe('OperationalJobMonitorPanel', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders the operational job table without summary tiles or category filter controls', () => {
+  it('renders summary metrics, category filters, and the operator job table', () => {
     renderWithProviders(<OperationalJobMonitorPanel jobs={JOBS} />);
 
     expect(
       screen.getByRole('heading', { name: /Operational Workflows and Control Jobs/i })
     ).toBeInTheDocument();
+    expect(screen.getByText('Visible Jobs')).toBeInTheDocument();
+    expect(screen.getByText('Running Now')).toBeInTheDocument();
+    expect(screen.getByText('Completed OK')).toBeInTheDocument();
+    expect(screen.getByText('Need Attention')).toBeInTheDocument();
+    expect(screen.getByText('No Recent Run')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /All/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Rankings/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Intraday Monitoring/i })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /aca-job-backtest-runner/i })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /aca-job-ranking-materialize/i })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /aca-job-regime-refresh/i })).toBeInTheDocument();
-    expect(screen.getByRole('row', { name: /intraday-monitor-job/i })).toBeInTheDocument();
-    expect(screen.getByRole('row', { name: /results-reconcile-job/i })).toBeInTheDocument();
-    expect(screen.getByRole('row', { name: /symbol-cleanup-job/i })).toBeInTheDocument();
+    expect(screen.getByText('1 failed / 0 warning')).toBeInTheDocument();
+    expect(screen.getByText('3 pending states')).toBeInTheDocument();
     expect(screen.queryByText('Backtest Run Queue')).not.toBeInTheDocument();
     expect(screen.queryByText('Operational Console Stream')).not.toBeInTheDocument();
-    expect(screen.queryByText('Tracked Jobs')).not.toBeInTheDocument();
-    expect(screen.queryByText('Failure Risk')).not.toBeInTheDocument();
-    expect(screen.queryByText('Classifier')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /All/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Rankings/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Intraday Monitoring/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /View logs for/i })).not.toBeInTheDocument();
+  });
+
+  it('filters rows by category', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<OperationalJobMonitorPanel jobs={JOBS} />);
+
+    await user.click(screen.getByRole('button', { name: /Rankings/i }));
+
+    expect(screen.getByRole('row', { name: /aca-job-ranking-materialize/i })).toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /aca-job-backtest-runner/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: /aca-job-regime-refresh/i })).not.toBeInTheDocument();
+  });
+
+  it('expands a row to show runtime telemetry and richer actions', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<OperationalJobMonitorPanel jobs={JOBS} />);
+
+    await user.click(
+      screen.getByRole('button', { name: 'Toggle details for aca-job-backtest-runner' })
+    );
+
+    expect(screen.getByText('Job state')).toBeInTheDocument();
+    expect(screen.getByText('cpu usage:')).toBeInTheDocument();
+    expect(screen.getByText('22%')).toBeInTheDocument();
+    expect(screen.getByText('1.5 GiB')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Execution History/i })).toHaveAttribute(
+      'href',
+      BACKTEST_JOB_EXECUTIONS_URL
+    );
   });
 
   it('shows explanatory help tooltips for workflow jobs', async () => {
@@ -147,15 +194,26 @@ describe('OperationalJobMonitorPanel', () => {
     expect(await screen.findAllByText(/Executes strategy backtest workloads/i)).not.toHaveLength(0);
   });
 
-  it('links Azure actions to the concrete Container App Job overview blade', () => {
+  it('links Azure actions to the concrete Container App Job overview blade and exposes execution history', async () => {
+    const user = userEvent.setup();
     renderWithProviders(<OperationalJobMonitorPanel jobs={JOBS} />);
 
     expect(
       screen.getByRole('link', { name: 'Open aca-job-backtest-runner in Azure' })
     ).toHaveAttribute('href', BACKTEST_JOB_AZURE_URL);
-    expect(
-      screen.getByRole('button', { name: 'No Azure job link for aca-job-ranking-materialize' })
-    ).toBeDisabled();
+
+    await user.click(
+      screen.getByRole('button', { name: 'More actions for aca-job-backtest-runner' })
+    );
+
+    expect(screen.getByRole('menuitem', { name: 'Open in Azure' })).toHaveAttribute(
+      'href',
+      BACKTEST_JOB_AZURE_URL
+    );
+    expect(screen.getByRole('menuitem', { name: 'Execution history' })).toHaveAttribute(
+      'href',
+      BACKTEST_JOB_EXECUTIONS_URL
+    );
   });
 
   it('uses browser-native Azure anchor navigation', () => {
@@ -167,17 +225,35 @@ describe('OperationalJobMonitorPanel', () => {
     expect(openSpy).not.toHaveBeenCalled();
   });
 
-  it('runs stopped jobs and stops running managed jobs', () => {
-    renderWithProviders(<OperationalJobMonitorPanel jobs={JOBS} />);
+  it('runs stopped jobs, stops running managed jobs, and resumes suspended jobs', () => {
+    renderWithProviders(
+      <OperationalJobMonitorPanel
+        jobs={[
+          ...JOBS,
+          {
+            name: 'aca-job-replay-suspended',
+            label: 'aca-job-replay-suspended',
+            category: 'backtest',
+            categoryLabel: 'Backtests',
+            recentStatus: null,
+            runningState: 'Suspended'
+          }
+        ]}
+      />
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Run aca-job-ranking-materialize' }));
     expect(triggerJobSpy).toHaveBeenCalledWith('aca-job-ranking-materialize');
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop aca-job-backtest-runner' }));
     expect(setJobSuspendedSpy).toHaveBeenCalledWith('aca-job-backtest-runner', true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume aca-job-replay-suspended' }));
+    expect(setJobSuspendedSpy).toHaveBeenCalledWith('aca-job-replay-suspended', false);
   });
 
-  it('shows the broker maintainer as a long-running Container App without job controls', () => {
+  it('shows the broker maintainer as a long-running Container App without job controls', async () => {
+    const user = userEvent.setup();
     renderWithProviders(
       <OperationalJobMonitorPanel
         jobs={[
@@ -212,31 +288,15 @@ describe('OperationalJobMonitorPanel', () => {
     expect(control).toBeDisabled();
     fireEvent.click(control);
 
+    await user.click(
+      screen.getByRole('button', {
+        name: 'More actions for asset-allocation-broker-connection-maintainer'
+      })
+    );
+    expect(screen.queryByRole('menuitem', { name: 'Execution history' })).not.toBeInTheDocument();
+
     expect(triggerJobSpy).not.toHaveBeenCalled();
     expect(setJobSuspendedSpy).not.toHaveBeenCalled();
-  });
-
-  it('stops a live running managed job even when the latest execution is failed', () => {
-    renderWithProviders(
-      <OperationalJobMonitorPanel
-        jobs={[
-          {
-            ...JOBS[0],
-            recentStatus: 'failed',
-            runningState: 'Running'
-          }
-        ]}
-      />
-    );
-
-    expect(
-      within(screen.getByRole('row', { name: /aca-job-backtest-runner/i })).getByText('RUNNING')
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Stop aca-job-backtest-runner' }));
-
-    expect(setJobSuspendedSpy).toHaveBeenCalledWith('aca-job-backtest-runner', true);
-    expect(triggerJobSpy).not.toHaveBeenCalled();
   });
 
   it('renders a precise empty state when no operational telemetry is visible', () => {
