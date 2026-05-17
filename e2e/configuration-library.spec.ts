@@ -82,3 +82,46 @@ test('universe preview renders company rows for the active draft', async ({ page
   await expect(page.getByText('Microsoft Corp.')).toBeVisible();
   await expect(page.getByText('Rows shown 2')).toBeVisible();
 });
+
+test('ranking configuration supports revision browse, draft generation, save, and materialize', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/strategy-configurations?tab=ranking');
+
+  await expect(page.getByRole('heading', { name: 'Saved ranking schemas' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(
+    'Quality and momentum factors'
+  );
+
+  await page.getByLabel('Revision to inspect').fill('1');
+  await page.getByRole('button', { name: 'Load Revision' }).click();
+  await expect(page.getByText('Historical revision loaded read-only')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(
+    'Quality and momentum factors v1'
+  );
+
+  await page.getByRole('button', { name: 'Branch Revision Into Draft' }).click();
+  await expect(page.getByText('Unsaved draft').first()).toBeVisible();
+
+  await page
+    .getByLabel('Ranking intent')
+    .fill('Rank large-cap names by quality and 20 day momentum.');
+  await page.getByLabel('Preview sample limit').fill('15');
+  await page.getByRole('button', { name: 'Generate Draft' }).click();
+
+  await expect(page.getByText('Draft applied')).toBeVisible();
+  await expect(page.getByText('AAPL')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Save Ranking Schema' }).click();
+  await expect(page.getByText('Saved schema', { exact: true }).first()).toBeVisible();
+
+  await page.getByLabel('Materialize start date').fill('2026-05-01');
+  await page.getByLabel('Materialize end date').fill('2026-05-16');
+  await page.getByRole('button', { name: 'Materialize Attached Schema' }).click();
+
+  await expect(page.getByText('Materialize Result')).toBeVisible();
+  await expect(page.getByText('quality-momentum v2', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/run-playwright-ranking-materialize/i)).toBeVisible();
+  await expect(page.getByText('2026-05-01 to 2026-05-16')).toBeVisible();
+});

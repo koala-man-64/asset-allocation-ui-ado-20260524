@@ -1,6 +1,7 @@
 import type {
   RankingCatalogResponse,
   RankingFactor,
+  RankingFieldReference,
   RankingGroup,
   RankingSchemaDetail,
   RankingTransform,
@@ -205,4 +206,146 @@ export function formatDirectionLabel(direction: 'asc' | 'desc'): string {
 
 export function formatMissingPolicyLabel(policy: 'exclude' | 'zero'): string {
   return MISSING_POLICY_OPTIONS.find((option) => option.value === policy)?.label || policy;
+}
+
+export interface RankingDraftValidation {
+  hasSchemaName: boolean;
+  hasUniverseConfig: boolean;
+  hasGroups: boolean;
+  duplicateGroupNames: string[];
+  groupsWithoutFactors: string[];
+  nonPositiveGroupWeights: string[];
+  duplicateFactorNamesByGroup: Array<{ groupName: string; factorNames: string[] }>;
+  nonPositiveFactorWeights: Array<{ groupName: string; factorNames: string[] }>;
+  issues: string[];
+}
+
+function compactName(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function displayGroupName(group: RankingGroup, index: number): string {
+  return group.name.trim() || `Group ${index + 1}`;
+}
+
+function displayFactorName(factor: RankingFactor, index: number): string {
+  return factor.name.trim() || `Factor ${index + 1}`;
+}
+
+function uniqueNames(values: string[]): string[] {
+  return Array.from(new Set(values));
+}
+
+export function validateRankingDraft(detail: RankingSchemaDetail): RankingDraftValidation {
+  const duplicateGroupNameSet = new Set<string>();
+  const groupsWithoutFactors: string[] = [];
+  const nonPositiveGroupWeights: string[] = [];
+  const duplicateFactorNamesByGroup: Array<{ groupName: string; factorNames: string[] }> = [];
+  const nonPositiveFactorWeights: Array<{ groupName: string; factorNames: string[] }> = [];
+  const groupNameCounts = new Map<string, string[]>();
+
+  detail.config.groups.forEach((group, groupIndex) => {
+    const normalizedGroupName = compactName(group.name);
+    if (normalizedGroupName) {
+      groupNameCounts.set(normalizedGroupName, [
+        ...(groupNameCounts.get(normalizedGroupName) || []),
+        displayGroupName(group, groupIndex)
+      ]);
+    }
+  });
+
+  groupNameCounts.forEach((groupNames) => {
+    if (groupNames.length > 1) {
+      groupNames.forEach((groupName) => duplicateGroupNameSet.add(groupName));
+    }
+  });
+
+  detail.config.groups.forEach((group, groupIndex) => {
+    const groupName = displayGroupName(group, groupIndex);
+    if (group.weight <= 0) {
+      nonPositiveGroupWeights.push(groupName);
+    }
+    if (group.factors.length === 0) {
+      groupsWithoutFactors.push(groupName);
+    }
+
+    const factorNameCounts = new Map<string, string[]>();
+    const invalidFactorWeights: string[] = [];
+
+    group.factors.forEach((factor, factorIndex) => {
+      const normalizedFactorName = compactName(factor.name);
+      if (normalizedFactorName) {
+        factorNameCounts.set(normalizedFactorName, [
+          ...(factorNameCounts.get(normalizedFactorName) || []),
+          displayFactorName(factor, factorIndex)
+        ]);
+      }
+      if (factor.weight <= 0) {
+        invalidFactorWeights.push(displayFactorName(factor, factorIndex));
+      }
+    });
+
+    const duplicateFactorNames = uniqueNames(
+      Array.from(factorNameCounts.values())
+        .filter((factorNames) => factorNames.length > 1)
+        .flat()
+    );
+    if (duplicateFactorNames.length > 0) {
+      duplicateFactorNamesByGroup.push({ groupName, factorNames: duplicateFactorNames });
+    }
+    if (invalidFactorWeights.length > 0) {
+      nonPositiveFactorWeights.push({ groupName, factorNames: invalidFactorWeights });
+    }
+  });
+
+  const hasSchemaName = Boolean(detail.name.trim());
+  const hasUniverseConfig = Boolean(detail.config.universeConfigName);
+  const hasGroups = detail.config.groups.length > 0;
+  const duplicateGroupNames = uniqueNames(Array.from(duplicateGroupNameSet));
+
+  const issues: string[] = [];
+  if (!hasUniverseConfig) {
+    issues.push('Attach a ranking universe config before saving or previewing.');
+  }
+  if (!hasGroups) {
+    issues.push('Add at least one scoring group before saving or previewing.');
+  }
+  if (duplicateGroupNames.length > 0) {
+    issues.push(`Group names must be unique. Duplicate groups: ${duplicateGroupNames.join(', ')}.`);
+  }
+  if (groupsWithoutFactors.length > 0) {
+    issues.push(`Every group must include at least one factor. Empty groups: ${groupsWithoutFactors.join(', ')}.`);
+  }
+  if (nonPositiveGroupWeights.length > 0) {
+    issues.push(`Group weights must be positive. Invalid groups: ${nonPositiveGroupWeights.join(', ')}.`);
+  }
+  duplicateFactorNamesByGroup.forEach(({ groupName, factorNames }) => {
+    issues.push(`Factor names must be unique within ${groupName}. Duplicates: ${factorNames.join(', ')}.`);
+  });
+  nonPositiveFactorWeights.forEach(({ groupName, factorNames }) => {
+    issues.push(`Factor weights in ${groupName} must be positive. Invalid factors: ${factorNames.join(', ')}.`);
+  });
+
+  return {
+    hasSchemaName,
+    hasUniverseConfig,
+    hasGroups,
+    duplicateGroupNames,
+    groupsWithoutFactors,
+    nonPositiveGroupWeights,
+    duplicateFactorNamesByGroup,
+    nonPositiveFactorWeights,
+    issues
+  };
+}
+
+export function findFieldReferenceLabel(
+  fieldsUsed: RankingFieldReference[] | undefined,
+  table: string,
+  column: string
+): string | null {
+  const fieldReference = fieldsUsed?.find(
+    (field) => field.table === table && field.column === column && field.label
+  );
+  return fieldReference?.label || null;
 }

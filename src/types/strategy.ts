@@ -627,6 +627,7 @@ export interface RankingSchemaDetail extends RankingSchemaSummary {
 
 export interface RankingCatalogColumn {
   name: string;
+  label?: string | null;
   dataType: string;
   valueKind: RankingCatalogValueKind;
 }
@@ -645,6 +646,8 @@ export interface RankingCatalogResponse {
 export interface RankingFieldReference {
   table: string;
   column: string;
+  label?: string | null;
+  valueKind: RankingCatalogValueKind;
 }
 
 export interface RankingSchemaDraftGenerationRequest {
@@ -653,6 +656,9 @@ export interface RankingSchemaDraftGenerationRequest {
   descriptionHint?: string | null;
   universeConfigNameHint?: string | null;
   intendedUse?: ReusableConfigIntendedUse | null;
+  previewStrategyName?: string | null;
+  previewAsOfDate?: string | null;
+  previewSampleLimit?: number;
 }
 
 export interface RankingSchemaDraftGenerationResponse {
@@ -683,8 +689,13 @@ export interface RankingPreviewResponse {
 }
 
 export interface RankingMaterializationSummary {
+  runId: string;
   strategyName: string;
+  rankingSchemaName: string;
+  rankingSchemaVersion: number;
   outputTableName: string;
+  startDate?: string | null;
+  endDate?: string | null;
   rowCount: number;
   dateCount: number;
   warnings?: string[];

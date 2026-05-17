@@ -8,6 +8,7 @@ import type { RankingGroup } from '@/types/strategy';
 interface RankingGroupOverviewProps {
   groups: RankingGroup[];
   activeGroupIndex: number;
+  readOnly?: boolean;
   onSelectGroup: (index: number) => void;
   onAddGroup: () => void;
   onDuplicateGroup: (index: number) => void;
@@ -18,6 +19,7 @@ interface RankingGroupOverviewProps {
 export function RankingGroupOverview({
   groups,
   activeGroupIndex,
+  readOnly = false,
   onSelectGroup,
   onAddGroup,
   onDuplicateGroup,
@@ -37,7 +39,7 @@ export function RankingGroupOverview({
           </CardDescription>
         </div>
         <CardAction>
-          <Button type="button" variant="secondary" onClick={onAddGroup}>
+          <Button type="button" variant="secondary" onClick={onAddGroup} disabled={readOnly}>
             <Layers3 className="h-4 w-4" />
             Add Group
           </Button>
@@ -88,7 +90,7 @@ export function RankingGroupOverview({
                       size="icon"
                       aria-label={`Move group ${group.name || index + 1} up`}
                       onClick={() => onMoveGroup(index, 'up')}
-                      disabled={index === 0}
+                      disabled={readOnly || index === 0}
                     >
                       <ArrowUp className="h-4 w-4" />
                     </Button>
@@ -98,15 +100,27 @@ export function RankingGroupOverview({
                       size="icon"
                       aria-label={`Move group ${group.name || index + 1} down`}
                       onClick={() => onMoveGroup(index, 'down')}
-                      disabled={index === groups.length - 1}
+                      disabled={readOnly || index === groups.length - 1}
                     >
                       <ArrowDown className="h-4 w-4" />
                     </Button>
-                    <Button type="button" variant="outline" size="sm" onClick={() => onDuplicateGroup(index)}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onDuplicateGroup(index)}
+                      disabled={readOnly}
+                    >
                       <Copy className="h-4 w-4" />
                       Duplicate
                     </Button>
-                    <Button type="button" variant="outline" size="sm" onClick={() => onRemoveGroup(index)}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onRemoveGroup(index)}
+                      disabled={readOnly}
+                    >
                       <Trash2 className="h-4 w-4" />
                       Remove
                     </Button>

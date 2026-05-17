@@ -1185,7 +1185,7 @@ const rankingCatalogPayload = {
     {
       name: 'market_data',
       asOfColumn: 'date',
-      columns: [{ name: 'return_20d', dataType: 'float', valueKind: 'number' }]
+      columns: [{ name: 'return_20d', label: '20 day return', dataType: 'float', valueKind: 'number' }]
     }
   ]
 };
@@ -1193,7 +1193,7 @@ const rankingCatalogPayload = {
 const rankingDetailPayload = {
   name: 'quality-momentum',
   description: 'Quality and momentum factors',
-  version: 1,
+  version: 2,
   updated_at: NOW,
   config: {
     universeConfigName: 'large-cap-quality',
@@ -1217,6 +1217,107 @@ const rankingDetailPayload = {
     ],
     overallTransforms: []
   }
+};
+
+const rankingRevisionPayload = {
+  name: 'quality-momentum',
+  description: 'Quality and momentum factors v1',
+  version: 1,
+  updated_at: NOW,
+  config: {
+    universeConfigName: 'large-cap-quality',
+    groups: [
+      {
+        name: 'Quality',
+        weight: 1,
+        transforms: [{ type: 'percentile_rank', params: {} }],
+        factors: [
+          {
+            name: 'legacy-return-20d',
+            table: 'market_data',
+            column: 'return_20d',
+            weight: 1,
+            direction: 'desc',
+            missingValuePolicy: 'exclude',
+            transforms: [{ type: 'zscore', params: {} }]
+          }
+        ]
+      }
+    ],
+    overallTransforms: []
+  }
+};
+
+const rankingPreviewPayload = {
+  strategyName: 'quality-trend',
+  asOfDate: '2026-05-16',
+  rowCount: 2,
+  rows: [
+    { symbol: 'AAPL', rank: 1, score: 0.91 },
+    { symbol: 'MSFT', rank: 2, score: 0.87 }
+  ],
+  warnings: []
+};
+
+const rankingDraftGenerationPayload = {
+  draft: {
+    identity: {
+      name: 'quality-momentum',
+      version: 2,
+      status: 'draft',
+      description: 'Generated quality and momentum factors',
+      intendedUse: 'research',
+      thesis: 'Blend quality with medium-term momentum.',
+      whatToMonitor: []
+    },
+    config: {
+      universeConfigName: 'large-cap-quality',
+      groups: [
+        {
+          name: 'Momentum',
+          weight: 1,
+          transforms: [{ type: 'percentile_rank', params: {} }],
+          factors: [
+            {
+              name: 'twenty-day-return',
+              table: 'market_data',
+              column: 'return_20d',
+              weight: 1,
+              direction: 'desc',
+              missingValuePolicy: 'exclude',
+              transforms: [{ type: 'zscore', params: {} }]
+            }
+          ]
+        }
+      ],
+      overallTransforms: []
+    }
+  },
+  explanation: 'Mapped momentum intent to return_20d and kept the draft unsaved.',
+  assumptions: ['Used the current ranking universe.'],
+  warnings: ['Quality was not explicitly mapped from the prompt.'],
+  fieldsUsed: [
+    {
+      table: 'market_data',
+      column: 'return_20d',
+      label: '20 day return',
+      valueKind: 'number'
+    }
+  ],
+  unmappedSignals: ['quality'],
+  preview: rankingPreviewPayload
+};
+
+const rankingMaterializationPayload = {
+  runId: 'run-playwright-ranking-materialize',
+  strategyName: 'quality-trend',
+  rankingSchemaName: 'quality-momentum',
+  rankingSchemaVersion: 2,
+  outputTableName: 'rankings_quality_momentum',
+  startDate: '2026-05-01',
+  endDate: '2026-05-16',
+  rowCount: 20,
+  dateCount: 4
 };
 
 const regimePolicySummaries = [
@@ -2806,11 +2907,14 @@ async function handleApiRoute(route: Route) {
   }
 
   if (apiPath === '/rankings') {
+    if (route.request().method() === 'POST') {
+      return json(route, { status: 'success', message: 'saved', version: 3 });
+    }
     return json(route, [
       {
         name: 'quality-momentum',
         description: 'Quality and momentum factors',
-        version: 1,
+        version: 2,
         updated_at: NOW
       }
     ]);
@@ -2822,6 +2926,22 @@ async function handleApiRoute(route: Route) {
 
   if (apiPath === '/rankings/quality-momentum/detail') {
     return json(route, rankingDetailPayload);
+  }
+
+  if (apiPath === '/rankings/quality-momentum/revisions/1') {
+    return json(route, rankingRevisionPayload);
+  }
+
+  if (apiPath === '/rankings/preview') {
+    return json(route, rankingPreviewPayload);
+  }
+
+  if (apiPath === '/rankings/generate-draft') {
+    return json(route, rankingDraftGenerationPayload);
+  }
+
+  if (apiPath === '/rankings/materialize') {
+    return json(route, rankingMaterializationPayload);
   }
 
   if (apiPath === '/regime-policies') {

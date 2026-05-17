@@ -44,7 +44,9 @@ export const portfolioKeys = {
 export const rankingKeys = {
   all: () => ['ranking-schemas'] as const,
   catalog: () => ['ranking-catalog'] as const,
-  detail: (name: string | null) => [...rankingKeys.all(), 'detail', name ?? 'none'] as const
+  detail: (name: string | null) => [...rankingKeys.all(), 'detail', name ?? 'none'] as const,
+  revision: (name: string | null, version: number | null) =>
+    [...rankingKeys.all(), 'revision', name ?? 'none', version ?? 'none'] as const
 };
 
 export const strategyKeys = {

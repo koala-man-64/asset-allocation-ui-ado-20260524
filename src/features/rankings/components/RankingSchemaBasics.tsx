@@ -18,6 +18,7 @@ interface RankingSchemaBasicsProps {
   selectedSchemaName: string | null;
   hasUnsavedChanges: boolean;
   universeConfigs: UniverseConfigSummary[];
+  readOnly?: boolean;
   onNameChange: (value: string) => void;
   onDescriptionChange: (value: string) => void;
   onUniverseConfigChange: (value?: string) => void;
@@ -46,11 +47,17 @@ export function RankingSchemaBasics({
   selectedSchemaName,
   hasUnsavedChanges,
   universeConfigs,
+  readOnly = false,
   onNameChange,
   onDescriptionChange,
   onUniverseConfigChange
 }: RankingSchemaBasicsProps) {
   const factorCount = countFactors(draft.config.groups);
+  const statusLabel = readOnly
+    ? 'Revision view'
+    : selectedSchemaName && !hasUnsavedChanges
+      ? 'Saved state'
+      : 'Unsaved draft';
 
   return (
     <Card>
@@ -65,8 +72,8 @@ export function RankingSchemaBasics({
           </CardDescription>
         </div>
         <CardAction className="flex items-center gap-2">
-          <Badge variant={hasUnsavedChanges ? 'default' : 'secondary'}>
-            {hasUnsavedChanges ? 'Unsaved changes' : 'Saved state'}
+          <Badge variant={readOnly || !selectedSchemaName || hasUnsavedChanges ? 'default' : 'secondary'}>
+            {statusLabel}
           </Badge>
           <Badge variant="outline">v{draft.version || 1}</Badge>
         </CardAction>
@@ -77,7 +84,7 @@ export function RankingSchemaBasics({
             <Label htmlFor="ranking-name">Schema Name</Label>
             <Input
               id="ranking-name"
-              readOnly={Boolean(selectedSchemaName)}
+              readOnly={Boolean(selectedSchemaName) || readOnly}
               value={draft.name}
               onChange={(event) => onNameChange(event.target.value)}
               placeholder="e.g. quality-momentum"
@@ -91,14 +98,14 @@ export function RankingSchemaBasics({
           <div className="grid gap-2">
             <Label htmlFor="ranking-universe-config">Ranking Universe Config</Label>
             <Select
-              value={draft.config.universeConfigName || '__none__'}
-              onValueChange={(value) => onUniverseConfigChange(value === '__none__' ? undefined : value)}
+              value={draft.config.universeConfigName ?? ''}
+              onValueChange={(value) => onUniverseConfigChange(value || undefined)}
+              disabled={readOnly}
             >
               <SelectTrigger id="ranking-universe-config">
                 <SelectValue placeholder="Select ranking universe config" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="__none__">No universe config</SelectItem>
                 {universeConfigs.map((universe) => (
                   <SelectItem key={universe.name} value={universe.name}>
                     {universe.name}
@@ -116,6 +123,7 @@ export function RankingSchemaBasics({
           <Label htmlFor="ranking-description">Description</Label>
           <Textarea
             id="ranking-description"
+            readOnly={readOnly}
             value={draft.description || ''}
             onChange={(event) => onDescriptionChange(event.target.value)}
             placeholder="Describe what signals this schema emphasizes and when to use it."
@@ -137,7 +145,7 @@ export function RankingSchemaBasics({
           <BasicsMetric
             label="Universe"
             value={draft.config.universeConfigName || 'Unset'}
-            detail="Ranking universe attached to this schema."
+            detail="Ranking universe attached to this schema. Leave it unset only while drafting locally."
           />
         </div>
       </CardContent>

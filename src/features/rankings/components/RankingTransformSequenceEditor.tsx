@@ -29,6 +29,7 @@ interface RankingTransformSequenceEditorProps {
   addLabel?: string;
   emptyLabel?: string;
   className?: string;
+  readOnly?: boolean;
 }
 
 export function RankingTransformSequenceEditor({
@@ -38,7 +39,8 @@ export function RankingTransformSequenceEditor({
   onChange,
   addLabel = 'Add Transform',
   emptyLabel = 'No transforms configured.',
-  className
+  className,
+  readOnly = false
 }: RankingTransformSequenceEditorProps) {
   const idPrefix = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const transformKeyMap = useRef(new WeakMap<RankingTransform, string>());
@@ -75,6 +77,7 @@ export function RankingTransformSequenceEditor({
           variant="secondary"
           size="sm"
           onClick={() => onChange([...transforms, buildEmptyTransform()])}
+          disabled={readOnly}
         >
           <Plus className="h-4 w-4" />
           {addLabel}
@@ -109,6 +112,7 @@ export function RankingTransformSequenceEditor({
                         };
                         onChange(nextTransforms);
                       }}
+                      disabled={readOnly}
                     >
                       <SelectTrigger id={`${idPrefix}-transform-${index}`}>
                         <SelectValue placeholder="Select transform" />
@@ -130,7 +134,7 @@ export function RankingTransformSequenceEditor({
                       size="icon"
                       aria-label={`Move ${title} transform ${index + 1} up`}
                       onClick={() => onChange(moveItem(transforms, index, index - 1))}
-                      disabled={index === 0}
+                      disabled={readOnly || index === 0}
                     >
                       <ArrowUp className="h-4 w-4" />
                     </Button>
@@ -140,7 +144,7 @@ export function RankingTransformSequenceEditor({
                       size="icon"
                       aria-label={`Move ${title} transform ${index + 1} down`}
                       onClick={() => onChange(moveItem(transforms, index, index + 1))}
-                      disabled={index === transforms.length - 1}
+                      disabled={readOnly || index === transforms.length - 1}
                     >
                       <ArrowDown className="h-4 w-4" />
                     </Button>
@@ -151,6 +155,7 @@ export function RankingTransformSequenceEditor({
                       onClick={() =>
                         onChange(transforms.filter((_, itemIndex) => itemIndex !== index))
                       }
+                      disabled={readOnly}
                     >
                       <Trash2 className="h-4 w-4" />
                       Remove
@@ -177,6 +182,7 @@ export function RankingTransformSequenceEditor({
                             };
                             onChange(nextTransforms);
                           }}
+                          disabled={readOnly}
                         />
                       </div>
                     ))}

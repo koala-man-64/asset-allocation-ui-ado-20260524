@@ -14,7 +14,12 @@ import {
 } from '@/app/components/ui/select';
 import { ScrollArea } from '@/app/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/app/components/ui/table';
-import type { RankingPreviewResponse, RankingSchemaDetail, StrategySummary } from '@/types/strategy';
+import type {
+  RankingMaterializationSummary,
+  RankingPreviewResponse,
+  RankingSchemaDetail,
+  StrategySummary
+} from '@/types/strategy';
 import { countFactors } from './rankingEditorUtils';
 
 interface ReadinessItem {
@@ -29,8 +34,15 @@ interface RankingPreviewRailProps {
   strategies: StrategySummary[];
   previewStrategyName: string;
   previewDate: string;
+  materializeStartDate: string;
+  materializeEndDate: string;
+  isPersistedSelection: boolean;
+  isInspectingRevision: boolean;
+  validationIssues: string[];
   onPreviewStrategyNameChange: (value: string) => void;
   onPreviewDateChange: (value: string) => void;
+  onMaterializeStartDateChange: (value: string) => void;
+  onMaterializeEndDateChange: (value: string) => void;
   onSave: () => void;
   saveDisabled: boolean;
   savePending: boolean;
@@ -40,6 +52,7 @@ interface RankingPreviewRailProps {
   onMaterialize: () => void;
   materializeDisabled: boolean;
   materializePending: boolean;
+  materializeResult?: RankingMaterializationSummary | null;
   previewResult?: RankingPreviewResponse;
   previewIsStale: boolean;
   readinessItems: ReadinessItem[];
@@ -56,8 +69,15 @@ export function RankingPreviewRail({
   strategies,
   previewStrategyName,
   previewDate,
+  materializeStartDate,
+  materializeEndDate,
+  isPersistedSelection,
+  isInspectingRevision,
+  validationIssues,
   onPreviewStrategyNameChange,
   onPreviewDateChange,
+  onMaterializeStartDateChange,
+  onMaterializeEndDateChange,
   onSave,
   saveDisabled,
   savePending,
@@ -67,6 +87,7 @@ export function RankingPreviewRail({
   onMaterialize,
   materializeDisabled,
   materializePending,
+  materializeResult,
   previewResult,
   previewIsStale,
   readinessItems,
@@ -99,8 +120,18 @@ export function RankingPreviewRail({
               Status
             </div>
             <div className="mt-2 flex items-center gap-2">
-              <Badge variant={hasUnsavedChanges ? 'default' : 'secondary'}>
-                {hasUnsavedChanges ? 'Unsaved draft' : 'Saved draft'}
+              <Badge
+                variant={
+                  isInspectingRevision || !isPersistedSelection || hasUnsavedChanges
+                    ? 'default'
+                    : 'secondary'
+                }
+              >
+                {isInspectingRevision
+                  ? 'Historical revision'
+                  : isPersistedSelection && !hasUnsavedChanges
+                    ? 'Saved schema'
+                    : 'Unsaved draft'}
               </Badge>
             </div>
           </div>
@@ -151,6 +182,20 @@ export function RankingPreviewRail({
           </div>
         </div>
 
+        {validationIssues.length > 0 ? (
+          <Alert>
+            <AlertTriangle className="h-4 w-4" />
+            <AlertTitle>Validation issues</AlertTitle>
+            <AlertDescription>
+              <ul className="list-disc pl-4">
+                {validationIssues.map((issue) => (
+                  <li key={issue}>{issue}</li>
+                ))}
+              </ul>
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
         <div className="space-y-3">
           <Button type="button" className="w-full" onClick={onSave} disabled={saveDisabled}>
             <Save className="h-4 w-4" />
@@ -194,6 +239,27 @@ export function RankingPreviewRail({
             <RefreshCcw className="h-4 w-4" />
             {materializePending ? 'Materializing...' : 'Materialize Attached Schema'}
           </Button>
+
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+            <div className="grid gap-2">
+              <Label htmlFor="materialize-start-date">Materialize start date</Label>
+              <Input
+                id="materialize-start-date"
+                type="date"
+                value={materializeStartDate}
+                onChange={(event) => onMaterializeStartDateChange(event.target.value)}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="materialize-end-date">Materialize end date</Label>
+              <Input
+                id="materialize-end-date"
+                type="date"
+                value={materializeEndDate}
+                onChange={(event) => onMaterializeEndDateChange(event.target.value)}
+              />
+            </div>
+          </div>
         </div>
 
         <Alert>
@@ -218,6 +284,39 @@ export function RankingPreviewRail({
             <AlertTitle>Materialize blocked</AlertTitle>
             <AlertDescription>{materializeBlockingReason}</AlertDescription>
           </Alert>
+        ) : null}
+
+        {materializeResult ? (
+          <div className="space-y-3 rounded-3xl border border-border/60 bg-background/45 p-4">
+            <div className="space-y-1">
+              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                Materialize Result
+              </div>
+              <div className="font-display text-lg text-foreground">
+                {materializeResult.rankingSchemaName} v{materializeResult.rankingSchemaVersion}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Run {materializeResult.runId} wrote {materializeResult.rowCount} rows across{' '}
+                {materializeResult.dateCount} dates to platinum.{materializeResult.outputTableName}.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-mcm-walnut/15 bg-card/80 px-3 py-3">
+                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                  Strategy
+                </div>
+                <div className="mt-1 text-sm text-foreground">{materializeResult.strategyName}</div>
+              </div>
+              <div className="rounded-2xl border border-mcm-walnut/15 bg-card/80 px-3 py-3">
+                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                  Date Window
+                </div>
+                <div className="mt-1 text-sm text-foreground">
+                  {materializeResult.startDate || 'Earliest'} to {materializeResult.endDate || 'Latest'}
+                </div>
+              </div>
+            </div>
+          </div>
         ) : null}
 
         {previewResult ? (

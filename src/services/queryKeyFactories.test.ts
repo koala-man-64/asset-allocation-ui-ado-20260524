@@ -18,6 +18,7 @@ describe('query key factories', () => {
 
   it('keeps shared configuration roots stable', () => {
     expect(rankingKeys.detail('quality')).toEqual(['ranking-schemas', 'detail', 'quality']);
+    expect(rankingKeys.revision('quality', 3)).toEqual(['ranking-schemas', 'revision', 'quality', 3]);
     expect(strategyKeys.detail('momentum')).toEqual(['strategies', 'detail', 'momentum']);
     expect(universeKeys.detail(null)).toEqual(['universe-configs', 'detail', 'none']);
     expect(regimeKeys.current('default')).toEqual(['regimes', 'current', 'default']);

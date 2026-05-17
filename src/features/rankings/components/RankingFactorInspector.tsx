@@ -9,14 +9,25 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/app/components/ui/select';
-import type { RankingCatalogColumn, RankingFactor, RankingTransform } from '@/types/strategy';
-import { DIRECTION_OPTIONS, MISSING_POLICY_OPTIONS } from './rankingEditorUtils';
+import type {
+  RankingCatalogColumn,
+  RankingFactor,
+  RankingFieldReference,
+  RankingTransform
+} from '@/types/strategy';
+import {
+  DIRECTION_OPTIONS,
+  findFieldReferenceLabel,
+  MISSING_POLICY_OPTIONS
+} from './rankingEditorUtils';
 import { RankingTransformSequenceEditor } from './RankingTransformSequenceEditor';
 
 interface RankingFactorInspectorProps {
   factor: RankingFactor | null;
   catalogByTable: Map<string, RankingCatalogColumn[]>;
   tableNames: string[];
+  fieldReferences?: RankingFieldReference[];
+  readOnly?: boolean;
   onChange: (nextFactor: RankingFactor) => void;
   onChangeTransforms: (nextTransforms: RankingTransform[]) => void;
 }
@@ -25,6 +36,8 @@ export function RankingFactorInspector({
   factor,
   catalogByTable,
   tableNames,
+  fieldReferences,
+  readOnly = false,
   onChange,
   onChangeTransforms
 }: RankingFactorInspectorProps) {
@@ -37,6 +50,10 @@ export function RankingFactorInspector({
   }
 
   const availableColumns = catalogByTable.get(factor.table) || [];
+  const selectedColumn =
+    availableColumns.find((column) => column.name === factor.column) || availableColumns[0] || null;
+  const selectedColumnLabel =
+    selectedColumn?.label || findFieldReferenceLabel(fieldReferences, factor.table, factor.column);
 
   return (
     <div className="space-y-5 rounded-3xl border border-border/60 bg-card/85 p-5">
@@ -57,6 +74,7 @@ export function RankingFactorInspector({
             id="factor-name"
             value={factor.name}
             onChange={(event) => onChange({ ...factor, name: event.target.value })}
+            disabled={readOnly}
           />
         </div>
         <div className="grid gap-2">
@@ -72,6 +90,7 @@ export function RankingFactorInspector({
                 weight: Number(event.target.value) || 0
               })
             }
+            disabled={readOnly}
           />
         </div>
       </div>
@@ -90,6 +109,7 @@ export function RankingFactorInspector({
                 column: nextColumns[0]?.name || factor.column
               });
             }}
+            disabled={readOnly}
           >
             <SelectTrigger id="factor-table">
               <SelectValue placeholder="Select table" />
@@ -105,7 +125,11 @@ export function RankingFactorInspector({
         </div>
         <div className="grid gap-2">
           <Label htmlFor="factor-column">Column</Label>
-          <Select value={factor.column} onValueChange={(value) => onChange({ ...factor, column: value })}>
+          <Select
+            value={factor.column}
+            onValueChange={(value) => onChange({ ...factor, column: value })}
+            disabled={readOnly}
+          >
             <SelectTrigger id="factor-column">
               <SelectValue placeholder="Select column" />
             </SelectTrigger>
@@ -130,12 +154,38 @@ export function RankingFactorInspector({
         </Alert>
       ) : null}
 
+      {selectedColumn ? (
+        <div className="grid gap-3 rounded-2xl border border-mcm-walnut/20 bg-mcm-paper/60 p-4 md:grid-cols-3">
+          {selectedColumnLabel ? (
+            <div className="space-y-1">
+              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                Catalog Label
+              </div>
+              <div className="text-sm text-foreground">{selectedColumnLabel}</div>
+            </div>
+          ) : null}
+          <div className="space-y-1">
+            <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+              Value Kind
+            </div>
+            <div className="text-sm text-foreground">{selectedColumn.valueKind}</div>
+          </div>
+          <div className="space-y-1">
+            <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+              Data Type
+            </div>
+            <div className="text-sm text-foreground">{selectedColumn.dataType}</div>
+          </div>
+        </div>
+      ) : null}
+
       <div className="grid gap-4 md:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor="factor-direction">Direction</Label>
           <Select
             value={factor.direction}
             onValueChange={(value) => onChange({ ...factor, direction: value as 'asc' | 'desc' })}
+            disabled={readOnly}
           >
             <SelectTrigger id="factor-direction">
               <SelectValue placeholder="Select direction" />
@@ -159,6 +209,7 @@ export function RankingFactorInspector({
                 missingValuePolicy: value as 'exclude' | 'zero'
               })
             }
+            disabled={readOnly}
           >
             <SelectTrigger id="factor-missing-policy">
               <SelectValue placeholder="Select policy" />
@@ -179,6 +230,7 @@ export function RankingFactorInspector({
         description="Apply factor-level transforms before the group aggregation step."
         transforms={factor.transforms}
         onChange={onChangeTransforms}
+        readOnly={readOnly}
       />
     </div>
   );
