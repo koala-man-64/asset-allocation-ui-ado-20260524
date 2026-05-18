@@ -11,7 +11,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { StatusColors } from './StatusTokens';
-import { Badge } from '@/app/components/ui/badge';
+import { StatusChip, statusChipToneFor } from '@/app/components/common/StatusChip';
 import type { JobRun } from '@/types/strategy';
 import { sanitizeOperatorUrl } from '@/utils/urlSecurity';
 
@@ -81,6 +81,29 @@ export const getStatusConfig = (status: string): StatusConfig => {
 };
 
 /**
+ * CSS-variable color expression matching the `StatusChip` tone the supplied
+ * status maps to. Keeps the inline icon color aligned with the chip beside it,
+ * and ensures icons in the Jobs Board read on the dark panel surface
+ * (AB#838 — the legacy `StatusColors.*.text` palette was tuned for light
+ * surfaces).
+ */
+const statusIconColor = (status: string): string => {
+  const tone = statusChipToneFor(status);
+  switch (tone) {
+    case 'success':
+      return 'var(--status-success)';
+    case 'warning':
+      return 'var(--status-warning)';
+    case 'danger':
+      return 'var(--status-danger)';
+    case 'info':
+      return 'var(--status-info)';
+    default:
+      return 'var(--terminal-muted)';
+  }
+};
+
+/**
  * Legacy support for direct icon rendering if needed elsewhere,
  * but primarily we use getStatusConfig now.
  */
@@ -91,7 +114,7 @@ export const getStatusIcon = (status: string) => {
 
   const icon = React.createElement(config.icon, {
     className: `h-4 w-4 ${animClass}`,
-    style: { color: config.text }
+    style: { color: statusIconColor(status) }
   });
 
   // Wrap in a fixed-width slot so status columns don't "jitter" when icons change.
@@ -103,31 +126,15 @@ export const getStatusIcon = (status: string) => {
 };
 
 /**
- * Keep the shared Badge styling aligned with the new overview colors while
- * preserving the existing component contract for other consumers.
+ * Render a status pill via the shared `StatusChip` primitive (AB#838). Maps the
+ * incoming job/health status string onto the canonical `--status-*` tone
+ * tokens so the resulting chip clears WCAG AA on the dark panel surface.
+ * The label preserves the legacy uppercase contract used by the Jobs Board.
  */
 export const getStatusBadge = (status: string) => {
-  const styles: Record<string, string> = {
-    healthy: 'bg-emerald-200 text-emerald-950 hover:bg-emerald-200 border-emerald-500',
-    success: 'bg-emerald-200 text-emerald-950 hover:bg-emerald-200 border-emerald-500',
-    degraded: 'bg-amber-200 text-amber-950 hover:bg-amber-200 border-amber-500',
-    stale: 'bg-amber-200 text-amber-950 hover:bg-amber-200 border-amber-500',
-    warning: 'bg-amber-200 text-amber-950 hover:bg-amber-200 border-amber-500',
-    critical: 'bg-red-200 text-red-950 hover:bg-red-200 border-red-500',
-    error: 'bg-red-200 text-red-950 hover:bg-red-200 border-red-500',
-    failed: 'bg-red-200 text-red-950 hover:bg-red-200 border-red-500',
-    running: 'bg-sky-200 text-sky-950 hover:bg-sky-200 border-sky-500',
-    pending: 'bg-slate-200 text-slate-950 hover:bg-slate-200 border-slate-500'
-  };
-
-  return React.createElement(
-    Badge,
-    {
-      variant: 'outline',
-      className: `font-mono text-xs border ${styles[status] || 'bg-gray-100 text-gray-800 border-gray-200'}`
-    },
-    status.toUpperCase()
-  );
+  const tone = statusChipToneFor(status);
+  const label = String(status || '').toUpperCase() || 'UNKNOWN';
+  return React.createElement(StatusChip, { tone, label, className: 'font-mono' });
 };
 
 export const formatTimeAgo = (timestamp?: string | null) => {

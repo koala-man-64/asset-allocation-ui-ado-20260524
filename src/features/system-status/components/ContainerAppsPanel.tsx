@@ -19,6 +19,7 @@ import {
   requestRealtimeUnsubscription
 } from '@/services/realtimeBus';
 import { Badge } from '@/app/components/ui/badge';
+import { StatusChip, type StatusChipTone } from '@/app/components/common/StatusChip';
 import { Button } from '@/app/components/ui/button';
 import {
   Card,
@@ -100,25 +101,18 @@ function getAppHealthStatus(app: ContainerAppStatusItem): string {
   return normalizeState(app.health?.status || app.status || 'unknown');
 }
 
-function statusBadgeClass(status: string): string {
+function healthTone(status: string): StatusChipTone {
   const normalized = normalizeState(status);
-  if (normalized === 'healthy') return 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30';
-  if (normalized === 'warning') return 'bg-amber-500/15 text-amber-700 border-amber-500/30';
-  if (normalized === 'error') return 'bg-rose-500/15 text-rose-700 border-rose-500/30';
-  return 'bg-muted/40 text-muted-foreground border-border/60';
+  if (normalized === 'healthy') return 'success';
+  if (normalized === 'warning') return 'warning';
+  if (normalized === 'error') return 'danger';
+  return 'neutral';
 }
 
 function HealthBadge({ app }: { app: ContainerAppStatusItem }) {
   const healthStatus = getAppHealthStatus(app);
   const label = healthStatus ? healthStatus.toUpperCase() : 'UNKNOWN';
-  return (
-    <Badge
-      variant="outline"
-      className={cn('font-mono text-[10px] tracking-widest', statusBadgeClass(healthStatus))}
-    >
-      {label}
-    </Badge>
-  );
+  return <StatusChip tone={healthTone(healthStatus)} label={label} className="font-mono" />;
 }
 
 export function ContainerAppsPanel() {

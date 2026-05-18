@@ -158,6 +158,64 @@ const PAIRS: readonly PairSpec[] = [
     bgToken: '--terminal-panel',
     minRatio: AA_NORMAL_TEXT
   },
+  // AB#838 — status chips appear inside hovered rows and on selected tabs,
+  // so the tone tokens must clear AA on those surfaces too.
+  {
+    label: 'status-success/hover',
+    category: 'status-chip',
+    fgToken: '--status-success',
+    bgToken: '--desk-row-hover',
+    minRatio: AA_NORMAL_TEXT
+  },
+  {
+    label: 'status-warning/hover',
+    category: 'status-chip',
+    fgToken: '--status-warning',
+    bgToken: '--desk-row-hover',
+    minRatio: AA_NORMAL_TEXT
+  },
+  {
+    label: 'status-danger/hover',
+    category: 'status-chip',
+    fgToken: '--status-danger',
+    bgToken: '--desk-row-hover',
+    minRatio: AA_NORMAL_TEXT
+  },
+  {
+    label: 'status-info/hover',
+    category: 'status-chip',
+    fgToken: '--status-info',
+    bgToken: '--desk-row-hover',
+    minRatio: AA_NORMAL_TEXT
+  },
+  {
+    label: 'status-success/accent-strong',
+    category: 'status-chip',
+    fgToken: '--status-success',
+    bgToken: '--accent-strong',
+    minRatio: AA_NORMAL_TEXT
+  },
+  {
+    label: 'status-warning/accent-strong',
+    category: 'status-chip',
+    fgToken: '--status-warning',
+    bgToken: '--accent-strong',
+    minRatio: AA_NORMAL_TEXT
+  },
+  {
+    label: 'status-danger/accent-strong',
+    category: 'status-chip',
+    fgToken: '--status-danger',
+    bgToken: '--accent-strong',
+    minRatio: AA_NORMAL_TEXT
+  },
+  {
+    label: 'status-info/accent-strong',
+    category: 'status-chip',
+    fgToken: '--status-info',
+    bgToken: '--accent-strong',
+    minRatio: AA_NORMAL_TEXT
+  },
   // ---------------------------------------------------------- non-text UI
   // WCAG 1.4.11 component-boundary contrast: strict 3:1. These pairs are
   // the visual boundaries of UI components (input border, focus ring).

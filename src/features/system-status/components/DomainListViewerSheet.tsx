@@ -10,6 +10,7 @@ import {
 } from '@/app/components/ui/sheet';
 import { Alert, AlertDescription, AlertTitle } from '@/app/components/ui/alert';
 import { Badge } from '@/app/components/ui/badge';
+import { StatusChip } from '@/app/components/common/StatusChip';
 import { Input } from '@/app/components/ui/input';
 import { ScrollArea } from '@/app/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
@@ -111,9 +112,7 @@ export function DomainListViewerSheet({ target, open, onOpenChange }: DomainList
             </Badge>
             <Badge variant="outline">{formatInt(file.symbolCount)} symbols</Badge>
             {file.truncated ? (
-              <Badge variant="outline" className="text-amber-700">
-                Preview truncated
-              </Badge>
+              <StatusChip tone="warning" label="Preview truncated" />
             ) : null}
           </div>
           <div className={`${StatusTypos.MONO} mt-2 break-all text-[11px] text-mcm-walnut/70`}>

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 
 import { Badge } from '@/app/components/ui/badge';
+import { StatusChip, type StatusChipTone } from '@/app/components/common/StatusChip';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import {
@@ -41,7 +42,7 @@ type DeploymentProvenancePanelProps = {
 
 type ResultConfig = {
   label: string;
-  className: string;
+  tone: StatusChipTone;
   icon: typeof CheckCircle2;
 };
 
@@ -64,37 +65,37 @@ type RepoDeploymentGroup = {
 const RESULT_CONFIG: Record<ConsistencyStatus, ResultConfig> = {
   consistent: {
     label: 'Consistent',
-    className: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700',
+    tone: 'success',
     icon: CheckCircle2
   },
   stale: {
     label: 'Stale',
-    className: 'border-amber-500/25 bg-amber-500/10 text-amber-800',
+    tone: 'warning',
     icon: AlertTriangle
   },
   mismatch: {
     label: 'Mismatch',
-    className: 'border-rose-500/25 bg-rose-500/10 text-rose-700',
+    tone: 'danger',
     icon: XCircle
   },
   running: {
     label: 'Running',
-    className: 'border-sky-500/25 bg-sky-500/10 text-sky-700',
+    tone: 'info',
     icon: Clock3
   },
   unknown: {
     label: 'Unknown',
-    className: 'border-mcm-walnut/20 bg-mcm-paper/70 text-mcm-walnut/80',
+    tone: 'neutral',
     icon: CircleHelp
   },
   unavailable: {
     label: 'Unavailable',
-    className: 'border-mcm-walnut/20 bg-mcm-paper/70 text-mcm-walnut/80',
+    tone: 'neutral',
     icon: CircleHelp
   },
   error: {
     label: 'Error',
-    className: 'border-destructive/25 bg-destructive/10 text-destructive',
+    tone: 'danger',
     icon: XCircle
   }
 };
@@ -152,12 +153,12 @@ function ResultBadge({ result }: { result: ConsistencyStatus }) {
   const config = RESULT_CONFIG[result] || RESULT_CONFIG.unknown;
   const Icon = config.icon;
   return (
-    <span
-      className={`${StatusTypos.MONO} inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-black uppercase tracking-[0.12em] ${config.className}`}
-    >
-      <Icon className="h-3 w-3" />
-      {config.label}
-    </span>
+    <StatusChip
+      tone={config.tone}
+      label={config.label}
+      icon={<Icon className="h-3 w-3" />}
+      className={`${StatusTypos.MONO} rounded-full px-2 py-1 tracking-[0.12em]`}
+    />
   );
 }
 

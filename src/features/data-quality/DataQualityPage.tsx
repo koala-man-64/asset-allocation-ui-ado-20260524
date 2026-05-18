@@ -12,6 +12,7 @@ import { PageHero } from '@/app/components/common/PageHero';
 import { StatePanel } from '@/app/components/common/StatePanel';
 import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
+import { StatusChip, type StatusChipTone } from '@/app/components/common/StatusChip';
 import { Input } from '@/app/components/ui/input';
 import { Skeleton } from '@/app/components/ui/skeleton';
 import {
@@ -96,27 +97,23 @@ function ProbePill({ status }: { status: ProbeStatus }) {
             ? 'SCAN'
             : '—';
 
-  const styles =
+  const tone: StatusChipTone =
     status === 'pass'
-      ? 'bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-300'
+      ? 'success'
       : status === 'warn'
-        ? 'bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300'
+        ? 'warning'
         : status === 'fail'
-          ? 'bg-rose-500/15 text-rose-700 border-rose-500/30 dark:text-rose-300'
+          ? 'danger'
           : status === 'running'
-            ? 'bg-sky-500/15 text-sky-700 border-sky-500/30 dark:text-sky-300'
-            : 'bg-muted/40 text-muted-foreground border-border/60';
+            ? 'info'
+            : 'neutral';
 
   return (
-    <Badge
-      variant="outline"
-      className={cn(
-        'rounded-none px-2 py-0.5 font-mono text-[11px] tracking-[0.22em] uppercase',
-        styles
-      )}
-    >
-      {text}
-    </Badge>
+    <StatusChip
+      tone={tone}
+      label={text}
+      className="rounded-none font-mono text-[11px] tracking-[0.22em]"
+    />
   );
 }
 
@@ -125,23 +122,27 @@ function storageStatusMeta(
   truncated?: boolean
 ): {
   label: string;
-  css: string;
+  tone: StatusChipTone;
+  textClass: string;
 } {
   if (error) {
     return {
       label: 'ERROR',
-      css: 'text-rose-700'
+      tone: 'danger',
+      textClass: 'text-[color:var(--status-danger)]'
     };
   }
   if (truncated) {
     return {
       label: 'PARTIAL',
-      css: 'text-amber-700'
+      tone: 'warning',
+      textClass: 'text-[color:var(--status-warning)]'
     };
   }
   return {
     label: 'SCANNED',
-    css: 'text-emerald-700'
+    tone: 'success',
+    textClass: 'text-[color:var(--status-success)]'
   };
 }
 
@@ -452,7 +453,7 @@ export function DataQualityPage() {
             <Skeleton className="h-44 w-full rounded-xl bg-muted/20" />
           </div>
         ) : storageUsageQuery.isError ? (
-          <div className="mt-4 dq-mono text-sm text-rose-700">
+          <div className="mt-4 dq-mono text-sm text-[color:var(--status-danger)]">
             Failed to load storage usage:{' '}
             {storageUsageQuery.error instanceof Error
               ? storageUsageQuery.error.message
@@ -499,7 +500,7 @@ export function DataQualityPage() {
                             {formatStorageBytes(folder.totalBytes)}
                           </span>
                         </TableCell>
-                        <TableCell className={`dq-td text-right ${folderStatus.css}`}>
+                        <TableCell className={`dq-td text-right ${folderStatus.textClass}`}>
                           {folderStatus.label}
                         </TableCell>
                       </TableRow>
@@ -516,7 +517,9 @@ export function DataQualityPage() {
                           </span>
                         </div>
                         {container.error ? (
-                          <div className="dq-path-meta text-rose-600">Error: {container.error}</div>
+                          <div className="dq-path-meta text-[color:var(--status-danger)]">
+                            Error: {container.error}
+                          </div>
                         ) : null}
                       </TableCell>
                       <TableCell className="dq-td">
@@ -531,7 +534,7 @@ export function DataQualityPage() {
                           {formatStorageBytes(container.totalBytes)}
                         </span>
                       </TableCell>
-                      <TableCell className={`dq-td text-right ${containerStatus.css}`}>
+                      <TableCell className={`dq-td text-right ${containerStatus.textClass}`}>
                         {containerStatus.label}
                       </TableCell>
                     </TableRow>,
