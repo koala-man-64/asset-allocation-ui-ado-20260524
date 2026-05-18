@@ -60,13 +60,15 @@ function StrategyPinnedCard({
   name,
   version,
   detail,
-  tab
+  tab,
+  href
 }: {
   label: string;
   name?: string | null;
   version?: number | null;
   detail: string;
   tab: string;
+  href?: string;
 }) {
   return (
     <div className="rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-cream/65 p-4">
@@ -81,7 +83,7 @@ function StrategyPinnedCard({
       </div>
       <p className="mt-3 text-sm text-muted-foreground">{detail}</p>
       <Button asChild type="button" variant="ghost" size="sm" className="mt-3 px-0">
-        <Link to={`/strategy-configurations?tab=${tab}`} aria-label={`Open ${label} library`}>
+        <Link to={href || `/strategy-configurations?tab=${tab}`} aria-label={`Open ${label} library`}>
           <ExternalLink className="h-4 w-4" />
           Open Library
         </Link>
@@ -126,14 +128,6 @@ function StrategyLibrarySummaryPanel({
       )
     : {};
   const rebalancePin = strategy ? getStrategyComponentPin(strategy, 'rebalance') : {};
-  const regimePin = strategy
-    ? getStrategyComponentPin(
-        strategy,
-        'regimePolicy',
-        strategy.config.regimePolicyConfigName,
-        strategy.config.regimePolicyConfigVersion
-      )
-    : {};
   const riskPin = strategy
     ? getStrategyComponentPin(
         strategy,
@@ -286,18 +280,19 @@ function StrategyLibrarySummaryPanel({
                   tab="rebalance-policy"
                 />
                 <StrategyPinnedCard
-                  label="Regime Policy"
-                  name={regimePin.name}
-                  version={regimePin.version}
-                  detail="Regime gating policy pinned for the saved revision."
-                  tab="regime-policy"
-                />
-                <StrategyPinnedCard
                   label="Risk Policy"
                   name={riskPin.name}
                   version={riskPin.version}
                   detail="Reusable risk controls resolved into the strategy snapshot."
                   tab="risk-policy"
+                />
+                <StrategyPinnedCard
+                  label="Regime Source"
+                  name={strategy.config.regimeSource?.modelName}
+                  version={strategy.config.regimeSource?.modelVersion}
+                  detail="Shared regime model used to evaluate blocked-regime component gates."
+                  tab="strategy"
+                  href="/regimes"
                 />
                 <StrategyPinnedCard
                   label="Position Policy"

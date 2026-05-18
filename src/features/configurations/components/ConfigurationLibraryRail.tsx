@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 
 import { PageLoader } from '@/app/components/common/PageLoader';
@@ -30,6 +31,8 @@ interface ConfigurationLibraryRailProps<T extends ConfigurationLibraryItem> {
   createLabel?: string;
   countLabel?: string;
   className?: string;
+  renderItemMeta?: (item: T) => ReactNode;
+  renderItemBadges?: (item: T) => ReactNode;
 }
 
 function formatDeskTimestamp(value?: string | null) {
@@ -64,7 +67,9 @@ export function ConfigurationLibraryRail<T extends ConfigurationLibraryItem>({
   onSelect,
   createLabel = 'New',
   countLabel,
-  className
+  className,
+  renderItemMeta,
+  renderItemBadges
 }: ConfigurationLibraryRailProps<T>) {
   return (
     <section className={cn('mcm-panel flex min-h-[44rem] flex-col overflow-hidden', className)}>
@@ -121,10 +126,13 @@ export function ConfigurationLibraryRail<T extends ConfigurationLibraryItem>({
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <Badge variant={selected ? 'default' : 'outline'}>v{item.version}</Badge>
+                      {renderItemBadges ? renderItemBadges(item) : null}
                       {item.isSystem ? <Badge variant="secondary">System</Badge> : null}
                       {item.archived ? <Badge variant="secondary">Archived</Badge> : null}
                     </div>
                   </div>
+
+                  {renderItemMeta ? <div className="mt-3">{renderItemMeta(item)}</div> : null}
 
                   <div className="mt-3 text-[11px] font-mono uppercase tracking-[0.12em] text-muted-foreground">
                     Updated {formatDeskTimestamp(item.updatedAt)}

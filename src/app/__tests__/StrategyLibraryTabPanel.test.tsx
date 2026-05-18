@@ -75,7 +75,6 @@ function buildStrategyDetail(name: string) {
         universe: { name: 'large-cap-quality', version: 1 },
         ranking: { name: 'quality-momentum', version: 1 },
         rebalance: { name: 'monthly_last_trading_day', version: 1 },
-        regimePolicy: { name: 'observe_only_default', version: 1 },
         riskPolicy: { name: 'balanced_long_only', version: 1 },
         exitPolicy: { name: 'standard-exits', version: 2 }
       },
@@ -83,8 +82,10 @@ function buildStrategyDetail(name: string) {
       universeConfigVersion: 1,
       rankingSchemaName: 'quality-momentum',
       rankingSchemaVersion: 1,
-      regimePolicyConfigName: 'observe_only_default',
-      regimePolicyConfigVersion: 1,
+      regimeSource: {
+        modelName: 'default-regime',
+        modelVersion: 1
+      },
       riskPolicyName: 'balanced_long_only',
       riskPolicyVersion: 1,
       riskProfileName: 'balanced-sizing',
@@ -152,11 +153,11 @@ describe('StrategyLibraryTabPanel', () => {
     expect(
       await screen.findByRole('heading', { name: 'Strategy Library Summary' })
     ).toBeInTheDocument();
-    expect(await screen.findByText('observe_only_default')).toBeInTheDocument();
+    expect(await screen.findByText('default-regime')).toBeInTheDocument();
     expect(await screen.findByText('balanced-sizing')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open Regime Policy library' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Regime Source library' })).toHaveAttribute(
       'href',
-      '/strategy-configurations?tab=regime-policy'
+      '/regimes'
     );
     expect(screen.getByRole('link', { name: 'Open Position Policy library' })).toHaveAttribute(
       'href',
@@ -172,7 +173,7 @@ describe('StrategyLibraryTabPanel', () => {
     expect(
       await screen.findByRole('heading', { name: 'Strategy Library Summary' })
     ).toBeInTheDocument();
-    expect(await screen.findByText('observe_only_default')).toBeInTheDocument();
+    expect(await screen.findByText('default-regime')).toBeInTheDocument();
     expect(await screen.findByText('balanced-sizing')).toBeInTheDocument();
 
     const helpLabels = [
@@ -184,7 +185,7 @@ describe('StrategyLibraryTabPanel', () => {
       'Universe',
       'Ranking',
       'Rebalance Policy',
-      'Regime Policy',
+      'Regime Source',
       'Risk Policy',
       'Position Policy',
       'Exit Rule Set'

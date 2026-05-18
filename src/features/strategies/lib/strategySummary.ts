@@ -1,4 +1,5 @@
-import type { ExitRule, StrategyDetail, StrategySummary } from '@/types/strategy';
+import { formatRegimeCode, summarizeBlockedRegimes } from '@/features/configurations/lib/regimeGate';
+import type { ExitRule, RegimeGateConfig, StrategyDetail, StrategySummary } from '@/types/strategy';
 
 export type StrategyLibrarySort = 'updated-desc' | 'name-asc' | 'type-asc';
 
@@ -71,23 +72,40 @@ export function describeStrategyExecution(strategy: StrategyDetail): string {
   return `${strategy.config.longOnly ? 'Long only' : 'Long/short'} | hold ${strategy.config.holdingPeriod} bars`;
 }
 
-export function describeRegimePolicy(strategy: StrategyDetail): string {
-  const policy = strategy.config.regimePolicy;
-  if (!policy) {
-    return 'No regime gating configured.';
+function summarizeGate(label: string, gate?: RegimeGateConfig | null): string | null {
+  if (!gate) {
+    return null;
+  }
+  return `${label}: ${summarizeBlockedRegimes(gate)}`;
+}
+
+export function describeRegimeSource(strategy: StrategyDetail): string {
+  const source = strategy.config.regimeSource;
+  if (!source?.modelName) {
+    return 'No shared regime source selected.';
+  }
+  return source.modelVersion ? `${source.modelName} | v${source.modelVersion}` : source.modelName;
+}
+
+export function describeComponentRegimeGates(strategy: StrategyDetail): string {
+  const gates = [
+    summarizeGate('Rebalance', strategy.config.rebalancePolicy?.regimeGate),
+    summarizeGate('Risk', strategy.config.riskRegimeGate),
+    summarizeGate('Exit', strategy.config.exitRegimeGate)
+  ].filter(Boolean);
+
+  if (!gates.length) {
+    return 'No component regime gates resolved.';
   }
 
-  const mode = policy.mode.replaceAll('_', ' ');
-  if (policy.mode !== 'activation_gate' || !policy.activation) {
-    return [policy.modelName, mode].filter(Boolean).join(' | ');
+  return gates.join(' | ');
+}
+
+export function describeRegimeGate(gate?: RegimeGateConfig | null): string {
+  if (!gate?.blockedRegimes?.length) {
+    return 'No blocked regimes.';
   }
-  const allowed = policy.activation.allowedRegimes?.length
-    ? `allow ${policy.activation.allowedRegimes.join(', ')}`
-    : 'allow all non-blocked';
-  const blocked = policy.activation.blockedRegimes?.length
-    ? `block ${policy.activation.blockedRegimes.join(', ')}`
-    : 'no explicit blocks';
-  return [policy.modelName, mode, allowed, blocked, 'inactive target zero'].filter(Boolean).join(' | ');
+  return gate.blockedRegimes.map(formatRegimeCode).join(', ');
 }
 
 export function getStrategyComponentPin(

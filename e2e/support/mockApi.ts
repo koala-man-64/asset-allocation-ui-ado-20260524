@@ -1225,38 +1225,48 @@ const rankingCatalogPayload = {
     {
       name: 'market_data',
       asOfColumn: 'date',
-      columns: [{ name: 'return_20d', label: '20 day return', dataType: 'float', valueKind: 'number' }]
+      columns: [
+        { name: 'return_20d', label: '20 day return', dataType: 'float', valueKind: 'number' }
+      ]
     }
   ]
 };
 
 const rankingDetailPayload = {
-  name: 'quality-momentum',
-  description: 'Quality and momentum factors',
-  version: 2,
-  updated_at: NOW,
-  config: {
-    universeConfigName: 'large-cap-quality',
-    groups: [
-      {
-        name: 'Quality',
-        weight: 1,
-        transforms: [{ type: 'percentile_rank', params: {} }],
-        factors: [
-          {
-            name: 'return-20d',
-            table: 'market_data',
-            column: 'return_20d',
-            weight: 1,
-            direction: 'desc',
-            missingValuePolicy: 'exclude',
-            transforms: [{ type: 'zscore', params: {} }]
-          }
-        ]
-      }
-    ],
-    overallTransforms: []
-  }
+  rankingSchema: {
+    name: 'quality-momentum',
+    description: 'Quality and momentum factors',
+    version: 2,
+    updated_at: NOW
+  },
+  activeRevision: {
+    name: 'quality-momentum',
+    description: 'Quality and momentum factors',
+    version: 2,
+    config: {
+      universeConfigName: 'large-cap-quality',
+      groups: [
+        {
+          name: 'Quality',
+          weight: 1,
+          transforms: [{ type: 'percentile_rank', params: {} }],
+          factors: [
+            {
+              name: 'return-20d',
+              table: 'market_data',
+              column: 'return_20d',
+              weight: 1,
+              direction: 'desc',
+              missingValuePolicy: 'exclude',
+              transforms: [{ type: 'zscore', params: {} }]
+            }
+          ]
+        }
+      ],
+      overallTransforms: []
+    }
+  },
+  revisions: []
 };
 
 const rankingRevisionPayload = {

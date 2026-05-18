@@ -11,6 +11,10 @@ test('configuration library tabs keep rendering after visiting Universe', async 
   await page.goto('/strategy-configurations?tab=ranking');
 
   await expect(page.getByRole('heading', { name: 'Saved ranking schemas' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Schema foundation' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(
+    'Quality and momentum factors'
+  );
 
   await page.getByRole('tab', { name: 'Universe' }).click();
   await expect(page).toHaveURL(/\/strategy-configurations\?tab=universe$/);
@@ -32,7 +36,7 @@ test('strategy library tab renders saved strategy assemblies and pinned config r
 
   await expect(page.getByRole('heading', { name: 'Strategy Library Summary' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open strategy quality-trend' })).toBeVisible();
-  await expect(page.getByText('observe_only_default')).toBeVisible();
+  await expect(page.getByText('default-regime')).toBeVisible();
   await expect(page.getByText('balanced-sizing')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Universe Library' })).toHaveCount(0);
 });
@@ -58,10 +62,7 @@ test('risk and position policy render as separate top-level workbenches', async 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/strategy-configurations?tab=risk-policy');
 
-  await expect(page.getByRole('tab', { name: 'Risk' })).toHaveAttribute(
-    'aria-selected',
-    'true'
-  );
+  await expect(page.getByRole('tab', { name: 'Risk' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'NAV Circuit Breaker Policy' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'NAV Policy Library' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Position Policy Library' })).toHaveCount(0);
@@ -118,6 +119,7 @@ test('ranking configuration supports revision browse, draft generation, save, an
   await page.goto('/strategy-configurations?tab=ranking');
 
   await expect(page.getByRole('heading', { name: 'Saved ranking schemas' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Schema foundation' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(
     'Quality and momentum factors'
   );

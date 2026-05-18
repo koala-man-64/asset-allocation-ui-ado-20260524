@@ -41,11 +41,15 @@ import { strategyApi } from '@/services/strategyApi';
 import { universeApi } from '@/services/universeApi';
 import { rankingKeys, strategyKeys, universeKeys } from '@/services/queryKeyFactories';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
+import type { RegimeSnapshot } from '@/types/regime';
+import type { RegimeGateSnapshotState } from '@/features/configurations/lib/regimeGate';
 import type {
   RankingCatalogColumn,
   RankingMaterializationSummary,
   RankingSchemaDraftGenerationResponse,
   RankingSchemaDetail,
+  RankingSchemaLibraryDetail,
+  RankingSchemaRevision,
   RankingFactor,
   RankingGroup
 } from '@/types/strategy';
@@ -57,9 +61,51 @@ function getInitialPreviewDate(): string {
 
 interface RankingConfigPageProps {
   embedded?: boolean;
+  currentRegimeSnapshot?: RegimeSnapshot | null;
+  regimeSnapshotState?: RegimeGateSnapshotState;
 }
 
-export function RankingConfigPage({ embedded = false }: RankingConfigPageProps = {}) {
+function toRankingDraft(source: RankingSchemaLibraryDetail | RankingSchemaRevision): RankingSchemaDetail {
+  if ('rankingSchema' in source) {
+    const activeRevision = source.activeRevision;
+    return {
+      name: source.rankingSchema.name,
+      description: activeRevision?.description ?? source.rankingSchema.description ?? '',
+      version: activeRevision?.version ?? source.rankingSchema.version ?? 1,
+      status: activeRevision?.status ?? source.rankingSchema.status ?? 'draft',
+      intendedUse: activeRevision?.intendedUse ?? source.rankingSchema.intendedUse ?? 'research',
+      thesis: activeRevision?.thesis ?? source.rankingSchema.thesis ?? '',
+      whatToMonitor: activeRevision?.whatToMonitor ?? source.rankingSchema.whatToMonitor ?? [],
+      archived: source.rankingSchema.archived,
+      usageCount: source.rankingSchema.usageCount,
+      updatedAt: source.rankingSchema.updatedAt ?? source.rankingSchema.updated_at,
+      config:
+        activeRevision?.config || {
+          universeConfigName: undefined,
+          regimeGate: source.rankingSchema.regimeGate || { blockedRegimes: [] },
+          groups: [],
+          overallTransforms: []
+        }
+    };
+  }
+
+  return {
+    name: source.name,
+    description: source.description || '',
+    version: source.version,
+    status: source.status || 'draft',
+    intendedUse: source.intendedUse || 'research',
+    thesis: source.thesis || '',
+    whatToMonitor: source.whatToMonitor || [],
+    config: source.config
+  };
+}
+
+export function RankingConfigPage({
+  embedded = false,
+  currentRegimeSnapshot,
+  regimeSnapshotState = 'checking'
+}: RankingConfigPageProps = {}) {
   const queryClient = useQueryClient();
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
@@ -166,7 +212,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
       : draft.name || selectedSchemaName || 'New ranking configuration';
   const attachedSchemaName = selectedStrategyDetailQuery.data?.config.rankingSchemaName || null;
   const latestSchemaVersion =
-    detailQuery.data?.version ||
+    detailQuery.data?.rankingSchema.version ||
     schemas.find((schema) => schema.name === selectedSchemaName)?.version ||
     draft.version ||
     1;
@@ -228,17 +274,18 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   useEffect(() => {
     if (!detailQuery.data || isInspectingRevision) return;
 
-    applyDraftWorkspace(detailQuery.data, {
-      nextSelectedSchemaName: detailQuery.data.name,
+    const nextDraft = toRankingDraft(detailQuery.data);
+    applyDraftWorkspace(nextDraft, {
+      nextSelectedSchemaName: detailQuery.data.rankingSchema.name,
       nextIsCreatingNew: false,
-      nextRevisionVersionInput: String(detailQuery.data.version || 1)
+      nextRevisionVersionInput: String(nextDraft.version || 1)
     });
   }, [applyDraftWorkspace, detailQuery.data, isInspectingRevision]);
 
   useEffect(() => {
     if (!revisionQuery.data || inspectedRevisionVersion === null) return;
 
-    applyDraftWorkspace(revisionQuery.data, {
+    applyDraftWorkspace(toRankingDraft(revisionQuery.data), {
       nextSelectedSchemaName: revisionQuery.data.name,
       nextIsCreatingNew: false,
       nextInspectedRevisionVersion: inspectedRevisionVersion,
@@ -302,12 +349,7 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
   };
 
   const saveMutation = useMutation({
-    mutationFn: () =>
-      rankingApi.saveRankingSchema({
-        name: draft.name,
-        description: draft.description,
-        config: draft.config
-      }),
+    mutationFn: () => rankingApi.saveRankingSchema(draft),
     onSuccess: async (result) => {
       const savedDraft = {
         ...draft,
@@ -424,6 +466,10 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
         name: result.draft.identity.name,
         description: result.draft.identity.description || '',
         version: result.draft.identity.version,
+        status: 'draft',
+        intendedUse: 'research',
+        thesis: '',
+        whatToMonitor: [],
         config: result.draft.config
       };
 
@@ -885,6 +931,8 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
             onSelectSchema={(name) => {
               void loadSchema(name);
             }}
+            currentRegimeSnapshot={currentRegimeSnapshot}
+            regimeSnapshotState={regimeSnapshotState}
           />
         }
         editor={
@@ -915,6 +963,15 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
                       config: {
                         ...current.config,
                         universeConfigName: value
+                      }
+                    }))
+                  }
+                  onRegimeGateChange={(regimeGate) =>
+                    updateDraft((current) => ({
+                      ...current,
+                      config: {
+                        ...current.config,
+                        regimeGate
                       }
                     }))
                   }

@@ -310,7 +310,7 @@ export function StrategyExplorerPanel({
         benchmarkSymbol,
         costModel,
         barSize,
-        regimeModelName: strategy?.config.regimePolicy?.modelName || null,
+        regimeModelName: strategy?.config.regimeSource?.modelName || null,
         scenarioAssumption: regimeAssumption,
         includeForecast: true
       })
@@ -324,7 +324,7 @@ export function StrategyExplorerPanel({
           : buildReferences([String(selectedStrategyName)], selectedStrategyName),
         asOfDate: endDate,
         horizon,
-        regimeModelName: strategy?.config.regimePolicy?.modelName || null,
+        regimeModelName: strategy?.config.regimeSource?.modelName || null,
         regimeAssumption,
         costDragOverrideBps,
         tunableParameters: {

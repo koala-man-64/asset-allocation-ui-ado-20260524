@@ -29,19 +29,19 @@ import {
 import { Switch } from '@/app/components/ui/switch';
 import { Textarea } from '@/app/components/ui/textarea';
 import { exitRuleSetApi } from '@/services/exitRuleSetApi';
+import { regimeApi } from '@/services/regimeApi';
 import { rankingApi } from '@/services/rankingApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
-import { regimePolicyApi } from '@/services/regimePolicyApi';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyApi } from '@/services/strategyApi';
 import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
 import { strategyKeys } from '@/services/queryKeyFactories';
 import { universeApi } from '@/services/universeApi';
+import type { RegimeModelSummary } from '@/types/regime';
 import type {
   ExitRuleSetSummary,
   RankingSchemaSummary,
   RebalancePolicySummary,
-  RegimePolicyConfigSummary,
   RiskPolicyConfigSummary,
   StrategyDetail,
   StrategyComponentRefs,
@@ -72,7 +72,7 @@ type ConfigSummary =
   | UniverseConfigSummary
   | RankingSchemaSummary
   | RebalancePolicySummary
-  | RegimePolicyConfigSummary
+  | RegimeModelSummary
   | RiskPolicyConfigSummary
   | ExitRuleSetSummary;
 
@@ -105,8 +105,8 @@ const COMPONENT_PIN_HELP: Record<string, string> = {
     'Saved universe definition that determines eligible symbols before ranking. Pinning a version keeps later universe edits from changing this strategy silently.',
   ranking:
     'Saved ranking schema used to score and order the eligible universe. Pinning a version preserves signal composition for this strategy revision.',
-  'regime-policy':
-    'Saved regime gate or observation policy resolved by the control plane. It can annotate regime context or make the strategy inactive depending on policy mode.',
+  'regime-source':
+    'Shared regime model source used to evaluate blocked-regime gates across ranking, rebalance, risk, and exit components.',
   'rebalance-policy':
     'Saved cadence and execution policy for scheduled rebalances. It controls timing, drift, turnover, cash buffer, and removed-position behavior when pinned.',
   'risk-policy':
@@ -129,8 +129,7 @@ const PROGRAMMATIC_FORM_FIELDS = [
   'config.universeConfigVersion',
   'config.rankingSchemaName',
   'config.rankingSchemaVersion',
-  'config.regimePolicyConfigName',
-  'config.regimePolicyConfigVersion',
+  'config.regimeSource',
   'config.riskPolicyName',
   'config.riskPolicyVersion',
   'config.riskProfileName',
@@ -141,7 +140,6 @@ const PROGRAMMATIC_FORM_FIELDS = [
   'config.rebalance',
   'config.rebalancePolicy',
   'config.longOnly',
-  'config.regimePolicy',
   'config.riskPolicy',
   'config.strategyRiskPolicy',
   'config.exits'
@@ -201,6 +199,7 @@ function getPinnedRef(
 function VersionPinSelector({
   label,
   tab,
+  href,
   items,
   selectedName,
   selectedVersion,
@@ -212,6 +211,7 @@ function VersionPinSelector({
 }: {
   label: string;
   tab: string;
+  href?: string;
   items: ConfigSummary[];
   selectedName?: string | null;
   selectedVersion?: number | null;
@@ -251,7 +251,7 @@ function VersionPinSelector({
           </p>
         </div>
         <Button asChild type="button" variant="ghost" size="sm">
-          <Link to={`/strategy-configurations?tab=${tab}`} aria-label={`Open ${label} library`}>
+          <Link to={href || `/strategy-configurations?tab=${tab}`} aria-label={`Open ${label} library`}>
             <ExternalLink className="h-4 w-4" />
             Open Library
           </Link>
@@ -367,9 +367,9 @@ export function StrategyEditorWorkspace({
     queryKey: ['universe-configs'],
     queryFn: ({ signal }) => universeApi.listUniverseConfigs(signal)
   });
-  const regimePoliciesQuery = useQuery({
-    queryKey: ['regime-policies'],
-    queryFn: ({ signal }) => regimePolicyApi.listRegimePolicies(signal)
+  const regimeModelsQuery = useQuery({
+    queryKey: ['regime-models'],
+    queryFn: () => regimeApi.listModels()
   });
   const riskPoliciesQuery = useQuery({
     queryKey: ['risk-policies'],
@@ -464,7 +464,6 @@ export function StrategyEditorWorkspace({
   const watchedUniverseRef = getPinnedRef(watchedComponentRefs, 'universe');
   const watchedRankingRef = getPinnedRef(watchedComponentRefs, 'ranking');
   const watchedRebalanceRef = getPinnedRef(watchedComponentRefs, 'rebalance');
-  const watchedRegimeRef = getPinnedRef(watchedComponentRefs, 'regimePolicy');
   const watchedRiskRef = getPinnedRef(watchedComponentRefs, 'riskPolicy');
   const watchedExitRef = getPinnedRef(watchedComponentRefs, 'exitPolicy');
   const watchedUniverseName = watchedUniverseRef?.name ?? watchedConfig.universeConfigName;
@@ -473,8 +472,9 @@ export function StrategyEditorWorkspace({
   const watchedRankingVersion = watchedRankingRef?.version ?? watchedConfig.rankingSchemaVersion;
   const watchedRebalanceName = watchedRebalanceRef?.name ?? null;
   const watchedRebalanceVersion = watchedRebalanceRef?.version ?? null;
-  const watchedRegimeName = watchedRegimeRef?.name ?? watchedConfig.regimePolicyConfigName;
-  const watchedRegimeVersion = watchedRegimeRef?.version ?? watchedConfig.regimePolicyConfigVersion;
+  const watchedRegimeSource = watchedConfig.regimeSource;
+  const watchedRegimeName = watchedRegimeSource?.modelName ?? null;
+  const watchedRegimeVersion = watchedRegimeSource?.modelVersion ?? null;
   const watchedRiskName = watchedRiskRef?.name ?? watchedConfig.riskPolicyName;
   const watchedRiskVersion = watchedRiskRef?.version ?? watchedConfig.riskPolicyVersion;
   const watchedRiskProfileName = watchedConfig.riskProfileName;
@@ -536,18 +536,33 @@ export function StrategyEditorWorkspace({
     });
   };
 
-  const setRegimePin = (name: string | undefined) => {
-    const version = getLatestVersion(regimePoliciesQuery.data, name);
-    setComponentRef('regimePolicy', name, version);
-    setValue('config.regimePolicyConfigName', name, { shouldDirty: true, shouldTouch: true });
-    setValue('config.regimePolicyConfigVersion', version ?? undefined, {
+  const setRegimeSource = (name: string | undefined) => {
+    const version = getLatestVersion(regimeModelsQuery.data?.models, name);
+    setValue(
+      'config.regimeSource',
+      name
+        ? {
+            modelName: name,
+            modelVersion: version ?? undefined
+          }
+        : undefined,
+      { shouldDirty: true, shouldTouch: true }
+    );
+    setValue('config.regimePolicyConfigName', undefined, { shouldDirty: true, shouldTouch: true });
+    setValue('config.regimePolicyConfigVersion', undefined, {
       shouldDirty: true,
       shouldTouch: true
     });
     setValue('config.regimePolicy', undefined, { shouldDirty: true, shouldTouch: true });
     updateLoadedConfig({
-      regimePolicyConfigName: name,
-      regimePolicyConfigVersion: version ?? undefined,
+      regimeSource: name
+        ? {
+            modelName: name,
+            modelVersion: version ?? undefined
+          }
+        : undefined,
+      regimePolicyConfigName: undefined,
+      regimePolicyConfigVersion: undefined,
       regimePolicy: undefined
     });
   };
@@ -863,32 +878,64 @@ export function StrategyEditorWorkspace({
                   />
 
                   <VersionPinSelector
-                    label="Regime Policy"
-                    tab="regime-policy"
-                    items={regimePoliciesQuery.data || []}
+                    label="Regime Source"
+                    tab="regime-source"
+                    href="/regimes"
+                    items={regimeModelsQuery.data?.models || []}
                     selectedName={watchedRegimeName}
                     selectedVersion={watchedRegimeVersion}
-                    isLoading={regimePoliciesQuery.isLoading}
-                    error={regimePoliciesQuery.error}
-                    onNameChange={setRegimePin}
+                    isLoading={regimeModelsQuery.isLoading}
+                    error={regimeModelsQuery.error}
+                    onNameChange={setRegimeSource}
                     onVersionChange={(version) => {
-                      setComponentRef('regimePolicy', watchedRegimeName || undefined, version);
-                      setValue('config.regimePolicyConfigVersion', version, {
-                        shouldDirty: true,
-                        shouldTouch: true
-                      });
-                      updateLoadedConfig({ regimePolicyConfigVersion: version });
-                    }}
-                    onRepinLatest={() => {
-                      const version = getLatestVersion(regimePoliciesQuery.data, watchedRegimeName);
-                      if (version) {
-                        setComponentRef('regimePolicy', watchedRegimeName || undefined, version);
-                        setValue('config.regimePolicyConfigVersion', version, {
+                      setValue(
+                        'config.regimeSource',
+                        watchedRegimeName
+                          ? {
+                              modelName: watchedRegimeName,
+                              modelVersion: version
+                            }
+                          : undefined,
+                        {
                           shouldDirty: true,
                           shouldTouch: true
-                        });
-                        updateLoadedConfig({ regimePolicyConfigVersion: version });
-                      }
+                        }
+                      );
+                      updateLoadedConfig({
+                        regimeSource: watchedRegimeName
+                          ? {
+                              modelName: watchedRegimeName,
+                              modelVersion: version
+                            }
+                          : undefined
+                      });
+                    }}
+                    onRepinLatest={() => {
+                      const version = getLatestVersion(
+                        regimeModelsQuery.data?.models,
+                        watchedRegimeName
+                      );
+                      setValue(
+                        'config.regimeSource',
+                        watchedRegimeName
+                          ? {
+                              modelName: watchedRegimeName,
+                              modelVersion: version ?? undefined
+                            }
+                          : undefined,
+                        {
+                          shouldDirty: true,
+                          shouldTouch: true
+                        }
+                      );
+                      updateLoadedConfig({
+                        regimeSource: watchedRegimeName
+                          ? {
+                              modelName: watchedRegimeName,
+                              modelVersion: version ?? undefined
+                            }
+                          : undefined
+                      });
                     }}
                   />
 
@@ -903,6 +950,10 @@ export function StrategyEditorWorkspace({
                     onNameChange={setRebalancePin}
                     onVersionChange={(version) => {
                       setComponentRef('rebalance', watchedRebalanceName || undefined, version);
+                      setValue('config.rebalancePolicy', undefined, {
+                        shouldDirty: true,
+                        shouldTouch: true
+                      });
                     }}
                     onRepinLatest={() => {
                       const version = getLatestVersion(
@@ -1148,13 +1199,14 @@ export function StrategyEditorWorkspace({
                 </div>
 
                 <div className="rounded-[1.5rem] border border-border/60 bg-background p-4 text-sm text-muted-foreground">
-                  Current resolved snapshot fields: regime{' '}
-                  {currentConfig.regimePolicy ? 'present' : 'absent'}, risk{' '}
+                  Current resolved snapshot fields: regime source{' '}
+                  {currentConfig.regimeSource?.modelName ? 'present' : 'absent'}, risk{' '}
                   {currentConfig.strategyRiskPolicy || currentConfig.riskPolicy
                     ? 'present'
                     : 'absent'}
-                  , exits {currentConfig.exits?.length || 0}. The control plane refreshes these from
-                  the pinned revisions on save.
+                  , exits {currentConfig.exits?.length || 0}. The control plane refreshes these
+                  from the pinned revisions on save and evaluates blocked-regime gates against the
+                  shared regime source.
                 </div>
               </section>
             </div>

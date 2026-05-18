@@ -17,6 +17,7 @@ import {
   SelectValue
 } from '@/app/components/ui/select';
 import { Textarea } from '@/app/components/ui/textarea';
+import { RegimeGateFieldset } from '@/features/configurations/components/RegimeGateFieldset';
 import type { RankingSchemaDetail, UniverseConfigSummary } from '@/types/strategy';
 import { countFactors } from './rankingEditorUtils';
 
@@ -31,7 +32,9 @@ const RANKING_BASICS_HELP = {
     'Weighted scoring groups currently in the draft. Group weights determine how much each signal family contributes to the final score.',
   factors:
     'Total factor definitions across all groups. Each factor maps to a numeric gold-table column.',
-  universe: 'Ranking universe attached to this schema. Leave unset only while drafting locally.'
+  universe: 'Ranking universe attached to this schema. Leave unset only while drafting locally.',
+  blockedRegimes:
+    'Block this ranking schema when the shared strategy regime source enters any of the selected regimes.'
 } as const;
 
 interface RankingSchemaBasicsProps {
@@ -43,6 +46,7 @@ interface RankingSchemaBasicsProps {
   onNameChange: (value: string) => void;
   onDescriptionChange: (value: string) => void;
   onUniverseConfigChange: (value?: string) => void;
+  onRegimeGateChange: (blockedRegimes: RankingSchemaDetail['config']['regimeGate']) => void;
 }
 
 function BasicsMetric({ label, value, detail }: { label: string; value: string; detail: string }) {
@@ -62,7 +66,8 @@ export function RankingSchemaBasics({
   readOnly = false,
   onNameChange,
   onDescriptionChange,
-  onUniverseConfigChange
+  onUniverseConfigChange,
+  onRegimeGateChange
 }: RankingSchemaBasicsProps) {
   const factorCount = countFactors(draft.config.groups);
   const statusLabel = readOnly
@@ -158,6 +163,13 @@ export function RankingSchemaBasics({
             className="min-h-[52px]"
           />
         </div>
+
+        <RegimeGateFieldset
+          gate={draft.config.regimeGate}
+          disabled={readOnly}
+          tooltip={RANKING_BASICS_HELP.blockedRegimes}
+          onChange={onRegimeGateChange}
+        />
 
         <div className="grid gap-2 sm:grid-cols-3">
           <BasicsMetric

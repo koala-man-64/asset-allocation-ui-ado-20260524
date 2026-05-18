@@ -7,10 +7,11 @@ import { backtestApi } from '@/services/backtestApi';
 import { exitRuleSetApi } from '@/services/exitRuleSetApi';
 import { rankingApi } from '@/services/rankingApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
-import { regimePolicyApi } from '@/services/regimePolicyApi';
+import { regimeApi } from '@/services/regimeApi';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyApi } from '@/services/strategyApi';
 import { strategyAnalyticsApi } from '@/services/strategyAnalyticsApi';
+import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
 import { universeApi } from '@/services/universeApi';
 import { renderWithProviders } from '@/test/utils';
 import { toast } from 'sonner';
@@ -47,21 +48,27 @@ vi.mock('@/services/rankingApi', () => ({
   }
 }));
 
-vi.mock('@/services/regimePolicyApi', () => ({
-  regimePolicyApi: {
-    listRegimePolicies: vi.fn()
-  }
-}));
-
 vi.mock('@/services/rebalancePolicyApi', () => ({
   rebalancePolicyApi: {
     listRebalancePolicies: vi.fn()
   }
 }));
 
+vi.mock('@/services/regimeApi', () => ({
+  regimeApi: {
+    listModels: vi.fn()
+  }
+}));
+
 vi.mock('@/services/riskPolicyApi', () => ({
   riskPolicyApi: {
     listRiskPolicies: vi.fn()
+  }
+}));
+
+vi.mock('@/services/strategyRiskProfileApi', () => ({
+  strategyRiskProfileApi: {
+    listStrategyRiskProfiles: vi.fn()
   }
 }));
 
@@ -124,9 +131,9 @@ function buildStrategyDetail(name: string, overrides: Partial<Record<string, unk
       rankingSchemaName: 'quality-momentum',
       rankingSchemaVersion: 1,
       intrabarConflictPolicy: 'stop_first',
-      regimePolicy: {
+      regimeSource: {
         modelName: 'default-regime',
-        mode: 'observe_only'
+        modelVersion: 1
       },
       riskPolicy: buildDefaultRiskPolicy(),
       strategyRiskPolicy: buildDefaultRiskPolicy(),
@@ -263,9 +270,12 @@ describe('StrategyConfigPage', () => {
       status: 'queued',
       submitted_at: '2026-03-08T00:00:00Z'
     });
-    (regimePolicyApi.listRegimePolicies as Mock).mockResolvedValue([]);
     (rebalancePolicyApi.listRebalancePolicies as Mock).mockResolvedValue([]);
+    (regimeApi.listModels as Mock).mockResolvedValue({
+      models: [{ name: 'default-regime', version: 1 }]
+    });
     (riskPolicyApi.listRiskPolicies as Mock).mockResolvedValue([]);
+    (strategyRiskProfileApi.listStrategyRiskProfiles as Mock).mockResolvedValue([]);
     (exitRuleSetApi.listExitRuleSets as Mock).mockResolvedValue([]);
     (strategyApi.getUniverseCatalog as Mock).mockResolvedValue({
       source: 'postgres_gold',

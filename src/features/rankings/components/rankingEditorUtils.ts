@@ -90,8 +90,13 @@ export function buildEmptySchema(rankingCatalog?: RankingCatalogResponse | null)
     name: '',
     description: '',
     version: 1,
+    status: 'draft',
+    intendedUse: 'research',
+    thesis: '',
+    whatToMonitor: [],
     config: {
       universeConfigName: undefined,
+      regimeGate: { blockedRegimes: [] },
       groups: [buildEmptyGroup(0, rankingCatalog, true)],
       overallTransforms: []
     }

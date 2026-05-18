@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { exitRuleSetApi } from '@/services/exitRuleSetApi';
 import { rankingApi } from '@/services/rankingApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
-import { regimePolicyApi } from '@/services/regimePolicyApi';
 import { request } from '@/services/apiService';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
@@ -28,7 +27,6 @@ describe('configuration library APIs', () => {
     mockedRequest
       .mockResolvedValueOnce([{ name: 'universe', version: 1 }])
       .mockResolvedValueOnce([{ name: 'ranking', version: 1 }])
-      .mockResolvedValueOnce({ policies: [{ name: 'regime', version: 1 }] })
       .mockResolvedValueOnce({ policies: [{ name: 'risk', version: 2 }] })
       .mockResolvedValueOnce([{ name: 'balanced', presetClass: 'balanced', version: 1 }])
       .mockResolvedValueOnce({ policies: [{ name: 'monthly-last', version: 1 }] })
@@ -39,9 +37,6 @@ describe('configuration library APIs', () => {
     ]);
     await expect(rankingApi.listRankingSchemas()).resolves.toEqual([
       { name: 'ranking', version: 1 }
-    ]);
-    await expect(regimePolicyApi.listRegimePolicies()).resolves.toEqual([
-      { name: 'regime', version: 1 }
     ]);
     await expect(riskPolicyApi.listRiskPolicies()).resolves.toEqual([{ name: 'risk', version: 2 }]);
     await expect(strategyRiskProfileApi.listStrategyRiskProfiles()).resolves.toEqual([
@@ -56,20 +51,18 @@ describe('configuration library APIs', () => {
 
     expect(mockedRequest).toHaveBeenNthCalledWith(1, '/universes/', { signal: undefined });
     expect(mockedRequest).toHaveBeenNthCalledWith(2, '/rankings/', { signal: undefined });
-    expect(mockedRequest).toHaveBeenNthCalledWith(3, '/regime-policies/', { signal: undefined });
-    expect(mockedRequest).toHaveBeenNthCalledWith(4, '/risk-policies/', { signal: undefined });
-    expect(mockedRequest).toHaveBeenNthCalledWith(5, '/strategy-risk-profiles/', {
+    expect(mockedRequest).toHaveBeenNthCalledWith(3, '/risk-policies/', { signal: undefined });
+    expect(mockedRequest).toHaveBeenNthCalledWith(4, '/strategy-risk-profiles/', {
       signal: undefined
     });
-    expect(mockedRequest).toHaveBeenNthCalledWith(6, '/rebalance-policies/', { signal: undefined });
-    expect(mockedRequest).toHaveBeenNthCalledWith(7, '/exit-rule-sets/', { signal: undefined });
+    expect(mockedRequest).toHaveBeenNthCalledWith(5, '/rebalance-policies/', { signal: undefined });
+    expect(mockedRequest).toHaveBeenNthCalledWith(6, '/exit-rule-sets/', { signal: undefined });
   });
 
   it('uses revision-aware detail and archive endpoints', async () => {
     mockedRequest.mockResolvedValue({});
 
     await rankingApi.getRankingSchemaRevision('ranking/a', 3);
-    await regimePolicyApi.getRegimePolicyRevision('regime/a', 4);
     await riskPolicyApi.archiveRiskPolicy('risk/a');
     await strategyRiskProfileApi.getStrategyRiskProfileDetail('risk/profile');
     await strategyRiskProfileApi.deleteStrategyRiskProfile('risk/profile');
@@ -79,32 +72,29 @@ describe('configuration library APIs', () => {
     expect(mockedRequest).toHaveBeenNthCalledWith(1, '/rankings/ranking%2Fa/revisions/3', {
       signal: undefined
     });
-    expect(mockedRequest).toHaveBeenNthCalledWith(2, '/regime-policies/regime%2Fa/revisions/4', {
-      signal: undefined
-    });
-    expect(mockedRequest).toHaveBeenNthCalledWith(3, '/risk-policies/risk%2Fa', {
+    expect(mockedRequest).toHaveBeenNthCalledWith(2, '/risk-policies/risk%2Fa', {
       method: 'DELETE',
       signal: undefined
     });
     expect(mockedRequest).toHaveBeenNthCalledWith(
-      4,
+      3,
       '/strategy-risk-profiles/risk%2Fprofile/detail',
       {
         signal: undefined
       }
     );
-    expect(mockedRequest).toHaveBeenNthCalledWith(5, '/strategy-risk-profiles/risk%2Fprofile', {
+    expect(mockedRequest).toHaveBeenNthCalledWith(4, '/strategy-risk-profiles/risk%2Fprofile', {
       method: 'DELETE',
       signal: undefined
     });
     expect(mockedRequest).toHaveBeenNthCalledWith(
-      6,
+      5,
       '/rebalance-policies/monthly%2Fa/revisions/2',
       {
         signal: undefined
       }
     );
-    expect(mockedRequest).toHaveBeenNthCalledWith(7, '/exit-rule-sets/exit%2Fa/detail', {
+    expect(mockedRequest).toHaveBeenNthCalledWith(6, '/exit-rule-sets/exit%2Fa/detail', {
       signal: undefined
     });
   });

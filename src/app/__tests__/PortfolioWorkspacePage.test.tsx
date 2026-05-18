@@ -475,9 +475,9 @@ describe('PortfolioWorkspacePage', () => {
         costModel: 'default',
         rankingSchemaName: 'quality',
         intrabarConflictPolicy: 'stop_first',
-        regimePolicy: {
+        regimeSource: {
           modelName: 'strategy-native',
-          mode: 'observe_only'
+          modelVersion: 1
         },
         exits: []
       }

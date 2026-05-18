@@ -80,9 +80,6 @@ export const regimeKeys = {
 };
 
 export const configurationKeys = {
-  regimePolicies: () => ['regime-policies'] as const,
-  regimePolicy: (name: string | null) =>
-    [...configurationKeys.regimePolicies(), 'detail', name ?? 'none'] as const,
   rebalancePolicies: () => ['rebalance-policies'] as const,
   rebalancePolicy: (name: string | null) =>
     [...configurationKeys.rebalancePolicies(), 'detail', name ?? 'none'] as const,

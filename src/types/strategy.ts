@@ -1,13 +1,15 @@
 // Core data types for the Strategy & Backtest Evaluation Dashboard
 
 import type {
+  ConfigReference,
   ConfigIdentity,
   ExitRuleSetConfig as ContractExitRuleSetConfig,
   RankingSchemaConfig,
   RebalancePolicy,
-  RegimeActivationPolicy,
+  RegimeCode,
   RegimePolicy,
   ReusableConfigIntendedUse,
+  ReusableConfigStatus,
   StrategyConfig,
   StrategyComponentRefs,
   UniverseConditionOperator as ContractUniverseConditionOperator,
@@ -48,7 +50,6 @@ export type {
   RankingTransform,
   RankingTransformType,
   RegimeActivationDecision,
-  RegimeActivationPolicy,
   RegimeActivationReasonCode,
   RegimeActivationState,
   RebalancePolicy,
@@ -69,6 +70,14 @@ export type {
 
 export type UniverseConditionOperator = ContractUniverseConditionOperator;
 export type RegimePolicyWithVersion = RegimePolicy & { modelVersion?: number | null };
+export interface RegimeGateConfig {
+  blockedRegimes: RegimeCode[];
+}
+
+export interface RegimeSourceRef {
+  modelName: string;
+  modelVersion?: number | null;
+}
 
 export type StrategyRiskPolicyScope = 'strategy' | 'sleeve';
 export type StrategyRiskStopLossBasis = 'strategy_nav_drawdown' | 'sleeve_nav_drawdown';
@@ -235,6 +244,7 @@ export interface StrategyRiskPolicy {
 export type UniverseGroupOperator = 'and' | 'or';
 export type StrategyConfigWithRiskPolicy = StrategyConfig & {
   componentRefs?: StrategyComponentRefs | null;
+  regimeSource?: RegimeSourceRef | null;
   universeConfigVersion?: number | null;
   rankingSchemaVersion?: number | null;
   regimePolicyConfigName?: string | null;
@@ -247,9 +257,11 @@ export type StrategyConfigWithRiskPolicy = StrategyConfig & {
   exitRuleSetName?: string | null;
   exitRuleSetVersion?: number | null;
   regimePolicy?: RegimePolicyWithVersion | null;
+  riskRegimeGate?: RegimeGateConfig | null;
   riskPolicy?: StrategyRiskPolicy | null;
   strategyRiskPolicy?: StrategyRiskPolicy | null;
-  rebalancePolicy?: RebalancePolicy | null;
+  rebalancePolicy?: RebalancePolicyConfig | null;
+  exitRegimeGate?: RegimeGateConfig | null;
 };
 
 export interface ConfigSaveResponse {
@@ -267,6 +279,10 @@ export interface ConfigRevisionSummary<ConfigShape> {
   name: string;
   version: number;
   description?: string;
+  status?: ReusableConfigStatus;
+  intendedUse?: ReusableConfigIntendedUse;
+  thesis?: string;
+  whatToMonitor?: string[];
   config: ConfigShape;
   configHash?: string | null;
   createdAt?: string | null;
@@ -274,46 +290,14 @@ export interface ConfigRevisionSummary<ConfigShape> {
 }
 
 export interface ReusableConfigMetadata {
-  status?: 'draft' | 'active' | 'deprecated';
-  intendedUse?: 'research' | 'validation' | 'production_candidate';
+  status?: ReusableConfigStatus;
+  intendedUse?: ReusableConfigIntendedUse;
   thesis?: string;
   whatToMonitor?: string[];
 }
 
-export interface RegimePolicyConfig {
-  modelName: string;
-  modelVersion?: number | null;
-  mode: 'observe_only' | 'activation_gate';
-  activation?: RegimeActivationPolicy | null;
-}
-
-export interface RegimePolicyConfigSummary extends ReusableConfigMetadata {
-  name: string;
-  description?: string;
-  version: number;
-  archived?: boolean;
-  usageCount?: number;
-  modelName?: string;
-  modelVersion?: number | null;
-  mode?: 'observe_only' | 'activation_gate';
-  updatedAt?: string | null;
-}
-
-export type RegimePolicyConfigRevision = ConfigRevisionSummary<RegimePolicyConfig>;
-
-export interface RegimePolicyConfigDetail {
-  policy: RegimePolicyConfigSummary;
-  activeRevision?: RegimePolicyConfigRevision | null;
-  revisions: RegimePolicyConfigRevision[];
-}
-
-export interface RegimePolicyConfigUpsertRequest extends ReusableConfigMetadata {
-  name: string;
-  description?: string;
-  config: RegimePolicyConfig;
-}
-
 export interface RiskPolicyConfig {
+  regimeGate?: RegimeGateConfig | null;
   policy: StrategyRiskPolicy;
 }
 
@@ -324,6 +308,7 @@ export interface RiskPolicyConfigSummary extends ReusableConfigMetadata {
   archived?: boolean;
   usageCount?: number;
   updatedAt?: string | null;
+  regimeGate?: RegimeGateConfig | null;
 }
 
 export type RiskPolicyConfigRevision = ConfigRevisionSummary<RiskPolicyConfig>;
@@ -360,7 +345,9 @@ export interface StrategyRiskProfileUpsertRequest {
   config: StrategyRiskProfileConfig;
 }
 
-export type ExitRuleSetConfig = ContractExitRuleSetConfig;
+export type ExitRuleSetConfig = ContractExitRuleSetConfig & {
+  regimeGate?: RegimeGateConfig | null;
+};
 
 export interface ExitRuleSetSummary extends ReusableConfigMetadata {
   name: string;
@@ -370,6 +357,7 @@ export interface ExitRuleSetSummary extends ReusableConfigMetadata {
   usageCount?: number;
   ruleCount?: number;
   updatedAt?: string | null;
+  regimeGate?: RegimeGateConfig | null;
 }
 
 export type ExitRuleSetRevision = ConfigRevisionSummary<ExitRuleSetConfig>;
@@ -386,7 +374,9 @@ export interface ExitRuleSetUpsertRequest extends ReusableConfigMetadata {
   config: ExitRuleSetConfig;
 }
 
-export type RebalancePolicyConfig = RebalancePolicy;
+export type RebalancePolicyConfig = RebalancePolicy & {
+  regimeGate?: RegimeGateConfig | null;
+};
 
 export interface RebalancePolicySummary extends ReusableConfigMetadata {
   name: string;
@@ -398,6 +388,7 @@ export interface RebalancePolicySummary extends ReusableConfigMetadata {
   dayRule?: RebalancePolicy['dayRule'];
   anchor?: RebalancePolicy['anchor'];
   updatedAt?: string | null;
+  regimeGate?: RegimeGateConfig | null;
 }
 
 export type RebalancePolicyRevision = ConfigRevisionSummary<RebalancePolicyConfig>;
@@ -627,11 +618,41 @@ export interface RankingSchemaSummary {
   name: string;
   description?: string;
   version: number;
-  updated_at?: string;
+  status?: ReusableConfigStatus;
+  intendedUse?: ReusableConfigIntendedUse;
+  thesis?: string;
+  whatToMonitor?: string[];
+  archived?: boolean;
+  usageCount?: number;
+  updatedAt?: string | null;
+  updated_at?: string | null;
+  regimeGate?: RegimeGateConfig | null;
 }
 
-export interface RankingSchemaDetail extends RankingSchemaSummary {
-  config: RankingSchemaConfig;
+export type RankingSchemaRevision = ConfigRevisionSummary<
+  RankingSchemaConfig & { regimeGate?: RegimeGateConfig | null }
+>;
+
+export interface RankingSchemaLibraryDetail {
+  rankingSchema: RankingSchemaSummary;
+  activeRevision?: RankingSchemaRevision | null;
+  revisions: RankingSchemaRevision[];
+}
+
+export interface RankingSchemaDetail extends ReusableConfigMetadata {
+  name: string;
+  description?: string;
+  version: number;
+  archived?: boolean;
+  usageCount?: number;
+  updatedAt?: string | null;
+  config: RankingSchemaConfig & { regimeGate?: RegimeGateConfig | null };
+}
+
+export interface RankingSchemaUpsertRequest extends ReusableConfigMetadata {
+  name: string;
+  description?: string;
+  config: RankingSchemaConfig & { regimeGate?: RegimeGateConfig | null };
 }
 
 export interface RankingCatalogColumn {

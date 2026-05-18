@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ExitRule } from '@/types/strategy';
 import {
-  buildDefaultRegimePolicy,
   buildEmptyStrategy,
   buildExitRule,
   buildStrategyDraft,
@@ -17,12 +16,16 @@ describe('strategyDraft helpers', () => {
 
     expect(draft.name).toBe('');
     expect(draft.type).toBe('configured');
+    expect(draft.config.regimeSource).toEqual({
+      modelName: 'default-regime',
+      modelVersion: undefined
+    });
     expect(draft.config.rebalance).toBe('monthly');
     expect(draft.config.longOnly).toBe(true);
     expect(draft.config.exits).toEqual([]);
   });
 
-  it('normalizes incoming strategy detail and preserves published regime policy fields', () => {
+  it('normalizes incoming strategy detail and maps legacy regime policy fields to regime source', () => {
     const strategy = normalizeStrategyDetail({
       name: 'quality-trend',
       type: 'configured',
@@ -43,16 +46,23 @@ describe('strategyDraft helpers', () => {
       }
     });
 
-    expect(strategy.config.regimePolicy?.modelName).toBe('desk-regime');
-    expect(strategy.config.regimePolicy?.mode).toBe('observe_only');
+    expect(strategy.config.regimeSource).toEqual({
+      modelName: 'desk-regime',
+      modelVersion: null
+    });
+    expect(strategy.config.regimePolicy).toBeUndefined();
   });
 
-  it('normalizes component refs as the canonical reusable pins while dual-writing legacy fields', () => {
+  it('normalizes component refs as the canonical reusable pins while clearing legacy regime pins', () => {
     const config = normalizeStrategyComponentRefs({
       universeConfigName: 'legacy-universe',
       universeConfigVersion: 1,
       rankingSchemaName: 'legacy-ranking',
       rankingSchemaVersion: 2,
+      regimeSource: {
+        modelName: 'desk-regime',
+        modelVersion: 5
+      },
       regimePolicyConfigName: 'legacy-regime',
       regimePolicyConfigVersion: 3,
       riskPolicyName: 'legacy-risk',
@@ -77,6 +87,7 @@ describe('strategyDraft helpers', () => {
       exits: [],
       componentRefs: {
         universe: { name: 'component-universe', version: 7 },
+        regimePolicy: { name: 'legacy-regime', version: 3 },
         rebalance: { name: 'monthly-last-trading-day', version: 1 }
       }
     });
@@ -90,6 +101,13 @@ describe('strategyDraft helpers', () => {
     expect(config.universeConfigName).toBe('component-universe');
     expect(config.universeConfigVersion).toBe(7);
     expect(config.rankingSchemaName).toBe('legacy-ranking');
+    expect(config.regimeSource).toEqual({
+      modelName: 'desk-regime',
+      modelVersion: 5
+    });
+    expect(config.regimePolicyConfigName).toBeUndefined();
+    expect(config.regimePolicyConfigVersion).toBeUndefined();
+    expect(config.componentRefs?.regimePolicy).toBeUndefined();
     expect(config.riskProfileName).toBe('balanced-sizing');
     expect(config.positionPolicy?.maxOpenPositions).toBe(20);
   });
@@ -136,16 +154,6 @@ describe('strategyDraft helpers', () => {
     expect(strategy.config.exits[0]?.description).toBe('');
     expect(getExitRuleDescription(strategy.config.exits[0]!)).toContain('single-position drawdown');
     expect(getExitRuleVisualKey(strategy.config.exits[0]!)).toBe('stop_loss_fixed');
-  });
-
-  it('creates an independent default regime policy snapshot', () => {
-    const left = buildDefaultRegimePolicy();
-    const right = buildDefaultRegimePolicy();
-
-    left.modelName = 'custom-regime';
-
-    expect(right.modelName).toBe('default-regime');
-    expect(right.mode).toBe('observe_only');
   });
 
   it('clears identifying fields when building a duplicate draft', () => {

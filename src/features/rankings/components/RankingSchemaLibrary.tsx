@@ -17,6 +17,13 @@ import {
   SelectValue
 } from '@/app/components/ui/select';
 import { cn } from '@/app/components/ui/utils';
+import {
+  formatRegimeCode,
+  getBlockedRegimes,
+  getRegimeGateLiveState,
+  type RegimeGateSnapshotState
+} from '@/features/configurations/lib/regimeGate';
+import type { RegimeSnapshot } from '@/types/regime';
 import type { RankingSchemaSummary } from '@/types/strategy';
 import { formatTimestamp } from './rankingEditorUtils';
 
@@ -31,6 +38,8 @@ interface RankingSchemaLibraryProps {
   onCreateNew: () => void;
   onSelectSchema: (name: string) => void;
   className?: string;
+  currentRegimeSnapshot?: RegimeSnapshot | null;
+  regimeSnapshotState: RegimeGateSnapshotState;
 }
 
 export function RankingSchemaLibrary({
@@ -43,11 +52,18 @@ export function RankingSchemaLibrary({
   error,
   onCreateNew,
   onSelectSchema,
-  className
+  className,
+  currentRegimeSnapshot,
+  regimeSnapshotState
 }: RankingSchemaLibraryProps) {
   const draftLabel = draftName.trim() || 'Untitled draft';
   const activeSchema = schemas.find((schema) => schema.name === selectedSchemaName) ?? null;
   const selectorValue = isCreatingNew ? '__new__' : (selectedSchemaName ?? '__new__');
+  const liveState = activeSchema
+    ? getRegimeGateLiveState(activeSchema.regimeGate, regimeSnapshotState, currentRegimeSnapshot)
+    : 'checking';
+  const blockedRegimes = getBlockedRegimes(activeSchema?.regimeGate);
+  const activeSchemaUpdatedAt = activeSchema?.updatedAt ?? activeSchema?.updated_at ?? undefined;
 
   return (
     <Card className={cn(className)}>
@@ -143,10 +159,38 @@ export function RankingSchemaLibrary({
               <div className="flex shrink-0 flex-col items-end gap-1">
                 <Badge variant="default">v{activeSchema.version}</Badge>
                 {!isCreatingNew ? <Badge variant="secondary">Loaded</Badge> : null}
+                <Badge
+                  variant={
+                    liveState === 'inactive'
+                      ? 'destructive'
+                      : liveState === 'active'
+                        ? 'secondary'
+                        : 'outline'
+                  }
+                >
+                  {liveState === 'inactive'
+                    ? 'Inactive now'
+                    : liveState === 'active'
+                      ? 'Active now'
+                      : liveState === 'unavailable'
+                        ? 'Status unavailable'
+                        : 'Checking status'}
+                </Badge>
               </div>
             </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {blockedRegimes.length ? (
+                blockedRegimes.map((regimeCode) => (
+                  <Badge key={regimeCode} variant="outline">
+                    {formatRegimeCode(regimeCode)}
+                  </Badge>
+                ))
+              ) : (
+                <Badge variant="outline">No blocked regimes</Badge>
+              )}
+            </div>
             <div className="mt-2 font-mono text-[11px] text-muted-foreground">
-              Last updated {formatTimestamp(activeSchema.updated_at)}
+              Last updated {formatTimestamp(activeSchemaUpdatedAt)}
             </div>
           </div>
         ) : (

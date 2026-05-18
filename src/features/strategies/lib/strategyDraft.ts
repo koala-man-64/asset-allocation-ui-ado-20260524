@@ -5,8 +5,7 @@ import type {
   ExitRuleType,
   ExitRuleVisualKey,
   IntrabarConflictPolicy,
-  RegimePolicyWithVersion,
-  RegimePolicyMode,
+  RegimeSourceRef,
   StrategyComponentRefs,
   StrategyRiskPolicy,
   StrategyDetail
@@ -70,17 +69,6 @@ export const INTRABAR_OPTIONS: Array<{ value: IntrabarConflictPolicy; label: str
   { value: 'take_profit_first', label: 'Take Profit First' },
   { value: 'priority_order', label: 'Priority Order' }
 ];
-
-export const REGIME_POLICY_MODES: Array<{ value: RegimePolicyMode; label: string }> = [
-  { value: 'observe_only', label: 'Observe Only' },
-  { value: 'activation_gate', label: 'Activation Gate' }
-];
-
-const DEFAULT_REGIME_POLICY: RegimePolicyWithVersion = {
-  modelName: 'default-regime',
-  modelVersion: 1,
-  mode: 'observe_only'
-};
 
 const DEFAULT_RISK_POLICY: StrategyRiskPolicy = {
   enabled: true,
@@ -208,6 +196,7 @@ export function normalizeStrategyComponentRefs(
   config: StrategyDetail['config']
 ): StrategyDetail['config'] {
   let refs: StrategyComponentRefs = { ...(config.componentRefs || {}) };
+  delete refs.regimePolicy;
 
   refs = setRef(
     refs,
@@ -218,12 +207,6 @@ export function normalizeStrategyComponentRefs(
     refs,
     'ranking',
     refs.ranking || buildConfigReference(config.rankingSchemaName, config.rankingSchemaVersion)
-  );
-  refs = setRef(
-    refs,
-    'regimePolicy',
-    refs.regimePolicy ||
-      buildConfigReference(config.regimePolicyConfigName, config.regimePolicyConfigVersion)
   );
   refs = setRef(
     refs,
@@ -243,17 +226,14 @@ export function normalizeStrategyComponentRefs(
     universeConfigVersion: refs.universe?.version ?? config.universeConfigVersion,
     rankingSchemaName: refs.ranking?.name ?? config.rankingSchemaName,
     rankingSchemaVersion: refs.ranking?.version ?? config.rankingSchemaVersion,
-    regimePolicyConfigName: refs.regimePolicy?.name ?? config.regimePolicyConfigName,
-    regimePolicyConfigVersion: refs.regimePolicy?.version ?? config.regimePolicyConfigVersion,
+    regimePolicyConfigName: undefined,
+    regimePolicyConfigVersion: undefined,
     riskPolicyName: refs.riskPolicy?.name ?? config.riskPolicyName,
     riskPolicyVersion: refs.riskPolicy?.version ?? config.riskPolicyVersion,
     exitRuleSetName: refs.exitPolicy?.name ?? config.exitRuleSetName,
-    exitRuleSetVersion: refs.exitPolicy?.version ?? config.exitRuleSetVersion
+    exitRuleSetVersion: refs.exitPolicy?.version ?? config.exitRuleSetVersion,
+    regimePolicy: undefined
   };
-}
-
-export function buildDefaultRegimePolicy(): RegimePolicyWithVersion {
-  return { ...DEFAULT_REGIME_POLICY };
 }
 
 export function buildDefaultRiskPolicy(): StrategyRiskPolicy {
@@ -392,6 +372,10 @@ export function buildEmptyStrategy(): StrategyDetail {
     description: '',
     config: {
       componentRefs: {},
+      regimeSource: {
+        modelName: 'default-regime',
+        modelVersion: undefined
+      },
       universeConfigName: undefined,
       universeConfigVersion: undefined,
       rankingSchemaName: undefined,
@@ -422,8 +406,20 @@ export function buildEmptyStrategy(): StrategyDetail {
 
 export function normalizeStrategyDetail(strategy: StrategyDetailDraftInput): StrategyDetail {
   const base = buildEmptyStrategy();
-  const incomingPolicy = strategy.config.regimePolicy;
   const incomingRiskPolicy = strategy.config.riskPolicy || strategy.config.strategyRiskPolicy;
+  const incomingRegimeSource =
+    strategy.config.regimeSource ||
+    (strategy.config.regimePolicy
+      ? {
+          modelName: strategy.config.regimePolicy.modelName,
+          modelVersion: strategy.config.regimePolicy.modelVersion ?? null
+        }
+      : strategy.config.regimePolicyConfigName
+        ? {
+            modelName: strategy.config.regimePolicyConfigName,
+            modelVersion: strategy.config.regimePolicyConfigVersion ?? null
+          }
+        : base.config.regimeSource);
   const normalizedRefsConfig = normalizeStrategyComponentRefs({
     ...base.config,
     ...strategy.config
@@ -435,12 +431,8 @@ export function normalizeStrategyDetail(strategy: StrategyDetailDraftInput): Str
     ...strategy,
     config: {
       ...normalizedRefsConfig,
-      regimePolicy: incomingPolicy
-        ? {
-            ...buildDefaultRegimePolicy(),
-            ...incomingPolicy
-          }
-        : undefined,
+      regimeSource: { ...(incomingRegimeSource as RegimeSourceRef) },
+      regimePolicy: undefined,
       riskPolicy: normalizedRiskPolicy,
       strategyRiskPolicy: normalizedRiskPolicy,
       exits: (strategy.config.exits || []).map(normalizeExitRuleMetadata)

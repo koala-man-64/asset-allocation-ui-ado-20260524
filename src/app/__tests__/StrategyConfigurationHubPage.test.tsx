@@ -8,8 +8,8 @@ import { toast } from 'sonner';
 
 import { StrategyConfigurationHubPage } from '@/features/configurations/StrategyConfigurationHubPage';
 import { exitRuleSetApi } from '@/services/exitRuleSetApi';
+import { regimeApi } from '@/services/regimeApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
-import { regimePolicyApi } from '@/services/regimePolicyApi';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
 import type { ExitRule, ExitRuleVisualKey } from '@/types/strategy';
@@ -51,12 +51,9 @@ vi.mock('@/services/rebalancePolicyApi', () => ({
   }
 }));
 
-vi.mock('@/services/regimePolicyApi', () => ({
-  regimePolicyApi: {
-    listRegimePolicies: vi.fn(),
-    getRegimePolicyDetail: vi.fn(),
-    saveRegimePolicy: vi.fn(),
-    archiveRegimePolicy: vi.fn()
+vi.mock('@/services/regimeApi', () => ({
+  regimeApi: {
+    getCurrent: vi.fn()
   }
 }));
 
@@ -195,16 +192,14 @@ describe('StrategyConfigurationHubPage', () => {
       message: 'saved',
       version: 4
     });
-    vi.mocked(regimePolicyApi.listRegimePolicies).mockResolvedValue([]);
-    vi.mocked(regimePolicyApi.getRegimePolicyDetail).mockRejectedValue(new Error('not mocked'));
-    vi.mocked(regimePolicyApi.saveRegimePolicy).mockResolvedValue({
-      status: 'success',
-      message: 'saved',
-      version: 2
-    });
-    vi.mocked(regimePolicyApi.archiveRegimePolicy).mockResolvedValue({
-      status: 'success',
-      message: 'archived'
+    vi.mocked(regimeApi.getCurrent).mockResolvedValue({
+      model_name: 'default-regime',
+      model_version: 1,
+      as_of_date: '2026-05-16',
+      effective_from_date: '2026-05-16',
+      active_regimes: ['trending_up'],
+      signals: [],
+      halt_flag: false
     });
     vi.mocked(riskPolicyApi.listRiskPolicies).mockResolvedValue([]);
     vi.mocked(riskPolicyApi.getRiskPolicyDetail).mockRejectedValue(new Error('not mocked'));
@@ -316,25 +311,6 @@ describe('StrategyConfigurationHubPage', () => {
     expect(screen.queryByTestId('ranking-tab-body')).not.toBeInTheDocument();
   });
 
-  it('shows the active desk-lane summary for the selected tab', async () => {
-    const user = userEvent.setup();
-
-    renderHub('/strategy-configurations?tab=ranking');
-
-    expect(screen.getByText('Desk modules 07')).toBeInTheDocument();
-    expect(screen.getByText('Selected 03 · Ranking')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: 'Risk' }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('location')).toHaveTextContent(
-        '/strategy-configurations?tab=risk-policy'
-      );
-    });
-
-    expect(screen.getByText('Selected 06 · Risk')).toBeInTheDocument();
-  });
-
   it('shows the desk tab labels and removes the regime policy tab', () => {
     renderHub();
 
@@ -347,11 +323,74 @@ describe('StrategyConfigurationHubPage', () => {
     expect(screen.queryByRole('tab', { name: /regime/i })).not.toBeInTheDocument();
   });
 
-  it('renders the hidden regime policy workbench when requested directly', async () => {
-    renderHub('/strategy-configurations?tab=regime-policy');
+  it('shows live rebalance gate status from the shared current regime snapshot', async () => {
+    (rebalancePolicyApi.listRebalancePolicies as Mock).mockResolvedValue([
+      {
+        name: 'rp01_monthly_core_close',
+        description: 'Default monthly production rebalance with moderate drift tolerance.',
+        version: 3,
+        updatedAt: '2026-05-14T15:30:00Z',
+        regimeGate: { blockedRegimes: ['liquidity_stress'] }
+      }
+    ]);
+    vi.mocked(regimeApi.getCurrent).mockResolvedValueOnce({
+      model_name: 'default-regime',
+      model_version: 1,
+      as_of_date: '2026-05-16',
+      effective_from_date: '2026-05-16',
+      active_regimes: ['liquidity_stress'],
+      signals: [],
+      halt_flag: false
+    });
 
-    expect(screen.queryByRole('tab', { name: /regime/i })).not.toBeInTheDocument();
-    expect(await screen.findByText('Regime Policy Library')).toBeInTheDocument();
+    renderHub('/strategy-configurations?tab=rebalance-policy');
+
+    expect(await screen.findByText('Inactive now')).toBeInTheDocument();
+    expect(screen.getAllByText('Liquidity Stress').length).toBeGreaterThan(0);
+  });
+
+  it('shows status unavailable when the shared current regime snapshot cannot be loaded', async () => {
+    (rebalancePolicyApi.listRebalancePolicies as Mock).mockResolvedValue([
+      {
+        name: 'rp01_monthly_core_close',
+        description: 'Default monthly production rebalance with moderate drift tolerance.',
+        version: 3,
+        updatedAt: '2026-05-14T15:30:00Z',
+        regimeGate: { blockedRegimes: ['liquidity_stress'] }
+      }
+    ]);
+    vi.mocked(regimeApi.getCurrent).mockRejectedValueOnce(new Error('regime snapshot offline'));
+
+    renderHub('/strategy-configurations?tab=rebalance-policy');
+
+    expect(await screen.findByText('Status unavailable')).toBeInTheDocument();
+  });
+
+  it('saves rebalance blocked regimes in the policy payload', async () => {
+    const user = userEvent.setup();
+
+    renderHub('/strategy-configurations?tab=rebalance-policy');
+
+    expect(
+      await screen.findByDisplayValue(
+        'Default monthly production rebalance with moderate drift tolerance.'
+      )
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByText('High Volatility'));
+    await user.click(screen.getByRole('button', { name: /^save rebalance policy$/i }));
+
+    await waitFor(() => {
+      expect(rebalancePolicyApi.saveRebalancePolicy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({
+            regimeGate: {
+              blockedRegimes: ['high_volatility']
+            }
+          })
+        })
+      );
+    });
   });
 
   it('edits exit rule descriptions and preserves visual template keys in the save payload', async () => {
@@ -485,11 +524,11 @@ describe('StrategyConfigurationHubPage', () => {
       normalizedConfig: null,
       diagnostics: [
         {
-          code: 'duplicate_rule_id',
-          severity: 'error',
-          message: "Rule ID 'dup-rule' is duplicated.",
+          code: 'unsupported_evaluator',
+          severity: 'warning',
+          message: 'rank_decay is contract-valid but evaluator-unsupported.',
           ruleId: 'dup-rule',
-          field: 'id',
+          field: 'type',
           details: {}
         }
       ],
@@ -500,7 +539,7 @@ describe('StrategyConfigurationHubPage', () => {
           priority: 0,
           triggered: false,
           action: 'exit_full',
-          message: 'rank_decay is evaluated during rebalance planning from the ranked snapshot.'
+          message: 'Rank decay preview is not executable.'
         }
       ],
       selectedRuleId: null
@@ -533,6 +572,10 @@ describe('StrategyConfigurationHubPage', () => {
     renderHub('/strategy-configurations?tab=exit-rules');
 
     expect(await screen.findByText('Preview Diagnostics')).toBeInTheDocument();
+    expect(screen.getByText('unsupported evaluator')).toBeInTheDocument();
+    expect(
+      screen.getByText('rank_decay is contract-valid but evaluator-unsupported.')
+    ).toBeInTheDocument();
     expect(screen.getAllByText("Rule ID 'dup-rule' is duplicated.").length).toBeGreaterThan(0);
     expect(screen.getByText('ATR column is required for trailing stop ATR.')).toBeInTheDocument();
   });
@@ -648,23 +691,25 @@ describe('StrategyConfigurationHubPage', () => {
     expect(saveButton).toBeDisabled();
 
     await waitFor(() => {
-      expect(rebalancePolicyApi.saveRebalancePolicy).toHaveBeenCalledWith({
-        name: 'rp01_monthly_core_close',
-        description: 'Default monthly production rebalance with moderate drift tolerance.',
-        config: expect.objectContaining({
-          cadence: 'monthly',
-          dayRule: 'last_trading_day',
-          anchor: 'close',
-          tradeDelayBars: 1,
-          driftThresholdBps: 100,
-          maxTurnoverPerRebalance: 0.25,
-          minTradeNotional: 7500,
-          cashBufferPct: 3,
-          maxTurnoverPct: 30,
-          allowPartialRebalance: true,
-          closeRemovedPositions: false
+      expect(rebalancePolicyApi.saveRebalancePolicy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'rp01_monthly_core_close',
+          description: 'Default monthly production rebalance with moderate drift tolerance.',
+          config: expect.objectContaining({
+            cadence: 'monthly',
+            dayRule: 'last_trading_day',
+            anchor: 'close',
+            tradeDelayBars: 1,
+            driftThresholdBps: 100,
+            maxTurnoverPerRebalance: 0.25,
+            minTradeNotional: 7500,
+            cashBufferPct: 3,
+            maxTurnoverPct: 30,
+            allowPartialRebalance: true,
+            closeRemovedPositions: false
+          })
         })
-      });
+      );
     });
     resolveSave(saveResponse);
     await waitFor(() => {

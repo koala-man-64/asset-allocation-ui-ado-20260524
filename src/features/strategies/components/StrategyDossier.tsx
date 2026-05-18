@@ -14,7 +14,8 @@ import type { StrategyDetail } from '@/types/strategy';
 import { ExitRuleVisual } from '@/features/strategies/components/ExitRuleVisual';
 import { getExitRuleDescription } from '@/features/strategies/lib/strategyDraft';
 import {
-  describeRegimePolicy,
+  describeComponentRegimeGates,
+  describeRegimeSource,
   describeStrategyExecution,
   describeStrategySelection,
   formatRuleType,
@@ -136,10 +137,10 @@ export function StrategyDossier({
                     <Badge variant={strategy.type === 'configured' ? 'default' : 'outline'}>
                       {formatStrategyType(strategy.type)}
                     </Badge>
-                    {strategy.config.regimePolicy ? (
-                      <Badge variant="outline">Regime aware</Badge>
+                    {strategy.config.regimeSource?.modelName ? (
+                      <Badge variant="outline">Regime source set</Badge>
                     ) : (
-                      <Badge variant="outline">No regime gate</Badge>
+                      <Badge variant="outline">No regime source</Badge>
                     )}
                   </div>
                   <div>
@@ -209,9 +210,14 @@ export function StrategyDossier({
                 detail="Cost assumptions stay visible here because desk process should not hide execution drag."
               />
               <DossierTile
-                label="Regime Policy"
-                value={strategy.config.regimePolicy ? strategy.config.regimePolicy.modelName : 'Disabled'}
-                detail={describeRegimePolicy(strategy)}
+                label="Regime Source"
+                value={strategy.config.regimeSource?.modelName || 'Disabled'}
+                detail={describeRegimeSource(strategy)}
+              />
+              <DossierTile
+                label="Component Gates"
+                value={describeComponentRegimeGates(strategy)}
+                detail="Blocked regimes are evaluated per component against the shared regime source."
               />
             </div>
 
@@ -277,7 +283,7 @@ export function StrategyDossier({
 
                 <div className="rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/60 p-4 text-sm text-muted-foreground">
                   Use the Strategy Editor Panel to edit the attached universe draft, ranking schema,
-                  regime policy, and risk policy without leaving /strategies.
+                  shared regime source, and risk policy without leaving /strategies.
                 </div>
 
                 <div className="rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/60 p-4">

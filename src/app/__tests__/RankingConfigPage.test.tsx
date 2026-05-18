@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ComponentProps } from 'react';
 import { RankingConfigPage } from '@/features/rankings/RankingConfigPage';
 import { rankingApi } from '@/services/rankingApi';
 import { strategyApi } from '@/services/strategyApi';
@@ -49,12 +50,12 @@ const createTestQueryClient = () =>
     }
   });
 
-function renderPage() {
+function renderPage(props: ComponentProps<typeof RankingConfigPage> = {}) {
   const queryClient = createTestQueryClient();
 
   render(
     <QueryClientProvider client={queryClient}>
-      <RankingConfigPage />
+      <RankingConfigPage {...props} />
     </QueryClientProvider>
   );
 }
@@ -81,22 +82,65 @@ describe('RankingConfigPage', () => {
     (rankingApi.getRankingSchemaDetail as Mock).mockImplementation(async (name: string) => {
       if (name === 'value-momentum') {
         return {
-          name: 'value-momentum',
-          description: 'Value tilted ranking',
-          version: 1,
+          rankingSchema: {
+            name: 'value-momentum',
+            description: 'Value tilted ranking',
+            version: 1
+          },
+          activeRevision: {
+            name: 'value-momentum',
+            description: 'Value tilted ranking',
+            version: 1,
+            config: {
+              universeConfigName: 'large-cap-quality',
+              groups: [
+                {
+                  name: 'value',
+                  weight: 1,
+                  transforms: [],
+                  factors: [
+                    {
+                      name: 'f2',
+                      table: 'market_data',
+                      column: 'value_score',
+                      weight: 1.5,
+                      direction: 'desc',
+                      missingValuePolicy: 'exclude',
+                      transforms: []
+                    }
+                  ]
+                }
+              ],
+              overallTransforms: []
+            }
+          },
+          revisions: []
+        };
+      }
+
+      return {
+        rankingSchema: {
+          name: 'quality-momentum',
+          description: 'Composite ranking',
+          version: 2
+        },
+        activeRevision: {
+          name: 'quality-momentum',
+          description: 'Composite ranking',
+          version: 2,
           config: {
             universeConfigName: 'large-cap-quality',
             groups: [
               {
-                name: 'value',
+                name: 'quality',
                 weight: 1,
                 transforms: [],
                 factors: [
                   {
-                    name: 'f2',
+                    name: 'f1',
                     table: 'market_data',
-                    column: 'value_score',
-                    weight: 1.5,
+                    column: 'return_20d',
+                    weight: 1,
                     direction: 'desc',
                     missingValuePolicy: 'exclude',
                     transforms: []
@@ -106,35 +150,8 @@ describe('RankingConfigPage', () => {
             ],
             overallTransforms: []
           }
-        };
-      }
-
-      return {
-        name: 'quality-momentum',
-        description: 'Composite ranking',
-        version: 2,
-        config: {
-          universeConfigName: 'large-cap-quality',
-          groups: [
-            {
-              name: 'quality',
-              weight: 1,
-              transforms: [],
-              factors: [
-                {
-                  name: 'f1',
-                  table: 'market_data',
-                  column: 'return_20d',
-                  weight: 1,
-                  direction: 'desc',
-                  missingValuePolicy: 'exclude',
-                  transforms: []
-                }
-              ]
-            }
-          ],
-          overallTransforms: []
-        }
+        },
+        revisions: []
       };
     });
 
@@ -304,6 +321,50 @@ describe('RankingConfigPage', () => {
     expect(screen.getByRole('button', { name: /Show JSON Preview/i })).toBeInTheDocument();
   });
 
+  it('shows live blocked-regime status in the schema library', async () => {
+    (rankingApi.listRankingSchemas as Mock).mockResolvedValue([
+      {
+        name: 'quality-momentum',
+        description: 'Composite ranking',
+        version: 2,
+        updated_at: '2026-03-08T00:00:00Z',
+        regimeGate: {
+          blockedRegimes: ['liquidity_stress']
+        }
+      }
+    ]);
+
+    renderPage({
+      regimeSnapshotState: 'available',
+      currentRegimeSnapshot: {
+        active_regimes: ['liquidity_stress']
+      } as never
+    });
+
+    expect(await screen.findByText('Inactive now')).toBeInTheDocument();
+    expect(screen.getAllByText('Liquidity Stress').length).toBeGreaterThan(0);
+  });
+
+  it('shows status unavailable when the current regime snapshot is unavailable', async () => {
+    (rankingApi.listRankingSchemas as Mock).mockResolvedValue([
+      {
+        name: 'quality-momentum',
+        description: 'Composite ranking',
+        version: 2,
+        updated_at: '2026-03-08T00:00:00Z',
+        regimeGate: {
+          blockedRegimes: ['liquidity_stress']
+        }
+      }
+    ]);
+
+    renderPage({
+      regimeSnapshotState: 'unavailable'
+    });
+
+    expect(await screen.findByText('Status unavailable')).toBeInTheDocument();
+  });
+
   it('shows help tooltips across ranking schema fields, factor controls, and preview actions', async () => {
     const user = userEvent.setup();
 
@@ -378,30 +439,27 @@ describe('RankingConfigPage', () => {
     expect(await screen.findByText('AAPL')).toBeInTheDocument();
   });
 
-  it('shows a live schema preview for the loaded ranking draft', async () => {
+  it('includes blocked regimes when saving the ranking schema draft', async () => {
     const user = userEvent.setup();
 
     renderPage();
 
     expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
 
-    let schemaPreviewCard = screen.getByText('Schema Preview').closest('[data-slot="card"]');
-    expect(schemaPreviewCard).not.toBeNull();
-    expect(within(schemaPreviewCard as HTMLElement).getByText('large-cap-quality')).toBeInTheDocument();
-    expect(within(schemaPreviewCard as HTMLElement).getByText('quality')).toBeInTheDocument();
-    expect(within(schemaPreviewCard as HTMLElement).getByText('market_data.return_20d')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('combobox', { name: /saved ranking schema/i }));
-    await user.click(await screen.findByRole('option', { name: 'value-momentum v1' }));
+    await user.click(screen.getByText('High Volatility'));
+    await user.click(screen.getByRole('button', { name: /^save ranking schema$/i }));
 
     await waitFor(() => {
-      expect(screen.getByDisplayValue('Value tilted ranking')).toBeInTheDocument();
+      expect(rankingApi.saveRankingSchema).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({
+            regimeGate: {
+              blockedRegimes: ['high_volatility']
+            }
+          })
+        })
+      );
     });
-
-    schemaPreviewCard = screen.getByText('Schema Preview').closest('[data-slot="card"]');
-    expect(schemaPreviewCard).not.toBeNull();
-    expect(within(schemaPreviewCard as HTMLElement).getByText('value')).toBeInTheDocument();
-    expect(within(schemaPreviewCard as HTMLElement).getByText('market_data.value_score')).toBeInTheDocument();
   });
 
   it('generates an unsaved draft and applies it to the builder without saving', async () => {
@@ -527,16 +585,16 @@ describe('RankingConfigPage', () => {
     expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
 
     const groupOverviewCard = screen.getByText('Scoring stack').closest('[data-slot="card"]');
-    const schemaPreviewCard = screen.getByText('Schema Preview').closest('[data-slot="card"]');
+    const previewRailCard = screen.getByText('Preview + Actions').closest('[data-slot="card"]');
     expect(groupOverviewCard).not.toBeNull();
-    expect(schemaPreviewCard).not.toBeNull();
+    expect(previewRailCard).not.toBeNull();
 
     fireEvent.click(
       within(groupOverviewCard as HTMLElement).getByRole('button', { name: /^Duplicate$/i })
     );
 
     expect(
-      within(schemaPreviewCard as HTMLElement).getByText('2 groups / 2 factors')
+      within(previewRailCard as HTMLElement).getByText('2 groups / 2 factors')
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Move group quality down/i }));
@@ -559,7 +617,7 @@ describe('RankingConfigPage', () => {
 
     await waitFor(() => {
       expect(
-        within(schemaPreviewCard as HTMLElement).getByText('1 groups / 1 factors')
+        within(previewRailCard as HTMLElement).getByText('1 groups / 1 factors')
       ).toBeInTheDocument();
     });
   });

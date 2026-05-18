@@ -6,7 +6,9 @@ import type {
   RankingSchemaConfig,
   RankingSchemaDraftGenerationRequest,
   RankingSchemaDraftGenerationResponse,
+  RankingSchemaLibraryDetail,
   RankingSchemaDetail,
+  RankingSchemaRevision,
   RankingSchemaSummary
 } from '@/types/strategy';
 
@@ -15,16 +17,21 @@ export const rankingApi = {
     return request<RankingSchemaSummary[]>('/rankings/', { signal });
   },
 
-  async getRankingSchemaDetail(name: string, signal?: AbortSignal): Promise<RankingSchemaDetail> {
-    return request<RankingSchemaDetail>(`/rankings/${encodeURIComponent(name)}/detail`, { signal });
+  async getRankingSchemaDetail(
+    name: string,
+    signal?: AbortSignal
+  ): Promise<RankingSchemaLibraryDetail> {
+    return request<RankingSchemaLibraryDetail>(`/rankings/${encodeURIComponent(name)}/detail`, {
+      signal
+    });
   },
 
   async getRankingSchemaRevision(
     name: string,
     version: number,
     signal?: AbortSignal
-  ): Promise<RankingSchemaDetail> {
-    return request<RankingSchemaDetail>(
+  ): Promise<RankingSchemaRevision> {
+    return request<RankingSchemaRevision>(
       `/rankings/${encodeURIComponent(name)}/revisions/${encodeURIComponent(String(version))}`,
       { signal }
     );
@@ -35,16 +42,20 @@ export const rankingApi = {
   },
 
   async saveRankingSchema(
-    payload: {
-      name: string;
-      description?: string;
-      config: RankingSchemaConfig;
-    },
+    payload: RankingSchemaDetail,
     signal?: AbortSignal
   ): Promise<{ status: string; message: string; version: number }> {
     return request<{ status: string; message: string; version: number }>('/rankings/', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        name: payload.name,
+        description: payload.description || '',
+        status: payload.status || 'draft',
+        intendedUse: payload.intendedUse || 'research',
+        thesis: payload.thesis || '',
+        whatToMonitor: payload.whatToMonitor || [],
+        config: payload.config
+      }),
       signal
     });
   },

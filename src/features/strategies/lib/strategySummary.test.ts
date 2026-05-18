@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  describeRegimePolicy,
+  describeComponentRegimeGates,
+  describeRegimeGate,
+  describeRegimeSource,
   sortStrategies,
   summarizeExitStack
 } from '@/features/strategies/lib/strategySummary';
@@ -52,8 +54,8 @@ describe('strategySummary helpers', () => {
     expect(summary).toContain('0.08 via low');
   });
 
-  it('describes regime policy constraints when present', () => {
-    const description = describeRegimePolicy({
+  it('describes the shared regime source when present', () => {
+    const description = describeRegimeSource({
       name: 'quality-trend',
       type: 'configured',
       config: {
@@ -65,19 +67,19 @@ describe('strategySummary helpers', () => {
         costModel: 'default',
         intrabarConflictPolicy: 'stop_first',
         exits: [],
-        regimePolicy: {
+        regimeSource: {
           modelName: 'desk-regime',
-          mode: 'observe_only'
+          modelVersion: 3
         }
       }
     });
 
     expect(description).toContain('desk-regime');
-    expect(description).toContain('observe only');
+    expect(description).toContain('v3');
   });
 
-  it('describes activation-gate regime policy rules', () => {
-    const description = describeRegimePolicy({
+  it('describes component blocked-regime gates', () => {
+    const description = describeComponentRegimeGates({
       name: 'quality-trend',
       type: 'configured',
       config: {
@@ -89,24 +91,45 @@ describe('strategySummary helpers', () => {
         costModel: 'default',
         intrabarConflictPolicy: 'stop_first',
         exits: [],
-        regimePolicy: {
-          modelName: 'desk-regime',
-          modelVersion: 3,
-          mode: 'activation_gate',
-          activation: {
-            allowedRegimes: ['trending_up'],
-            blockedRegimes: ['liquidity_stress'],
-            honorModelHalt: true,
-            blockWhenUnclassified: true,
-            inactiveAction: 'target_zero'
+        rebalancePolicy: {
+          frequency: 'every_bar',
+          executionTiming: 'next_bar_open',
+          cadence: 'monthly',
+          dayRule: 'last_trading_day',
+          anchor: 'next_open',
+          tradeDelayBars: 0,
+          driftThresholdBps: null,
+          maxTurnoverPerRebalance: null,
+          intervalBars: null,
+          driftThresholdPct: null,
+          minTradeNotional: 0,
+          cashBufferPct: 0,
+          maxTurnoverPct: null,
+          allowPartialRebalance: true,
+          closeRemovedPositions: true,
+          regimeGate: {
+            blockedRegimes: ['liquidity_stress']
           }
+        },
+        riskRegimeGate: {
+          blockedRegimes: ['high_volatility']
+        },
+        exitRegimeGate: {
+          blockedRegimes: ['unclassified']
         }
       }
     });
 
-    expect(description).toContain('activation gate');
-    expect(description).toContain('allow trending_up');
-    expect(description).toContain('block liquidity_stress');
-    expect(description).toContain('target zero');
+    expect(description).toContain('Rebalance: Liquidity Stress');
+    expect(description).toContain('Risk: High Volatility');
+    expect(description).toContain('Exit: Unclassified');
+  });
+
+  it('describes a single gate by blocked regimes', () => {
+    expect(
+      describeRegimeGate({
+        blockedRegimes: ['trending_down', 'liquidity_stress']
+      })
+    ).toBe('Trending Down, Liquidity Stress');
   });
 });

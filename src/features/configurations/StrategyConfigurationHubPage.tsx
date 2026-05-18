@@ -48,6 +48,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/ta
 import { Textarea } from '@/app/components/ui/textarea';
 import { cn } from '@/app/components/ui/utils';
 import { ConfigurationLibraryRail } from '@/features/configurations/components/ConfigurationLibraryRail';
+import { RegimeGateFieldset } from '@/features/configurations/components/RegimeGateFieldset';
 import {
   ConfigurationMetricCard,
   ConfigurationPanelCard,
@@ -55,6 +56,14 @@ import {
   ConfigurationWorkbench
 } from '@/features/configurations/components/ConfigurationWorkbench';
 import { StrategyLibraryTabPanel } from '@/features/configurations/components/StrategyLibraryTabPanel';
+import {
+  REGIME_CODE_OPTIONS,
+  formatRegimeCode,
+  getBlockedRegimes,
+  getRegimeGateLiveState,
+  summarizeBlockedRegimes,
+  type RegimeGateSnapshotState
+} from '@/features/configurations/lib/regimeGate';
 import { RankingConfigPage } from '@/features/rankings/RankingConfigPage';
 import {
   buildDefaultRiskPolicy,
@@ -72,10 +81,11 @@ import {
 import { ExitRuleVisual } from '@/features/strategies/components/ExitRuleVisual';
 import { UniverseConfigPage } from '@/features/universes/UniverseConfigPage';
 import { exitRuleSetApi } from '@/services/exitRuleSetApi';
+import { regimeApi } from '@/services/regimeApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
-import { regimePolicyApi } from '@/services/regimePolicyApi';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
+import { regimeKeys } from '@/services/queryKeyFactories';
 import type {
   ExitRule,
   ExitPolicyPinImpactResponse,
@@ -89,9 +99,7 @@ import type {
   IntrabarConflictPolicy,
   RebalancePolicy,
   RebalancePolicyDetail,
-  RegimePolicyConfig,
-  RegimePolicyConfigDetail,
-  RegimeCode,
+  RegimeGateConfig,
   RiskPolicyConfigDetail,
   RiskPolicyOperatingMode,
   StrategyPositionAssetClass,
@@ -115,7 +123,6 @@ const SUPPORTED_CONFIG_TABS = [
   'strategy',
   'universe',
   'ranking',
-  'regime-policy',
   'rebalance-policy',
   'position-policy',
   'risk-policy',
@@ -132,22 +139,10 @@ const VISIBLE_CONFIG_TABS = [
 ] as const;
 type ConfigTab = (typeof SUPPORTED_CONFIG_TABS)[number];
 
-const REGIME_CODE_OPTIONS: Array<{ value: RegimeCode; label: string }> = [
-  { value: 'trending_up', label: 'Trending Up' },
-  { value: 'trending_down', label: 'Trending Down' },
-  { value: 'mean_reverting', label: 'Mean Reverting' },
-  { value: 'low_volatility', label: 'Low Volatility' },
-  { value: 'high_volatility', label: 'High Volatility' },
-  { value: 'liquidity_stress', label: 'Liquidity Stress' },
-  { value: 'macro_alignment', label: 'Macro Alignment' },
-  { value: 'unclassified', label: 'Unclassified' }
-];
-
 const TAB_LABELS: Record<ConfigTab, string> = {
   strategy: 'Strategy',
   universe: 'Universe',
   ranking: 'Ranking',
-  'regime-policy': 'Regime Policy',
   'rebalance-policy': 'Rebalance',
   'position-policy': 'Position Policy',
   'risk-policy': 'Risk',
@@ -220,29 +215,6 @@ const REBALANCE_POLICY_HELP = {
   archive:
     'Archives the selected policy so it is removed from normal reusable-policy selection. Review existing strategy references before archiving.',
   save: 'Validates and persists the current policy draft as the reusable rebalance policy configuration.'
-} as const;
-
-const REGIME_POLICY_HELP = {
-  policyName:
-    'Stable identifier for the reusable regime policy. Strategies pin this name and version, so saved names stay read-only for reproducibility.',
-  description:
-    'Desk-facing note describing the model source, intended strategy family, and when the regime gate should be applied.',
-  modelName:
-    'Name of the published regime model or monitor that supplies classifications for this policy. It ties the policy to model provenance, not to a local UI-only rule.',
-  modelVersion:
-    'Exact regime model revision to reference. Pinning a version keeps later model changes from silently changing strategy eligibility.',
-  mode: 'Observe Only records regime context without blocking the strategy. Activation Gate can make the strategy inactive and target-zero when gate rules fail.',
-  allowedRegimes:
-    'Regime classifications in which the strategy may remain eligible. Empty means the policy does not add an allow-list constraint.',
-  blockedRegimes:
-    'Regime classifications that make the strategy inactive and target-zero when activation gating is enabled.',
-  honorModelHalt:
-    'Treats a halt signal from the regime model as a hard activation block. Use this when model-level stress or data-quality halts should override the allow list.',
-  blockWhenUnclassified:
-    'Blocks the strategy when the latest regime is unclassified. This is conservative and avoids trading when model context is missing or unresolved.',
-  archive:
-    'Archives the selected regime policy from normal library selection. Existing strategy revisions may still reference prior saved versions.',
-  save: 'Validates and persists the current regime policy draft as a versioned reusable strategy gate.'
 } as const;
 
 const RISK_PROFILE_HELP = {
@@ -459,60 +431,53 @@ function getConfigTabFromSearch(search: string): ConfigTab {
   return isConfigTab(requestedTab) ? requestedTab : 'universe';
 }
 
-function ConfigTabContent({ activeTab }: { activeTab: ConfigTab }) {
+interface SharedRegimeStatusProps {
+  currentRegimeSnapshot?: Awaited<ReturnType<typeof regimeApi.getCurrent>> | null;
+  regimeSnapshotState: RegimeGateSnapshotState;
+}
+
+function ConfigTabContent({
+  activeTab,
+  currentRegimeSnapshot,
+  regimeSnapshotState
+}: { activeTab: ConfigTab } & SharedRegimeStatusProps) {
   switch (activeTab) {
     case 'strategy':
       return <StrategyLibraryTabPanel />;
     case 'universe':
       return <UniverseConfigPage embedded />;
     case 'ranking':
-      return <RankingConfigPage embedded />;
-    case 'regime-policy':
-      return <RegimePolicyPanel />;
+      return (
+        <RankingConfigPage
+          embedded
+          currentRegimeSnapshot={currentRegimeSnapshot}
+          regimeSnapshotState={regimeSnapshotState}
+        />
+      );
     case 'rebalance-policy':
-      return <RebalancePolicyPanel />;
+      return (
+        <RebalancePolicyPanel
+          currentRegimeSnapshot={currentRegimeSnapshot}
+          regimeSnapshotState={regimeSnapshotState}
+        />
+      );
     case 'position-policy':
       return <PositionPolicyPanel />;
     case 'risk-policy':
-      return <RiskPolicyPanel />;
+      return (
+        <RiskPolicyPanel
+          currentRegimeSnapshot={currentRegimeSnapshot}
+          regimeSnapshotState={regimeSnapshotState}
+        />
+      );
     case 'exit-rules':
-      return <ExitRuleSetPanel />;
+      return (
+        <ExitRuleSetPanel
+          currentRegimeSnapshot={currentRegimeSnapshot}
+          regimeSnapshotState={regimeSnapshotState}
+        />
+      );
   }
-}
-
-function ConfigurationDeskTabStrip({ activeTab }: { activeTab: ConfigTab }) {
-  const activeTabIndex = VISIBLE_CONFIG_TABS.findIndex((tab) => tab === activeTab);
-
-  return (
-    <div className="config-desk-strip">
-      <div className="config-desk-strip__status" aria-hidden="true">
-        <span className="config-desk-strip__status-item">
-          Desk modules {String(VISIBLE_CONFIG_TABS.length).padStart(2, '0')}
-        </span>
-        <span className="config-desk-strip__status-item">
-          Selected {String(activeTabIndex + 1).padStart(2, '0')} · {TAB_LABELS[activeTab]}
-        </span>
-      </div>
-
-      <div className="overflow-x-auto">
-        <TabsList aria-label="Configuration library sections" className="config-desk-strip__list">
-          {VISIBLE_CONFIG_TABS.map((tab, index) => (
-            <TabsTrigger
-              key={tab}
-              value={tab}
-              aria-label={TAB_LABELS[tab]}
-              className="config-desk-strip__trigger"
-            >
-              <span className="config-desk-strip__index" aria-hidden="true">
-                {String(index + 1).padStart(2, '0')}
-              </span>
-              <span className="config-desk-strip__label">{TAB_LABELS[tab]}</span>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </div>
-    </div>
-  );
 }
 
 function formatTimestamp(value?: string | null): string {
@@ -538,6 +503,50 @@ function normalizeNumber(value: string): number | null {
 
 function validateName(name: string): string | null {
   return name.trim() ? null : 'Name is required.';
+}
+
+function gateStatusBadge(
+  gate: RegimeGateConfig | null | undefined,
+  currentRegimeSnapshot: SharedRegimeStatusProps['currentRegimeSnapshot'],
+  regimeSnapshotState: RegimeGateSnapshotState
+) {
+  const liveState = getRegimeGateLiveState(gate, regimeSnapshotState, currentRegimeSnapshot);
+  return (
+    <Badge
+      variant={
+        liveState === 'inactive'
+          ? 'destructive'
+          : liveState === 'active'
+            ? 'secondary'
+            : 'outline'
+      }
+    >
+      {liveState === 'inactive'
+        ? 'Inactive now'
+        : liveState === 'active'
+          ? 'Active now'
+          : liveState === 'unavailable'
+            ? 'Status unavailable'
+            : 'Checking status'}
+    </Badge>
+  );
+}
+
+function renderBlockedRegimeMeta(gate?: RegimeGateConfig | null) {
+  const blockedRegimes = getBlockedRegimes(gate);
+  return (
+    <div className="flex flex-wrap gap-2">
+      {blockedRegimes.length ? (
+        blockedRegimes.map((regimeCode) => (
+          <Badge key={regimeCode} variant="outline">
+            {formatRegimeCode(regimeCode)}
+          </Badge>
+        ))
+      ) : (
+        <Badge variant="outline">No blocked regimes</Badge>
+      )}
+    </div>
+  );
 }
 
 function buildDefaultPositionPolicy(): StrategyPositionPolicy {
@@ -832,6 +841,7 @@ function buildExitRulePreviewRequest(config: ExitRuleSetConfig) {
 
 function normalizeExitRuleSetForSave(config: ExitRuleSetConfig): ExitRuleSetConfig {
   return {
+    regimeGate: config.regimeGate || { blockedRegimes: [] },
     intrabarConflictPolicy: config.intrabarConflictPolicy,
     exits: config.exits.map((rule, priority) => ({ ...rule, priority }))
   };
@@ -1128,427 +1138,19 @@ function ExitRulePinImpactPreview({
   );
 }
 
-function RegimePolicyPanel() {
-  const queryClient = useQueryClient();
-  const [selectedName, setSelectedName] = useState<string | null>(null);
-  const [draft, setDraft] = useState<RegimePolicyConfigDetail>({
-    policy: { name: '', description: '', version: 1 },
-    activeRevision: {
-      name: '',
-      version: 1,
-      description: '',
-      config: { modelName: 'default-regime', modelVersion: 1, mode: 'observe_only' }
-    },
-    revisions: []
-  });
-
-  const listQuery = useQuery({
-    queryKey: ['regime-policies'],
-    queryFn: ({ signal }) => regimePolicyApi.listRegimePolicies(signal)
-  });
-  const detailQuery = useQuery({
-    queryKey: ['regime-policies', 'detail', selectedName],
-    queryFn: ({ signal }) => regimePolicyApi.getRegimePolicyDetail(String(selectedName), signal),
-    enabled: Boolean(selectedName)
-  });
-
-  useEffect(() => {
-    if (!selectedName && listQuery.data?.length) {
-      setSelectedName(listQuery.data[0].name);
-    }
-  }, [listQuery.data, selectedName]);
-
-  useEffect(() => {
-    if (detailQuery.data) {
-      setDraft(detailQuery.data);
-    }
-  }, [detailQuery.data]);
-
-  const createDraft = () => {
-    setSelectedName(null);
-    setDraft({
-      policy: { name: '', description: '', version: 1 },
-      activeRevision: {
-        name: '',
-        version: 1,
-        description: '',
-        config: { modelName: 'default-regime', modelVersion: 1, mode: 'observe_only' }
-      },
-      revisions: []
-    });
-  };
-
-  const saveMutation = useMutation({
-    mutationFn: () => {
-      const nameError = validateName(draft.policy.name);
-      if (nameError) {
-        throw new Error(nameError);
-      }
-      const config = draft.activeRevision?.config;
-      if (!config?.modelName?.trim()) {
-        throw new Error('Regime model name is required.');
-      }
-      if (!config.modelVersion || config.modelVersion < 1) {
-        throw new Error('Regime model version must be a positive integer.');
-      }
-      if (config.mode === 'activation_gate' && !config.activation) {
-        throw new Error('Activation gate mode requires activation rules.');
-      }
-
-      return regimePolicyApi.saveRegimePolicy({
-        name: draft.policy.name.trim(),
-        description: draft.policy.description || '',
-        config: {
-          modelName: config.modelName.trim(),
-          modelVersion: config.modelVersion,
-          mode: config.mode,
-          activation: config.mode === 'activation_gate' ? config.activation : undefined
-        }
-      });
-    },
-    onSuccess: async (result) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['regime-policies'] }),
-        queryClient.invalidateQueries({ queryKey: ['strategies'] })
-      ]);
-      setSelectedName(draft.policy.name.trim());
-      setDraft((current) => ({
-        ...current,
-        policy: { ...current.policy, version: result.version }
-      }));
-      toast.success(`Regime policy ${draft.policy.name} saved`);
-    },
-    onError: (error) =>
-      toast.error(`Failed to save regime policy: ${formatSystemStatusText(error)}`)
-  });
-
-  const archiveMutation = useMutation({
-    mutationFn: (name: string) => regimePolicyApi.archiveRegimePolicy(name),
-    onSuccess: async (_, name) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['regime-policies'] }),
-        queryClient.invalidateQueries({ queryKey: ['strategies'] })
-      ]);
-      setSelectedName(null);
-      createDraft();
-      toast.success(`Regime policy ${name} archived`);
-    },
-    onError: (error) =>
-      toast.error(`Failed to archive regime policy: ${formatSystemStatusText(error)}`)
-  });
-
-  const config = draft.activeRevision?.config || {
-    modelName: 'default-regime',
-    modelVersion: 1,
-    mode: 'observe_only' as const
-  };
-  const activation = config.activation || {
-    allowedRegimes: [],
-    blockedRegimes: [],
-    honorModelHalt: true,
-    blockWhenUnclassified: true,
-    inactiveAction: 'target_zero' as const
-  };
-  const updateConfig = (nextConfig: RegimePolicyConfig) =>
-    setDraft((current) => ({
-      ...current,
-      activeRevision: {
-        ...(current.activeRevision || { name: current.policy.name, version: 1 }),
-        config: nextConfig
-      }
-    }));
-  const updateActivationList = (
-    field: 'allowedRegimes' | 'blockedRegimes',
-    regime: RegimeCode,
-    checked: boolean
-  ) => {
-    const currentValues = new Set(activation[field] || []);
-    if (checked) {
-      currentValues.add(regime);
-    } else {
-      currentValues.delete(regime);
-    }
-    updateConfig({
-      ...config,
-      activation: {
-        ...activation,
-        [field]: Array.from(currentValues)
-      }
-    });
-  };
-
-  return (
-    <div className="grid gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
-      <LibraryList
-        title="Regime Policy Library"
-        items={listQuery.data || []}
-        selectedName={selectedName}
-        isLoading={listQuery.isLoading}
-        error={listQuery.error}
-        emptyTitle="No Regime Policies"
-        emptyMessage="Create a policy that pins a regime model revision in observe-only mode."
-        onCreate={createDraft}
-        onSelect={setSelectedName}
-      />
-
-      <Card className="mcm-panel border border-border/60 bg-card shadow-sm">
-        <CardHeader className="border-b border-border/60">
-          <div>
-            <CardTitle className="text-lg font-semibold">Regime Policy Editor</CardTitle>
-            <CardDescription>
-              Reference a published regime model revision and optionally gate strategy activation.
-            </CardDescription>
-          </div>
-          <CardAction>
-            <Badge variant="outline">v{draft.policy.version || 1}</Badge>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="space-y-5 pt-6">
-          {detailQuery.isLoading && selectedName ? (
-            <PageLoader text="Loading regime policy..." variant="panel" />
-          ) : (
-            <>
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="grid gap-2">
-                  <FieldLabel
-                    htmlFor="regime-policy-name"
-                    label="Policy Name"
-                    tooltip={REGIME_POLICY_HELP.policyName}
-                  />
-                  <Input
-                    id="regime-policy-name"
-                    readOnly={Boolean(selectedName)}
-                    value={draft.policy.name}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        policy: { ...current.policy, name: event.target.value }
-                      }))
-                    }
-                    placeholder="e.g. observe-default-regime"
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <FieldLabel
-                    htmlFor="regime-policy-description"
-                    label="Description"
-                    tooltip={REGIME_POLICY_HELP.description}
-                  />
-                  <Input
-                    id="regime-policy-description"
-                    value={draft.policy.description || ''}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        policy: { ...current.policy, description: event.target.value }
-                      }))
-                    }
-                    placeholder="Describe when this policy should be used."
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_180px_180px]">
-                <div className="grid gap-2">
-                  <FieldLabel
-                    htmlFor="regime-policy-model"
-                    label="Regime Model"
-                    tooltip={REGIME_POLICY_HELP.modelName}
-                  />
-                  <Input
-                    id="regime-policy-model"
-                    value={config.modelName}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        activeRevision: {
-                          ...(current.activeRevision || { name: current.policy.name, version: 1 }),
-                          config: { ...config, modelName: event.target.value }
-                        }
-                      }))
-                    }
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <FieldLabel
-                    htmlFor="regime-policy-model-version"
-                    label="Model Version"
-                    tooltip={REGIME_POLICY_HELP.modelVersion}
-                  />
-                  <Input
-                    id="regime-policy-model-version"
-                    type="number"
-                    min={1}
-                    value={config.modelVersion ?? ''}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        activeRevision: {
-                          ...(current.activeRevision || { name: current.policy.name, version: 1 }),
-                          config: { ...config, modelVersion: normalizeNumber(event.target.value) }
-                        }
-                      }))
-                    }
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <FieldLabel
-                    htmlFor="regime-policy-mode"
-                    label="Mode"
-                    tooltip={REGIME_POLICY_HELP.mode}
-                  />
-                  <Select
-                    value={config.mode}
-                    onValueChange={(value) =>
-                      updateConfig({
-                        ...config,
-                        mode: value as RegimePolicyConfig['mode'],
-                        activation: value === 'activation_gate' ? activation : undefined
-                      })
-                    }
-                  >
-                    <SelectTrigger id="regime-policy-mode">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="observe_only">Observe Only</SelectItem>
-                      <SelectItem value="activation_gate">Activation Gate</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {config.mode === 'activation_gate' ? (
-                <div className="grid gap-4 border-t border-border/60 pt-5 lg:grid-cols-2">
-                  <div className="space-y-3">
-                    <div>
-                      <InlineFieldHelp
-                        label="Allowed Regimes"
-                        tooltip={REGIME_POLICY_HELP.allowedRegimes}
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        Empty allows any regime not blocked below.
-                      </p>
-                    </div>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {REGIME_CODE_OPTIONS.map((option) => (
-                        <label
-                          key={`allowed-${option.value}`}
-                          className="flex items-center gap-2 rounded-md border border-border/60 px-3 py-2 text-sm"
-                        >
-                          <Checkbox
-                            checked={activation.allowedRegimes?.includes(option.value) || false}
-                            onCheckedChange={(checked) =>
-                              updateActivationList('allowedRegimes', option.value, Boolean(checked))
-                            }
-                          />
-                          <span>{option.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="space-y-3">
-                    <div>
-                      <InlineFieldHelp
-                        label="Blocked Regimes"
-                        tooltip={REGIME_POLICY_HELP.blockedRegimes}
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        Blocked regimes target-zero the strategy sleeve.
-                      </p>
-                    </div>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {REGIME_CODE_OPTIONS.map((option) => (
-                        <label
-                          key={`blocked-${option.value}`}
-                          className="flex items-center gap-2 rounded-md border border-border/60 px-3 py-2 text-sm"
-                        >
-                          <Checkbox
-                            checked={activation.blockedRegimes?.includes(option.value) || false}
-                            onCheckedChange={(checked) =>
-                              updateActivationList('blockedRegimes', option.value, Boolean(checked))
-                            }
-                          />
-                          <span>{option.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-3 lg:col-span-2">
-                    <label className="flex items-center gap-3 rounded-md border border-border/60 px-3 py-2 text-sm">
-                      <Checkbox
-                        checked={activation.honorModelHalt}
-                        onCheckedChange={(checked) =>
-                          updateConfig({
-                            ...config,
-                            activation: { ...activation, honorModelHalt: Boolean(checked) }
-                          })
-                        }
-                      />
-                      <InlineFieldHelp
-                        label="Honor model halt"
-                        tooltip={REGIME_POLICY_HELP.honorModelHalt}
-                      />
-                    </label>
-                    <label className="flex items-center gap-3 rounded-md border border-border/60 px-3 py-2 text-sm">
-                      <Checkbox
-                        checked={activation.blockWhenUnclassified}
-                        onCheckedChange={(checked) =>
-                          updateConfig({
-                            ...config,
-                            activation: { ...activation, blockWhenUnclassified: Boolean(checked) }
-                          })
-                        }
-                      />
-                      <InlineFieldHelp
-                        label="Block unclassified"
-                        tooltip={REGIME_POLICY_HELP.blockWhenUnclassified}
-                      />
-                    </label>
-                    <Badge variant="secondary">Inactive action: target zero</Badge>
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="flex flex-wrap justify-between gap-3 border-t border-border/60 pt-5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => selectedName && archiveMutation.mutate(selectedName)}
-                  disabled={!selectedName || archiveMutation.isPending}
-                >
-                  <Archive className="h-4 w-4" />
-                  {archiveMutation.isPending ? 'Archiving...' : 'Archive'}
-                </Button>
-                <HelpTooltip label="Archive">{REGIME_POLICY_HELP.archive}</HelpTooltip>
-                <Button
-                  type="button"
-                  onClick={() => saveMutation.mutate()}
-                  disabled={saveMutation.isPending}
-                >
-                  <Save className="h-4 w-4" />
-                  {saveMutation.isPending ? 'Saving...' : 'Save Regime Policy'}
-                </Button>
-                <HelpTooltip label="Save Regime Policy">{REGIME_POLICY_HELP.save}</HelpTooltip>
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-function RebalancePolicyPanel() {
+function RebalancePolicyPanel({
+  currentRegimeSnapshot,
+  regimeSnapshotState
+}: SharedRegimeStatusProps) {
   const queryClient = useQueryClient();
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [draft, setDraft] = useState<RebalancePolicyDetail>({
-    policy: { name: '', description: '', version: 1 },
+    policy: { name: '', description: '', version: 1, regimeGate: { blockedRegimes: [] } },
     activeRevision: {
       name: '',
       version: 1,
       description: '',
-      config: DEFAULT_REBALANCE_POLICY
+      config: { ...DEFAULT_REBALANCE_POLICY, regimeGate: { blockedRegimes: [] } }
     },
     revisions: []
   });
@@ -1579,19 +1181,20 @@ function RebalancePolicyPanel() {
   const createDraft = () => {
     setSelectedName(null);
     setDraft({
-      policy: { name: '', description: '', version: 1 },
+      policy: { name: '', description: '', version: 1, regimeGate: { blockedRegimes: [] } },
       activeRevision: {
         name: '',
         version: 1,
         description: '',
-        config: DEFAULT_REBALANCE_POLICY
+        config: { ...DEFAULT_REBALANCE_POLICY, regimeGate: { blockedRegimes: [] } }
       },
       revisions: []
     });
   };
 
-  const config = draft.activeRevision?.config || DEFAULT_REBALANCE_POLICY;
-  const setConfig = (patch: Partial<RebalancePolicy>) => {
+  const config =
+    draft.activeRevision?.config || { ...DEFAULT_REBALANCE_POLICY, regimeGate: { blockedRegimes: [] } };
+  const setConfig = (patch: Partial<NonNullable<RebalancePolicyDetail['activeRevision']>['config']>) => {
     setDraft((current) => ({
       ...current,
       activeRevision: {
@@ -1622,6 +1225,10 @@ function RebalancePolicyPanel() {
       return rebalancePolicyApi.saveRebalancePolicy({
         name: draft.policy.name.trim(),
         description: draft.policy.description || '',
+        status: draft.policy.status || 'draft',
+        intendedUse: draft.policy.intendedUse || 'research',
+        thesis: draft.policy.thesis || '',
+        whatToMonitor: draft.policy.whatToMonitor || [],
         config: {
           ...DEFAULT_REBALANCE_POLICY,
           ...config
@@ -1701,6 +1308,10 @@ function RebalancePolicyPanel() {
           createLabel="New Policy"
           onCreate={createDraft}
           onSelect={setSelectedName}
+          renderItemMeta={(item) => renderBlockedRegimeMeta(item.regimeGate)}
+          renderItemBadges={(item) =>
+            gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)
+          }
         />
       }
       editor={
@@ -1996,6 +1607,17 @@ function RebalancePolicyPanel() {
                   </div>
                 </div>
               </ConfigurationPanelCard>
+
+              <ConfigurationPanelCard
+                title="Regime Gating"
+                kicker="5. Activation"
+                description="Block this rebalance policy when the shared regime source moves into the selected regimes."
+              >
+                <RegimeGateFieldset
+                  gate={config.regimeGate}
+                  onChange={(regimeGate) => setConfig({ regimeGate })}
+                />
+              </ConfigurationPanelCard>
             </>
           )}
         </div>
@@ -2018,6 +1640,11 @@ function RebalancePolicyPanel() {
                 label="Cadence"
                 value={config.cadence || 'Unset'}
                 detail="Calendar interval used for scheduled checks."
+              />
+              <ConfigurationMetricCard
+                label="Blocked"
+                value={getBlockedRegimes(config.regimeGate).length || 'None'}
+                detail={summarizeBlockedRegimes(config.regimeGate)}
               />
               <ConfigurationMetricCard
                 label="Anchor"
@@ -2630,20 +2257,23 @@ function PositionPolicyPanel() {
   );
 }
 
-function RiskPolicyPanel() {
-  return <RiskPolicyLibraryPanel />;
+function RiskPolicyPanel(props: SharedRegimeStatusProps) {
+  return <RiskPolicyLibraryPanel {...props} />;
 }
 
-function RiskPolicyLibraryPanel() {
+function RiskPolicyLibraryPanel({
+  currentRegimeSnapshot,
+  regimeSnapshotState
+}: SharedRegimeStatusProps) {
   const queryClient = useQueryClient();
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [draft, setDraft] = useState<RiskPolicyConfigDetail>({
-    policy: { name: '', description: '', version: 1 },
+    policy: { name: '', description: '', version: 1, regimeGate: { blockedRegimes: [] } },
     activeRevision: {
       name: '',
       version: 1,
       description: '',
-      config: { policy: buildDefaultRiskPolicy() }
+      config: { regimeGate: { blockedRegimes: [] }, policy: buildDefaultRiskPolicy() }
     },
     revisions: []
   });
@@ -2673,12 +2303,12 @@ function RiskPolicyLibraryPanel() {
   const createDraft = () => {
     setSelectedName(null);
     setDraft({
-      policy: { name: '', description: '', version: 1 },
+      policy: { name: '', description: '', version: 1, regimeGate: { blockedRegimes: [] } },
       activeRevision: {
         name: '',
         version: 1,
         description: '',
-        config: { policy: buildDefaultRiskPolicy() }
+        config: { regimeGate: { blockedRegimes: [] }, policy: buildDefaultRiskPolicy() }
       },
       revisions: []
     });
@@ -2753,7 +2383,14 @@ function RiskPolicyLibraryPanel() {
       return riskPolicyApi.saveRiskPolicy({
         name: draft.policy.name.trim(),
         description: draft.policy.description || '',
-        config: { policy }
+        status: draft.policy.status || 'draft',
+        intendedUse: draft.policy.intendedUse || 'research',
+        thesis: draft.policy.thesis || '',
+        whatToMonitor: draft.policy.whatToMonitor || [],
+        config: {
+          regimeGate: draft.activeRevision?.config.regimeGate || { blockedRegimes: [] },
+          policy
+        }
       });
     },
     onSuccess: async (result) => {
@@ -2827,6 +2464,10 @@ function RiskPolicyLibraryPanel() {
           createLabel="New Policy"
           onCreate={createDraft}
           onSelect={setSelectedName}
+          renderItemMeta={(item) => renderBlockedRegimeMeta(item.regimeGate)}
+          renderItemBadges={(item) =>
+            gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)
+          }
         />
       }
       editor={
@@ -3636,6 +3277,22 @@ function RiskPolicyLibraryPanel() {
                   />
                 </label>
               </div>
+
+              <RegimeGateFieldset
+                gate={draft.activeRevision?.config.regimeGate}
+                onChange={(regimeGate) =>
+                  setDraft((current) => ({
+                    ...current,
+                    activeRevision: {
+                      ...(current.activeRevision || { name: current.policy.name, version: 1 }),
+                      config: {
+                        ...(current.activeRevision?.config || { policy: buildDefaultRiskPolicy() }),
+                        regimeGate
+                      }
+                    }
+                  }))
+                }
+              />
             </ConfigurationPanelCard>
           )}
         </div>
@@ -3663,6 +3320,11 @@ function RiskPolicyLibraryPanel() {
                 label="Mode"
                 value={policy.operatingMode || 'Unset'}
                 detail="Desk operating posture for the loaded policy."
+              />
+              <ConfigurationMetricCard
+                label="Blocked"
+                value={getBlockedRegimes(draft.activeRevision?.config.regimeGate).length || 'None'}
+                detail={summarizeBlockedRegimes(draft.activeRevision?.config.regimeGate)}
               />
               <ConfigurationMetricCard
                 label="Liquidity Guard"
@@ -3748,17 +3410,26 @@ function RiskPolicyLibraryPanel() {
   );
 }
 
-function ExitRuleSetPanel() {
+function ExitRuleSetPanel({
+  currentRegimeSnapshot,
+  regimeSnapshotState
+}: SharedRegimeStatusProps) {
   const queryClient = useQueryClient();
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [newRuleType, setNewRuleType] = useState<ExitRuleType>('stop_loss_fixed');
   const [draft, setDraft] = useState<ExitRuleSetDetail>({
-    ruleSet: { name: '', description: '', version: 1, ruleCount: 0 },
+    ruleSet: {
+      name: '',
+      description: '',
+      version: 1,
+      ruleCount: 0,
+      regimeGate: { blockedRegimes: [] }
+    },
     activeRevision: {
       name: '',
       version: 1,
       description: '',
-      config: DEFAULT_EXIT_RULE_SET
+      config: { ...DEFAULT_EXIT_RULE_SET, regimeGate: { blockedRegimes: [] } }
     },
     revisions: []
   });
@@ -3788,18 +3459,25 @@ function ExitRuleSetPanel() {
   const createDraft = () => {
     setSelectedName(null);
     setDraft({
-      ruleSet: { name: '', description: '', version: 1, ruleCount: 0 },
+      ruleSet: {
+        name: '',
+        description: '',
+        version: 1,
+        ruleCount: 0,
+        regimeGate: { blockedRegimes: [] }
+      },
       activeRevision: {
         name: '',
         version: 1,
         description: '',
-        config: DEFAULT_EXIT_RULE_SET
+        config: { ...DEFAULT_EXIT_RULE_SET, regimeGate: { blockedRegimes: [] } }
       },
       revisions: []
     });
   };
 
-  const config = draft.activeRevision?.config || DEFAULT_EXIT_RULE_SET;
+  const config =
+    draft.activeRevision?.config || { ...DEFAULT_EXIT_RULE_SET, regimeGate: { blockedRegimes: [] } };
   const fieldErrors = getExitRuleFieldErrors(config);
   const blockingFieldError = getFirstExitRuleFieldError(fieldErrors);
   const setConfig = (nextConfig: ExitRuleSetConfig) => {
@@ -3890,6 +3568,10 @@ function ExitRuleSetPanel() {
       return exitRuleSetApi.saveExitRuleSet({
         name: draft.ruleSet.name.trim(),
         description: draft.ruleSet.description || '',
+        status: draft.ruleSet.status || 'draft',
+        intendedUse: draft.ruleSet.intendedUse || 'research',
+        thesis: draft.ruleSet.thesis || '',
+        whatToMonitor: draft.ruleSet.whatToMonitor || [],
         config: normalizeExitRuleSetForSave(config)
       });
     },
@@ -3962,6 +3644,10 @@ function ExitRuleSetPanel() {
           createLabel="New Rule Set"
           onCreate={createDraft}
           onSelect={setSelectedName}
+          renderItemMeta={(item) => renderBlockedRegimeMeta(item.regimeGate)}
+          renderItemBadges={(item) =>
+            gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)
+          }
         />
       }
       editor={
@@ -4359,6 +4045,11 @@ function ExitRuleSetPanel() {
                   })}
                 </div>
               )}
+
+              <RegimeGateFieldset
+                gate={config.regimeGate}
+                onChange={(regimeGate) => setConfig({ ...config, regimeGate })}
+              />
             </ConfigurationPanelCard>
           )}
         </div>
@@ -4402,6 +4093,11 @@ function ExitRuleSetPanel() {
                 label="Conflict Policy"
                 value={config.intrabarConflictPolicy}
                 detail="Tie-breaker when multiple rules trigger in one bar."
+              />
+              <ConfigurationMetricCard
+                label="Blocked"
+                value={getBlockedRegimes(config.regimeGate).length || 'None'}
+                detail={summarizeBlockedRegimes(config.regimeGate)}
               />
               <ConfigurationMetricCard
                 label="Preview Verdict"
@@ -4459,6 +4155,10 @@ export function StrategyConfigurationHubPage() {
   const shouldReduceMotion = useReducedMotion();
   const urlTab = getConfigTabFromSearch(location.search);
   const [activeTab, setActiveTab] = useState<ConfigTab>(urlTab);
+  const currentRegimeQuery = useQuery({
+    queryKey: regimeKeys.current(null),
+    queryFn: () => regimeApi.getCurrent()
+  });
 
   useEffect(() => {
     setActiveTab(urlTab);
@@ -4483,6 +4183,12 @@ export function StrategyConfigurationHubPage() {
     );
   };
 
+  const regimeSnapshotState: RegimeGateSnapshotState = currentRegimeQuery.isLoading
+    ? 'checking'
+    : currentRegimeQuery.error
+      ? 'unavailable'
+      : 'available';
+
   return (
     <div className="page-shell space-y-6">
       <PageHero
@@ -4498,24 +4204,40 @@ export function StrategyConfigurationHubPage() {
         }
       />
 
-      <Tabs value={activeTab} onValueChange={handleTabChange} className="gap-3">
-        <ConfigurationDeskTabStrip activeTab={activeTab} />
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="gap-5">
+        <div className="overflow-x-auto">
+          <TabsList className="h-11 w-max rounded-xl">
+            {VISIBLE_CONFIG_TABS.map((tab) => (
+              <TabsTrigger key={tab} value={tab} className="px-4">
+                {TAB_LABELS[tab]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
 
         <TabsContent value={activeTab} forceMount className="outline-none">
           <AnimatePresence initial={false} mode="wait">
             <motion.div
               key={activeTab}
-              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+              initial={
+                shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 12, filter: 'blur(2px)' }
+              }
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              exit={
+                shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -8, filter: 'blur(2px)' }
+              }
               transition={
                 shouldReduceMotion
                   ? { duration: 0.01 }
-                  : { duration: 0.08, ease: 'linear' }
+                  : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
               }
-              className="will-change-[opacity] motion-reduce:will-change-auto"
+              className="will-change-[opacity,transform,filter] motion-reduce:will-change-auto"
             >
-              <ConfigTabContent activeTab={activeTab} />
+              <ConfigTabContent
+                activeTab={activeTab}
+                currentRegimeSnapshot={currentRegimeQuery.data}
+                regimeSnapshotState={regimeSnapshotState}
+              />
             </motion.div>
           </AnimatePresence>
         </TabsContent>

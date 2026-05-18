@@ -18,7 +18,8 @@ import type { StrategyDetail, StrategyRiskPolicy, StrategySummary } from '@/type
 import { ExitRuleVisual } from '@/features/strategies/components/ExitRuleVisual';
 import { getExitRuleDescription } from '@/features/strategies/lib/strategyDraft';
 import {
-  describeRegimePolicy,
+  describeComponentRegimeGates,
+  describeRegimeSource,
   describeStrategyExecution,
   describeStrategySelection,
   formatRuleType,
@@ -93,13 +94,15 @@ function PinnedConfigCard({
   name,
   version,
   detail,
-  tab
+  tab,
+  href
 }: {
   label: string;
   name?: string | null;
   version?: number | null;
   detail: string;
   tab: string;
+  href?: string;
 }) {
   return (
     <div className="rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-cream/65 p-4">
@@ -116,7 +119,7 @@ function PinnedConfigCard({
       </div>
       <p className="mt-3 text-sm text-muted-foreground">{detail}</p>
       <Button asChild type="button" variant="ghost" size="sm" className="mt-3 px-0">
-        <Link to={`/strategy-configurations?tab=${tab}`} aria-label={`Open ${label} library`}>
+        <Link to={href || `/strategy-configurations?tab=${tab}`} aria-label={`Open ${label} library`}>
           <ExternalLink className="h-4 w-4" />
           Open Library
         </Link>
@@ -159,14 +162,6 @@ export function StrategyEditorPanel({
       )
     : {};
   const rebalancePin = strategy ? getStrategyComponentPin(strategy, 'rebalance') : {};
-  const regimePin = strategy
-    ? getStrategyComponentPin(
-        strategy,
-        'regimePolicy',
-        strategy.config.regimePolicyConfigName,
-        strategy.config.regimePolicyConfigVersion
-      )
-    : {};
   const riskPin = strategy
     ? getStrategyComponentPin(
         strategy,
@@ -252,8 +247,8 @@ export function StrategyEditorPanel({
                     <Badge variant={strategy.type === 'configured' ? 'default' : 'outline'}>
                       {formatStrategyType(strategy.type)}
                     </Badge>
-                    <Badge variant={strategy.config.regimePolicy ? 'secondary' : 'outline'}>
-                      {strategy.config.regimePolicy ? 'Regime snapshot' : 'No regime snapshot'}
+                    <Badge variant={strategy.config.regimeSource?.modelName ? 'secondary' : 'outline'}>
+                      {strategy.config.regimeSource?.modelName ? 'Regime source set' : 'No regime source'}
                     </Badge>
                     <Badge variant={riskPolicy ? 'secondary' : 'outline'}>
                       {riskPolicy ? 'Risk snapshot' : 'No risk snapshot'}
@@ -290,9 +285,9 @@ export function StrategyEditorPanel({
                 detail={describeStrategyExecution(strategy)}
               />
               <PanelTile
-                label="Regime Snapshot"
-                value={strategy.config.regimePolicy?.modelName || 'Disabled'}
-                detail={describeRegimePolicy(strategy)}
+                label="Regime Source"
+                value={strategy.config.regimeSource?.modelName || 'Not configured'}
+                detail={describeRegimeSource(strategy)}
               />
               <PanelTile
                 label="Exit Snapshot"
@@ -346,18 +341,19 @@ export function StrategyEditorPanel({
                   tab="rebalance-policy"
                 />
                 <PinnedConfigCard
-                  label="Regime Policy"
-                  name={regimePin.name}
-                  version={regimePin.version}
-                  detail="Regime policy revision resolved into the snapshot."
-                  tab="regime-policy"
-                />
-                <PinnedConfigCard
                   label="Risk Policy"
                   name={riskPin.name}
                   version={riskPin.version}
                   detail="Risk limits resolved into the snapshot."
                   tab="risk-policy"
+                />
+                <PinnedConfigCard
+                  label="Regime Source"
+                  name={strategy.config.regimeSource?.modelName}
+                  version={strategy.config.regimeSource?.modelVersion}
+                  detail="Shared regime model used to evaluate blocked-regime component gates."
+                  tab="strategy"
+                  href="/regimes"
                 />
                 <PinnedConfigCard
                   label="Exit Rule Set"
@@ -372,21 +368,26 @@ export function StrategyEditorPanel({
             <section className="grid gap-5 xl:grid-cols-2">
               <div className="space-y-4 rounded-[2rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-5">
                 <div>
-                  <h4 className="font-display text-lg text-foreground">Resolved Regime</h4>
+                  <h4 className="font-display text-lg text-foreground">Regime Routing</h4>
                   <p className="text-sm text-muted-foreground">
-                    Execution reads this resolved snapshot, not a moving latest-by-name policy.
+                    Component gates read from the shared regime source rather than a standalone
+                    regime library pin.
                   </p>
                 </div>
                 <div className="grid gap-3">
                   <PanelTile
-                    label="Model"
-                    value={strategy.config.regimePolicy?.modelName || 'Not configured'}
-                    detail={`Model revision ${formatVersion(strategy.config.regimePolicy?.modelVersion)}`}
+                    label="Source"
+                    value={strategy.config.regimeSource?.modelName || 'Not configured'}
+                    detail={
+                      strategy.config.regimeSource?.modelVersion
+                        ? `Model revision ${formatVersion(strategy.config.regimeSource?.modelVersion)}`
+                        : 'Version not pinned.'
+                    }
                   />
                   <PanelTile
-                    label="Mode"
-                    value={strategy.config.regimePolicy?.mode.replaceAll('_', ' ') || 'Disabled'}
-                    detail="Current release supports observe-only mode."
+                    label="Component Gates"
+                    value={describeComponentRegimeGates(strategy)}
+                    detail="Rebalance, risk, and exit gates are evaluated against the shared regime source."
                   />
                 </div>
               </div>
