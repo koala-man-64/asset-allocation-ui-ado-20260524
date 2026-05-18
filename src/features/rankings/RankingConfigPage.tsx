@@ -19,6 +19,7 @@ import { RankingPreviewRail } from '@/features/rankings/components/RankingPrevie
 import { RankingRevisionPanel } from '@/features/rankings/components/RankingRevisionPanel';
 import { RankingSchemaBasics } from '@/features/rankings/components/RankingSchemaBasics';
 import { RankingSchemaLibrary } from '@/features/rankings/components/RankingSchemaLibrary';
+import { RankingSchemaPreviewPanel } from '@/features/rankings/components/RankingSchemaPreviewPanel';
 import { RankingTransformSequenceEditor } from '@/features/rankings/components/RankingTransformSequenceEditor';
 import {
   ConfigurationStatusStrip,
@@ -993,6 +994,13 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
                   }
                   addLabel="Add Overall Transform"
                   readOnly={isInspectingRevision}
+                />
+
+                <RankingSchemaPreviewPanel
+                  draft={draft}
+                  catalogByTable={catalogByTable}
+                  stateLabel={stateLabel}
+                  hasUnsavedChanges={hasUnsavedChanges}
                 />
 
                 <RankingRevisionPanel

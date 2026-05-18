@@ -480,6 +480,41 @@ function ConfigTabContent({ activeTab }: { activeTab: ConfigTab }) {
   }
 }
 
+function ConfigurationDeskTabStrip({ activeTab }: { activeTab: ConfigTab }) {
+  const activeTabIndex = VISIBLE_CONFIG_TABS.findIndex((tab) => tab === activeTab);
+
+  return (
+    <div className="config-desk-strip">
+      <div className="config-desk-strip__status" aria-hidden="true">
+        <span className="config-desk-strip__status-item">
+          Desk modules {String(VISIBLE_CONFIG_TABS.length).padStart(2, '0')}
+        </span>
+        <span className="config-desk-strip__status-item">
+          Selected {String(activeTabIndex + 1).padStart(2, '0')} · {TAB_LABELS[activeTab]}
+        </span>
+      </div>
+
+      <div className="overflow-x-auto">
+        <TabsList aria-label="Configuration library sections" className="config-desk-strip__list">
+          {VISIBLE_CONFIG_TABS.map((tab, index) => (
+            <TabsTrigger
+              key={tab}
+              value={tab}
+              aria-label={TAB_LABELS[tab]}
+              className="config-desk-strip__trigger"
+            >
+              <span className="config-desk-strip__index" aria-hidden="true">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              <span className="config-desk-strip__label">{TAB_LABELS[tab]}</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </div>
+    </div>
+  );
+}
+
 function formatTimestamp(value?: string | null): string {
   if (!value) {
     return 'Never updated';
@@ -4463,34 +4498,22 @@ export function StrategyConfigurationHubPage() {
         }
       />
 
-      <Tabs value={activeTab} onValueChange={handleTabChange} className="gap-5">
-        <div className="overflow-x-auto">
-          <TabsList className="h-11 w-max rounded-xl">
-            {VISIBLE_CONFIG_TABS.map((tab) => (
-              <TabsTrigger key={tab} value={tab} className="px-4">
-                {TAB_LABELS[tab]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="gap-3">
+        <ConfigurationDeskTabStrip activeTab={activeTab} />
 
         <TabsContent value={activeTab} forceMount className="outline-none">
           <AnimatePresence initial={false} mode="wait">
             <motion.div
               key={activeTab}
-              initial={
-                shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 12, filter: 'blur(2px)' }
-              }
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={
-                shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -8, filter: 'blur(2px)' }
-              }
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
               transition={
                 shouldReduceMotion
                   ? { duration: 0.01 }
-                  : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }
+                  : { duration: 0.08, ease: 'linear' }
               }
-              className="will-change-[opacity,transform,filter] motion-reduce:will-change-auto"
+              className="will-change-[opacity] motion-reduce:will-change-auto"
             >
               <ConfigTabContent activeTab={activeTab} />
             </motion.div>

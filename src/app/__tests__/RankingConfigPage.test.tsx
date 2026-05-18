@@ -378,6 +378,32 @@ describe('RankingConfigPage', () => {
     expect(await screen.findByText('AAPL')).toBeInTheDocument();
   });
 
+  it('shows a live schema preview for the loaded ranking draft', async () => {
+    const user = userEvent.setup();
+
+    renderPage();
+
+    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
+
+    let schemaPreviewCard = screen.getByText('Schema Preview').closest('[data-slot="card"]');
+    expect(schemaPreviewCard).not.toBeNull();
+    expect(within(schemaPreviewCard as HTMLElement).getByText('large-cap-quality')).toBeInTheDocument();
+    expect(within(schemaPreviewCard as HTMLElement).getByText('quality')).toBeInTheDocument();
+    expect(within(schemaPreviewCard as HTMLElement).getByText('market_data.return_20d')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: /saved ranking schema/i }));
+    await user.click(await screen.findByRole('option', { name: 'value-momentum v1' }));
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('Value tilted ranking')).toBeInTheDocument();
+    });
+
+    schemaPreviewCard = screen.getByText('Schema Preview').closest('[data-slot="card"]');
+    expect(schemaPreviewCard).not.toBeNull();
+    expect(within(schemaPreviewCard as HTMLElement).getByText('value')).toBeInTheDocument();
+    expect(within(schemaPreviewCard as HTMLElement).getByText('market_data.value_score')).toBeInTheDocument();
+  });
+
   it('generates an unsaved draft and applies it to the builder without saving', async () => {
     renderPage();
 
@@ -501,13 +527,17 @@ describe('RankingConfigPage', () => {
     expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
 
     const groupOverviewCard = screen.getByText('Scoring stack').closest('[data-slot="card"]');
+    const schemaPreviewCard = screen.getByText('Schema Preview').closest('[data-slot="card"]');
     expect(groupOverviewCard).not.toBeNull();
+    expect(schemaPreviewCard).not.toBeNull();
 
     fireEvent.click(
       within(groupOverviewCard as HTMLElement).getByRole('button', { name: /^Duplicate$/i })
     );
 
-    expect(screen.getByText('2 groups / 2 factors')).toBeInTheDocument();
+    expect(
+      within(schemaPreviewCard as HTMLElement).getByText('2 groups / 2 factors')
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Move group quality down/i }));
 
@@ -528,7 +558,9 @@ describe('RankingConfigPage', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('1 groups / 1 factors')).toBeInTheDocument();
+      expect(
+        within(schemaPreviewCard as HTMLElement).getByText('1 groups / 1 factors')
+      ).toBeInTheDocument();
     });
   });
 

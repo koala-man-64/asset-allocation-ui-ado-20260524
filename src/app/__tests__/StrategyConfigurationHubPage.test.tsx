@@ -316,6 +316,25 @@ describe('StrategyConfigurationHubPage', () => {
     expect(screen.queryByTestId('ranking-tab-body')).not.toBeInTheDocument();
   });
 
+  it('shows the active desk-lane summary for the selected tab', async () => {
+    const user = userEvent.setup();
+
+    renderHub('/strategy-configurations?tab=ranking');
+
+    expect(screen.getByText('Desk modules 07')).toBeInTheDocument();
+    expect(screen.getByText('Selected 03 · Ranking')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Risk' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        '/strategy-configurations?tab=risk-policy'
+      );
+    });
+
+    expect(screen.getByText('Selected 06 · Risk')).toBeInTheDocument();
+  });
+
   it('shows the desk tab labels and removes the regime policy tab', () => {
     renderHub();
 
