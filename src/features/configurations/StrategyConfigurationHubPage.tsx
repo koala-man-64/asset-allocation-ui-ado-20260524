@@ -105,7 +105,7 @@ import type {
 } from '@/types/strategy';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 
-const CONFIG_TABS = [
+const SUPPORTED_CONFIG_TABS = [
   'strategy',
   'universe',
   'ranking',
@@ -114,7 +114,15 @@ const CONFIG_TABS = [
   'risk-policy',
   'exit-rules'
 ] as const;
-type ConfigTab = (typeof CONFIG_TABS)[number];
+const VISIBLE_CONFIG_TABS = [
+  'strategy',
+  'universe',
+  'ranking',
+  'rebalance-policy',
+  'risk-policy',
+  'exit-rules'
+] as const;
+type ConfigTab = (typeof SUPPORTED_CONFIG_TABS)[number];
 
 const REGIME_CODE_OPTIONS: Array<{ value: RegimeCode; label: string }> = [
   { value: 'trending_up', label: 'Trending Up' },
@@ -429,7 +437,7 @@ const RISK_OPTION_MODE_OPTIONS: Array<{ value: StrategyRiskOptionMode; label: st
 ];
 
 function isConfigTab(value: string | null): value is ConfigTab {
-  return CONFIG_TABS.includes(value as ConfigTab);
+  return SUPPORTED_CONFIG_TABS.includes(value as ConfigTab);
 }
 
 function getConfigTabFromSearch(search: string): ConfigTab {
@@ -4049,7 +4057,7 @@ export function StrategyConfigurationHubPage() {
       <Tabs value={activeTab} onValueChange={handleTabChange} className="gap-5">
         <div className="overflow-x-auto">
           <TabsList className="h-11 w-max rounded-xl">
-            {CONFIG_TABS.map((tab) => (
+            {VISIBLE_CONFIG_TABS.map((tab) => (
               <TabsTrigger key={tab} value={tab} className="px-4">
                 {TAB_LABELS[tab]}
               </TabsTrigger>

@@ -231,6 +231,7 @@ describe('StrategyConfigurationHubPage', () => {
 
     renderHub();
 
+    expect(screen.queryByRole('tab', { name: 'Regime Policy' })).not.toBeInTheDocument();
     expect(screen.getByTestId('universe-tab-body')).toBeInTheDocument();
     expect(screen.queryByTestId('ranking-tab-body')).not.toBeInTheDocument();
     expect(screen.queryByTestId('strategy-tab-body')).not.toBeInTheDocument();
