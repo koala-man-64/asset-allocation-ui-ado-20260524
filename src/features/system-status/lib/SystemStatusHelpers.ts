@@ -479,11 +479,11 @@ export const effectiveJobStatus = (
   if (hasActiveJobRunningState(runningState)) {
     return 'running';
   }
-  if (isSuspendedJobRunningState(runningState)) {
-    return 'pending';
-  }
   if (normalizeJobStateToken(runStatus)) {
     return normalizeJobStatus(runStatus);
+  }
+  if (isSuspendedJobRunningState(runningState)) {
+    return 'pending';
   }
   return normalizeJobStatus(runningState);
 };

@@ -32,9 +32,9 @@ describe('SystemStatusHelpers', () => {
     expect(effectiveJobStatus(undefined, 'Suspended')).toBe('pending');
   });
 
-  it('reports pending when live state is suspended even if a prior run was terminal', () => {
-    expect(effectiveJobStatus('success', 'Suspended')).toBe('pending');
-    expect(effectiveJobStatus('failed', 'Suspended')).toBe('pending');
+  it('preserves terminal execution status when live state is suspended', () => {
+    expect(effectiveJobStatus('success', 'Suspended')).toBe('success');
+    expect(effectiveJobStatus('failed', 'Suspended')).toBe('failed');
   });
 
   it('uses terminal live resource state when no recent run is available', () => {

@@ -660,4 +660,71 @@ describe('operational job classification', () => {
       ])
     );
   });
+
+  it('keeps a successful terminal run visible when the resource is suspended', () => {
+    const targets = buildOperationalJobTargets({
+      recentJobs: [
+        {
+          jobName: 'symbol-cleanup-job',
+          jobType: 'workflow',
+          status: 'success',
+          startTime: '2026-04-18T14:25:00Z',
+          triggeredBy: 'schedule'
+        }
+      ],
+      managedContainerJobs: [
+        {
+          name: 'symbol-cleanup-job',
+          runningState: 'Suspended',
+          lastModifiedAt: '2026-04-18T14:30:00Z'
+        }
+      ]
+    });
+
+    expect(targets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'symbol-cleanup-job',
+          category: 'symbol-cleanup',
+          recentStatus: 'success',
+          runningState: 'Suspended'
+        })
+      ])
+    );
+  });
+
+  it('merges symbol cleanup telemetry onto the expected row by metadata key', () => {
+    const targets = buildOperationalJobTargets({
+      recentJobs: [
+        {
+          jobName: 'custom-symbol-cleanup-runner',
+          jobType: 'workflow',
+          jobKey: 'symbol-cleanup',
+          status: 'success',
+          startTime: '2026-04-18T14:25:00Z',
+          triggeredBy: 'schedule'
+        }
+      ],
+      managedContainerJobs: [
+        {
+          name: 'custom-symbol-cleanup-runner',
+          jobKey: 'symbol-cleanup',
+          runningState: 'Succeeded',
+          lastModifiedAt: '2026-04-18T14:30:00Z'
+        }
+      ]
+    });
+
+    const symbolCleanupRows = targets.filter((job) => job.category === 'symbol-cleanup');
+
+    expect(symbolCleanupRows).toHaveLength(1);
+    expect(symbolCleanupRows[0]).toEqual(
+      expect.objectContaining({
+        name: 'custom-symbol-cleanup-runner',
+        category: 'symbol-cleanup',
+        recentStatus: 'success',
+        runningState: 'Succeeded'
+      })
+    );
+  });
 });

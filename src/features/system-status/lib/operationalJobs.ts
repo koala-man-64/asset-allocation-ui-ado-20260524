@@ -67,6 +67,7 @@ export interface ExpectedOperationalJob {
   name: string;
   category: OperationalJobCategory;
   controlKind?: OperationalJobControlKind;
+  jobKey?: string;
 }
 
 export const BROKER_CONNECTION_MAINTAINER_JOB_NAME =
@@ -75,11 +76,13 @@ export const BROKER_CONNECTION_MAINTAINER_JOB_NAME =
 export const EXPECTED_OPERATIONAL_JOBS = [
   {
     name: 'gold-regime-job',
-    category: 'regime'
+    category: 'regime',
+    jobKey: 'regime'
   },
   {
     name: 'intraday-monitor-job',
-    category: 'intraday-monitoring'
+    category: 'intraday-monitoring',
+    jobKey: 'intraday-monitor'
   },
   {
     name: 'intraday-on-demand-refresh-job',
@@ -87,7 +90,8 @@ export const EXPECTED_OPERATIONAL_JOBS = [
   },
   {
     name: 'intraday-market-refresh-job',
-    category: 'intraday-monitoring'
+    category: 'intraday-monitoring',
+    jobKey: 'intraday-refresh'
   },
   {
     name: BROKER_CONNECTION_MAINTAINER_JOB_NAME,
@@ -96,15 +100,18 @@ export const EXPECTED_OPERATIONAL_JOBS = [
   },
   {
     name: 'platinum-rankings-job',
-    category: 'ranking'
+    category: 'ranking',
+    jobKey: 'rankings'
   },
   {
     name: 'results-reconcile-job',
-    category: 'results-reconciliation'
+    category: 'results-reconciliation',
+    jobKey: 'results-reconcile'
   },
   {
     name: 'symbol-cleanup-job',
-    category: 'symbol-cleanup'
+    category: 'symbol-cleanup',
+    jobKey: 'symbol-cleanup'
   }
 ] as const satisfies readonly ExpectedOperationalJob[];
 
@@ -120,6 +127,32 @@ function toJobKey(value?: string | null): string {
 const EXPECTED_OPERATIONAL_JOB_CATEGORIES_BY_KEY = new Map(
   EXPECTED_OPERATIONAL_JOBS.map((job) => [toJobKey(job.name), job.category])
 );
+const EXPECTED_OPERATIONAL_JOBS_BY_METADATA_KEY = new Map(
+  EXPECTED_OPERATIONAL_JOBS.flatMap((job) => {
+    const metadataKey = toJobKey('jobKey' in job ? job.jobKey : undefined);
+    return metadataKey ? [[metadataKey, job] as const] : [];
+  })
+);
+
+function getExpectedOperationalJob(args: {
+  jobName?: string | null;
+  jobKey?: string | null;
+}): ExpectedOperationalJob | null {
+  const nameKey = toJobKey(args.jobName);
+  if (nameKey) {
+    const nameMatch = EXPECTED_OPERATIONAL_JOBS.find((job) => toJobKey(job.name) === nameKey);
+    if (nameMatch) {
+      return nameMatch;
+    }
+  }
+
+  const metadataKey = toJobKey(args.jobKey);
+  if (!metadataKey) {
+    return null;
+  }
+
+  return EXPECTED_OPERATIONAL_JOBS_BY_METADATA_KEY.get(metadataKey) ?? null;
+}
 
 export function getExpectedOperationalJobCategory(
   jobName?: string | null
@@ -380,16 +413,22 @@ export function buildOperationalJobTargets({
 
   for (const resource of managedContainerJobs) {
     const name = String(resource.name || '').trim();
-    const key = toJobKey(name);
+    const expectedJob = getExpectedOperationalJob({
+      jobName: name,
+      jobKey: resource.jobKey
+    });
+    const key = toJobKey(expectedJob?.name || name);
     if (!name || !key) continue;
 
     const statusEntry = runByKey.get(key) ?? null;
     const run = statusEntry?.latestRun ?? null;
-    const category = classifyJobCategory({
-      jobName: name,
-      jobType: run?.jobType,
-      domainJobKeys
-    });
+    const category =
+      expectedJob?.category ??
+      classifyJobCategory({
+        jobName: name,
+        jobType: run?.jobType,
+        domainJobKeys
+      });
     if (category === 'domain-data') continue;
     const existing = targets.get(key);
     const controlKind =
@@ -419,23 +458,31 @@ export function buildOperationalJobTargets({
     const run = statusEntry.latestRun;
     if (!run) continue;
     const name = String(run.jobName || '').trim();
-    if (!name || !key) continue;
-
-    const category = classifyJobCategory({
+    const expectedJob = getExpectedOperationalJob({
       jobName: name,
-      jobType: run.jobType,
-      domainJobKeys
+      jobKey: run.jobKey
     });
+    const targetKey = toJobKey(expectedJob?.name || key);
+    if (!name || !targetKey) continue;
+
+    const category =
+      expectedJob?.category ??
+      classifyJobCategory({
+        jobName: name,
+        jobType: run.jobType,
+        domainJobKeys
+      });
     if (category === 'domain-data') continue;
 
-    const existing = targets.get(key);
+    const existing = targets.get(targetKey);
     if (existing) {
-      targets.set(key, {
+      targets.set(targetKey, {
         ...applyRunFields(existing, run),
         label: buildLabel(existing.name, category, run),
         category,
         categoryLabel: OPERATIONAL_JOB_CATEGORY_LABELS[category],
-        runningState: statusEntry.runningState || jobStates[key] || existing.runningState || null,
+        runningState:
+          statusEntry.runningState || jobStates[targetKey] || existing.runningState || null,
         recentStatus: statusEntry.status ?? run.status ?? existing.recentStatus ?? null,
         controlKind:
           existing.controlKind ||
@@ -444,13 +491,13 @@ export function buildOperationalJobTargets({
       continue;
     }
 
-    targets.set(key, {
+    targets.set(targetKey, {
       name,
       label: buildLabel(name, category, run),
       category,
       categoryLabel: OPERATIONAL_JOB_CATEGORY_LABELS[category],
       jobType: run.jobType || null,
-      runningState: statusEntry.runningState || jobStates[key] || null,
+      runningState: statusEntry.runningState || jobStates[targetKey] || null,
       recentStatus: statusEntry.status ?? run.status ?? null,
       startTime: run.startTime || null,
       duration: run.duration ?? null,
