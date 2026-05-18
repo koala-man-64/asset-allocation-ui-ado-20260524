@@ -68,11 +68,17 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
     pullRequestDesktopList.getByText('AB#178 Add system status deployment provenance')
   ).toBeVisible();
   await expect(
-    pullRequestDesktopList.getByRole('link', { name: 'Open approval for pull request #280' })
+    pullRequestDesktopList.getByRole('button', { name: 'Approve pull request #280' })
+  ).toBeVisible();
+  await expect(
+    pullRequestDesktopList.getByRole('link', { name: 'Open pull request #280 in Azure Repos' })
   ).toHaveAttribute(
     'href',
     'https://dev.azure.com/example/_git/asset-allocation-ui/pullrequest/280'
   );
+  await expect(
+    pullRequestDesktopList.getByRole('button', { name: 'Retry failed stage for pull request #282' })
+  ).toBeVisible();
   await expect(
     pullRequestDesktopList.getByRole('link', { name: 'Open commit abcdef123456' })
   ).toHaveCount(0);

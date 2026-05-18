@@ -25,7 +25,9 @@ const { MockApiError, mockApiService, mockLogUiDiagnostic } = vi.hoisted(() => {
       getSystemHealth: vi.fn(),
       getDomainMetadataSnapshot: vi.fn(),
       getAuthSessionStatusWithMeta: vi.fn(),
-      clearJobLock: vi.fn()
+      clearJobLock: vi.fn(),
+      approvePullRequest: vi.fn(),
+      retryPullRequestValidation: vi.fn()
     },
     mockLogUiDiagnostic: vi.fn()
   };
@@ -338,6 +340,68 @@ describe('DataService.clearJobLock', () => {
     expect(mockApiService.clearJobLock).toHaveBeenCalledWith(
       'bronze-quiver-job',
       { confirm: true },
+      signal
+    );
+  });
+});
+
+describe('DataService pull request actions', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('delegates pull request approvals to apiService', async () => {
+    const response = {
+      repositoryId: 'repo-ui',
+      pullRequestId: 280,
+      action: 'approve' as const,
+      status: 'completed' as const,
+      message: 'Approved pull request #280.',
+      reviewerUniqueName: 'rdprokes@example.com',
+      links: [],
+      warnings: []
+    };
+    const signal = new AbortController().signal;
+    mockApiService.approvePullRequest.mockResolvedValueOnce(response);
+
+    await expect(
+      DataService.approvePullRequest(
+        'repo-ui',
+        280,
+        { reviewerUniqueName: 'rdprokes@example.com' },
+        signal
+      )
+    ).resolves.toBe(response);
+    expect(mockApiService.approvePullRequest).toHaveBeenCalledWith(
+      'repo-ui',
+      280,
+      { reviewerUniqueName: 'rdprokes@example.com' },
+      signal
+    );
+  });
+
+  it('delegates pull request retry requests to apiService', async () => {
+    const response = {
+      repositoryId: 'repo-ui',
+      pullRequestId: 280,
+      action: 'retry-stage' as const,
+      status: 'accepted' as const,
+      message: 'Queued retry for validation run.',
+      runId: 1958,
+      runName: 'ui-ci-20260517.1',
+      links: [],
+      warnings: []
+    };
+    const signal = new AbortController().signal;
+    mockApiService.retryPullRequestValidation.mockResolvedValueOnce(response);
+
+    await expect(
+      DataService.retryPullRequestValidation('repo-ui', 280, { runId: 1958 }, signal)
+    ).resolves.toBe(response);
+    expect(mockApiService.retryPullRequestValidation).toHaveBeenCalledWith(
+      'repo-ui',
+      280,
+      { runId: 1958 },
       signal
     );
   });

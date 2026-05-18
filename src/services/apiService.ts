@@ -1261,6 +1261,27 @@ export interface PullRequestSyncView {
   errors: string[];
 }
 
+export interface PullRequestApproveRequest {
+  reviewerUniqueName?: string | null;
+}
+
+export interface PullRequestRetryRequest {
+  runId: number;
+}
+
+export interface PullRequestActionResponse {
+  repositoryId: string;
+  pullRequestId: number;
+  action: PullRequestSyncActionKind;
+  status: 'accepted' | 'completed';
+  message: string;
+  reviewerUniqueName?: string | null;
+  runId?: number | null;
+  runName?: string | null;
+  links: PullRequestSyncLink[];
+  warnings: string[];
+}
+
 export interface SystemStatusViewResponse {
   version: number;
   generatedAt: string;
@@ -1349,6 +1370,16 @@ function normalizePullRequestStage(stage: PullRequestPipelineStage): PullRequest
     action: normalizePullRequestSyncAction(stage.action),
     links: normalizeArrayField(stage.links, []),
     warnings: normalizeArrayField(stage.warnings, [])
+  };
+}
+
+function normalizePullRequestActionResponse(
+  response: PullRequestActionResponse
+): PullRequestActionResponse {
+  return {
+    ...response,
+    links: normalizeArrayField(response.links, []),
+    warnings: normalizeArrayField(response.warnings, [])
   };
 }
 
@@ -1511,6 +1542,38 @@ export const apiService = {
         }
       };
     });
+  },
+
+  approvePullRequest(
+    repositoryId: string,
+    pullRequestId: number,
+    payload: PullRequestApproveRequest = {},
+    signal?: AbortSignal
+  ): Promise<PullRequestActionResponse> {
+    return request<PullRequestActionResponse>(
+      `/system/pull-request-sync/${encodeURIComponent(repositoryId)}/${encodeURIComponent(String(pullRequestId))}/approve`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        signal
+      }
+    ).then(normalizePullRequestActionResponse);
+  },
+
+  retryPullRequestValidation(
+    repositoryId: string,
+    pullRequestId: number,
+    payload: PullRequestRetryRequest,
+    signal?: AbortSignal
+  ): Promise<PullRequestActionResponse> {
+    return request<PullRequestActionResponse>(
+      `/system/pull-request-sync/${encodeURIComponent(repositoryId)}/${encodeURIComponent(String(pullRequestId))}/retry`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        signal
+      }
+    ).then(normalizePullRequestActionResponse);
   },
 
   getPersistedDomainMetadataSnapshotCache(): Promise<DomainMetadataSnapshotResponse> {

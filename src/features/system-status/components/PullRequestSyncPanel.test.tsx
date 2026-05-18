@@ -1,5 +1,24 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+
+const { mockDataService, mockToast } = vi.hoisted(() => ({
+  mockDataService: {
+    approvePullRequest: vi.fn(),
+    retryPullRequestValidation: vi.fn()
+  },
+  mockToast: {
+    success: vi.fn(),
+    error: vi.fn()
+  }
+}));
+
+vi.mock('@/services/DataService', () => ({
+  DataService: mockDataService
+}));
+
+vi.mock('sonner', () => ({
+  toast: mockToast
+}));
 
 import { renderWithProviders } from '@/test/utils';
 import { PullRequestSyncPanel } from '@/features/system-status/components/PullRequestSyncPanel';
@@ -93,6 +112,31 @@ function buildView(overrides: Partial<PullRequestSyncView> = {}): PullRequestSyn
 }
 
 describe('PullRequestSyncPanel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDataService.approvePullRequest.mockResolvedValue({
+      repositoryId: 'repo-ui',
+      pullRequestId: 280,
+      action: 'approve',
+      status: 'completed',
+      message: 'Approved pull request #280.',
+      reviewerUniqueName: 'rdprokes@example.com',
+      links: [],
+      warnings: []
+    });
+    mockDataService.retryPullRequestValidation.mockResolvedValue({
+      repositoryId: 'repo-ui',
+      pullRequestId: 280,
+      action: 'retry-stage',
+      status: 'accepted',
+      message: 'Queued retry for validation run.',
+      runId: 1958,
+      runName: 'ui-ci-20260517.1',
+      links: [],
+      warnings: []
+    });
+  });
+
   it('renders active pull requests as compact rows with expandable evidence', () => {
     renderWithProviders(<PullRequestSyncPanel pullRequestSync={buildView()} />);
 
@@ -105,10 +149,10 @@ describe('PullRequestSyncPanel', () => {
     expect(screen.getAllByText('codex/AB863-pull-request-sync -> main').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Synced').length).toBeGreaterThan(0);
     expect(
-      screen.getByRole('button', { name: 'No pending pull request approvals' })
+      screen.getByRole('button', { name: 'No pull requests ready for approval' })
     ).toBeDisabled();
     expect(
-      screen.getByRole('button', { name: 'No failed pull request runs to retry' })
+      screen.getByRole('button', { name: 'No failed validation runs to retry' })
     ).toBeDisabled();
     expect(
       screen.getAllByText((content) => content.includes('source abcdef123456')).length
@@ -270,9 +314,11 @@ describe('PullRequestSyncPanel', () => {
     ).toBeGreaterThan(0);
   });
 
-  it('renders an approve action when the payload says user approval is required', () => {
+  it('approves a pull request inline when the payload says user approval is required', async () => {
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
     renderWithProviders(
       <PullRequestSyncPanel
+        onRefresh={onRefresh}
         pullRequestSync={buildView({
           pullRequests: [
             buildPullRequest({
@@ -302,90 +348,109 @@ describe('PullRequestSyncPanel', () => {
     })[0];
     fireEvent.click(expandButton);
     expect(screen.getAllByText('Your approval required').length).toBeGreaterThan(0);
-    expect(
-      screen.getAllByRole('link', { name: 'Open approval for pull request #280' })[0]
-    ).toHaveAttribute('href', expect.stringContaining('/pullrequest/280'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Approve pull request #280' })[0]);
+
+    await waitFor(() => {
+      expect(mockDataService.approvePullRequest).toHaveBeenCalledWith('repo-ui', 280, {
+        reviewerUniqueName: 'rdprokes@example.com'
+      });
+    });
+    await waitFor(() => {
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
+    expect(mockToast.success).toHaveBeenCalledWith('Approved pull request #280.');
   });
 
-  it('opens bulk approval and retry targets from the pull request header', () => {
+  it('runs bulk approval and retry actions from the pull request header', async () => {
     const approvalUrl =
       'https://dev.azure.com/example/_git/asset-allocation-ui/pullrequest/280?_a=overview';
     const retryUrl = 'https://dev.azure.com/example/_build/results?buildId=1958';
-    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
 
-    try {
-      renderWithProviders(
-        <PullRequestSyncPanel
-          pullRequestSync={buildView({
-            pullRequests: [
-              buildPullRequest({
-                pullRequestId: 280,
-                approval: {
-                  requiresUserApproval: true,
-                  reviewerDisplayName: 'Rudy Prokes',
-                  reviewerUniqueName: 'rdprokes@example.com',
-                  vote: 'not-voted',
-                  reason: 'Minimum reviewer policy is waiting on your vote.',
-                  action: {
-                    kind: 'approve',
-                    label: 'Approve',
-                    href: approvalUrl,
-                    links: []
-                  },
-                  links: []
-                }
-              }),
-              buildPullRequest({
-                pullRequestId: 281,
-                result: 'error',
-                title: 'Failed validation PR',
-                stages: [
-                  {
-                    name: 'ci / Typecheck',
-                    status: 'failed',
-                    result: 'failed',
-                    runId: 1958,
-                    runName: 'ui-ci-20260517.1',
-                    pipelineName: 'asset-allocation-ui-ci',
-                    action: {
-                      kind: 'retry-stage',
-                      label: 'Retry ci / Typecheck',
-                      href: retryUrl,
-                      links: []
-                    },
-                    links: [],
-                    warnings: []
-                  }
-                ]
-              })
-            ]
-          })}
-        />
-      );
-
-      const approvalButton = screen.getByRole('button', {
-        name: 'Open approval for 1 pull request'
-      });
-      const retryButton = screen.getByRole('button', {
-        name: 'Open retry target for 1 failed pipeline run'
-      });
-
-      expect(approvalButton).not.toBeDisabled();
-      expect(retryButton).not.toBeDisabled();
-
-      fireEvent.click(approvalButton);
-      expect(openSpy).toHaveBeenCalledWith(approvalUrl, '_blank', 'noopener,noreferrer');
-
-      fireEvent.click(retryButton);
-      expect(openSpy).toHaveBeenCalledWith(retryUrl, '_blank', 'noopener,noreferrer');
-    } finally {
-      openSpy.mockRestore();
-    }
-  });
-
-  it('renders retry actions for failed pipeline stages', () => {
     renderWithProviders(
       <PullRequestSyncPanel
+        onRefresh={onRefresh}
+        pullRequestSync={buildView({
+          pullRequests: [
+            buildPullRequest({
+              pullRequestId: 280,
+              approval: {
+                requiresUserApproval: true,
+                reviewerDisplayName: 'Rudy Prokes',
+                reviewerUniqueName: 'rdprokes@example.com',
+                vote: 'not-voted',
+                reason: 'Minimum reviewer policy is waiting on your vote.',
+                action: {
+                  kind: 'approve',
+                  label: 'Approve',
+                  href: approvalUrl,
+                  links: []
+                },
+                links: []
+              }
+            }),
+            buildPullRequest({
+              pullRequestId: 281,
+              result: 'error',
+              title: 'Failed validation PR',
+              stages: [
+                {
+                  name: 'ci / Typecheck',
+                  status: 'failed',
+                  result: 'failed',
+                  runId: 1958,
+                  runName: 'ui-ci-20260517.1',
+                  pipelineName: 'asset-allocation-ui-ci',
+                  action: {
+                    kind: 'retry-stage',
+                    label: 'Retry ci / Typecheck',
+                    href: retryUrl,
+                    links: []
+                  },
+                  links: [],
+                  warnings: []
+                }
+              ]
+            })
+          ]
+        })}
+      />
+    );
+
+    const approvalButton = screen.getByRole('button', {
+      name: 'Approve 1 pull request'
+    });
+    const retryButton = screen.getByRole('button', {
+      name: 'Retry 1 failed pipeline run'
+    });
+
+    expect(approvalButton).not.toBeDisabled();
+    expect(retryButton).not.toBeDisabled();
+
+    fireEvent.click(approvalButton);
+    await waitFor(() => {
+      expect(mockDataService.approvePullRequest).toHaveBeenCalledWith('repo-ui', 280, {
+        reviewerUniqueName: 'rdprokes@example.com'
+      });
+    });
+
+    fireEvent.click(retryButton);
+    await waitFor(() => {
+      expect(mockDataService.retryPullRequestValidation).toHaveBeenCalledWith('repo-ui', 281, {
+        runId: 1958
+      });
+    });
+
+    await waitFor(() => {
+      expect(onRefresh).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('retries failed pipeline stages inline and keeps detail links available', async () => {
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    renderWithProviders(
+      <PullRequestSyncPanel
+        onRefresh={onRefresh}
         pullRequestSync={buildView({
           result: 'error',
           pullRequests: [
@@ -432,6 +497,18 @@ describe('PullRequestSyncPanel', () => {
     );
 
     expect(screen.getAllByText('2 failed stages').length).toBeGreaterThan(0);
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Retry failed stage for pull request #280' })[0]
+    );
+    await waitFor(() => {
+      expect(mockDataService.retryPullRequestValidation).toHaveBeenCalledWith('repo-ui', 280, {
+        runId: 1958
+      });
+    });
+    await waitFor(() => {
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
+
     const expandButton = screen.getAllByRole('button', {
       name: 'Show evidence for pull request #280'
     })[0];
@@ -439,7 +516,9 @@ describe('PullRequestSyncPanel', () => {
     expect(screen.getAllByText('2 failed stages').length).toBeGreaterThan(0);
     expect(screen.getAllByText('ci / Typecheck').length).toBeGreaterThan(0);
     expect(
-      screen.getAllByRole('link', { name: 'Open retry target for pull request #280' })[0]
+      screen.getAllByRole('link', {
+        name: 'Open failed stage ci / Typecheck for pull request #280'
+      })[0]
     ).toHaveAttribute('href', expect.stringContaining('buildId=1958'));
     expect(
       screen.getAllByRole('link', {

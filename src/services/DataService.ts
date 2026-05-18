@@ -7,6 +7,9 @@ import type {
   ContainerAppLogsResponse,
   ContainerAppControlResponse,
   ContainerAppsStatusResponse,
+  PullRequestActionResponse,
+  PullRequestApproveRequest,
+  PullRequestRetryRequest,
   DomainCheckpointResetRequest,
   DomainCheckpointResetResponse,
   DomainListResetRequest,
@@ -401,6 +404,24 @@ export const DataService = {
   ): Promise<SystemStatusViewResponse> {
     const result = await DataService.getSystemStatusViewResult(params, signal);
     return result.data;
+  },
+
+  approvePullRequest(
+    repositoryId: string,
+    pullRequestId: number,
+    payload: PullRequestApproveRequest = {},
+    signal?: AbortSignal
+  ): Promise<PullRequestActionResponse> {
+    return apiService.approvePullRequest(repositoryId, pullRequestId, payload, signal);
+  },
+
+  retryPullRequestValidation(
+    repositoryId: string,
+    pullRequestId: number,
+    payload: PullRequestRetryRequest,
+    signal?: AbortSignal
+  ): Promise<PullRequestActionResponse> {
+    return apiService.retryPullRequestValidation(repositoryId, pullRequestId, payload, signal);
   },
 
   getPersistedDomainMetadataSnapshotCache(): Promise<DomainMetadataSnapshotResponse> {

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import {
   AlertTriangle,
   ArrowDown,
@@ -36,12 +37,14 @@ import type {
   PullRequestSyncStatus,
   PullRequestSyncView
 } from '@/services/apiService';
+import { DataService } from '@/services/DataService';
 import { formatTimeAgo } from '@/features/system-status/lib/SystemStatusHelpers';
 import { StatusTypos } from '@/features/system-status/lib/StatusTokens';
+import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 
 type PullRequestSyncPanelProps = {
   pullRequestSync?: PullRequestSyncView | null;
-  onRefresh?: () => void;
+  onRefresh?: () => void | Promise<unknown>;
   isRefreshing?: boolean;
   isFetching?: boolean;
 };
@@ -56,9 +59,24 @@ type RetryTarget = {
   key: string;
   label: string;
   href: string;
+  runId?: number | null;
+  disabledReason?: string | null;
 };
 
-type BulkActionTarget = RetryTarget;
+type ApprovalActionItem = {
+  key: string;
+  repositoryId: string;
+  pullRequestId: number;
+  reviewerUniqueName?: string | null;
+  label: string;
+  href: string;
+  disabledReason?: string | null;
+};
+
+type RetryActionItem = RetryTarget & {
+  repositoryId: string;
+  pullRequestId: number;
+};
 
 type RowSeverity = 'stop' | 'blocked' | 'action' | 'review' | 'governance' | 'ready' | 'unknown';
 
@@ -81,6 +99,7 @@ type PullRequestRowView = {
   failedStages: PullRequestPipelineStage[];
   failedStageCount: number;
   hasFailedStageFallback: boolean;
+  approvalAction?: PullRequestSyncAction | null;
   approvalActionHref: string;
   retryTargets: RetryTarget[];
   latestCommit?: PullRequestCommitSummary;
@@ -202,6 +221,11 @@ function pluralizeFailedRuns(count: number): string {
   return `${count} failed pipeline run${count === 1 ? '' : 's'}`;
 }
 
+function responseMessage(message: string | null | undefined, fallback: string): string {
+  const text = String(message || '').trim();
+  return text || fallback;
+}
+
 function rowUpdatedAt(row: PullRequestSyncRow): number {
   return new Date(row.updatedAt || row.createdAt || 0).getTime();
 }
@@ -277,46 +301,81 @@ function compareRowViews(
   );
 }
 
-function uniqueBulkActionTargets(targets: BulkActionTarget[]): BulkActionTarget[] {
+function uniqueApprovalActionItems(targets: ApprovalActionItem[]): ApprovalActionItem[] {
   const seen = new Set<string>();
-  const uniqueTargets: BulkActionTarget[] = [];
+  const uniqueTargets: ApprovalActionItem[] = [];
   targets.forEach((target) => {
-    const href = target.href.trim();
-    if (!href || seen.has(href)) return;
-    seen.add(href);
-    uniqueTargets.push({ ...target, href });
+    const dedupeKey = `${target.repositoryId}:${target.pullRequestId}:${target.reviewerUniqueName || ''}`;
+    if (seen.has(dedupeKey)) return;
+    seen.add(dedupeKey);
+    uniqueTargets.push(target);
   });
   return uniqueTargets;
 }
 
-function approvalBulkTargets(rowViews: PullRequestRowView[]): BulkActionTarget[] {
-  return uniqueBulkActionTargets(
+function approvalActionItem(rowView: PullRequestRowView): ApprovalActionItem | null {
+  if (
+    !rowView.row.repositoryId ||
+    !rowView.row.approval?.requiresUserApproval ||
+    !rowView.approvalAction
+  ) {
+    return null;
+  }
+
+  return {
+    key: rowView.rowKey,
+    repositoryId: String(rowView.row.repositoryId),
+    pullRequestId: rowView.row.pullRequestId,
+    reviewerUniqueName: rowView.row.approval?.reviewerUniqueName,
+    label: `Approve pull request #${rowView.row.pullRequestId}`,
+    href: rowView.approvalActionHref,
+    disabledReason: rowView.approvalAction?.disabledReason
+  };
+}
+
+function approvalActionItems(rowViews: PullRequestRowView[]): ApprovalActionItem[] {
+  return uniqueApprovalActionItems(
     rowViews
-      .filter((rowView) => rowView.approvalActionHref)
-      .map((rowView) => ({
-        key: rowView.rowKey,
-        label: `Approve pull request #${rowView.row.pullRequestId}`,
-        href: rowView.approvalActionHref
-      }))
+      .map(approvalActionItem)
+      .filter((target): target is ApprovalActionItem => Boolean(target))
   );
 }
 
-function retryBulkTargets(rowViews: PullRequestRowView[]): BulkActionTarget[] {
-  return uniqueBulkActionTargets(
-    rowViews.flatMap((rowView) =>
-      rowView.retryTargets.map((target) => ({
-        key: `${rowView.rowKey}:${target.key}`,
-        label: `${target.label} for pull request #${rowView.row.pullRequestId}`,
-        href: target.href
-      }))
-    )
-  );
+function toRetryActionItem(rowView: PullRequestRowView, target: RetryTarget): RetryActionItem {
+  return {
+    ...target,
+    key: `${String(rowView.row.repositoryId)}:${rowView.row.pullRequestId}:${target.runId || target.key}`,
+    repositoryId: String(rowView.row.repositoryId),
+    pullRequestId: rowView.row.pullRequestId,
+    label: `${target.label} for pull request #${rowView.row.pullRequestId}`
+  };
 }
 
-function openBulkActionTargets(targets: BulkActionTarget[]): void {
-  targets.forEach((target) => {
-    window.open(target.href, '_blank', 'noopener,noreferrer');
+function primaryRetryActionItem(rowView: PullRequestRowView): RetryActionItem | null {
+  if (!rowView.row.repositoryId || !rowView.retryTargets.length) {
+    return null;
+  }
+
+  const target = rowView.retryTargets.find((item) => item.runId) || rowView.retryTargets[0];
+  return target ? toRetryActionItem(rowView, target) : null;
+}
+
+function retryActionItems(rowViews: PullRequestRowView[]): RetryActionItem[] {
+  const seen = new Set<string>();
+  const items: RetryActionItem[] = [];
+  rowViews.forEach((rowView) => {
+    if (!rowView.row.repositoryId) return;
+    rowView.retryTargets.forEach((target) => {
+      const runId = Number(target.runId || 0);
+      if (!runId) return;
+      const item = toRetryActionItem(rowView, target);
+      const key = item.key;
+      if (seen.has(key)) return;
+      seen.add(key);
+      items.push(item);
+    });
   });
+  return items;
 }
 
 function deriveRowView(row: PullRequestSyncRow): PullRequestRowView {
@@ -324,15 +383,19 @@ function deriveRowView(row: PullRequestSyncRow): PullRequestRowView {
   const stages = failedStages(row);
   const hasFallback = hasFailedStageFallback(row);
   const failedStageCount = stages.length + (hasFallback ? 1 : 0);
+  const approvalAction = row.approval?.action || null;
   const approvalActionHref = row.approval?.requiresUserApproval
-    ? actionHref(row.approval.action) || href
+    ? actionHref(approvalAction) || href
     : '';
   const retryTargets = stages.length
     ? stages
         .map((stage) => ({
           key: retryTargetKey(stage),
           label: stage.action?.label || `Retry ${stage.name}`,
-          href: actionHref(stage.action) || stageHref(stage) || href
+          href: actionHref(stage.action) || stageHref(stage) || href,
+          runId: stage.runId || null,
+          disabledReason:
+            stage.action?.disabledReason || (!stage.runId ? 'Validation run id unavailable.' : null)
         }))
         .filter((target) => Boolean(target.href))
     : hasFallback && href
@@ -340,7 +403,9 @@ function deriveRowView(row: PullRequestSyncRow): PullRequestRowView {
           {
             key: 'failed-policy-stage',
             label: 'Retry failed stage',
-            href
+            href,
+            runId: null,
+            disabledReason: 'Validation run id unavailable.'
           }
         ]
       : [];
@@ -407,6 +472,7 @@ function deriveRowView(row: PullRequestSyncRow): PullRequestRowView {
     failedStages: stages,
     failedStageCount,
     hasFailedStageFallback: hasFallback,
+    approvalAction,
     approvalActionHref,
     retryTargets,
     latestCommit,
@@ -636,57 +702,84 @@ function ApprovalAndStages({ view }: { view: PullRequestRowView }) {
   );
 }
 
-function PullRequestActions({ view }: { view: PullRequestRowView }) {
+function PullRequestActions({
+  view,
+  onApprove,
+  onRetry,
+  isMutating,
+  isApprovalBusy,
+  isRetryBusy
+}: {
+  view: PullRequestRowView;
+  onApprove: (item: ApprovalActionItem) => void;
+  onRetry: (item: RetryActionItem) => void;
+  isMutating: boolean;
+  isApprovalBusy: boolean;
+  isRetryBusy: boolean;
+}) {
   const { row, href } = view;
+  const approvalItem = approvalActionItem(view);
+  const retryItem = primaryRetryActionItem(view);
+  const approveDisabled = !approvalItem || Boolean(approvalItem.disabledReason) || isMutating;
+  const retryDisabled =
+    !retryItem || Boolean(retryItem.disabledReason) || isMutating || !retryItem.runId;
+  const approveTooltip = isApprovalBusy
+    ? 'Approving pull request'
+    : approvalItem?.disabledReason || 'Approve pull request';
+  const retryTooltip = isRetryBusy
+    ? 'Retrying validation run'
+    : retryItem?.disabledReason || retryItem?.label || 'Retry failed validation run';
+
   return (
     <div className="flex items-center justify-end gap-1">
-      {view.approvalActionHref ? (
+      {approvalItem ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button
-              asChild
-              type="button"
-              size="icon"
-              variant="outline"
-              className="h-8 w-8 border-amber-400/35 bg-amber-500/10 text-amber-200 hover:bg-amber-500/15"
-            >
-              <a
-                href={view.approvalActionHref}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Open approval for pull request #${row.pullRequestId}`}
+            <span className="inline-flex">
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className="h-8 w-8 border-amber-400/35 bg-amber-500/10 text-amber-200 hover:bg-amber-500/15"
+                onClick={() => onApprove(approvalItem)}
+                disabled={approveDisabled}
+                aria-label={`Approve pull request #${row.pullRequestId}`}
               >
-                <ShieldCheck className="h-4 w-4" />
-              </a>
-            </Button>
+                {isApprovalBusy ? (
+                  <RefreshCw className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4" />
+                )}
+              </Button>
+            </span>
           </TooltipTrigger>
-          <TooltipContent>Open approval in Azure Repos</TooltipContent>
+          <TooltipContent>{approveTooltip}</TooltipContent>
         </Tooltip>
       ) : null}
-      {view.retryTargets.slice(0, 1).map((target) => (
-        <Tooltip key={target.key}>
+      {retryItem ? (
+        <Tooltip key={retryItem.key}>
           <TooltipTrigger asChild>
-            <Button
-              asChild
-              type="button"
-              size="icon"
-              variant="outline"
-              className="h-8 w-8 border-destructive/35 bg-destructive/10 text-destructive hover:bg-destructive/15"
-            >
-              <a
-                href={target.href}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Open retry target for pull request #${row.pullRequestId}`}
-                title={target.label}
+            <span className="inline-flex">
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className="h-8 w-8 border-destructive/35 bg-destructive/10 text-destructive hover:bg-destructive/15"
+                onClick={() => onRetry(retryItem)}
+                disabled={retryDisabled}
+                aria-label={`Retry failed stage for pull request #${row.pullRequestId}`}
               >
-                <RotateCcw className="h-4 w-4" />
-              </a>
-            </Button>
+                {isRetryBusy ? (
+                  <RefreshCw className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RotateCcw className="h-4 w-4" />
+                )}
+              </Button>
+            </span>
           </TooltipTrigger>
-          <TooltipContent>{target.label}</TooltipContent>
+          <TooltipContent>{retryTooltip}</TooltipContent>
         </Tooltip>
-      ))}
+      ) : null}
       {href ? (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -788,11 +881,13 @@ function SortablePullRequestHead({
 function PullRequestCompactRow({
   view,
   isExpanded,
-  onToggle
+  onToggle,
+  actions
 }: {
   view: PullRequestRowView;
   isExpanded: boolean;
   onToggle: () => void;
+  actions: ReactNode;
 }) {
   const { row } = view;
   const latestSha = shortSha(view.latestCommit?.commitId || row.sourceHeadSha);
@@ -896,7 +991,7 @@ function PullRequestCompactRow({
               </TooltipTrigger>
               <TooltipContent>{isExpanded ? 'Hide evidence' : 'Show evidence'}</TooltipContent>
             </Tooltip>
-            <PullRequestActions view={view} />
+            {actions}
           </div>
         </TableCell>
       </TableRow>
@@ -914,11 +1009,13 @@ function PullRequestCompactRow({
 function PullRequestMobileCard({
   view,
   isExpanded,
-  onToggle
+  onToggle,
+  actions
 }: {
   view: PullRequestRowView;
   isExpanded: boolean;
   onToggle: () => void;
+  actions: ReactNode;
 }) {
   const { row } = view;
   const detailsId = `${view.detailsId}-mobile`;
@@ -980,7 +1077,7 @@ function PullRequestMobileCard({
           />
           Evidence
         </Button>
-        <PullRequestActions view={view} />
+        {actions}
       </div>
       {isExpanded ? (
         <div id={detailsId}>
@@ -1003,13 +1100,24 @@ export function PullRequestSyncPanel({
   const updatedAt = view?.checkedAt || null;
   const busy = isRefreshing || isFetching;
   const [expandedRows, setExpandedRows] = useState<Set<string>>(() => new Set());
+  const [pendingActionKeys, setPendingActionKeys] = useState<Set<string>>(() => new Set());
   const [sortState, setSortState] = useState<PullRequestSortState>(DEFAULT_SORT_STATE);
   const rowViews = useMemo(
     () => rows.map(deriveRowView).sort((left, right) => compareRowViews(left, right, sortState)),
     [rows, sortState]
   );
-  const pendingApprovalTargets = useMemo(() => approvalBulkTargets(rowViews), [rowViews]);
-  const failedRunTargets = useMemo(() => retryBulkTargets(rowViews), [rowViews]);
+  const pendingApprovalTargets = useMemo(() => approvalActionItems(rowViews), [rowViews]);
+  const failedRunTargets = useMemo(() => retryActionItems(rowViews), [rowViews]);
+  const actionableApprovalTargets = useMemo(
+    () => pendingApprovalTargets.filter((target) => !target.disabledReason),
+    [pendingApprovalTargets]
+  );
+  const actionableRetryTargets = useMemo(
+    () => failedRunTargets.filter((target) => target.runId && !target.disabledReason),
+    [failedRunTargets]
+  );
+  const hasPendingActions = pendingActionKeys.size > 0;
+  const controlsBusy = busy || hasPendingActions;
   const approvalRequiredCount =
     summary?.approvalRequired ?? rows.filter((row) => row.approval?.requiresUserApproval).length;
   const failedStageCount =
@@ -1047,6 +1155,140 @@ export function PullRequestSyncPanel({
         ? { key: sortKey, direction: current.direction === 'asc' ? 'desc' : 'asc' }
         : { key: sortKey, direction: 'asc' }
     );
+  };
+  const setActionBusy = (keys: string[], active: boolean) => {
+    if (!keys.length) return;
+    setPendingActionKeys((current) => {
+      const next = new Set(current);
+      keys.forEach((key) => {
+        if (active) next.add(key);
+        else next.delete(key);
+      });
+      return next;
+    });
+  };
+  const refreshAfterMutation = async (actionLabel: string) => {
+    if (!onRefresh) return;
+    try {
+      await onRefresh();
+    } catch (error) {
+      toast.error(
+        `${actionLabel} completed, but refreshing pull requests failed: ${formatSystemStatusText(error)}`
+      );
+    }
+  };
+  const handleApprove = async (item: ApprovalActionItem) => {
+    if (item.disabledReason || hasPendingActions) return;
+    setActionBusy([item.key], true);
+    try {
+      const response = await DataService.approvePullRequest(item.repositoryId, item.pullRequestId, {
+        reviewerUniqueName: item.reviewerUniqueName || undefined
+      });
+      toast.success(
+        responseMessage(response.message, `Approved pull request #${item.pullRequestId}.`)
+      );
+      await refreshAfterMutation('Approval');
+    } catch (error) {
+      toast.error(`Failed to approve pull request: ${formatSystemStatusText(error)}`);
+    } finally {
+      setActionBusy([item.key], false);
+    }
+  };
+  const handleRetry = async (item: RetryActionItem) => {
+    if (item.disabledReason || !item.runId || hasPendingActions) return;
+    setActionBusy([item.key], true);
+    try {
+      const response = await DataService.retryPullRequestValidation(
+        item.repositoryId,
+        item.pullRequestId,
+        { runId: item.runId }
+      );
+      toast.success(
+        responseMessage(
+          response.message,
+          `Retried validation for pull request #${item.pullRequestId}.`
+        )
+      );
+      await refreshAfterMutation('Retry');
+    } catch (error) {
+      toast.error(`Failed to retry validation run: ${formatSystemStatusText(error)}`);
+    } finally {
+      setActionBusy([item.key], false);
+    }
+  };
+  const handleBulkApprove = async () => {
+    if (!actionableApprovalTargets.length || hasPendingActions) return;
+    const keys = actionableApprovalTargets.map((item) => item.key);
+    setActionBusy(keys, true);
+    try {
+      const results = await Promise.allSettled(
+        actionableApprovalTargets.map((item) =>
+          DataService.approvePullRequest(item.repositoryId, item.pullRequestId, {
+            reviewerUniqueName: item.reviewerUniqueName || undefined
+          })
+        )
+      );
+      const succeeded = results.filter((result) => result.status === 'fulfilled');
+      const failed = results.filter((result) => result.status === 'rejected');
+
+      if (succeeded.length) {
+        const firstMessage = succeeded[0]?.status === 'fulfilled' ? succeeded[0].value.message : '';
+        toast.success(
+          succeeded.length === 1
+            ? responseMessage(firstMessage, 'Approved 1 pull request.')
+            : `Approved ${pluralizePullRequests(succeeded.length)}.`
+        );
+        await refreshAfterMutation('Bulk approval');
+      }
+
+      if (failed.length) {
+        const failure = failed[0];
+        toast.error(
+          `Failed to approve ${pluralizePullRequests(failed.length)}: ${formatSystemStatusText(
+            failure.status === 'rejected' ? failure.reason : ''
+          )}`
+        );
+      }
+    } finally {
+      setActionBusy(keys, false);
+    }
+  };
+  const handleBulkRetry = async () => {
+    if (!actionableRetryTargets.length || hasPendingActions) return;
+    const keys = actionableRetryTargets.map((item) => item.key);
+    setActionBusy(keys, true);
+    try {
+      const results = await Promise.allSettled(
+        actionableRetryTargets.map((item) =>
+          DataService.retryPullRequestValidation(item.repositoryId, item.pullRequestId, {
+            runId: Number(item.runId)
+          })
+        )
+      );
+      const succeeded = results.filter((result) => result.status === 'fulfilled');
+      const failed = results.filter((result) => result.status === 'rejected');
+
+      if (succeeded.length) {
+        const firstMessage = succeeded[0]?.status === 'fulfilled' ? succeeded[0].value.message : '';
+        toast.success(
+          succeeded.length === 1
+            ? responseMessage(firstMessage, 'Retried 1 failed pipeline run.')
+            : `Retried ${pluralizeFailedRuns(succeeded.length)}.`
+        );
+        await refreshAfterMutation('Bulk retry');
+      }
+
+      if (failed.length) {
+        const failure = failed[0];
+        toast.error(
+          `Failed to retry ${pluralizeFailedRuns(failed.length)}: ${formatSystemStatusText(
+            failure.status === 'rejected' ? failure.reason : ''
+          )}`
+        );
+      }
+    } finally {
+      setActionBusy(keys, false);
+    }
   };
 
   return (
@@ -1090,18 +1332,20 @@ export function PullRequestSyncPanel({
             size="sm"
             variant="outline"
             className="border-amber-400/35 bg-amber-500/10 text-amber-200 hover:bg-amber-500/15"
-            disabled={!pendingApprovalTargets.length}
-            onClick={() => openBulkActionTargets(pendingApprovalTargets)}
+            disabled={!actionableApprovalTargets.length || controlsBusy}
+            onClick={() => {
+              void handleBulkApprove();
+            }}
             aria-label={
-              pendingApprovalTargets.length
-                ? `Open approval for ${pluralizePullRequests(pendingApprovalTargets.length)}`
-                : 'No pending pull request approvals'
+              actionableApprovalTargets.length
+                ? `Approve ${pluralizePullRequests(actionableApprovalTargets.length)}`
+                : 'No pull requests ready for approval'
             }
           >
             <ShieldCheck className="h-3.5 w-3.5" />
-            Open Approvals
-            {pendingApprovalTargets.length ? (
-              <span className={StatusTypos.MONO}>{pendingApprovalTargets.length}</span>
+            Approve Ready
+            {actionableApprovalTargets.length ? (
+              <span className={StatusTypos.MONO}>{actionableApprovalTargets.length}</span>
             ) : null}
           </Button>
           <Button
@@ -1109,18 +1353,20 @@ export function PullRequestSyncPanel({
             size="sm"
             variant="outline"
             className="border-destructive/35 bg-destructive/10 text-destructive hover:bg-destructive/15"
-            disabled={!failedRunTargets.length}
-            onClick={() => openBulkActionTargets(failedRunTargets)}
+            disabled={!actionableRetryTargets.length || controlsBusy}
+            onClick={() => {
+              void handleBulkRetry();
+            }}
             aria-label={
-              failedRunTargets.length
-                ? `Open retry target for ${pluralizeFailedRuns(failedRunTargets.length)}`
-                : 'No failed pull request runs to retry'
+              actionableRetryTargets.length
+                ? `Retry ${pluralizeFailedRuns(actionableRetryTargets.length)}`
+                : 'No failed validation runs to retry'
             }
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Open Retries
-            {failedRunTargets.length ? (
-              <span className={StatusTypos.MONO}>{failedRunTargets.length}</span>
+            Retry Failed
+            {actionableRetryTargets.length ? (
+              <span className={StatusTypos.MONO}>{actionableRetryTargets.length}</span>
             ) : null}
           </Button>
           {onRefresh ? (
@@ -1131,8 +1377,10 @@ export function PullRequestSyncPanel({
                   size="icon"
                   variant="outline"
                   className="h-9 w-9"
-                  onClick={onRefresh}
-                  disabled={busy}
+                  onClick={() => {
+                    void onRefresh();
+                  }}
+                  disabled={controlsBusy}
                   aria-label="Refresh pull requests"
                 >
                   <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
@@ -1196,26 +1444,60 @@ export function PullRequestSyncPanel({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {rowViews.map((rowView) => (
-                    <PullRequestCompactRow
-                      key={rowView.rowKey}
-                      view={rowView}
-                      isExpanded={expandedRows.has(rowView.rowKey)}
-                      onToggle={() => toggleExpanded(rowView.rowKey)}
-                    />
-                  ))}
+                  {rowViews.map((rowView) => {
+                    const retryItem = primaryRetryActionItem(rowView);
+                    return (
+                      <PullRequestCompactRow
+                        key={rowView.rowKey}
+                        view={rowView}
+                        isExpanded={expandedRows.has(rowView.rowKey)}
+                        onToggle={() => toggleExpanded(rowView.rowKey)}
+                        actions={
+                          <PullRequestActions
+                            view={rowView}
+                            onApprove={(item) => {
+                              void handleApprove(item);
+                            }}
+                            onRetry={(item) => {
+                              void handleRetry(item);
+                            }}
+                            isMutating={hasPendingActions}
+                            isApprovalBusy={pendingActionKeys.has(rowView.rowKey)}
+                            isRetryBusy={retryItem ? pendingActionKeys.has(retryItem.key) : false}
+                          />
+                        }
+                      />
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>
             <div className="space-y-2 lg:hidden" data-testid="pull-request-mobile-list">
-              {rowViews.map((rowView) => (
-                <PullRequestMobileCard
-                  key={rowView.rowKey}
-                  view={rowView}
-                  isExpanded={expandedRows.has(rowView.rowKey)}
-                  onToggle={() => toggleExpanded(rowView.rowKey)}
-                />
-              ))}
+              {rowViews.map((rowView) => {
+                const retryItem = primaryRetryActionItem(rowView);
+                return (
+                  <PullRequestMobileCard
+                    key={rowView.rowKey}
+                    view={rowView}
+                    isExpanded={expandedRows.has(rowView.rowKey)}
+                    onToggle={() => toggleExpanded(rowView.rowKey)}
+                    actions={
+                      <PullRequestActions
+                        view={rowView}
+                        onApprove={(item) => {
+                          void handleApprove(item);
+                        }}
+                        onRetry={(item) => {
+                          void handleRetry(item);
+                        }}
+                        isMutating={hasPendingActions}
+                        isApprovalBusy={pendingActionKeys.has(rowView.rowKey)}
+                        isRetryBusy={retryItem ? pendingActionKeys.has(retryItem.key) : false}
+                      />
+                    }
+                  />
+                );
+              })}
             </div>
           </>
         ) : (

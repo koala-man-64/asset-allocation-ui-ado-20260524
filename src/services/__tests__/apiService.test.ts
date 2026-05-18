@@ -216,6 +216,59 @@ describe('apiService cookie auth transport', () => {
     });
   });
 
+  it('posts pull request approval and retry actions to the system-status endpoints', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          repositoryId: 'repo-ui',
+          pullRequestId: 280,
+          action: 'approve',
+          status: 'completed',
+          message: 'Approved pull request #280.',
+          reviewerUniqueName: 'rdprokes@example.com',
+          links: null,
+          warnings: null
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          repositoryId: 'repo-ui',
+          pullRequestId: 280,
+          action: 'retry-stage',
+          status: 'accepted',
+          message: 'Queued retry for validation run.',
+          runId: 1958,
+          runName: 'ui-ci-20260517.1',
+          links: null,
+          warnings: null
+        })
+      );
+
+    const { apiService } = await importApiService();
+    const approval = await apiService.approvePullRequest('repo-ui', 280, {
+      reviewerUniqueName: 'rdprokes@example.com'
+    });
+    const retry = await apiService.retryPullRequestValidation('repo-ui', 280, { runId: 1958 });
+
+    const approvalCall = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes('/system/pull-request-sync/repo-ui/280/approve')
+    );
+    const retryCall = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes('/system/pull-request-sync/repo-ui/280/retry')
+    );
+    expect((approvalCall?.[1] as RequestInit).method).toBe('POST');
+    expect((approvalCall?.[1] as RequestInit).body).toBe(
+      JSON.stringify({ reviewerUniqueName: 'rdprokes@example.com' })
+    );
+    expect((retryCall?.[1] as RequestInit).method).toBe('POST');
+    expect((retryCall?.[1] as RequestInit).body).toBe(JSON.stringify({ runId: 1958 }));
+    expect(approval.links).toEqual([]);
+    expect(approval.warnings).toEqual([]);
+    expect(retry.links).toEqual([]);
+    expect(retry.warnings).toEqual([]);
+  });
+
   it('serializes stock screener filters with the contract query names', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
