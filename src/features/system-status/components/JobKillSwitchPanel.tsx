@@ -282,7 +282,7 @@ function KillSwitchControl({
         </div>
 
         {jobNames.length === 0 ? (
-          <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-700">
+          <div className="flex items-center gap-2 rounded-md border border-[color:var(--status-warning)]/30 bg-[color:var(--status-warning)]/10 p-2 text-xs text-[color:var(--status-warning)]">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             Configure `SYSTEM_HEALTH_ARM_JOBS` and ensure job resources are returned by system
             health.

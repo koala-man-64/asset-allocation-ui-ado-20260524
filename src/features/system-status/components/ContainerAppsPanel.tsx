@@ -346,7 +346,7 @@ export function ContainerAppsPanel() {
           <CardDescription>Container app controls are unavailable.</CardDescription>
         </CardHeader>
         <CardContent className="pt-6">
-          <div className="font-mono text-xs text-rose-500">{message}</div>
+          <div className="font-mono text-xs text-[color:var(--status-danger)]">{message}</div>
         </CardContent>
       </Card>
     );

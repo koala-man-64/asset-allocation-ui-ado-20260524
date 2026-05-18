@@ -1817,7 +1817,7 @@ export function DomainLayerComparisonPanel({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-amber-600" />
+              <AlertTriangle className="h-5 w-5 text-[color:var(--status-warning)]" />
               Confirm job lock clear
             </AlertDialogTitle>
             <AlertDialogDescription>
@@ -1834,7 +1834,7 @@ export function DomainLayerComparisonPanel({
               . This does not stop active executions or delete data.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <label className="flex items-start gap-3 rounded-md border border-amber-500/30 bg-amber-50/70 p-3 text-xs font-semibold text-amber-950">
+          <label className="flex items-start gap-3 rounded-md border border-[color:var(--status-warning)]/30 bg-[color:var(--status-warning)]/10 p-3 text-xs font-semibold text-[color:var(--status-warning)]">
             <Checkbox
               aria-labelledby="domain-layer-force-clear-job-lock-label"
               checked={forceClearJobLock}
@@ -3120,7 +3120,7 @@ export function DomainLayerComparisonPanel({
                                             <Trash2
                                               className={`h-4 w-4 ${
                                                 model.isPurgingThisTarget
-                                                  ? 'animate-spin text-rose-600'
+                                                  ? 'animate-spin text-[color:var(--status-danger)]'
                                                   : ''
                                               }`}
                                             />
