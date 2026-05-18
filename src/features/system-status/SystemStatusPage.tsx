@@ -28,9 +28,9 @@ const JobLogStreamPanel = lazy(() =>
     default: m.JobLogStreamPanel
   }))
 );
-const OperationalJobMonitorPanel = lazy(() =>
-  import('@/features/system-status/components/OperationalJobMonitorPanel').then((m) => ({
-    default: m.OperationalJobMonitorPanel
+const JobsBoard = lazy(() =>
+  import('@/features/system-status/components/JobsBoard').then((m) => ({
+    default: m.JobsBoard
   }))
 );
 const DeploymentProvenancePanel = lazy(() =>
@@ -188,7 +188,7 @@ export function SystemStatusPage() {
             fallbackClassName="h-[360px]"
             active={activeSection === 'workflows'}
           >
-            <OperationalJobMonitorPanel
+            <JobsBoard
               jobs={operationalJobs}
               onRefresh={handleRefresh}
               isRefreshing={isRefreshing}

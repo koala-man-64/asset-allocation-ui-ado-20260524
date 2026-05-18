@@ -65,10 +65,10 @@ vi.mock('@/features/system-status/components/JobLogStreamPanel', () => ({
   }
 }));
 
-vi.mock('@/features/system-status/components/OperationalJobMonitorPanel', () => ({
-  OperationalJobMonitorPanel: (props: unknown) => {
+vi.mock('@/features/system-status/components/JobsBoard', () => ({
+  JobsBoard: (props: unknown) => {
     operationalJobSpy(props);
-    return <div data-testid="mock-operational-job-monitor">Mock Operational Job Monitor</div>;
+    return <div data-testid="mock-operational-job-monitor">Mock Jobs Board</div>;
   }
 }));
 

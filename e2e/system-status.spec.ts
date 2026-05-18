@@ -67,6 +67,7 @@ async function expectKpiTilesToFit(page: Page) {
       ).toBe(false);
     }
   }
+}
 
 async function expectNoPageHorizontalOverflow(page: Page) {
   const layout = await page.evaluate(() => ({
@@ -75,6 +76,49 @@ async function expectNoPageHorizontalOverflow(page: Page) {
   }));
 
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth + 1);
+}
+
+/**
+ * Assert the Jobs Board status ToggleGroup lays out cleanly without
+ * any chip overflowing its button or overlapping a neighbour. Mirrors
+ * expectScopeControlsToFit from account-operations.spec.ts.
+ */
+async function expectJobScopeControlsToFit(page: Page) {
+  const controls = page.locator('[aria-label="Job status"] [data-slot="toggle-group-item"]');
+  await expect(controls).toHaveCount(4);
+
+  const boxes = await controls.evaluateAll((items) =>
+    items.map((item) => {
+      const rect = item.getBoundingClientRect();
+      return {
+        bottom: rect.bottom,
+        clientWidth: item.clientWidth,
+        left: rect.left,
+        right: rect.right,
+        scrollWidth: item.scrollWidth,
+        text: item.textContent?.trim() ?? '',
+        top: rect.top
+      };
+    })
+  );
+
+  for (const box of boxes) {
+    expect(
+      box.scrollWidth,
+      `${box.text} status filter should fit inside its button`
+    ).toBeLessThanOrEqual(box.clientWidth + 1);
+  }
+
+  for (const [index, box] of boxes.entries()) {
+    for (const next of boxes.slice(index + 1)) {
+      const verticallyOverlaps = box.top < next.bottom && next.top < box.bottom;
+      const horizontallyOverlaps = box.left < next.right && next.left < box.right;
+      expect(
+        verticallyOverlaps && horizontallyOverlaps,
+        `${box.text} and ${next.text} status filters should not overlap`
+      ).toBe(false);
+    }
+  }
 }
 
 test.beforeEach(async ({ page }) => {
@@ -136,11 +180,10 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
   ).toBeVisible();
   await expectNoPageHorizontalOverflow(page);
   await page.getByRole('tab', { name: 'Workflows' }).click();
-  const operationalJobsHeading = 'Operational Workflows and Control Jobs';
-  await expect(page.getByRole('heading', { name: operationalJobsHeading })).toBeVisible();
-  const operationalJobs = page.getByRole('region', {
-    name: operationalJobsHeading
-  });
+  await expect(page.getByRole('heading', { name: 'Jobs Board' })).toBeVisible();
+  const operationalJobs = page.getByTestId('jobs-board-panel');
+  await expect(operationalJobs).toBeVisible();
+  await expectJobScopeControlsToFit(page);
   await expect(operationalJobs.getByText('aca-job-backtest-runner').first()).toBeVisible();
   await expect(operationalJobs.getByText('aca-job-market-bronze')).toHaveCount(0);
   const azureJobLink = operationalJobs.getByRole('link', {
