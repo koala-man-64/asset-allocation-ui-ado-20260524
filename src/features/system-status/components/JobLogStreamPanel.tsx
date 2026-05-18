@@ -80,6 +80,7 @@ export type JobLogStreamTarget = {
 
 export interface JobLogStreamPanelProps {
   jobs: JobLogStreamTarget[];
+  active?: boolean;
   selectedJobName?: string;
   onSelectedJobNameChange?: (jobName: string) => void;
   kicker?: string;
@@ -496,6 +497,7 @@ function isNearBottom(
 
 export function JobLogStreamPanel({
   jobs,
+  active = true,
   selectedJobName: selectedJobNameProp,
   onSelectedJobNameChange,
   kicker = 'Execution Tails',
@@ -653,23 +655,27 @@ export function JobLogStreamPanel({
   }, [selectedJobName]);
 
   useEffect(() => {
+    if (!active) {
+      requestControllerRef.current?.abort();
+      return;
+    }
     loadSnapshot();
     return () => {
       requestControllerRef.current?.abort();
     };
-  }, [loadSnapshot, selectedJobStartTime]);
+  }, [active, loadSnapshot, selectedJobStartTime]);
 
   useEffect(() => {
-    if (!selectedJobTopics.length) {
+    if (!active || !selectedJobTopics.length) {
       return;
     }
 
     requestRealtimeSubscription(selectedJobTopics);
     return () => requestRealtimeUnsubscription(selectedJobTopics);
-  }, [selectedJobTopics]);
+  }, [active, selectedJobTopics]);
 
   useEffect(() => {
-    if (!selectedJobName) {
+    if (!active || !selectedJobName) {
       return;
     }
 
@@ -701,9 +707,12 @@ export function JobLogStreamPanel({
         error: null
       }));
     });
-  }, [selectedExecutionName, selectedJobName]);
+  }, [active, selectedExecutionName, selectedJobName]);
 
   useEffect(() => {
+    if (!active) {
+      return;
+    }
     return addRealtimeStatusListener((detail) => {
       const previousStatus = realtimeStatusRef.current;
       realtimeStatusRef.current = detail.status;
@@ -714,18 +723,21 @@ export function JobLogStreamPanel({
         loadSnapshot();
       }
     });
-  }, [loadSnapshot]);
+  }, [active, loadSnapshot]);
 
   useEffect(() => {
+    if (!active) {
+      return;
+    }
     const viewport = logViewportRef.current;
     if (!viewport || !shouldAutoScrollRef.current) {
       return;
     }
     viewport.scrollTop = viewport.scrollHeight;
-  }, [logState.lines, logState.loading, logState.error, selectedJobName]);
+  }, [active, logState.lines, logState.loading, logState.error, selectedJobName]);
 
   useEffect(() => {
-    if (!selectedJobName) {
+    if (!active || !selectedJobName) {
       setLiveSignals(null);
       return;
     }
@@ -776,7 +788,7 @@ export function JobLogStreamPanel({
       window.clearInterval(intervalHandle);
       usageRequestControllerRef.current?.abort();
     };
-  }, [selectedJobName]);
+  }, [active, selectedJobName]);
 
   if (!sortedJobs.length) {
     return (

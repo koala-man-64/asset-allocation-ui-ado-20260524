@@ -77,4 +77,10 @@ describe('ContainerAppsPanel', () => {
     const sameOriginProbeLink = screen.getByRole('link', { name: '/healthz' });
     expect(sameOriginProbeLink).toHaveAttribute('href', `${window.location.origin}/healthz`);
   });
+
+  it('does not fetch container apps while the tab is hidden', () => {
+    renderWithProviders(<ContainerAppsPanel active={false} />);
+
+    expect(DataService.getContainerApps).not.toHaveBeenCalled();
+  });
 });

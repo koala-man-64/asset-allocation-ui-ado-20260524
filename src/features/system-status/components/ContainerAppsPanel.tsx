@@ -121,7 +121,7 @@ function HealthBadge({ app }: { app: ContainerAppStatusItem }) {
   );
 }
 
-export function ContainerAppsPanel() {
+export function ContainerAppsPanel({ active = true }: { active?: boolean } = {}) {
   const queryClient = useQueryClient();
   const [pendingByName, setPendingByName] = useState<Record<string, boolean>>({});
   const [expandedAppName, setExpandedAppName] = useState<string | null>(null);
@@ -131,6 +131,7 @@ export function ContainerAppsPanel() {
   const containerAppsQuery = useQuery({
     queryKey: QUERY_KEY,
     queryFn: ({ signal }) => DataService.getContainerApps({ probe: true }, signal),
+    enabled: active,
     staleTime: 1000 * 20,
     refetchInterval: false
   });
@@ -262,7 +263,7 @@ export function ContainerAppsPanel() {
   };
 
   useEffect(() => {
-    if (!expandedAppName) return;
+    if (!active || !expandedAppName) return;
     const app = apps.find((candidate) => String(candidate.name || '').trim() === expandedAppName);
     if (!app) return;
     const marker = getLogMarker(app);
@@ -270,17 +271,17 @@ export function ContainerAppsPanel() {
     if (!current || current.marker !== marker) {
       fetchAppLogs(expandedAppName, marker);
     }
-  }, [apps, expandedAppName, fetchAppLogs, logStateByName]);
+  }, [active, apps, expandedAppName, fetchAppLogs, logStateByName]);
 
   useEffect(() => {
-    if (!expandedAppName) return;
+    if (!active || !expandedAppName) return;
     const topic = buildContainerAppLogTopic(expandedAppName);
     requestRealtimeSubscription([topic]);
     return () => requestRealtimeUnsubscription([topic]);
-  }, [expandedAppName]);
+  }, [active, expandedAppName]);
 
   useEffect(() => {
-    if (!expandedAppName) return;
+    if (!active || !expandedAppName) return;
     const topic = buildContainerAppLogTopic(expandedAppName);
     return addConsoleLogStreamListener((detail) => {
       if (detail.topic !== topic) {
@@ -311,7 +312,7 @@ export function ContainerAppsPanel() {
         };
       });
     });
-  }, [expandedAppName]);
+  }, [active, expandedAppName]);
 
   useEffect(() => {
     const controllers = logControllers.current;

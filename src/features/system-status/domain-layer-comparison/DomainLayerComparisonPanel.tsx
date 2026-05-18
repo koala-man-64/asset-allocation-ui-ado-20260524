@@ -761,6 +761,7 @@ function toDataStatusLabel(statusKey: string): string {
 }
 
 interface DomainLayerComparisonPanelProps {
+  active?: boolean;
   overall?: string;
   dataLayers: DataLayer[];
   recentJobs?: JobRun[];
@@ -781,6 +782,7 @@ interface DomainLayerComparisonPanelProps {
 }
 
 export function DomainLayerComparisonPanel({
+  active = true,
   overall: _overall = 'unknown',
   dataLayers,
   recentJobs = [],
@@ -1179,7 +1181,7 @@ export function DomainLayerComparisonPanel({
   );
 
   useEffect(() => {
-    if (!autoRefreshStaleMetadata || queryPairs.length === 0 || isAnyRefreshInProgress) {
+    if (!active || !autoRefreshStaleMetadata || queryPairs.length === 0 || isAnyRefreshInProgress) {
       return;
     }
 
@@ -1211,6 +1213,7 @@ export function DomainLayerComparisonPanel({
       targets.map((target) => handleCellRefresh(target.layerKey, target.domainKey))
     );
   }, [
+    active,
     autoRefreshStaleMetadata,
     domainConfigByLayer,
     handleCellRefresh,

@@ -541,6 +541,7 @@ export function SystemStatusPage() {
             active={activeSection === 'coverage'}
           >
             <DomainLayerComparisonPanel
+              active={activeSection === 'coverage'}
               overall={overall}
               dataLayers={displayDataLayers}
               recentJobs={recentJobs}
@@ -588,7 +589,7 @@ export function SystemStatusPage() {
             fallbackClassName="h-[220px]"
             active={activeSection === 'runtime'}
           >
-            <ContainerAppsPanel />
+            <ContainerAppsPanel active={activeSection === 'runtime'} />
           </SystemStatusTabPanel>
 
           <SystemStatusTabPanel
@@ -596,7 +597,7 @@ export function SystemStatusPage() {
             fallbackClassName="h-[260px]"
             active={activeSection === 'logs'}
           >
-            <JobLogStreamPanel jobs={jobConsoleStreamJobs} />
+            <JobLogStreamPanel jobs={jobConsoleStreamJobs} active={activeSection === 'logs'} />
           </SystemStatusTabPanel>
         </Tabs>
       </div>

@@ -608,6 +608,36 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
     });
   });
 
+  it('does not auto-refresh stale cached metadata while hidden', async () => {
+    const staleLayers = makeLayers().map((layer) => ({
+      ...layer,
+      domains: (layer.domains || []).map((domain) => ({
+        ...domain,
+        status: 'stale' as const,
+        lastUpdated: NOW
+      }))
+    }));
+
+    renderPanel({
+      active: false,
+      autoRefreshStaleMetadata: true,
+      dataLayers: staleLayers,
+      metadataSnapshot: makeSnapshot({
+        layer: 'bronze',
+        domain: 'market',
+        container: 'bronze',
+        type: 'delta',
+        computedAt: '2026-03-03T10:00:00Z',
+        symbolCount: 1,
+        warnings: []
+      })
+    });
+
+    await waitFor(() => {
+      expect(DataService.getDomainMetadata).not.toHaveBeenCalled();
+    });
+  });
+
   it('shows the metadata timestamp when cached entries only have computedAt', async () => {
     renderPanel({
       metadataSnapshot: makeSnapshot({

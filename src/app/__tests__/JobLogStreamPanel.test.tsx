@@ -228,6 +228,16 @@ describe('JobLogStreamPanel', () => {
     window.removeEventListener(REALTIME_UNSUBSCRIBE_EVENT, captureUnsubscribe);
   });
 
+  it('stays idle while hidden', async () => {
+    await act(async () => {
+      renderWithProviders(<JobLogStreamPanel jobs={JOBS} active={false} />);
+      await Promise.resolve();
+    });
+
+    expect(DataService.getJobLogs).not.toHaveBeenCalled();
+    expect(DataService.getSystemHealth).not.toHaveBeenCalled();
+  });
+
   it('ignores stale snapshot responses after the selected job changes', async () => {
     let resolveAlpha: (value: Awaited<ReturnType<typeof DataService.getJobLogs>>) => void = () =>
       undefined;
