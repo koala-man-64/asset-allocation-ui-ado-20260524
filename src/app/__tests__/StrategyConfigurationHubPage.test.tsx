@@ -9,9 +9,14 @@ import { toast } from 'sonner';
 import { StrategyConfigurationHubPage } from '@/features/configurations/StrategyConfigurationHubPage';
 import { exitRuleSetApi } from '@/services/exitRuleSetApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
-import { regimePolicyApi } from '@/services/regimePolicyApi';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
+import type { ExitRule, ExitRuleVisualKey } from '@/types/strategy';
+
+type ExitRuleEditorFixture = ExitRule & {
+  description?: string;
+  visualKey?: ExitRuleVisualKey;
+};
 
 vi.mock('@/features/universes/UniverseConfigPage', () => ({
   UniverseConfigPage: () => <div data-testid="universe-tab-body">Universe configuration body</div>
@@ -85,15 +90,6 @@ const rebalancePolicyDetail = {
   },
   revisions: []
 };
-
-vi.mock('@/services/regimePolicyApi', () => ({
-  regimePolicyApi: {
-    listRegimePolicies: vi.fn(),
-    getRegimePolicyDetail: vi.fn(),
-    saveRegimePolicy: vi.fn(),
-    archiveRegimePolicy: vi.fn()
-  }
-}));
 
 vi.mock('@/services/riskPolicyApi', () => ({
   riskPolicyApi: {
@@ -188,17 +184,6 @@ describe('StrategyConfigurationHubPage', () => {
       status: 'ok',
       message: 'saved',
       version: 4
-    });
-    vi.mocked(regimePolicyApi.listRegimePolicies).mockResolvedValue([]);
-    vi.mocked(regimePolicyApi.getRegimePolicyDetail).mockRejectedValue(new Error('not mocked'));
-    vi.mocked(regimePolicyApi.saveRegimePolicy).mockResolvedValue({
-      status: 'success',
-      message: 'saved',
-      version: 2
-    });
-    vi.mocked(regimePolicyApi.archiveRegimePolicy).mockResolvedValue({
-      status: 'success',
-      message: 'archived'
     });
     vi.mocked(riskPolicyApi.listRiskPolicies).mockResolvedValue([]);
     vi.mocked(riskPolicyApi.getRiskPolicyDetail).mockRejectedValue(new Error('not mocked'));
@@ -310,6 +295,17 @@ describe('StrategyConfigurationHubPage', () => {
     expect(screen.queryByTestId('ranking-tab-body')).not.toBeInTheDocument();
   });
 
+  it('shows the desk tab labels and removes the regime policy tab', () => {
+    renderHub();
+
+    expect(screen.getByRole('tab', { name: 'Universe' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Ranking' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Rebalance' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Risk' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Exit' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /regime/i })).not.toBeInTheDocument();
+  });
+
   it('edits exit rule descriptions and preserves visual template keys in the save payload', async () => {
     const user = userEvent.setup();
     vi.mocked(exitRuleSetApi.listExitRuleSets).mockResolvedValue([
@@ -346,7 +342,7 @@ describe('StrategyConfigurationHubPage', () => {
               reference: 'entry_price',
               value: 0.08,
               priority: 0
-            }
+            } as ExitRuleEditorFixture
           ]
         }
       },
@@ -417,7 +413,7 @@ describe('StrategyConfigurationHubPage', () => {
               minHoldBars: 0,
               rankThreshold: 50,
               priority: 0
-            },
+            } as ExitRuleEditorFixture,
             {
               id: 'dup-rule',
               type: 'trailing_stop_atr',
@@ -430,7 +426,7 @@ describe('StrategyConfigurationHubPage', () => {
               reference: 'highest_since_entry',
               value: 3,
               priority: 1
-            }
+            } as ExitRuleEditorFixture
           ]
         }
       },
@@ -501,9 +497,7 @@ describe('StrategyConfigurationHubPage', () => {
     const user = userEvent.setup();
     renderHub('/strategy-configurations?tab=rebalance-policy');
 
-    expect(
-      await screen.findByRole('heading', { name: /rebalance policy editor/i })
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /rebalance identity/i })).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole('spinbutton', { name: /trade delay bars/i })).toHaveValue(1);
     });
@@ -651,54 +645,29 @@ describe('StrategyConfigurationHubPage', () => {
     });
   });
 
-  it('exposes activation-gate controls in the regime policy editor', async () => {
+  it('switches between sizing profiles and nav policies without stacking both workbenches', async () => {
     const user = userEvent.setup();
 
-    renderHub('/strategy-configurations?tab=regime-policy');
+    renderHub('/strategy-configurations?tab=risk-policy');
 
-    expect(await screen.findByText('Regime Policy Editor')).toBeInTheDocument();
+    expect(await screen.findByText('Strategy Risk Controls')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Sizing Profiles' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByText('Sizing Profile Library')).toBeInTheDocument();
+    expect(screen.queryByText('NAV Policy Library')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('combobox', { name: 'Mode' }));
-    await user.click(await screen.findByRole('option', { name: 'Activation Gate' }));
+    await user.click(screen.getByRole('tab', { name: 'NAV Policies' }));
 
-    expect(screen.getByText('Allowed Regimes')).toBeInTheDocument();
-    expect(screen.getByText('Blocked Regimes')).toBeInTheDocument();
-    expect(screen.getByText('Inactive action: target zero')).toBeInTheDocument();
-  });
-
-  it('shows help tooltips for regime policy fields', async () => {
-    const user = userEvent.setup();
-
-    renderHub('/strategy-configurations?tab=regime-policy');
-
-    expect(await screen.findByText('Regime Policy Editor')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('combobox', { name: 'Mode' }));
-    await user.click(await screen.findByRole('option', { name: 'Activation Gate' }));
-
-    const helpLabels = [
-      'Policy Name',
-      'Description',
-      'Regime Model',
-      'Model Version',
-      'Mode',
-      'Allowed Regimes',
-      'Blocked Regimes',
-      'Honor model halt',
-      'Block unclassified',
-      'Archive',
-      'Save Regime Policy'
-    ];
-
-    for (const label of helpLabels) {
-      expect(
-        screen.queryAllByRole('button', { name: `${label} help` }).length,
-        label
-      ).toBeGreaterThan(0);
-    }
-
-    await user.hover(screen.getByRole('button', { name: 'Mode help' }));
-    expect(await screen.findAllByText(/Observe Only records regime context/i)).not.toHaveLength(0);
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'NAV Policies' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+    });
+    expect(screen.getByText('NAV Policy Library')).toBeInTheDocument();
+    expect(screen.queryByText('Sizing Profile Library')).not.toBeInTheDocument();
   });
 
   it('shows help tooltips for risk profile and NAV circuit-breaker fields', async () => {
@@ -708,12 +677,29 @@ describe('StrategyConfigurationHubPage', () => {
 
     expect(await screen.findByText('Strategy Risk Controls')).toBeInTheDocument();
 
-    const helpLabels = [
+    const profileHelpLabels = [
       'Profile Name',
       'Preset Class',
       'Target Size',
       'Allowed Asset Classes',
       'Require Order Confirmation',
+      'Save Risk Profile'
+    ];
+
+    for (const label of profileHelpLabels) {
+      expect(
+        screen.queryAllByRole('button', { name: `${label} help` }).length,
+        label
+      ).toBeGreaterThan(0);
+    }
+
+    await user.hover(screen.getByRole('button', { name: 'Preset Class help' }));
+    expect(await screen.findAllByText(/High-level sizing posture/i)).not.toHaveLength(0);
+
+    await user.click(screen.getByRole('tab', { name: 'NAV Policies' }));
+    expect(await screen.findByText('NAV Circuit Breaker Policy')).toBeInTheDocument();
+
+    const navHelpLabels = [
       'Policy Name',
       'Operating Mode',
       'Gross %',
@@ -723,11 +709,10 @@ describe('StrategyConfigurationHubPage', () => {
       'Corporate Action Policy',
       'Require Symbol Identity Lock',
       'Reentry Cooldown Bars',
-      'Save Risk Profile',
       'Save NAV Policy'
     ];
 
-    for (const label of helpLabels) {
+    for (const label of navHelpLabels) {
       expect(
         screen.queryAllByRole('button', { name: `${label} help` }).length,
         label

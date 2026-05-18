@@ -189,9 +189,9 @@ describe('UniverseConfigPage', () => {
     );
 
     expect(await screen.findByDisplayValue('Large cap cohort')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: /^saved universe$/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^universe library$/i })).toBeInTheDocument();
     expect(screen.getAllByText('large-cap-quality').length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /^archive$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^archive universe$/i })).toBeInTheDocument();
   });
 
   it('shows help tooltips for universe configuration fields and rule builder controls', async () => {
@@ -206,13 +206,9 @@ describe('UniverseConfigPage', () => {
     expect(await screen.findByDisplayValue('Large cap cohort')).toBeInTheDocument();
 
     const helpLabels = [
-      'Saved universe',
       'Universe Name',
       'Description',
       'Definition summary',
-      'Version',
-      'Source',
-      'Current scope',
       'Plaintext description',
       'Serialized Definition',
       'Field',
@@ -247,7 +243,7 @@ describe('UniverseConfigPage', () => {
     fireEvent.change(screen.getByDisplayValue('Large cap cohort'), {
       target: { value: 'Updated large cap cohort' }
     });
-    fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^save universe$/i }));
 
     await waitFor(() => {
       expect(universeApi.saveUniverseConfig).toHaveBeenCalledWith(

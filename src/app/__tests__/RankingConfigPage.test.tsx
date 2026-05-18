@@ -562,8 +562,10 @@ describe('RankingConfigPage', () => {
     expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /New Draft/i }));
+    const basicsCard = screen.getByText('Schema foundation').closest('[data-slot="card"]');
+    expect(basicsCard).not.toBeNull();
     await waitFor(() => {
-      expect(screen.getByText('Unset')).toBeInTheDocument();
+      expect(within(basicsCard as HTMLElement).getAllByText('Unset').length).toBeGreaterThan(0);
     });
 
     fireEvent.change(screen.getByRole('spinbutton', { name: /^group weight$/i }), {

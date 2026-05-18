@@ -15,12 +15,12 @@ test('configuration library tabs keep rendering after visiting Universe', async 
   await page.getByRole('tab', { name: 'Universe' }).click();
   await expect(page).toHaveURL(/\/strategy-configurations\?tab=universe$/);
   await expect(page.getByRole('heading', { name: 'Universe Editor' })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Saved universe', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Universe Library' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Saved ranking schemas' })).toHaveCount(0);
 
-  await page.getByRole('tab', { name: 'Exit Rules' }).click();
+  await page.getByRole('tab', { name: 'Exit' }).click();
   await expect(page).toHaveURL(/\/strategy-configurations\?tab=exit-rules$/);
-  await expect(page.getByRole('heading', { name: 'Exit Rule Set Library' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Exit Library' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Universe Editor' })).toHaveCount(0);
 });
 
@@ -52,6 +52,27 @@ test('exit rule editor renders persisted descriptions and inline visual previews
   await expect(
     page.getByRole('img', { name: /rank decay visual preview, rank 40/i })
   ).toBeVisible();
+});
+
+test('risk configuration uses a local switcher instead of stacked editors', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/strategy-configurations?tab=risk-policy');
+
+  await expect(page.getByRole('heading', { name: 'Strategy Risk Controls' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Sizing Profiles' })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  );
+  await expect(page.getByRole('heading', { name: 'Sizing Profile Library' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'NAV Policy Library' })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'NAV Policies' }).click();
+  await expect(page.getByRole('tab', { name: 'NAV Policies' })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  );
+  await expect(page.getByRole('heading', { name: 'NAV Policy Library' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sizing Profile Library' })).toHaveCount(0);
 });
 
 test('plaintext universe generation applies an unsaved editor draft', async ({ page }) => {

@@ -6,6 +6,13 @@ import { toast } from 'sonner';
 import { PageHero } from '@/app/components/common/PageHero';
 import { StatePanel } from '@/app/components/common/StatePanel';
 import { FieldLabel, MetadataLabel } from '@/app/components/common/FieldHelp';
+import {
+  ConfigurationMetricCard,
+  ConfigurationPanelCard,
+  ConfigurationStatusStrip,
+  ConfigurationWorkbench
+} from '@/features/configurations/components/ConfigurationWorkbench';
+import { ConfigurationLibraryRail } from '@/features/configurations/components/ConfigurationLibraryRail';
 import { UniverseRuleBuilder } from '@/features/universes/components/UniverseRuleBuilder';
 import {
   buildEmptyUniverse,
@@ -15,21 +22,7 @@ import {
 } from '@/features/universes/lib/universeUtils';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle
-} from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/app/components/ui/select';
 import { Textarea } from '@/app/components/ui/textarea';
 import { universeApi } from '@/services/universeApi';
 import { rankingKeys, strategyKeys, universeKeys } from '@/services/queryKeyFactories';
@@ -212,7 +205,6 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
   const detailError = formatSystemStatusText(detailQuery.error);
   const isSavedUniverseLoaded = Boolean(selectedUniverseName);
   const selectedUniverseLabel = selectedUniverseName || draft.name || 'New draft';
-  const universeSelectorValue = selectedUniverseName ?? '__new__';
   const fieldCount = collectUniverseFields(draft.config.root).length;
   const conditionCount = countUniverseConditions(draft.config.root);
   const draftSummary = summarizeUniverse(draft.config);
@@ -257,215 +249,132 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
         />
       )}
 
-      <Card className="universe-shell-panel universe-shell-panel--editor mcm-panel">
-        <CardHeader className="universe-panel-header gap-5">
-          <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-            <div className="min-w-0 flex-1 space-y-4">
-              <div className="space-y-1">
-                <CardTitle className="text-lg font-semibold">Universe Editor</CardTitle>
-                <CardDescription>
-                  Maintain the active definition, inspect its structure, and publish a versioned
-                  update.
-                </CardDescription>
+      <ConfigurationWorkbench
+        libraryClassName="xl:sticky xl:top-20 self-start"
+        railClassName="xl:sticky xl:top-20 self-start"
+        status={
+          <ConfigurationStatusStrip
+            items={[
+              { label: 'Universe', value: selectedUniverseLabel, tone: 'focus' },
+              {
+                label: 'State',
+                value: isSavedUniverseLoaded ? 'Published' : 'Unsaved',
+                tone: isSavedUniverseLoaded ? 'success' : 'warning'
+              },
+              { label: 'Version', value: `v${draft.version || 1}` },
+              { label: 'Scope', value: `${conditionCount}c / ${fieldCount}f` },
+              {
+                label: 'Source',
+                value: draft.config.source || 'Unknown',
+                tone: draft.config.source ? 'default' : 'warning'
+              }
+            ]}
+          />
+        }
+        library={
+          <ConfigurationLibraryRail
+            title="Universe Library"
+            description="Saved eligibility definitions available for ranking schemas and strategy pins."
+            items={universes}
+            selectedName={selectedUniverseName}
+            isLoading={isLoading}
+            errorMessage={listError}
+            emptyTitle="No Saved Universes"
+            emptyMessage="No saved universes yet. Start a new draft and publish it when the desk review is complete."
+            createLabel="New Universe"
+            countLabel={`${universes.length} total`}
+            onCreate={handleCreateNew}
+            onSelect={handleUniverseSelection}
+          />
+        }
+        editor={
+          <div className="space-y-2">
+            {detailError ? (
+              <StatePanel tone="error" title="Universe Detail Unavailable" message={detailError} />
+            ) : null}
+
+            {detailQuery.isFetching && selectedUniverseName ? (
+              <div className="rounded-lg border border-border/70 bg-muted/15 px-4 py-3 text-sm text-muted-foreground">
+                Loading the selected universe definition into the editor.
+              </div>
+            ) : null}
+
+            <ConfigurationPanelCard
+              className="universe-shell-panel universe-shell-panel--editor"
+              title="Universe Editor"
+              kicker="Editor"
+              description="Maintain the active definition, inspect its structure, and publish a versioned update."
+              actions={
+                <div className="flex flex-wrap gap-2">
+                  <Badge variant="outline" className="w-fit gap-1.5 font-mono">
+                    <Globe className="h-3.5 w-3.5" />
+                    {selectedUniverseLabel}
+                  </Badge>
+                  {detailQuery.isFetching && selectedUniverseName ? (
+                    <Badge variant="outline">Loading saved universe...</Badge>
+                  ) : null}
+                </div>
+              }
+            >
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-2">
+                  <FieldLabel
+                    htmlFor="universe-name"
+                    label="Universe Name"
+                    tooltip={UNIVERSE_CONFIG_HELP.universeName}
+                  />
+                  <Input
+                    id="universe-name"
+                    readOnly={Boolean(selectedUniverseName)}
+                    value={draft.name}
+                    onChange={(event) =>
+                      setDraft((current) => ({ ...current, name: event.target.value }))
+                    }
+                    placeholder="e.g. large-cap-quality"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <FieldLabel
+                    htmlFor="universe-description"
+                    label="Description"
+                    tooltip={UNIVERSE_CONFIG_HELP.description}
+                  />
+                  <Input
+                    id="universe-description"
+                    value={draft.description || ''}
+                    onChange={(event) =>
+                      setDraft((current) => ({
+                        ...current,
+                        description: event.target.value
+                      }))
+                    }
+                    placeholder="Describe the eligible symbol set."
+                  />
+                </div>
               </div>
 
-              <div className="grid gap-2">
-                <FieldLabel
-                  htmlFor="universe-selector"
-                  label="Saved universe"
-                  tooltip={UNIVERSE_CONFIG_HELP.savedUniverse}
+              <div className="universe-summary-card rounded-xl border p-4">
+                <MetadataLabel
+                  label="Definition summary"
+                  tooltip={UNIVERSE_CONFIG_HELP.definitionSummary}
+                  className="tracking-[0.08em]"
                 />
-                <Select value={universeSelectorValue} onValueChange={handleUniverseSelection}>
-                  <SelectTrigger id="universe-selector" aria-label="Saved universe">
-                    <SelectValue placeholder="Select a saved universe" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__new__">New draft</SelectItem>
-                    {universes.map((universe) => (
-                      <SelectItem key={universe.name} value={universe.name}>
-                        {universe.name} (v{universe.version})
-                      </SelectItem>
-                    ))}
-                    {isLoading && universes.length === 0 ? (
-                      <SelectItem value="__loading__" disabled>
-                        Loading saved universes...
-                      </SelectItem>
-                    ) : null}
-                  </SelectContent>
-                </Select>
-                {listError ? (
-                  <StatePanel
-                    tone="error"
-                    title="Saved universes unavailable"
-                    message={listError}
-                  />
-                ) : universes.length === 0 && !isLoading ? (
-                  <div className="text-sm text-muted-foreground">
-                    No saved universes yet. Working in draft mode.
-                  </div>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-3 xl:items-end">
-              <div className="flex flex-wrap gap-2">
-                <Badge variant="outline" className="w-fit gap-1.5 font-mono">
-                  <Globe className="h-3.5 w-3.5" />
-                  {selectedUniverseLabel}
-                </Badge>
-                <Badge variant="outline" className="font-mono">
-                  v{draft.version || 1}
-                </Badge>
-                <Badge variant="outline">
-                  {isSavedUniverseLoaded ? 'Published definition' : 'Unsaved draft'}
-                </Badge>
-                {detailQuery.isFetching && selectedUniverseName ? (
-                  <Badge variant="outline">Loading saved universe...</Badge>
-                ) : null}
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={handleCreateNew}>
-                  <Plus className="h-4 w-4" />
-                  New
-                </Button>
-                <Button
-                  onClick={() => saveMutation.mutate()}
-                  disabled={saveMutation.isPending || !draft.name.trim()}
-                >
-                  {saveMutation.isPending ? 'Saving...' : 'Save'}
-                </Button>
-                {selectedUniverseName ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => deleteMutation.mutate(selectedUniverseName)}
-                    disabled={deleteMutation.isPending}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    {deleteMutation.isPending ? 'Archiving...' : 'Archive'}
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-6 pt-6">
-          {detailError ? (
-            <StatePanel tone="error" title="Universe Detail Unavailable" message={detailError} />
-          ) : null}
-
-          {detailQuery.isFetching && selectedUniverseName ? (
-            <div className="rounded-lg border border-border/70 bg-muted/15 px-4 py-3 text-sm text-muted-foreground">
-              Loading the selected universe definition into the editor.
-            </div>
-          ) : null}
-
-          <>
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-              <div className="space-y-4">
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="universe-name"
-                      label="Universe Name"
-                      tooltip={UNIVERSE_CONFIG_HELP.universeName}
-                    />
-                    <Input
-                      id="universe-name"
-                      readOnly={Boolean(selectedUniverseName)}
-                      value={draft.name}
-                      onChange={(event) =>
-                        setDraft((current) => ({ ...current, name: event.target.value }))
-                      }
-                      placeholder="e.g. large-cap-quality"
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="universe-description"
-                      label="Description"
-                      tooltip={UNIVERSE_CONFIG_HELP.description}
-                    />
-                    <Input
-                      id="universe-description"
-                      value={draft.description || ''}
-                      onChange={(event) =>
-                        setDraft((current) => ({
-                          ...current,
-                          description: event.target.value
-                        }))
-                      }
-                      placeholder="Describe the eligible symbol set."
-                    />
-                  </div>
-                </div>
-
-                <div className="universe-summary-card rounded-xl border p-4">
-                  <MetadataLabel
-                    label="Definition summary"
-                    tooltip={UNIVERSE_CONFIG_HELP.definitionSummary}
-                    className="tracking-[0.08em]"
-                  />
-                  <div className="mt-2 text-sm font-medium text-foreground">{draftSummary}</div>
-                  <div className="mt-1 text-sm text-muted-foreground">
-                    Saved universes are reused by run configurations and ranking schemas after
-                    publish.
-                  </div>
+                <div className="mt-2 text-sm font-medium text-foreground">{draftSummary}</div>
+                <div className="mt-1 text-sm text-muted-foreground">
+                  Saved universes are reused by run configurations and ranking schemas after
+                  publish.
                 </div>
               </div>
+            </ConfigurationPanelCard>
 
-              <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
-                <div className="universe-metric-card rounded-xl border px-4 py-3">
-                  <MetadataLabel
-                    label="Version"
-                    tooltip={UNIVERSE_CONFIG_HELP.version}
-                    className="tracking-[0.08em]"
-                  />
-                  <div className="mt-2 font-mono text-lg font-semibold text-foreground">
-                    v{draft.version || 1}
-                  </div>
-                </div>
-                <div className="universe-metric-card rounded-xl border px-4 py-3">
-                  <MetadataLabel
-                    label="Source"
-                    tooltip={UNIVERSE_CONFIG_HELP.source}
-                    className="tracking-[0.08em]"
-                  />
-                  <div className="mt-2 font-mono text-lg font-semibold text-foreground">
-                    {draft.config.source}
-                  </div>
-                </div>
-                <div className="universe-metric-card rounded-xl border px-4 py-3">
-                  <MetadataLabel
-                    label="Current scope"
-                    tooltip={UNIVERSE_CONFIG_HELP.currentScope}
-                    className="tracking-[0.08em]"
-                  />
-                  <div className="mt-2 text-sm font-medium text-foreground">
-                    {conditionCount} conditions across {fieldCount} fields
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="universe-section-card universe-section-card--draft rounded-xl border p-4">
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                <div className="space-y-1">
-                  <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
-                    <Sparkles className="h-4 w-4" />
-                    Plaintext Draft Generator
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    Convert a plain-English universe description into an unsaved editor draft.
-                  </p>
-                </div>
-                <Badge variant="outline" className="w-fit">
-                  Unsaved until explicit save
-                </Badge>
-              </div>
-
-              <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-end">
+            <ConfigurationPanelCard
+              className="universe-section-card universe-section-card--draft"
+              title="Plaintext Draft Generator"
+              kicker="Draft Generator"
+              description="Convert a plain-English universe description into an unsaved editor draft."
+              actions={<Badge variant="outline">Unsaved Until Explicit Save</Badge>}
+            >
+              <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-end">
                 <div className="grid gap-2">
                   <FieldLabel
                     htmlFor="universe-draft-generator-prompt"
@@ -498,14 +407,14 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
               </div>
 
               {generationError ? (
-                <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+                <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{generationError}</span>
                 </div>
               ) : null}
 
               {generationResult ? (
-                <div className="universe-result-card mt-4 space-y-4 rounded-lg border p-4">
+                <div className="universe-result-card space-y-4 rounded-lg border p-4">
                   <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -592,14 +501,69 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                   ) : null}
                 </div>
               ) : null}
-            </div>
+            </ConfigurationPanelCard>
 
             <UniverseRuleBuilder
               value={draft.config}
               onChange={(nextValue) => setDraft((current) => ({ ...current, config: nextValue }))}
             />
+          </div>
+        }
+        rail={
+          <div className="space-y-2">
+            <ConfigurationPanelCard
+              title="Desk Context"
+              kicker="Context"
+              description="Review lifecycle state, save posture, and the current data footprint before publishing."
+            >
+              <div className="dense-metric-grid xl:grid-cols-1">
+                <ConfigurationMetricCard
+                  label="Version"
+                  value={`v${draft.version || 1}`}
+                  detail="Current revision loaded in the workspace."
+                />
+                <ConfigurationMetricCard
+                  label="Source"
+                  value={draft.config.source}
+                  detail="Universe rules are evaluated against the current gold-layer source."
+                />
+                <ConfigurationMetricCard
+                  label="Current scope"
+                  value={`${conditionCount} conditions / ${fieldCount} fields`}
+                  detail="Rule breadth in the active definition."
+                />
+              </div>
 
-            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-start">
+              <div className="grid gap-2">
+                <Button
+                  onClick={() => saveMutation.mutate()}
+                  disabled={saveMutation.isPending || !draft.name.trim()}
+                >
+                  {saveMutation.isPending ? 'Saving...' : 'Save Universe'}
+                </Button>
+                <Button variant="outline" onClick={handleCreateNew}>
+                  <Plus className="h-4 w-4" />
+                  New Draft
+                </Button>
+                {selectedUniverseName ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => deleteMutation.mutate(selectedUniverseName)}
+                    disabled={deleteMutation.isPending}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    {deleteMutation.isPending ? 'Archiving...' : 'Archive Universe'}
+                  </Button>
+                ) : null}
+              </div>
+            </ConfigurationPanelCard>
+
+            <ConfigurationPanelCard
+              title="Serialized Definition"
+              kicker="Definition"
+              description="Normalized payload for the active universe draft."
+            >
               <div className="space-y-2">
                 <FieldLabel
                   htmlFor="universe-config-preview"
@@ -609,14 +573,14 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
                 <Textarea
                   id="universe-config-preview"
                   readOnly
-                  className="min-h-[220px] border-border/70 bg-background font-mono text-xs leading-5"
+                  className="min-h-[320px] border-border/70 bg-background font-mono text-xs leading-5"
                   value={JSON.stringify(draft.config, null, 2)}
                 />
               </div>
-            </div>
-          </>
-        </CardContent>
-      </Card>
+            </ConfigurationPanelCard>
+          </div>
+        }
+      />
     </div>
   );
 }

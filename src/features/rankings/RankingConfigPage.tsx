@@ -5,7 +5,6 @@ import { PageHero } from '@/app/components/common/PageHero';
 import { PageLoader } from '@/app/components/common/PageLoader';
 import { StatePanel } from '@/app/components/common/StatePanel';
 import { useConfirmAction } from '@/app/components/common/ConfirmActionDialog';
-import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import {
   Collapsible,
@@ -21,6 +20,10 @@ import { RankingRevisionPanel } from '@/features/rankings/components/RankingRevi
 import { RankingSchemaBasics } from '@/features/rankings/components/RankingSchemaBasics';
 import { RankingSchemaLibrary } from '@/features/rankings/components/RankingSchemaLibrary';
 import { RankingTransformSequenceEditor } from '@/features/rankings/components/RankingTransformSequenceEditor';
+import {
+  ConfigurationStatusStrip,
+  ConfigurationWorkbench
+} from '@/features/configurations/components/ConfigurationWorkbench';
 import {
   buildEmptyFactor,
   buildEmptyGroup,
@@ -832,290 +835,310 @@ export function RankingConfigPage({ embedded = false }: RankingConfigPageProps =
         />
       )}
 
-      <div className="terminal-strip flex-wrap rounded-md border">
-        <div className="min-w-0 flex-1 truncate">
-          <span className="font-mono text-muted-foreground">SCHEMA</span>{' '}
-          <span className="font-semibold text-foreground">{selectedSchemaLabel}</span>
-        </div>
-        <Badge variant={stateLabel === 'Saved' ? 'secondary' : 'outline'}>{stateLabel}</Badge>
-        <span className="font-mono text-muted-foreground">
-          READY {readyCount}/{readinessItems.length}
-        </span>
-        <span className="min-w-0 truncate font-mono text-muted-foreground">
-          UNIVERSE {draft.config.universeConfigName || 'UNSET'}
-        </span>
-        <span className="min-w-0 truncate font-mono text-muted-foreground">
-          ATTACH {selectedStrategyDetailQuery.isLoading ? 'CHECKING' : attachedSchemaName || 'NONE'}
-        </span>
-      </div>
-
-      <RankingSchemaLibrary
-        schemas={schemas}
-        selectedSchemaName={selectedSchemaName}
-        isCreatingNew={isCreatingNew}
-        hasUnsavedChanges={hasUnsavedChanges}
-        draftName={draft.name}
-        isLoading={isSchemasLoading}
-        error={listError}
-        onCreateNew={() => {
-          void openNewDraft();
-        }}
-        onSelectSchema={(name) => {
-          void loadSchema(name);
-        }}
-      />
-
-      <div className="grid min-h-0 gap-2 xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_23rem]">
-        <div className="min-w-0 space-y-2">
-          {detailQuery.isLoading && selectedSchemaName && !isCreatingNew ? (
-            <PageLoader
-              text="Loading ranking schema..."
-              variant="panel"
-              className="min-h-[20rem]"
-            />
-          ) : detailError ? (
-            <StatePanel tone="error" title="Ranking Schema Unavailable" message={detailError} />
-          ) : (
-            <>
-              <RankingSchemaBasics
-                draft={draft}
-                selectedSchemaName={selectedSchemaName}
-                hasUnsavedChanges={hasUnsavedChanges}
-                universeConfigs={universeConfigs}
-                readOnly={isInspectingRevision}
-                onNameChange={(value) => updateDraft((current) => ({ ...current, name: value }))}
-                onDescriptionChange={(value) =>
-                  updateDraft((current) => ({ ...current, description: value }))
-                }
-                onUniverseConfigChange={(value) =>
-                  updateDraft((current) => ({
-                    ...current,
-                    config: {
-                      ...current.config,
-                      universeConfigName: value
-                    }
-                  }))
-                }
+      <ConfigurationWorkbench
+        libraryClassName="xl:sticky xl:top-20 self-start"
+        railClassName="xl:sticky xl:top-20 self-start"
+        status={
+          <ConfigurationStatusStrip
+            items={[
+              { label: 'Schema', value: selectedSchemaLabel, tone: 'focus' },
+              {
+                label: 'State',
+                value: stateLabel,
+                tone: stateLabel === 'Saved' ? 'success' : 'warning'
+              },
+              {
+                label: 'Ready',
+                value: `${readyCount}/${readinessItems.length}`,
+                tone: readyCount === readinessItems.length ? 'success' : 'warning'
+              },
+              {
+                label: 'Universe',
+                value: draft.config.universeConfigName || 'Unset',
+                tone: draft.config.universeConfigName ? 'default' : 'warning'
+              },
+              {
+                label: 'Attach',
+                value: selectedStrategyDetailQuery.isLoading
+                  ? 'Checking'
+                  : attachedSchemaName || 'None',
+                tone:
+                  selectedStrategyDetailQuery.isLoading || attachedSchemaName ? 'default' : 'warning'
+              }
+            ]}
+          />
+        }
+        library={
+          <RankingSchemaLibrary
+            className="mcm-panel min-h-[44rem]"
+            schemas={schemas}
+            selectedSchemaName={selectedSchemaName}
+            isCreatingNew={isCreatingNew}
+            hasUnsavedChanges={hasUnsavedChanges}
+            draftName={draft.name}
+            isLoading={isSchemasLoading}
+            error={listError}
+            onCreateNew={() => {
+              void openNewDraft();
+            }}
+            onSelectSchema={(name) => {
+              void loadSchema(name);
+            }}
+          />
+        }
+        editor={
+          <div className="min-w-0 space-y-2">
+            {detailQuery.isLoading && selectedSchemaName && !isCreatingNew ? (
+              <PageLoader
+                text="Loading ranking schema..."
+                variant="panel"
+                className="min-h-[20rem]"
               />
-
-              <RankingGroupOverview
-                groups={draft.config.groups}
-                activeGroupIndex={activeGroupIndex}
-                readOnly={isInspectingRevision}
-                onSelectGroup={(index) => {
-                  setActiveGroupIndex(index);
-                  setActiveFactorIndex(0);
-                }}
-                onAddGroup={handleAddGroup}
-                onDuplicateGroup={handleDuplicateGroup}
-                onMoveGroup={handleMoveGroup}
-                onRemoveGroup={handleRemoveGroup}
-              />
-
-              {isCatalogLoading ? (
-                <PageLoader
-                  text="Loading ranking catalog..."
-                  variant="panel"
-                  className="min-h-[12rem]"
+            ) : detailError ? (
+              <StatePanel tone="error" title="Ranking Schema Unavailable" message={detailError} />
+            ) : (
+              <>
+                <RankingSchemaBasics
+                  draft={draft}
+                  selectedSchemaName={selectedSchemaName}
+                  hasUnsavedChanges={hasUnsavedChanges}
+                  universeConfigs={universeConfigs}
+                  readOnly={isInspectingRevision}
+                  onNameChange={(value) => updateDraft((current) => ({ ...current, name: value }))}
+                  onDescriptionChange={(value) =>
+                    updateDraft((current) => ({ ...current, description: value }))
+                  }
+                  onUniverseConfigChange={(value) =>
+                    updateDraft((current) => ({
+                      ...current,
+                      config: {
+                        ...current.config,
+                        universeConfigName: value
+                      }
+                    }))
+                  }
                 />
-              ) : catalogError ? (
-                <StatePanel
-                  tone="error"
-                  title="Ranking Catalog Unavailable"
-                  message={catalogError}
-                />
-              ) : undefined}
 
-              <RankingGroupWorkspace
-                group={activeGroup}
-                groupIndex={activeGroupIndex}
-                activeFactorIndex={activeFactorIndex}
-                catalogByTable={catalogByTable}
-                tableNames={tableNames}
-                fieldReferences={fieldReferences}
-                readOnly={isInspectingRevision}
-                onChangeGroup={(nextGroup) => replaceGroup(activeGroupIndex, nextGroup)}
-                onChangeGroupTransforms={(nextTransforms) => {
-                  if (!activeGroup) return;
-                  replaceGroup(activeGroupIndex, {
-                    ...activeGroup,
-                    transforms: nextTransforms
-                  });
-                }}
-                onAddFactor={handleAddFactor}
-                onSelectFactor={setActiveFactorIndex}
-                onDuplicateFactor={handleDuplicateFactor}
-                onMoveFactor={handleMoveFactor}
-                onRemoveFactor={handleRemoveFactor}
-                onChangeFactor={(factorIndex, nextFactor) =>
-                  replaceFactor(activeGroupIndex, factorIndex, nextFactor)
-                }
-                onChangeFactorTransforms={(factorIndex, nextTransforms) => {
-                  const nextFactor = activeGroup?.factors[factorIndex];
-                  if (!nextFactor) return;
-                  replaceFactor(activeGroupIndex, factorIndex, {
-                    ...nextFactor,
-                    transforms: nextTransforms
-                  });
-                }}
-              />
-
-              <RankingTransformSequenceEditor
-                title="4. Overall Transforms"
-                description="Apply final transforms after the group scores have already been combined into the overall ranking."
-                transforms={draft.config.overallTransforms}
-                onChange={(nextTransforms) =>
-                  updateDraft((current) => ({
-                    ...current,
-                    config: { ...current.config, overallTransforms: nextTransforms }
-                  }))
-                }
-                addLabel="Add Overall Transform"
-                readOnly={isInspectingRevision}
-              />
-
-              <RankingRevisionPanel
-                schemaName={selectedSchemaName}
-                latestVersion={latestSchemaVersion}
-                activeVersion={draft.version || latestSchemaVersion}
-                revisionVersionInput={revisionVersionInput}
-                revisionLoading={revisionQuery.isLoading}
-                revisionError={revisionError}
-                isInspectingRevision={isInspectingRevision}
-                onRevisionVersionInputChange={setRevisionVersionInput}
-                onLoadRevision={() => {
-                  void handleLoadRevision();
-                }}
-                onLoadLatest={() => {
-                  void handleLoadLatestRevision();
-                }}
-                onBranchRevision={handleBranchRevision}
-              />
-
-              <RankingDraftGeneratorPanel
-                plaintext={draftGenerationPlaintext}
-                nameHint={draftGenerationNameHint}
-                descriptionHint={draftGenerationDescriptionHint}
-                universeConfigNameHint={draftGenerationUniverseHint}
-                previewStrategyName={draftGenerationPreviewStrategyName}
-                previewAsOfDate={draftGenerationPreviewDate}
-                previewSampleLimit={draftGenerationPreviewSampleLimit}
-                currentUniverseConfigName={draft.config.universeConfigName}
-                universeConfigs={universeConfigs}
-                strategies={strategies}
-                result={draftGenerationResult}
-                pending={generateDraftMutation.isPending}
-                onPlaintextChange={setDraftGenerationPlaintext}
-                onNameHintChange={setDraftGenerationNameHint}
-                onDescriptionHintChange={setDraftGenerationDescriptionHint}
-                onUniverseConfigNameHintChange={setDraftGenerationUniverseHint}
-                onPreviewStrategyNameChange={setDraftGenerationPreviewStrategyName}
-                onPreviewAsOfDateChange={setDraftGenerationPreviewDate}
-                onPreviewSampleLimitChange={setDraftGenerationPreviewSampleLimit}
-                onGenerate={() => {
-                  void handleGenerateDraft();
-                }}
-              />
-
-              <div className="flex justify-between gap-3 rounded-md border border-mcm-walnut/20 bg-mcm-paper/60 p-3">
-                <div className="space-y-0.5">
-                  <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                    Schema Lifecycle
-                  </div>
-                  <p className="text-xs leading-4 text-muted-foreground">
-                    Delete the currently loaded saved schema only after you have moved dependent
-                    strategies away from it.
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    void handleDeleteSchema();
+                <RankingGroupOverview
+                  groups={draft.config.groups}
+                  activeGroupIndex={activeGroupIndex}
+                  readOnly={isInspectingRevision}
+                  onSelectGroup={(index) => {
+                    setActiveGroupIndex(index);
+                    setActiveFactorIndex(0);
                   }}
-                  disabled={!selectedSchemaName || deleteMutation.isPending}
-                >
-                  {deleteMutation.isPending ? 'Archiving...' : 'Archive Schema'}
-                </Button>
-              </div>
+                  onAddGroup={handleAddGroup}
+                  onDuplicateGroup={handleDuplicateGroup}
+                  onMoveGroup={handleMoveGroup}
+                  onRemoveGroup={handleRemoveGroup}
+                />
 
-              <Collapsible open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen}>
-                <div className="rounded-md border border-mcm-walnut/20 bg-mcm-paper/60">
-                  <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
-                    <div className="space-y-0.5">
-                      <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                        Advanced
-                      </div>
-                      <p className="text-xs leading-4 text-muted-foreground">
-                        Inspect the normalized JSON payload without keeping it in view during normal
-                        editing.
-                      </p>
+                {isCatalogLoading ? (
+                  <PageLoader
+                    text="Loading ranking catalog..."
+                    variant="panel"
+                    className="min-h-[12rem]"
+                  />
+                ) : catalogError ? (
+                  <StatePanel
+                    tone="error"
+                    title="Ranking Catalog Unavailable"
+                    message={catalogError}
+                  />
+                ) : undefined}
+
+                <RankingGroupWorkspace
+                  group={activeGroup}
+                  groupIndex={activeGroupIndex}
+                  activeFactorIndex={activeFactorIndex}
+                  catalogByTable={catalogByTable}
+                  tableNames={tableNames}
+                  fieldReferences={fieldReferences}
+                  readOnly={isInspectingRevision}
+                  onChangeGroup={(nextGroup) => replaceGroup(activeGroupIndex, nextGroup)}
+                  onChangeGroupTransforms={(nextTransforms) => {
+                    if (!activeGroup) return;
+                    replaceGroup(activeGroupIndex, {
+                      ...activeGroup,
+                      transforms: nextTransforms
+                    });
+                  }}
+                  onAddFactor={handleAddFactor}
+                  onSelectFactor={setActiveFactorIndex}
+                  onDuplicateFactor={handleDuplicateFactor}
+                  onMoveFactor={handleMoveFactor}
+                  onRemoveFactor={handleRemoveFactor}
+                  onChangeFactor={(factorIndex, nextFactor) =>
+                    replaceFactor(activeGroupIndex, factorIndex, nextFactor)
+                  }
+                  onChangeFactorTransforms={(factorIndex, nextTransforms) => {
+                    const nextFactor = activeGroup?.factors[factorIndex];
+                    if (!nextFactor) return;
+                    replaceFactor(activeGroupIndex, factorIndex, {
+                      ...nextFactor,
+                      transforms: nextTransforms
+                    });
+                  }}
+                />
+
+                <RankingTransformSequenceEditor
+                  title="4. Overall Transforms"
+                  description="Apply final transforms after the group scores have already been combined into the overall ranking."
+                  transforms={draft.config.overallTransforms}
+                  onChange={(nextTransforms) =>
+                    updateDraft((current) => ({
+                      ...current,
+                      config: { ...current.config, overallTransforms: nextTransforms }
+                    }))
+                  }
+                  addLabel="Add Overall Transform"
+                  readOnly={isInspectingRevision}
+                />
+
+                <RankingRevisionPanel
+                  schemaName={selectedSchemaName}
+                  latestVersion={latestSchemaVersion}
+                  activeVersion={draft.version || latestSchemaVersion}
+                  revisionVersionInput={revisionVersionInput}
+                  revisionLoading={revisionQuery.isLoading}
+                  revisionError={revisionError}
+                  isInspectingRevision={isInspectingRevision}
+                  onRevisionVersionInputChange={setRevisionVersionInput}
+                  onLoadRevision={() => {
+                    void handleLoadRevision();
+                  }}
+                  onLoadLatest={() => {
+                    void handleLoadLatestRevision();
+                  }}
+                  onBranchRevision={handleBranchRevision}
+                />
+
+                <RankingDraftGeneratorPanel
+                  plaintext={draftGenerationPlaintext}
+                  nameHint={draftGenerationNameHint}
+                  descriptionHint={draftGenerationDescriptionHint}
+                  universeConfigNameHint={draftGenerationUniverseHint}
+                  previewStrategyName={draftGenerationPreviewStrategyName}
+                  previewAsOfDate={draftGenerationPreviewDate}
+                  previewSampleLimit={draftGenerationPreviewSampleLimit}
+                  currentUniverseConfigName={draft.config.universeConfigName}
+                  universeConfigs={universeConfigs}
+                  strategies={strategies}
+                  result={draftGenerationResult}
+                  pending={generateDraftMutation.isPending}
+                  onPlaintextChange={setDraftGenerationPlaintext}
+                  onNameHintChange={setDraftGenerationNameHint}
+                  onDescriptionHintChange={setDraftGenerationDescriptionHint}
+                  onUniverseConfigNameHintChange={setDraftGenerationUniverseHint}
+                  onPreviewStrategyNameChange={setDraftGenerationPreviewStrategyName}
+                  onPreviewAsOfDateChange={setDraftGenerationPreviewDate}
+                  onPreviewSampleLimitChange={setDraftGenerationPreviewSampleLimit}
+                  onGenerate={() => {
+                    void handleGenerateDraft();
+                  }}
+                />
+
+                <div className="flex justify-between gap-3 rounded-md border border-mcm-walnut/20 bg-mcm-paper/60 p-3">
+                  <div className="space-y-0.5">
+                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                      Schema Lifecycle
                     </div>
-                    <CollapsibleTrigger asChild>
-                      <Button type="button" variant="outline">
-                        {isAdvancedOpen ? 'Hide JSON Preview' : 'Show JSON Preview'}
-                      </Button>
-                    </CollapsibleTrigger>
+                    <p className="text-xs leading-4 text-muted-foreground">
+                      Delete the currently loaded saved schema only after you have moved dependent
+                      strategies away from it.
+                    </p>
                   </div>
-                  <CollapsibleContent>
-                    <div className="px-3 pb-3">
-                      <Textarea
-                        id="ranking-config-preview"
-                        readOnly
-                        className="min-h-[220px] font-mono text-xs"
-                        value={JSON.stringify(draft.config, null, 2)}
-                      />
-                    </div>
-                  </CollapsibleContent>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      void handleDeleteSchema();
+                    }}
+                    disabled={!selectedSchemaName || deleteMutation.isPending}
+                  >
+                    {deleteMutation.isPending ? 'Archiving...' : 'Archive Schema'}
+                  </Button>
                 </div>
-              </Collapsible>
-            </>
-          )}
-        </div>
 
-        <RankingPreviewRail
-          draft={draft}
-          schemaLabel={selectedSchemaLabel}
-          strategies={strategies}
-          previewStrategyName={previewStrategyName}
-          previewDate={previewDate}
-          materializeStartDate={materializeStartDate}
-          materializeEndDate={materializeEndDate}
-          isPersistedSelection={isPersistedSelection}
-          isInspectingRevision={isInspectingRevision}
-          validationIssues={validationIssues}
-          onPreviewStrategyNameChange={(value) => {
-            setPreviewStrategyName(value);
-            resetPreviewState();
-          }}
-          onPreviewDateChange={(value) => {
-            setPreviewDate(value);
-            resetPreviewState();
-          }}
-          onMaterializeStartDateChange={setMaterializeStartDate}
-          onMaterializeEndDateChange={setMaterializeEndDate}
-          onSave={() => saveMutation.mutate()}
-          saveDisabled={saveDisabled}
-          savePending={saveMutation.isPending}
-          onPreview={() => previewMutation.mutate()}
-          previewDisabled={previewDisabled}
-          previewPending={previewMutation.isPending}
-          onMaterialize={() => materializeMutation.mutate()}
-          materializeDisabled={materializeDisabled}
-          materializePending={materializeMutation.isPending}
-          materializeResult={lastMaterializeResult}
-          previewResult={previewMutation.data}
-          previewIsStale={previewIsStale}
-          readinessItems={readinessItems}
-          attachedSchemaName={attachedSchemaName}
-          strategyDetailLoading={selectedStrategyDetailQuery.isLoading}
-          strategyDetailError={strategyDetailError}
-          materializeBlockingReason={materializeBlockingReason}
-          hasUnsavedChanges={hasUnsavedChanges}
-          sticky
-          className="xl:top-2 xl:max-h-[calc(100vh-13rem)]"
-        />
-      </div>
+                <Collapsible open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen}>
+                  <div className="rounded-md border border-mcm-walnut/20 bg-mcm-paper/60">
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
+                      <div className="space-y-0.5">
+                        <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                          Advanced
+                        </div>
+                        <p className="text-xs leading-4 text-muted-foreground">
+                          Inspect the normalized JSON payload without keeping it in view during
+                          normal editing.
+                        </p>
+                      </div>
+                      <CollapsibleTrigger asChild>
+                        <Button type="button" variant="outline">
+                          {isAdvancedOpen ? 'Hide JSON Preview' : 'Show JSON Preview'}
+                        </Button>
+                      </CollapsibleTrigger>
+                    </div>
+                    <CollapsibleContent>
+                      <div className="px-3 pb-3">
+                        <Textarea
+                          id="ranking-config-preview"
+                          readOnly
+                          className="min-h-[220px] font-mono text-xs"
+                          value={JSON.stringify(draft.config, null, 2)}
+                        />
+                      </div>
+                    </CollapsibleContent>
+                  </div>
+                </Collapsible>
+              </>
+            )}
+          </div>
+        }
+        rail={
+          <RankingPreviewRail
+            draft={draft}
+            schemaLabel={selectedSchemaLabel}
+            strategies={strategies}
+            previewStrategyName={previewStrategyName}
+            previewDate={previewDate}
+            materializeStartDate={materializeStartDate}
+            materializeEndDate={materializeEndDate}
+            isPersistedSelection={isPersistedSelection}
+            isInspectingRevision={isInspectingRevision}
+            validationIssues={validationIssues}
+            onPreviewStrategyNameChange={(value) => {
+              setPreviewStrategyName(value);
+              resetPreviewState();
+            }}
+            onPreviewDateChange={(value) => {
+              setPreviewDate(value);
+              resetPreviewState();
+            }}
+            onMaterializeStartDateChange={setMaterializeStartDate}
+            onMaterializeEndDateChange={setMaterializeEndDate}
+            onSave={() => saveMutation.mutate()}
+            saveDisabled={saveDisabled}
+            savePending={saveMutation.isPending}
+            onPreview={() => previewMutation.mutate()}
+            previewDisabled={previewDisabled}
+            previewPending={previewMutation.isPending}
+            onMaterialize={() => materializeMutation.mutate()}
+            materializeDisabled={materializeDisabled}
+            materializePending={materializeMutation.isPending}
+            materializeResult={lastMaterializeResult}
+            previewResult={previewMutation.data}
+            previewIsStale={previewIsStale}
+            readinessItems={readinessItems}
+            attachedSchemaName={attachedSchemaName}
+            strategyDetailLoading={selectedStrategyDetailQuery.isLoading}
+            strategyDetailError={strategyDetailError}
+            materializeBlockingReason={materializeBlockingReason}
+            hasUnsavedChanges={hasUnsavedChanges}
+            sticky
+            className="xl:top-2 xl:max-h-[calc(100vh-13rem)]"
+          />
+        }
+      />
       {confirmationDialog}
     </div>
   );

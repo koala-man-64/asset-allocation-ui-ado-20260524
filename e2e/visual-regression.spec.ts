@@ -272,10 +272,22 @@ const configurationTabs = [
     snapshot: 'configuration-library-universe'
   },
   {
-    path: '/strategy-configurations?tab=exit-rules',
-    heading: 'Exit Rule Set Library',
+    path: '/strategy-configurations?tab=rebalance-policy',
+    heading: 'Rebalance Identity',
     absentHeading: 'Universe Editor',
-    snapshot: 'configuration-library-exit-rules'
+    snapshot: 'configuration-library-rebalance'
+  },
+  {
+    path: '/strategy-configurations?tab=risk-policy',
+    heading: 'Strategy Risk Controls',
+    absentHeading: 'Universe Editor',
+    snapshot: 'configuration-library-risk'
+  },
+  {
+    path: '/strategy-configurations?tab=exit-rules',
+    heading: 'Exit Library',
+    absentHeading: 'Universe Editor',
+    snapshot: 'configuration-library-exit'
   }
 ] as const;
 
