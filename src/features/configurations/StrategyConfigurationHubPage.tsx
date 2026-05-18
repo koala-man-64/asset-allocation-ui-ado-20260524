@@ -84,7 +84,6 @@ import type {
   ExitRulePreviewResponse,
   ExitRuleSetConfig,
   ExitRuleSetDetail,
-  ExitRuleSetSummary,
   ExitRuleType,
   ExitRuleVisualKey,
   IntrabarConflictPolicy,
@@ -116,7 +115,9 @@ const SUPPORTED_CONFIG_TABS = [
   'strategy',
   'universe',
   'ranking',
+  'regime-policy',
   'rebalance-policy',
+  'position-policy',
   'risk-policy',
   'exit-rules'
 ] as const;
@@ -125,6 +126,7 @@ const VISIBLE_CONFIG_TABS = [
   'universe',
   'ranking',
   'rebalance-policy',
+  'position-policy',
   'risk-policy',
   'exit-rules'
 ] as const;
@@ -145,7 +147,9 @@ const TAB_LABELS: Record<ConfigTab, string> = {
   strategy: 'Strategy',
   universe: 'Universe',
   ranking: 'Ranking',
+  'regime-policy': 'Regime Policy',
   'rebalance-policy': 'Rebalance',
+  'position-policy': 'Position Policy',
   'risk-policy': 'Risk',
   'exit-rules': 'Exit'
 };
@@ -243,11 +247,11 @@ const REGIME_POLICY_HELP = {
 
 const RISK_PROFILE_HELP = {
   profileName:
-    'Stable identifier for a reusable position-sizing profile. Strategies pin this name and version, so saved names stay read-only.',
+    'Stable identifier for a reusable position policy. Strategies pin this name and version, so saved names stay read-only.',
   description:
-    'Desk-facing note describing sizing intent, strategy family, account sleeve, and any production/backtest caveats.',
+    'Desk-facing note describing the sizing intent, strategy family, account sleeve, and any production or backtest caveats.',
   presetClass:
-    'High-level sizing posture used for review and defaults. The concrete target size, max size, and confirmation rules below are what the profile snapshots.',
+    'High-level sizing posture used for review and defaults. The concrete target size, max size, and confirmation rules below are what the position policy snapshots.',
   targetMode:
     'Unit used for normal target position sizing. Percent mode is based on allocatable capital; notional mode is entered in base currency.',
   targetSize:
@@ -255,16 +259,16 @@ const RISK_PROFILE_HELP = {
   maxMode:
     'Unit used for the hard per-position cap. Keep it aligned with target mode unless review explicitly expects a different basis.',
   maxSize:
-    'Largest permitted per-position size for this profile. It should be greater than or equal to the target size on the same basis.',
+    'Largest permitted per-position size for this position policy. It should be greater than or equal to the target size on the same basis.',
   maxOpenPositions:
-    'Maximum number of simultaneous open positions allowed by this sizing profile. Lower values raise concentration; higher values dilute signal strength.',
+    'Maximum number of simultaneous open positions allowed by this position policy. Lower values raise concentration; higher values dilute signal strength.',
   allowedAssetClasses:
-    'Asset classes this profile permits before strategy and account controls are considered.',
+    'Asset classes this position policy permits before strategy and account controls are considered.',
   requireOrderConfirmation:
-    'Requires an explicit confirmation step before orders using this profile can proceed. Keep enabled for production-sensitive or manually supervised strategies.',
+    'Requires an explicit confirmation step before orders using this position policy can proceed. Keep enabled for production-sensitive or manually supervised strategies.',
   delete:
-    'Deletes the selected custom profile from normal selection. System profiles and profiles pinned by strategy revisions require extra review before removal.',
-  save: 'Validates and persists the current position-sizing profile as a reusable snapshot.'
+    'Deletes the selected custom position policy from normal selection. System policies and policies pinned by strategy revisions require extra review before removal.',
+  save: 'Validates and persists the current position policy as a reusable sizing snapshot.'
 } as const;
 
 const RISK_POLICY_HELP = {
@@ -463,8 +467,12 @@ function ConfigTabContent({ activeTab }: { activeTab: ConfigTab }) {
       return <UniverseConfigPage embedded />;
     case 'ranking':
       return <RankingConfigPage embedded />;
+    case 'regime-policy':
+      return <RegimePolicyPanel />;
     case 'rebalance-policy':
       return <RebalancePolicyPanel />;
+    case 'position-policy':
+      return <PositionPolicyPanel />;
     case 'risk-policy':
       return <RiskPolicyPanel />;
     case 'exit-rules':
@@ -2062,7 +2070,7 @@ function RebalancePolicyPanel() {
   );
 }
 
-function RiskProfilePanel() {
+function PositionPolicyPanel() {
   const queryClient = useQueryClient();
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [draft, setDraft] = useState<StrategyRiskProfileDetail>(buildDefaultRiskProfileDetail);
@@ -2160,9 +2168,10 @@ function RiskProfilePanel() {
       ]);
       setSelectedName(draft.name.trim());
       setDraft((current) => ({ ...current, version: result.version, isSystem: false }));
-      toast.success(`Risk profile ${draft.name} saved`);
+      toast.success(`Position policy ${draft.name} saved`);
     },
-    onError: (error) => toast.error(`Failed to save risk profile: ${formatSystemStatusText(error)}`)
+    onError: (error) =>
+      toast.error(`Failed to save position policy: ${formatSystemStatusText(error)}`)
   });
 
   const deleteMutation = useMutation({
@@ -2173,10 +2182,10 @@ function RiskProfilePanel() {
         queryClient.invalidateQueries({ queryKey: ['strategies'] })
       ]);
       createDraft();
-      toast.success(`Risk profile ${name} deleted`);
+      toast.success(`Position policy ${name} deleted`);
     },
     onError: (error) =>
-      toast.error(`Failed to delete risk profile: ${formatSystemStatusText(error)}`)
+      toast.error(`Failed to delete position policy: ${formatSystemStatusText(error)}`)
   });
 
   const listError = formatSystemStatusText(listQuery.error);
@@ -2190,7 +2199,7 @@ function RiskProfilePanel() {
       status={
         <ConfigurationStatusStrip
           items={[
-            { label: 'Profile', value: currentProfileLabel, tone: 'focus' },
+            { label: 'Policy', value: currentProfileLabel, tone: 'focus' },
             {
               label: 'State',
               value: draft.isSystem ? 'System' : selectedName ? 'Published' : 'Unsaved',
@@ -2207,15 +2216,15 @@ function RiskProfilePanel() {
       }
       library={
         <ConfigurationLibraryRail
-          title="Sizing Profile Library"
-          description="Reusable position-sizing profiles that strategies pin by name and version."
+          title="Position Policy Library"
+          description="Reusable position policies that strategies pin by name and version."
           items={listQuery.data || []}
           selectedName={selectedName}
           isLoading={listQuery.isLoading}
           errorMessage={listError}
-          emptyTitle="No Risk Profiles"
-          emptyMessage="Create a reusable position sizing profile for strategy revisions."
-          createLabel="New Profile"
+          emptyTitle="No Position Policies"
+          emptyMessage="Create a reusable position policy for strategy revisions."
+          createLabel="New Policy"
           onCreate={createDraft}
           onSelect={setSelectedName}
         />
@@ -2223,17 +2232,17 @@ function RiskProfilePanel() {
       editor={
         <div className="space-y-2">
           {detailError ? (
-            <StatePanel tone="error" title="Risk Profile Unavailable" message={detailError} />
+            <StatePanel tone="error" title="Position Policy Unavailable" message={detailError} />
           ) : null}
 
           {detailQuery.isLoading && selectedName ? (
-            <PageLoader text="Loading risk profile..." variant="panel" />
+            <PageLoader text="Loading position policy..." variant="panel" />
           ) : (
             <>
               <ConfigurationPanelCard
-                title="Profile Identity"
+                title="Policy Identity"
                 kicker="1. Select Or Create"
-                description="Set the desk-facing identity for the sizing profile before locking in position limits."
+                description="Set the desk-facing identity for the position policy before locking in the sizing envelope."
                 actions={
                   <Badge variant={draft.isSystem ? 'secondary' : 'outline'}>
                     {draft.isSystem ? 'System' : `v${draft.version || 1}`}
@@ -2244,7 +2253,7 @@ function RiskProfilePanel() {
                   <div className="grid gap-2">
                     <FieldLabel
                       htmlFor="risk-profile-name"
-                      label="Profile Name"
+                      label="Policy Name"
                       tooltip={RISK_PROFILE_HELP.profileName}
                     />
                     <Input
@@ -2430,7 +2439,7 @@ function RiskProfilePanel() {
               <ConfigurationPanelCard
                 title="Permissions"
                 kicker="3. Review And Publish"
-                description="Confirm which asset classes can use this profile and whether order confirmation remains mandatory."
+                description="Confirm which asset classes can use this position policy and whether order confirmation remains mandatory."
               >
                 <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-[minmax(0,1fr)_280px]">
                   <div className="space-y-2">
@@ -2490,7 +2499,7 @@ function RiskProfilePanel() {
           <ConfigurationPanelCard
             title="Desk Context"
             kicker="Context"
-            description="Quick read on the loaded profile before it is pinned into a strategy revision."
+            description="Quick read on the loaded position policy before it is pinned into a strategy revision."
           >
             <div className="dense-metric-grid xl:grid-cols-1">
               <ConfigurationMetricCard
@@ -2511,7 +2520,7 @@ function RiskProfilePanel() {
               <ConfigurationMetricCard
                 label="Open Positions"
                 value={positionPolicy.maxOpenPositions ?? 'Unset'}
-                detail="Maximum concurrent positions allowed by this profile."
+                detail="Maximum concurrent positions allowed by this position policy."
               />
             </div>
           </ConfigurationPanelCard>
@@ -2519,7 +2528,7 @@ function RiskProfilePanel() {
           <ConfigurationPanelCard
             title="Lifecycle"
             kicker="Publish"
-            description="Review profile metadata and save the current sizing snapshot for reuse."
+            description="Review policy metadata and save the current position policy snapshot for reuse."
           >
             <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4">
               <div>
@@ -2542,10 +2551,10 @@ function RiskProfilePanel() {
               </div>
               <div>
                 <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Profile Class
+                  Policy Class
                 </div>
                 <div className="mt-1 text-sm font-medium">
-                  {draft.isSystem ? 'System profile' : 'Custom profile'}
+                  {draft.isSystem ? 'System policy' : 'Custom policy'}
                 </div>
               </div>
             </div>
@@ -2574,9 +2583,9 @@ function RiskProfilePanel() {
                   disabled={systemLocked || saveMutation.isPending}
                 >
                   <Save className="h-4 w-4" />
-                  {saveMutation.isPending ? 'Saving...' : 'Save Risk Profile'}
+                  {saveMutation.isPending ? 'Saving...' : 'Save Position Policy'}
                 </Button>
-                <HelpTooltip label="Save Risk Profile">{RISK_PROFILE_HELP.save}</HelpTooltip>
+                <HelpTooltip label="Save Position Policy">{RISK_PROFILE_HELP.save}</HelpTooltip>
               </div>
             </div>
           </ConfigurationPanelCard>
@@ -2587,63 +2596,7 @@ function RiskProfilePanel() {
 }
 
 function RiskPolicyPanel() {
-  const [activeSubview, setActiveSubview] = useState<'risk-profiles' | 'nav-policies'>(
-    'risk-profiles'
-  );
-
-  return (
-    <Tabs
-      value={activeSubview}
-      onValueChange={(value) => setActiveSubview(value as typeof activeSubview)}
-    >
-      <div className="space-y-2">
-        <ConfigurationPanelCard
-          title="Strategy Risk Controls"
-          kicker="Risk Workbench"
-          description="Switch between reusable position-sizing profiles and reusable NAV circuit-breaker policies without leaving the configuration library."
-          actions={
-            <TabsList className="h-auto w-full justify-start rounded-md border border-border/60 bg-background/60 p-1 md:w-auto">
-              <TabsTrigger value="risk-profiles" className="px-3">
-                Sizing Profiles
-              </TabsTrigger>
-              <TabsTrigger value="nav-policies" className="px-3">
-                NAV Policies
-              </TabsTrigger>
-            </TabsList>
-          }
-        >
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="rounded-lg border border-border/60 bg-background p-3">
-              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                Operator Flow
-              </div>
-              <div className="mt-2 text-sm text-foreground">
-                Select or create, set identity, define controls, review desk context, then publish.
-              </div>
-            </div>
-            <div className="rounded-lg border border-border/60 bg-background p-3">
-              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                Active View
-              </div>
-              <div className="mt-2 text-sm font-medium text-foreground">
-                {activeSubview === 'risk-profiles'
-                  ? 'Sizing Profiles'
-                  : 'NAV Policies'}
-              </div>
-            </div>
-          </div>
-        </ConfigurationPanelCard>
-
-        <TabsContent value="risk-profiles" className="m-0 outline-none">
-          <RiskProfilePanel />
-        </TabsContent>
-
-        <TabsContent value="nav-policies" className="m-0 outline-none">
-          <RiskPolicyLibraryPanel />
-        </TabsContent>
-      </div>
-    </Tabs>
-  );
+  return <RiskPolicyLibraryPanel />;
 }
 
 function RiskPolicyLibraryPanel() {

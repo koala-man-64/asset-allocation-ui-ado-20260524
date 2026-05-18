@@ -146,7 +146,7 @@ describe('StrategyLibraryTabPanel', () => {
     expect(await screen.findByText(/strategy list offline/i)).toBeInTheDocument();
   });
 
-  it('shows pinned regime and risk profile details for the selected strategy', async () => {
+  it('shows pinned regime and position policy details for the selected strategy', async () => {
     renderWithProviders(<StrategyLibraryTabPanel />);
 
     expect(
@@ -158,9 +158,9 @@ describe('StrategyLibraryTabPanel', () => {
       'href',
       '/strategy-configurations?tab=regime-policy'
     );
-    expect(screen.getByRole('link', { name: 'Open Risk Profile library' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Position Policy library' })).toHaveAttribute(
       'href',
-      '/strategy-configurations?tab=risk-policy'
+      '/strategy-configurations?tab=position-policy'
     );
   });
 
@@ -186,7 +186,7 @@ describe('StrategyLibraryTabPanel', () => {
       'Rebalance Policy',
       'Regime Policy',
       'Risk Policy',
-      'Risk Profile',
+      'Position Policy',
       'Exit Rule Set'
     ];
 

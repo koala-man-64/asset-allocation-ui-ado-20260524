@@ -86,7 +86,7 @@ const STRATEGY_FIELD_HELP = {
   deskNote:
     'Desk-facing rationale for the strategy objective, market fit, and caveats. This note travels with the saved strategy revision for review.',
   riskProfile:
-    'Reusable position-sizing profile pinned to this strategy. It controls target size, max size, allowed asset classes, and order confirmation snapshot.',
+    'Reusable position policy pinned to this strategy. It controls target size, max size, allowed asset classes, and order confirmation snapshot.',
   rebalanceFrequency:
     'Strategy-local rebalance frequency retained on the strategy revision. It shapes run cadence when a reusable rebalance policy does not override the execution schedule.',
   topN: 'Number of highest-ranked names selected after universe and ranking filters. Lower values increase concentration and turnover sensitivity; higher values dilute signal strength.',
@@ -183,12 +183,12 @@ function formatVersion(version?: number | null): string {
 
 function describeRiskProfile(profile?: StrategyRiskProfileSummary): string {
   if (!profile) {
-    return 'No position sizing profile selected.';
+    return 'No position policy selected.';
   }
   const preset = profile.presetClass.replaceAll('_', ' ');
   const usage =
     typeof profile.usageCount === 'number' ? `${profile.usageCount} strategies` : 'usage unknown';
-  return `${preset} sizing profile, ${formatVersion(profile.version)}, ${usage}.`;
+  return `${preset} position policy, ${formatVersion(profile.version)}, ${usage}.`;
 }
 
 function getPinnedRef(
@@ -950,7 +950,7 @@ export function StrategyEditorWorkspace({
                       <div>
                         <FieldLabel
                           htmlFor="risk-profile"
-                          label="Risk Profile"
+                          label="Position Policy"
                           tooltip={STRATEGY_FIELD_HELP.riskProfile}
                         />
                         <p className="mt-1 text-sm text-muted-foreground">
@@ -958,7 +958,7 @@ export function StrategyEditorWorkspace({
                         </p>
                       </div>
                       <Button asChild type="button" variant="ghost" size="sm">
-                        <Link to="/strategy-configurations?tab=risk-policy">
+                        <Link to="/strategy-configurations?tab=position-policy">
                           <ExternalLink className="h-4 w-4" />
                           Manage
                         </Link>
@@ -972,10 +972,10 @@ export function StrategyEditorWorkspace({
                       }
                     >
                       <SelectTrigger id="risk-profile">
-                        <SelectValue placeholder="Select risk profile" />
+                        <SelectValue placeholder="Select position policy" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value={NO_SELECTION}>No risk profile</SelectItem>
+                        <SelectItem value={NO_SELECTION}>No position policy</SelectItem>
                         {(riskProfilesQuery.data || []).map((profile) => (
                           <SelectItem key={profile.name} value={profile.name}>
                             {profile.name}

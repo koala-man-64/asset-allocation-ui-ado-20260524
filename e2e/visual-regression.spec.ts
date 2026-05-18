@@ -279,7 +279,7 @@ const configurationTabs = [
   },
   {
     path: '/strategy-configurations?tab=risk-policy',
-    heading: 'Strategy Risk Controls',
+    heading: 'NAV Circuit Breaker Policy',
     absentHeading: 'Universe Editor',
     snapshot: 'configuration-library-risk'
   },

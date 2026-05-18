@@ -54,25 +54,26 @@ test('exit rule editor renders persisted descriptions and inline visual previews
   ).toBeVisible();
 });
 
-test('risk configuration uses a local switcher instead of stacked editors', async ({ page }) => {
+test('risk and position policy render as separate top-level workbenches', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/strategy-configurations?tab=risk-policy');
 
-  await expect(page.getByRole('heading', { name: 'Strategy Risk Controls' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Sizing Profiles' })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: 'Risk' })).toHaveAttribute(
     'aria-selected',
     'true'
   );
-  await expect(page.getByRole('heading', { name: 'Sizing Profile Library' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'NAV Policy Library' })).toHaveCount(0);
-
-  await page.getByRole('tab', { name: 'NAV Policies' }).click();
-  await expect(page.getByRole('tab', { name: 'NAV Policies' })).toHaveAttribute(
-    'aria-selected',
-    'true'
-  );
+  await expect(page.getByRole('heading', { name: 'NAV Circuit Breaker Policy' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'NAV Policy Library' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Sizing Profile Library' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Position Policy Library' })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'Position Policy' }).click();
+  await expect(page).toHaveURL(/\/strategy-configurations\?tab=position-policy$/);
+  await expect(page.getByRole('tab', { name: 'Position Policy' })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  );
+  await expect(page.getByRole('heading', { name: 'Position Policy Library' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'NAV Policy Library' })).toHaveCount(0);
 });
 
 test('plaintext universe generation applies an unsaved editor draft', async ({ page }) => {

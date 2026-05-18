@@ -300,11 +300,11 @@ function StrategyLibrarySummaryPanel({
                   tab="risk-policy"
                 />
                 <StrategyPinnedCard
-                  label="Risk Profile"
+                  label="Position Policy"
                   name={strategy.config.riskProfileName}
                   version={strategy.config.riskProfileVersion}
                   detail="Position sizing, max size, and order confirmation snapshot."
-                  tab="risk-policy"
+                  tab="position-policy"
                 />
                 <StrategyPinnedCard
                   label="Exit Rule Set"
