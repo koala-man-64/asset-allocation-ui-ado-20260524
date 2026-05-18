@@ -62,7 +62,12 @@ const mocks = vi.hoisted(() => ({
       },
       effectiveConfig: {},
       owner: 'pm@example.com',
-      assumptions: { benchmarkSymbol: 'SPY', costModel: 'desk-default' },
+      executionSettings: {
+        benchmarkSymbol: 'SPY',
+        executionModel: 'simple_bps',
+        commissionBps: 1,
+        slippageBps: 2
+      },
       validation: { verdict: 'pass', checks: [], blockedReasons: [], warnings: [] },
       provenance: {
         quality: 'complete',

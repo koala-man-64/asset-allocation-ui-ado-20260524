@@ -71,7 +71,7 @@ export function BacktestConfigPanel({
     onDraftChange({ ...draft, [key]: value });
 
   const provenance = detail?.provenance;
-  const assumptions = detail?.assumptions;
+  const executionSettings = detail?.executionSettings ?? detail?.assumptions;
 
   return (
     <aside className="mcm-panel flex min-h-[760px] flex-col overflow-hidden">
@@ -137,7 +137,7 @@ export function BacktestConfigPanel({
 
         <section className="space-y-4 rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/60 p-4">
           <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-            Execution Assumptions
+            Execution Settings
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field
@@ -155,20 +155,6 @@ export function BacktestConfigPanel({
               onChange={(value) => update('benchmarkSymbol', value)}
             />
             <Field
-              id="backtest-draft-cost-model"
-              label="Cost model"
-              value={draft.costModel}
-              placeholder="desk-default"
-              onChange={(value) => update('costModel', value)}
-            />
-            <Field
-              id="backtest-draft-participation"
-              label="Participation cap"
-              value={draft.participationCapPct}
-              placeholder="0.1"
-              onChange={(value) => update('participationCapPct', value)}
-            />
-            <Field
               id="backtest-draft-commission"
               label="Commission bps"
               value={draft.commissionBps}
@@ -180,45 +166,10 @@ export function BacktestConfigPanel({
               value={draft.slippageBps}
               onChange={(value) => update('slippageBps', value)}
             />
-            <Field
-              id="backtest-draft-spread"
-              label="Spread bps"
-              value={draft.spreadBps}
-              onChange={(value) => update('spreadBps', value)}
-            />
-            <Field
-              id="backtest-draft-impact"
-              label="Impact bps"
-              value={draft.marketImpactBps}
-              onChange={(value) => update('marketImpactBps', value)}
-            />
-            <Field
-              id="backtest-draft-borrow"
-              label="Borrow bps"
-              value={draft.borrowCostBps}
-              onChange={(value) => update('borrowCostBps', value)}
-            />
-            <Field
-              id="backtest-draft-financing"
-              label="Financing bps"
-              value={draft.financingCostBps}
-              onChange={(value) => update('financingCostBps', value)}
-            />
-            <Field
-              id="backtest-draft-latency"
-              label="Latency bars"
-              value={draft.latencyBars}
-              onChange={(value) => update('latencyBars', value)}
-            />
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="backtest-draft-liquidity">Liquidity filters</Label>
-            <Textarea
-              id="backtest-draft-liquidity"
-              value={draft.liquidityFilters}
-              placeholder='{"minAdvUsd": 5000000}'
-              onChange={(event) => update('liquidityFilters', event.target.value)}
-            />
+          <div className="rounded-xl border border-mcm-walnut/15 bg-mcm-paper/75 p-3 text-sm text-muted-foreground">
+            Research backtests currently use the shared `simple_bps` execution model. Unsupported
+            live-trading controls are intentionally excluded from this builder.
           </div>
           <div className="grid gap-2">
             <Label htmlFor="backtest-draft-notes">Notes</Label>
@@ -275,7 +226,8 @@ export function BacktestConfigPanel({
             </div>
           ) : (
             <div className="text-sm text-muted-foreground">
-              Validate before launching to check pins, duplicate runs, and inflight work.
+              Validate before launching to check pins, execution settings, duplicate runs, and
+              inflight work.
             </div>
           )}
           <div className="grid gap-2 sm:grid-cols-2">
@@ -320,8 +272,16 @@ export function BacktestConfigPanel({
               <span>{formatNumber(provenance?.coveragePct, 3)}</span>
             </div>
             <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">Selected cost model</span>
-              <span>{assumptions?.costModel || 'n/a'}</span>
+              <span className="text-muted-foreground">Execution model</span>
+              <span>{executionSettings?.executionModel || 'n/a'}</span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Commission bps</span>
+              <span>{formatNumber(executionSettings?.commissionBps, 2)}</span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Slippage bps</span>
+              <span>{formatNumber(executionSettings?.slippageBps, 2)}</span>
             </div>
           </div>
         </section>

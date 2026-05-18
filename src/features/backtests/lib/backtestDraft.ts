@@ -9,16 +9,8 @@ export interface BacktestDraft {
   barSize: string;
   initialCapital: string;
   benchmarkSymbol: string;
-  costModel: string;
   commissionBps: string;
   slippageBps: string;
-  spreadBps: string;
-  marketImpactBps: string;
-  borrowCostBps: string;
-  financingCostBps: string;
-  participationCapPct: string;
-  latencyBars: string;
-  liquidityFilters: string;
   notes: string;
 }
 
@@ -32,16 +24,8 @@ export function buildDefaultBacktestDraft(strategyName = ''): BacktestDraft {
     barSize: '5m',
     initialCapital: '1000000',
     benchmarkSymbol: 'SPY',
-    costModel: 'desk-default',
     commissionBps: '1',
     slippageBps: '2',
-    spreadBps: '',
-    marketImpactBps: '',
-    borrowCostBps: '',
-    financingCostBps: '',
-    participationCapPct: '0.1',
-    latencyBars: '0',
-    liquidityFilters: '',
     notes: ''
   };
 }
@@ -63,19 +47,6 @@ function intOrNull(value: string): number | null {
 function optionalText(value: string): string | null {
   const trimmed = value.trim();
   return trimmed || null;
-}
-
-function parseLiquidityFilters(value: string): Record<string, unknown> {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return {};
-  }
-
-  const parsed = JSON.parse(trimmed);
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Liquidity filters must be a JSON object.');
-  }
-  return parsed as Record<string, unknown>;
 }
 
 export function buildBacktestRunRequest(draft: BacktestDraft): BacktestRunRequest {
@@ -101,19 +72,12 @@ export function buildBacktestRunRequest(draft: BacktestDraft): BacktestRunReques
     endTs: new Date(endTs).toISOString(),
     barSize: optionalText(draft.barSize) || '5m',
     runName: optionalText(draft.runName) || undefined,
-    assumptions: {
+    executionSettings: {
       initialCapital: numberOrNull(draft.initialCapital),
       benchmarkSymbol: optionalText(draft.benchmarkSymbol),
-      costModel: optionalText(draft.costModel) || 'default',
+      executionModel: 'simple_bps',
       commissionBps: numberOrNull(draft.commissionBps),
       slippageBps: numberOrNull(draft.slippageBps),
-      spreadBps: numberOrNull(draft.spreadBps),
-      marketImpactBps: numberOrNull(draft.marketImpactBps),
-      borrowCostBps: numberOrNull(draft.borrowCostBps),
-      financingCostBps: numberOrNull(draft.financingCostBps),
-      participationCapPct: numberOrNull(draft.participationCapPct),
-      latencyBars: intOrNull(draft.latencyBars),
-      liquidityFilters: parseLiquidityFilters(draft.liquidityFilters),
       notes: draft.notes.trim()
     }
   };

@@ -148,7 +148,7 @@ describe('backtestApi', () => {
             startTs: '2026-03-03T14:30:00Z',
             endTs: '2026-03-03T14:35:00Z',
             barSize: '5m',
-            assumptions: { benchmarkSymbol: 'SPY', costModel: 'desk-default' }
+            executionSettings: { benchmarkSymbol: 'SPY', executionModel: 'simple_bps' }
           })
       );
 
@@ -159,7 +159,7 @@ describe('backtestApi', () => {
       expect(options.method).toBe('POST');
       expect(JSON.parse(String(options.body))).toMatchObject({
         strategyRef: { strategyName: 'quality-trend' },
-        assumptions: { benchmarkSymbol: 'SPY' }
+        executionSettings: { benchmarkSymbol: 'SPY', executionModel: 'simple_bps' }
       });
     });
 

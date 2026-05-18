@@ -26,7 +26,7 @@ export interface BacktestRunFilters {
   strategy: string;
   barSize: string;
   benchmark: string;
-  costModel: string;
+  executionModel: string;
   schemaVersion: string;
   owner: string;
 }
@@ -157,12 +157,12 @@ export function BacktestRunRail({
           </div>
 
           <div className="grid gap-2">
-            <Label htmlFor="backtest-filter-cost-model">Cost model</Label>
+            <Label htmlFor="backtest-filter-execution-model">Execution model</Label>
             <Input
-              id="backtest-filter-cost-model"
-              value={filters.costModel}
-              onChange={(event) => updateFilter('costModel', event.target.value)}
-              placeholder="desk-default"
+              id="backtest-filter-execution-model"
+              value={filters.executionModel}
+              onChange={(event) => updateFilter('executionModel', event.target.value)}
+              placeholder="simple_bps"
             />
           </div>
 

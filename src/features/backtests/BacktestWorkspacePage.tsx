@@ -62,7 +62,7 @@ const DEFAULT_FILTERS: BacktestRunFilters = {
   strategy: '',
   barSize: '',
   benchmark: '',
-  costModel: '',
+  executionModel: '',
   schemaVersion: '',
   owner: ''
 };
@@ -73,8 +73,9 @@ function runMatchesFilters(run: RunRecordResponse, filters: BacktestRunFilters):
   const barSize = filters.barSize.trim().toLowerCase();
   const owner = filters.owner.trim().toLowerCase();
   const benchmark = filters.benchmark.trim().toLowerCase();
-  const costModel = filters.costModel.trim().toLowerCase();
+  const executionModel = filters.executionModel.trim().toLowerCase();
   const schemaVersion = filters.schemaVersion.trim();
+  const executionSettings = run.executionSettings ?? run.assumptions;
   const haystack = [
     run.run_id,
     run.run_name,
@@ -108,19 +109,19 @@ function runMatchesFilters(run: RunRecordResponse, filters: BacktestRunFilters):
   }
   if (
     benchmark &&
-    run.assumptions &&
-    !String(run.assumptions?.benchmarkSymbol || '')
+    executionSettings &&
+    !String(executionSettings.benchmarkSymbol || '')
       .toLowerCase()
       .includes(benchmark)
   ) {
     return false;
   }
   if (
-    costModel &&
-    run.assumptions &&
-    !String(run.assumptions?.costModel || '')
+    executionModel &&
+    executionSettings &&
+    !String(executionSettings.executionModel || '')
       .toLowerCase()
-      .includes(costModel)
+      .includes(executionModel)
   ) {
     return false;
   }
@@ -467,7 +468,7 @@ export function BacktestWorkspacePage() {
                   {comparisonMutation.data.alignment}
                 </Badge>
                 <span className="text-sm text-muted-foreground">
-                  Winners are omitted when assumptions or alignment differ.
+                  Winners are omitted when execution settings or alignment differ.
                 </span>
               </div>
               <div className="grid gap-2 md:grid-cols-2">

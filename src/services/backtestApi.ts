@@ -35,7 +35,8 @@ export interface RunRecordResponse {
   pins?: RunPinsResponse | null;
   owner?: string | null;
   submitted_by?: string | null;
-  assumptions?: BacktestExecutionAssumptions | null;
+  executionSettings?: BacktestExecutionSettings | null;
+  assumptions?: BacktestExecutionSettings | null;
 }
 
 export interface RunListResponse {
@@ -187,22 +188,16 @@ export interface StrategyReferenceInput {
   strategyVersion?: number | null;
 }
 
-export interface BacktestExecutionAssumptions {
+export interface BacktestExecutionSettings {
   initialCapital?: number | null;
   benchmarkSymbol?: string | null;
-  costModel?: string | null;
+  executionModel?: 'simple_bps' | null;
   commissionBps?: number | null;
-  commissionPerShare?: number | null;
   slippageBps?: number | null;
-  spreadBps?: number | null;
-  marketImpactBps?: number | null;
-  borrowCostBps?: number | null;
-  financingCostBps?: number | null;
-  participationCapPct?: number | null;
-  latencyBars?: number | null;
-  liquidityFilters?: Record<string, unknown>;
   notes?: string;
 }
+
+export type BacktestExecutionAssumptions = BacktestExecutionSettings;
 
 export interface BacktestRunRequest {
   strategyRef?: StrategyReferenceInput | null;
@@ -211,7 +206,8 @@ export interface BacktestRunRequest {
   endTs: string;
   barSize: string;
   runName?: string | null;
-  assumptions?: BacktestExecutionAssumptions | null;
+  executionSettings?: BacktestExecutionSettings | null;
+  assumptions?: BacktestExecutionSettings | null;
 }
 
 export interface BacktestRunResponse {
@@ -270,7 +266,8 @@ export interface BacktestRunDetailResponse {
   configHash?: string | null;
   requestHash?: string | null;
   owner?: string | null;
-  assumptions?: BacktestExecutionAssumptions | null;
+  executionSettings?: BacktestExecutionSettings | null;
+  assumptions?: BacktestExecutionSettings | null;
   validation?: BacktestValidationReport | null;
   provenance?: BacktestDataProvenance | null;
   links?: {

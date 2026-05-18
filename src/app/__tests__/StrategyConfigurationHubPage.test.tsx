@@ -466,11 +466,11 @@ describe('StrategyConfigurationHubPage', () => {
       normalizedConfig: null,
       diagnostics: [
         {
-          code: 'unsupported_evaluator',
-          severity: 'warning',
-          message: 'rank_decay is contract-valid but evaluator-unsupported.',
+          code: 'duplicate_rule_id',
+          severity: 'error',
+          message: "Rule ID 'dup-rule' is duplicated.",
           ruleId: 'dup-rule',
-          field: 'type',
+          field: 'id',
           details: {}
         }
       ],
@@ -481,7 +481,7 @@ describe('StrategyConfigurationHubPage', () => {
           priority: 0,
           triggered: false,
           action: 'exit_full',
-          message: 'Rank decay preview is not executable.'
+          message: 'rank_decay is evaluated during rebalance planning from the ranked snapshot.'
         }
       ],
       selectedRuleId: null
@@ -514,10 +514,6 @@ describe('StrategyConfigurationHubPage', () => {
     renderHub('/strategy-configurations?tab=exit-rules');
 
     expect(await screen.findByText('Preview Diagnostics')).toBeInTheDocument();
-    expect(screen.getByText('unsupported evaluator')).toBeInTheDocument();
-    expect(
-      screen.getByText('rank_decay is contract-valid but evaluator-unsupported.')
-    ).toBeInTheDocument();
     expect(screen.getAllByText("Rule ID 'dup-rule' is duplicated.").length).toBeGreaterThan(0);
     expect(screen.getByText('ATR column is required for trailing stop ATR.')).toBeInTheDocument();
   });
