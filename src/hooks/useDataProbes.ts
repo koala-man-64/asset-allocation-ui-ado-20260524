@@ -46,13 +46,13 @@ export function useDataProbes({ ticker, rows }: UseDataProbesProps) {
 
   // Cleanup on unmount
   useEffect(() => {
+    const controllers = runAllControllersRef.current;
     return () => {
       runAllCancelledRef.current = true;
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      for (const controller of runAllControllersRef.current) {
+      for (const controller of controllers) {
         controller.abort();
       }
-      runAllControllersRef.current.clear();
+      controllers.clear();
     };
   }, []);
 

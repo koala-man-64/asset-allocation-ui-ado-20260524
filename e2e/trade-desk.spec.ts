@@ -47,7 +47,7 @@ test('trade desk supports preview, warning acknowledgement, submit, and cancel w
   const submitButton = page.getByTestId('trade-ticket-submit');
   await expect(submitButton).toBeDisabled();
 
-  await page.getByRole('checkbox').click();
+  await page.getByTestId('trade-ticket-risk-ack-risk-warning-1').click();
   await expect(submitButton).toBeEnabled();
   await submitButton.click();
 

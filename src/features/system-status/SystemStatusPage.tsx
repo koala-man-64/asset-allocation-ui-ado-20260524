@@ -174,7 +174,7 @@ export function SystemStatusPage() {
         <Tabs value={activeSection} onValueChange={setActiveSection} className="gap-4">
           <div className="overflow-x-auto pb-1">
             <TabsList aria-label="System status sections" className="h-10 min-w-max">
-              <TabsTrigger value="workflows">Workflows</TabsTrigger>
+              <TabsTrigger value="workflows">Operational</TabsTrigger>
               <TabsTrigger value="coverage">Coverage</TabsTrigger>
               <TabsTrigger value="deployments">Deployments</TabsTrigger>
               <TabsTrigger value="pull-requests">Pull Requests</TabsTrigger>

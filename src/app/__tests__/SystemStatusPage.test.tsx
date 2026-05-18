@@ -475,7 +475,7 @@ describe('SystemStatusPage', () => {
 
     renderWithProviders(<SystemStatusPage />);
 
-    const workflowsTab = await screen.findByRole('tab', { name: 'Workflows' });
+    const workflowsTab = await screen.findByRole('tab', { name: 'Operational' });
     const coverageTab = screen.getByRole('tab', { name: 'Coverage' });
     const deploymentsTab = screen.getByRole('tab', { name: 'Deployments' });
     const pullRequestsTab = screen.getByRole('tab', { name: 'Pull Requests' });

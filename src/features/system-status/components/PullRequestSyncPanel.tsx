@@ -97,6 +97,7 @@ const DEFAULT_SORT_STATE: PullRequestSortState = {
   key: 'state',
   direction: 'asc'
 };
+const EMPTY_PULL_REQUEST_ROWS: PullRequestSyncRow[] = [];
 
 const RESULT_CONFIG: Record<PullRequestSyncStatus, ResultConfig> = {
   synced: {
@@ -997,7 +998,7 @@ export function PullRequestSyncPanel({
   isFetching = false
 }: PullRequestSyncPanelProps) {
   const view = pullRequestSync || null;
-  const rows = view?.pullRequests || [];
+  const rows = view?.pullRequests ?? EMPTY_PULL_REQUEST_ROWS;
   const summary = view?.summary;
   const updatedAt = view?.checkedAt || null;
   const busy = isRefreshing || isFetching;

@@ -386,7 +386,10 @@ export function RankingPreviewRail({
         ) : null}
 
         {materializeResult ? (
-          <div className="space-y-3 rounded-md border border-border/60 bg-background/45 p-3">
+          <section
+            aria-label="Materialize result"
+            className="space-y-3 rounded-md border border-border/60 bg-background/45 p-3"
+          >
             <div className="space-y-0.5">
               <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                 Materialize Result
@@ -416,7 +419,7 @@ export function RankingPreviewRail({
                 </div>
               </div>
             </div>
-          </div>
+          </section>
         ) : null}
 
         {previewResult ? (

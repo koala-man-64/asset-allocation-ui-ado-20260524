@@ -143,12 +143,12 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
   await expect(page.getByRole('heading', { name: 'Operations Command Deck' })).toBeVisible();
   await expect(page.getByTestId('system-status-kpi-strip')).toBeVisible();
   await expectKpiTilesToFit(page);
-  await expect(page.getByRole('tab', { name: 'Workflows' })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: 'Operational' })).toHaveAttribute(
     'aria-selected',
     'true'
   );
   await page.getByRole('tab', { name: 'Deployments' }).click();
-  await expect(page.getByRole('heading', { name: 'Deployed Versions' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Deployments by Repo' })).toBeVisible();
   await expect(page.getByText('asset-allocation-ui').first()).toBeVisible();
   await page.getByRole('tab', { name: 'Pull Requests' }).click();
   await expect(page.getByRole('heading', { name: 'Open Pull Requests' })).toBeVisible();
@@ -179,7 +179,7 @@ test('desktop smoke covers shell navigation, collapse state, and system-status a
     pullRequestDesktopList.getByRole('link', { name: 'Open commit abcdef123456' })
   ).toBeVisible();
   await expectNoPageHorizontalOverflow(page);
-  await page.getByRole('tab', { name: 'Workflows' }).click();
+  await page.getByRole('tab', { name: 'Operational' }).click();
   await expect(page.getByRole('heading', { name: 'Jobs Board' })).toBeVisible();
   const operationalJobs = page.getByTestId('jobs-board-panel');
   await expect(operationalJobs).toBeVisible();

@@ -298,6 +298,7 @@ describe('RankingConfigPage', () => {
 
     expect(await screen.findByText('Schema foundation')).toBeInTheDocument();
     expect(screen.getByText('Saved ranking schemas')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /saved ranking schema/i })).toBeInTheDocument();
     expect(screen.getByText('Scoring stack')).toBeInTheDocument();
     expect(screen.getByText('Preview + Actions')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Show JSON Preview/i })).toBeInTheDocument();
@@ -472,6 +473,8 @@ describe('RankingConfigPage', () => {
   });
 
   it('confirms before switching away from unsaved changes', async () => {
+    const user = userEvent.setup();
+
     renderPage();
 
     expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
@@ -480,7 +483,8 @@ describe('RankingConfigPage', () => {
       target: { value: 'Changed but not saved' }
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /value-momentum/i }));
+    await user.click(screen.getByRole('combobox', { name: /saved ranking schema/i }));
+    await user.click(await screen.findByRole('option', { name: 'value-momentum v1' }));
 
     expect(
       await screen.findByRole('heading', { name: /discard ranking changes/i })
@@ -557,7 +561,7 @@ describe('RankingConfigPage', () => {
 
     expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole('button', { name: /New Draft/i })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /New Draft/i }));
     await waitFor(() => {
       expect(screen.getByText('Unset')).toBeInTheDocument();
     });
@@ -657,9 +661,13 @@ describe('RankingConfigPage', () => {
       });
     });
 
-    expect(await screen.findByText('quality-momentum v2')).toBeInTheDocument();
-    expect(screen.getByText(/Run run-123 wrote 10 rows across 2 dates/i)).toBeInTheDocument();
-    expect(screen.getByText('2026-03-01 to 2026-03-08')).toBeInTheDocument();
+    const materializeResult = await screen.findByRole('region', { name: /materialize result/i });
+
+    expect(within(materializeResult).getByText('quality-momentum v2')).toBeInTheDocument();
+    expect(
+      within(materializeResult).getByText(/Run run-123 wrote 10 rows across 2 dates/i)
+    ).toBeInTheDocument();
+    expect(within(materializeResult).getByText('2026-03-01 to 2026-03-08')).toBeInTheDocument();
   });
 
   it('blocks materialize when the selected strategy is attached to a different schema', async () => {
