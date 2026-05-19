@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ExitRule } from '@/types/strategy';
 import {
+  buildDefaultRiskPolicy,
   buildEmptyStrategy,
   buildExitRule,
   buildStrategyDraft,
@@ -42,6 +43,13 @@ describe('strategyDraft helpers', () => {
         regimePolicy: {
           modelName: 'desk-regime',
           mode: 'observe_only'
+        },
+        strategyRiskPolicy: {
+          ...buildDefaultRiskPolicy(),
+          strategyVolatilityTolerance: {
+            metric: 'realized_vol_60d',
+            maxPct: 24
+          }
         }
       }
     });
@@ -51,6 +59,10 @@ describe('strategyDraft helpers', () => {
       modelVersion: null
     });
     expect(strategy.config.regimePolicy).toBeUndefined();
+    expect(strategy.config.strategyRiskPolicy?.strategyVolatilityTolerance).toEqual({
+      metric: 'realized_vol_60d',
+      maxPct: 24
+    });
   });
 
   it('normalizes component refs as the canonical reusable pins while clearing legacy regime pins', () => {
@@ -72,6 +84,10 @@ describe('strategyDraft helpers', () => {
         targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
         maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
         maxOpenPositions: 20,
+        positionVolatilityTolerance: {
+          metric: 'atr_14d_pct_of_close',
+          maxPct: 12
+        },
         allowedAssetClasses: ['equity'],
         requireOrderConfirmation: true
       },
@@ -110,6 +126,10 @@ describe('strategyDraft helpers', () => {
     expect(config.componentRefs?.regimePolicy).toBeUndefined();
     expect(config.riskProfileName).toBe('balanced-sizing');
     expect(config.positionPolicy?.maxOpenPositions).toBe(20);
+    expect(config.positionPolicy?.positionVolatilityTolerance).toEqual({
+      metric: 'atr_14d_pct_of_close',
+      maxPct: 12
+    });
   });
 
   it('builds exit rules with type-specific defaults', () => {

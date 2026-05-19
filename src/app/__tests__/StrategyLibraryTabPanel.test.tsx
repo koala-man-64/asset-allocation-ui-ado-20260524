@@ -90,12 +90,39 @@ function buildStrategyDetail(name: string) {
       riskPolicyVersion: 1,
       riskProfileName: 'balanced-sizing',
       riskProfileVersion: 2,
+      positionPolicy: {
+        targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
+        maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
+        maxOpenPositions: 20,
+        positionVolatilityTolerance: {
+          metric: 'atr_14d_pct_of_close',
+          maxPct: 12
+        },
+        allowedAssetClasses: ['equity'],
+        requireOrderConfirmation: true
+      },
       rebalance: 'weekly',
       longOnly: true,
       topN: 25,
       lookbackWindow: 90,
       holdingPeriod: 30,
       costModel: 'default',
+      riskPolicy: {
+        enabled: true,
+        scope: 'strategy',
+        reentry: {
+          cooldownBars: 0,
+          requireApproval: false
+        },
+        strategyVolatilityTolerance: {
+          metric: 'realized_vol_60d',
+          maxPct: 22
+        },
+        exposureLimits: {
+          drawdownReducePct: 8,
+          drawdownBlockPct: 12
+        }
+      },
       intrabarConflictPolicy: 'stop_first',
       exits: []
     }
@@ -163,6 +190,9 @@ describe('StrategyLibraryTabPanel', () => {
       'href',
       '/strategy-configurations?tab=position-policy'
     );
+    expect(screen.getByText('ATR 14D % Of Close <= 12.0%')).toBeInTheDocument();
+    expect(screen.getByText('Realized Vol 60D <= 22.0%')).toBeInTheDocument();
+    expect(screen.getByText('Reduce 8.0% | Block 12.0%')).toBeInTheDocument();
   });
 
   it('shows help tooltips for strategy library filters, summary fields, and pinned revisions', async () => {

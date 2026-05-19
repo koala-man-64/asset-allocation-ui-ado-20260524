@@ -80,6 +80,13 @@ import {
   toOptionalNumber
 } from '@/features/strategies/lib/strategyDraft';
 import { ExitRuleVisual } from '@/features/strategies/components/ExitRuleVisual';
+import {
+  formatDrawdownStages,
+  formatVolatilityTolerance,
+  isNavDrawdownStopBasis,
+  POSITION_VOLATILITY_METRIC_OPTIONS,
+  STRATEGY_VOLATILITY_METRIC_OPTIONS
+} from '@/features/strategies/lib/riskDisplay';
 import { UniverseConfigPage } from '@/features/universes/UniverseConfigPage';
 import { exitRuleSetApi } from '@/services/exitRuleSetApi';
 import { regimeApi } from '@/services/regimeApi';
@@ -116,7 +123,8 @@ import type {
   StrategyRiskStopLossAction,
   StrategyRiskStopLossBasis,
   StrategyRiskTakeProfitAction,
-  StrategyRiskTakeProfitBasis
+  StrategyRiskTakeProfitBasis,
+  VolatilityTolerance
 } from '@/types/strategy';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 
@@ -235,6 +243,12 @@ const RISK_PROFILE_HELP = {
     'Largest permitted per-position size for this position policy. It should be greater than or equal to the target size on the same basis.',
   maxOpenPositions:
     'Maximum number of simultaneous open positions allowed by this position policy. Lower values raise concentration; higher values dilute signal strength.',
+  positionVolatilityTolerance:
+    'Optional per-position volatility gate. When enabled, new entries and size increases should stay below the selected realized-vol or ATR threshold.',
+  positionVolatilityMetric:
+    'Volatility metric used to judge whether a single position is too volatile for new risk-taking.',
+  positionVolatilityMaxPct:
+    'Maximum allowed per-position volatility in percent for the selected metric. Values must be positive.',
   allowedAssetClasses:
     'Asset classes this position policy permits before strategy and account controls are considered.',
   requireOrderConfirmation:
@@ -269,8 +283,16 @@ const RISK_POLICY_HELP = {
     'Daily loss tripwire as a percent of the selected policy scope. Use it to stop new risk-taking after an intraday or session loss breach.',
   weeklyLossLimitPct:
     'Weekly loss tripwire as a percent of the selected policy scope. It should normally be greater than or equal to the daily loss limit.',
+  drawdownReducePct:
+    'Soft drawdown threshold, in percent, that should match the stop-loss threshold when NAV drawdown stop logic is enabled.',
   drawdownBlockPct:
-    'Drawdown level, in percent, that blocks new risk-taking or forces the selected stop behavior.',
+    'Hard drawdown ceiling, in percent, that freezes new risk-taking once the reduce threshold has already been crossed.',
+  strategyVolatilityTolerance:
+    'Optional portfolio-volatility gate. When enabled, strategy-level realized volatility above this threshold should freeze new buys.',
+  strategyVolatilityMetric:
+    'Portfolio volatility metric used for strategy-level gating. ATR is intentionally excluded at this level.',
+  strategyVolatilityMaxPct:
+    'Maximum allowed annualized strategy volatility in percent for the selected realized-vol window. Values must be positive.',
   allowedSides:
     'Permitted trade directions before strategy and account controls are considered. Removing short can materially change hedge and alpha behavior.',
   allowedAssetClasses:
@@ -317,7 +339,7 @@ const RISK_POLICY_HELP = {
   stopBasis:
     'NAV basis used to measure drawdown for the stop-loss rule: full strategy NAV or sleeve NAV.',
   stopThresholdPct:
-    'Drawdown threshold, entered as a 0-100 percent value, that triggers the stop-loss action.',
+    'Drawdown threshold, entered as a 0-100 percent value, that triggers the stop-loss action. When NAV drawdown stop logic is enabled, keep it aligned with Drawdown Reduce %.',
   stopAction:
     'Action taken when the stop-loss threshold is breached, such as reducing exposure, liquidating, or freezing buys.',
   stopReductionPct:
@@ -505,6 +527,20 @@ function normalizeNumber(value: string): number | null {
   return parsed === undefined ? null : parsed;
 }
 
+function buildDefaultPositionVolatilityTolerance(): VolatilityTolerance {
+  return {
+    metric: 'realized_vol_20d',
+    maxPct: 18
+  };
+}
+
+function buildDefaultStrategyVolatilityTolerance(): VolatilityTolerance {
+  return {
+    metric: 'realized_vol_20d',
+    maxPct: 18
+  };
+}
+
 function validateName(name: string): string | null {
   return name.trim() ? null : 'Name is required.';
 }
@@ -613,6 +649,9 @@ function validateRiskProfile(profile: StrategyRiskProfileDetail): string | null 
   ) {
     return 'Maximum open positions must be a positive integer.';
   }
+  if (policy.positionVolatilityTolerance && policy.positionVolatilityTolerance.maxPct <= 0) {
+    return 'Position volatility tolerance must be greater than 0.';
+  }
 
   return null;
 }
@@ -676,6 +715,8 @@ function validateRebalancePolicy(config: RebalancePolicy): string | null {
 }
 
 function validateRiskPolicy(policy: StrategyRiskPolicy): string | null {
+  const hasNumber = (value: number | null | undefined): value is number =>
+    typeof value === 'number' && Number.isFinite(value);
   const ratioChecks: Array<[string, number | null | undefined]> = [
     ['stop-loss threshold', policy.stopLoss?.thresholdPct],
     ['stop-loss reduction', policy.stopLoss?.reductionPct],
@@ -695,15 +736,37 @@ function validateRiskPolicy(policy: StrategyRiskPolicy): string | null {
   if (!Number.isInteger(policy.reentry.cooldownBars) || policy.reentry.cooldownBars < 0) {
     return 'Reentry cooldown bars must be a nonnegative integer.';
   }
-  if (policy.exposureLimits?.dailyLossLimitPct && policy.exposureLimits?.weeklyLossLimitPct) {
+  if (
+    hasNumber(policy.exposureLimits?.dailyLossLimitPct) &&
+    hasNumber(policy.exposureLimits?.weeklyLossLimitPct)
+  ) {
     if (policy.exposureLimits.weeklyLossLimitPct < policy.exposureLimits.dailyLossLimitPct) {
       return 'Weekly loss limit must be greater than or equal to daily loss limit.';
     }
   }
-  if (policy.exposureLimits?.drawdownReducePct && policy.exposureLimits?.drawdownBlockPct) {
+  if (
+    hasNumber(policy.exposureLimits?.drawdownReducePct) &&
+    hasNumber(policy.exposureLimits?.drawdownBlockPct)
+  ) {
     if (policy.exposureLimits.drawdownBlockPct < policy.exposureLimits.drawdownReducePct) {
       return 'Drawdown block must be greater than or equal to drawdown reduce.';
     }
+  }
+  if (policy.strategyVolatilityTolerance) {
+    if (policy.strategyVolatilityTolerance.maxPct <= 0) {
+      return 'Strategy volatility tolerance must be greater than 0.';
+    }
+    if (policy.strategyVolatilityTolerance.metric === 'atr_14d_pct_of_close') {
+      return 'Strategy volatility tolerance supports realized-vol metrics only.';
+    }
+  }
+  if (
+    policy.stopLoss?.enabled &&
+    isNavDrawdownStopBasis(policy.stopLoss.basis) &&
+    hasNumber(policy.exposureLimits?.drawdownReducePct) &&
+    policy.stopLoss.thresholdPct !== policy.exposureLimits.drawdownReducePct
+  ) {
+    return 'Drawdown reduce percent must match the stop-loss threshold when NAV drawdown stop logic is enabled.';
   }
   if (policy.tradingPermissions && !policy.tradingPermissions.allowedSides.length) {
     return 'At least one allowed side is required.';
@@ -1073,21 +1136,21 @@ function ExitRuleDiagnosticsPreview({
         <div className="grid gap-2 lg:grid-cols-2">
           {preview.diagnostics.map(
             (diagnostic: ExitRulePreviewResponse['diagnostics'][number], index: number) => (
-            <div
-              key={`${diagnostic.code}-${diagnostic.ruleId || 'set'}-${index}`}
-              className="rounded-lg border border-border/60 bg-card p-3 text-sm"
-            >
-              <div className="mb-1 flex flex-wrap items-center gap-2">
-                <Badge variant={diagnosticBadgeVariant(diagnostic.severity)}>
-                  {diagnostic.severity}
-                </Badge>
-                <span className="font-semibold">{formatDiagnosticCode(diagnostic.code)}</span>
-                {diagnostic.ruleId ? (
-                  <span className="text-xs text-muted-foreground">{diagnostic.ruleId}</span>
-                ) : null}
+              <div
+                key={`${diagnostic.code}-${diagnostic.ruleId || 'set'}-${index}`}
+                className="rounded-lg border border-border/60 bg-card p-3 text-sm"
+              >
+                <div className="mb-1 flex flex-wrap items-center gap-2">
+                  <Badge variant={diagnosticBadgeVariant(diagnostic.severity)}>
+                    {diagnostic.severity}
+                  </Badge>
+                  <span className="font-semibold">{formatDiagnosticCode(diagnostic.code)}</span>
+                  {diagnostic.ruleId ? (
+                    <span className="text-xs text-muted-foreground">{diagnostic.ruleId}</span>
+                  ) : null}
+                </div>
+                <p className="text-xs text-muted-foreground">{diagnostic.message}</p>
               </div>
-              <p className="text-xs text-muted-foreground">{diagnostic.message}</p>
-            </div>
             )
           )}
         </div>
@@ -1097,8 +1160,7 @@ function ExitRuleDiagnosticsPreview({
 
       {preview.candidates.length ? (
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-          {preview.candidates.map(
-            (candidate: ExitRulePreviewResponse['candidates'][number]) => (
+          {preview.candidates.map((candidate: ExitRulePreviewResponse['candidates'][number]) => (
             <div
               key={`${candidate.ruleId}-${candidate.priority ?? 'n/a'}`}
               className="rounded-lg border border-border/60 bg-card p-3 text-sm"
@@ -1113,8 +1175,7 @@ function ExitRuleDiagnosticsPreview({
                 {candidate.message || candidate.ruleType}
               </p>
             </div>
-            )
-          )}
+          ))}
         </div>
       ) : null}
     </section>
@@ -1167,21 +1228,21 @@ function ExitRulePinImpactPreview({
           {impact.ruleImpacts
             .slice(0, 6)
             .map((ruleImpact: ExitPolicyPinImpactResponse['ruleImpacts'][number]) => (
-            <div
-              key={`${ruleImpact.ruleId}-${ruleImpact.changeType}`}
-              className="rounded-lg border border-border/60 bg-card p-3 text-sm"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold">{ruleImpact.ruleId}</span>
-                <Badge variant={ruleImpact.changeType === 'unchanged' ? 'outline' : 'secondary'}>
-                  {formatRuleImpactChange(ruleImpact.changeType)}
-                </Badge>
+              <div
+                key={`${ruleImpact.ruleId}-${ruleImpact.changeType}`}
+                className="rounded-lg border border-border/60 bg-card p-3 text-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">{ruleImpact.ruleId}</span>
+                  <Badge variant={ruleImpact.changeType === 'unchanged' ? 'outline' : 'secondary'}>
+                    {formatRuleImpactChange(ruleImpact.changeType)}
+                  </Badge>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Priority {ruleImpact.previousPriority ?? 'n/a'} to{' '}
+                  {ruleImpact.proposedPriority ?? 'n/a'}
+                </p>
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Priority {ruleImpact.previousPriority ?? 'n/a'} to{' '}
-                {ruleImpact.proposedPriority ?? 'n/a'}
-              </p>
-            </div>
             ))}
         </div>
       ) : (
@@ -1807,6 +1868,7 @@ function PositionPolicyPanel() {
   };
   const targetPositionSize = normalizeSizeLimit(positionPolicy.targetPositionSize, 5);
   const maxPositionSize = normalizeSizeLimit(positionPolicy.maxPositionSize, 8);
+  const positionVolatilityTolerance = positionPolicy.positionVolatilityTolerance || null;
   const systemLocked = Boolean(selectedName && draft.isSystem);
 
   const updateDraft = (updates: Partial<StrategyRiskProfileDetail>) => {
@@ -1833,6 +1895,18 @@ function PositionPolicyPanel() {
       field === 'targetPositionSize' ? 5 : 8
     );
     updatePositionPolicy({ [field]: { ...currentLimit, ...updates } });
+  };
+  const updatePositionVolatilityTolerance = (updates: Partial<VolatilityTolerance> | null) => {
+    if (updates === null) {
+      updatePositionPolicy({ positionVolatilityTolerance: undefined });
+      return;
+    }
+    updatePositionPolicy({
+      positionVolatilityTolerance: {
+        ...(positionVolatilityTolerance || buildDefaultPositionVolatilityTolerance()),
+        ...updates
+      }
+    });
   };
 
   const saveMutation = useMutation({
@@ -1900,6 +1974,7 @@ function PositionPolicyPanel() {
               tone: draft.isSystem ? 'default' : selectedName ? 'success' : 'warning'
             },
             { label: 'Preset', value: draft.config.presetClass },
+            { label: 'Volatility', value: formatVolatilityTolerance(positionVolatilityTolerance) },
             { label: 'Assets', value: `${positionPolicy.allowedAssetClasses.length}` },
             {
               label: 'Confirm',
@@ -2131,8 +2206,84 @@ function PositionPolicyPanel() {
               </ConfigurationPanelCard>
 
               <ConfigurationPanelCard
+                title="Volatility Tolerance"
+                kicker="3. Volatility Gate"
+                description="Optionally block new entries and size increases when a position breaches the selected realized-vol or ATR threshold."
+              >
+                <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-[240px_minmax(0,1fr)]">
+                  <label className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
+                    <Checkbox
+                      checked={Boolean(positionVolatilityTolerance)}
+                      disabled={systemLocked}
+                      onCheckedChange={(checked) =>
+                        updatePositionVolatilityTolerance(
+                          checked ? buildDefaultPositionVolatilityTolerance() : null
+                        )
+                      }
+                    />
+                    <InlineFieldHelp
+                      label="Enable Position Volatility Tolerance"
+                      tooltip={RISK_PROFILE_HELP.positionVolatilityTolerance}
+                    />
+                  </label>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="grid gap-2">
+                      <FieldLabel
+                        htmlFor="risk-profile-volatility-metric"
+                        label="Volatility Metric"
+                        tooltip={RISK_PROFILE_HELP.positionVolatilityMetric}
+                      />
+                      <Select
+                        value={
+                          positionVolatilityTolerance?.metric ||
+                          buildDefaultPositionVolatilityTolerance().metric
+                        }
+                        disabled={systemLocked || !positionVolatilityTolerance}
+                        onValueChange={(value) =>
+                          updatePositionVolatilityTolerance({
+                            metric: value as VolatilityTolerance['metric']
+                          })
+                        }
+                      >
+                        <SelectTrigger id="risk-profile-volatility-metric">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {POSITION_VOLATILITY_METRIC_OPTIONS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid gap-2">
+                      <FieldLabel
+                        htmlFor="risk-profile-volatility-max"
+                        label="Max Vol %"
+                        tooltip={RISK_PROFILE_HELP.positionVolatilityMaxPct}
+                      />
+                      <Input
+                        id="risk-profile-volatility-max"
+                        type="number"
+                        min={0}
+                        step="0.1"
+                        disabled={systemLocked || !positionVolatilityTolerance}
+                        value={positionVolatilityTolerance?.maxPct ?? ''}
+                        onChange={(event) =>
+                          updatePositionVolatilityTolerance({
+                            maxPct: normalizeNumber(event.target.value) ?? 0
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+              </ConfigurationPanelCard>
+
+              <ConfigurationPanelCard
                 title="Permissions"
-                kicker="3. Review And Publish"
+                kicker="4. Review And Publish"
                 description="Confirm which asset classes can use this position policy and whether order confirmation remains mandatory."
               >
                 <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-[minmax(0,1fr)_280px]">
@@ -2215,6 +2366,11 @@ function PositionPolicyPanel() {
                 label="Open Positions"
                 value={positionPolicy.maxOpenPositions ?? 'Unset'}
                 detail="Maximum concurrent positions allowed by this position policy."
+              />
+              <ConfigurationMetricCard
+                label="Volatility"
+                value={formatVolatilityTolerance(positionVolatilityTolerance)}
+                detail="Per-position gate for new entries and size increases."
               />
             </div>
           </ConfigurationPanelCard>
@@ -2350,6 +2506,7 @@ function RiskPolicyLibraryPanel({
   const stopLoss = policy.stopLoss || buildDefaultRiskPolicy().stopLoss;
   const takeProfit = policy.takeProfit || buildDefaultRiskPolicy().takeProfit;
   const exposureLimits = policy.exposureLimits || buildDefaultRiskPolicy().exposureLimits || {};
+  const strategyVolatilityTolerance = policy.strategyVolatilityTolerance || null;
   const tradingPermissions =
     policy.tradingPermissions || buildDefaultRiskPolicy().tradingPermissions;
   const liquidityLimits = policy.liquidityLimits || buildDefaultRiskPolicy().liquidityLimits || {};
@@ -2374,8 +2531,55 @@ function RiskPolicyLibraryPanel({
   ) =>
     updatePolicy((current) => ({
       ...current,
-      exposureLimits: { ...(current.exposureLimits || exposureLimits), [field]: value }
+      exposureLimits: {
+        ...(current.exposureLimits || exposureLimits),
+        [field]: value
+      },
+      stopLoss:
+        field === 'drawdownReducePct' &&
+        current.stopLoss &&
+        isNavDrawdownStopBasis(current.stopLoss.basis)
+          ? {
+              ...current.stopLoss,
+              thresholdPct: value ?? current.stopLoss.thresholdPct
+            }
+          : current.stopLoss
     }));
+  const updateStopLossThreshold = (value: number | null) =>
+    updatePolicy((current) => {
+      const nextStopLoss = current.stopLoss || stopLoss;
+      if (!nextStopLoss) {
+        return current;
+      }
+
+      return {
+        ...current,
+        stopLoss: {
+          ...nextStopLoss,
+          thresholdPct: value ?? 0
+        },
+        exposureLimits:
+          current.stopLoss && isNavDrawdownStopBasis(current.stopLoss.basis)
+            ? {
+                ...(current.exposureLimits || exposureLimits),
+                drawdownReducePct: value
+              }
+            : current.exposureLimits
+      };
+    });
+  const updateStrategyVolatilityTolerance = (updates: Partial<VolatilityTolerance> | null) => {
+    if (updates === null) {
+      updatePolicy((current) => ({ ...current, strategyVolatilityTolerance: undefined }));
+      return;
+    }
+    updatePolicy((current) => ({
+      ...current,
+      strategyVolatilityTolerance: {
+        ...(current.strategyVolatilityTolerance || buildDefaultStrategyVolatilityTolerance()),
+        ...updates
+      }
+    }));
+  };
   const updateLiquidityLimit = (
     field: keyof NonNullable<StrategyRiskPolicy['liquidityLimits']>,
     value: number | null
@@ -2474,11 +2678,12 @@ function RiskPolicyLibraryPanel({
             { label: 'Scope', value: policy.scope },
             { label: 'Mode', value: policy.operatingMode || 'Unset' },
             {
+              label: 'Volatility',
+              value: formatVolatilityTolerance(strategyVolatilityTolerance)
+            },
+            {
               label: 'Drawdown',
-              value:
-                typeof exposureLimits.drawdownBlockPct === 'number'
-                  ? `${exposureLimits.drawdownBlockPct}%`
-                  : 'Unset'
+              value: formatDrawdownStages(exposureLimits)
             }
           ]}
         />
@@ -2635,7 +2840,12 @@ function RiskPolicyLibraryPanel({
                     ],
                     ['dailyLossLimitPct', 'Daily Loss %', RISK_POLICY_HELP.dailyLossLimitPct],
                     ['weeklyLossLimitPct', 'Weekly Loss %', RISK_POLICY_HELP.weeklyLossLimitPct],
-                    ['drawdownBlockPct', 'Drawdown Block %', RISK_POLICY_HELP.drawdownBlockPct]
+                    ['drawdownReducePct', 'Drawdown Reduce %', RISK_POLICY_HELP.drawdownReducePct],
+                    [
+                      'drawdownBlockPct',
+                      'Max Drawdown / Block %',
+                      RISK_POLICY_HELP.drawdownBlockPct
+                    ]
                   ] as const
                 ).map(([field, label, tooltip]) => (
                   <div key={field} className="grid gap-2">
@@ -2652,6 +2862,75 @@ function RiskPolicyLibraryPanel({
                     />
                   </div>
                 ))}
+              </div>
+
+              <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-[240px_minmax(0,1fr)]">
+                <label className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
+                  <Checkbox
+                    checked={Boolean(strategyVolatilityTolerance)}
+                    onCheckedChange={(checked) =>
+                      updateStrategyVolatilityTolerance(
+                        checked ? buildDefaultStrategyVolatilityTolerance() : null
+                      )
+                    }
+                  />
+                  <InlineFieldHelp
+                    label="Enable Strategy Volatility Tolerance"
+                    tooltip={RISK_POLICY_HELP.strategyVolatilityTolerance}
+                  />
+                </label>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid gap-2">
+                    <FieldLabel
+                      htmlFor="risk-policy-strategy-volatility-metric"
+                      label="Strategy Volatility Metric"
+                      tooltip={RISK_POLICY_HELP.strategyVolatilityMetric}
+                    />
+                    <Select
+                      value={
+                        strategyVolatilityTolerance?.metric ||
+                        buildDefaultStrategyVolatilityTolerance().metric
+                      }
+                      disabled={!strategyVolatilityTolerance}
+                      onValueChange={(value) =>
+                        updateStrategyVolatilityTolerance({
+                          metric: value as VolatilityTolerance['metric']
+                        })
+                      }
+                    >
+                      <SelectTrigger id="risk-policy-strategy-volatility-metric">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {STRATEGY_VOLATILITY_METRIC_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <FieldLabel
+                      htmlFor="risk-policy-strategy-volatility-max"
+                      label="Strategy Max Vol %"
+                      tooltip={RISK_POLICY_HELP.strategyVolatilityMaxPct}
+                    />
+                    <Input
+                      id="risk-policy-strategy-volatility-max"
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      disabled={!strategyVolatilityTolerance}
+                      value={strategyVolatilityTolerance?.maxPct ?? ''}
+                      onChange={(event) =>
+                        updateStrategyVolatilityTolerance({
+                          maxPct: normalizeNumber(event.target.value) ?? 0
+                        })
+                      }
+                    />
+                  </div>
+                </div>
               </div>
 
               {tradingPermissions ? (
@@ -2999,7 +3278,17 @@ function RiskPolicyLibraryPanel({
                             stopLoss: {
                               ...(current.stopLoss || stopLoss),
                               basis: value as StrategyRiskStopLossBasis
-                            }
+                            },
+                            exposureLimits: isNavDrawdownStopBasis(
+                              value as StrategyRiskStopLossBasis
+                            )
+                              ? {
+                                  ...(current.exposureLimits || exposureLimits),
+                                  drawdownReducePct:
+                                    current.exposureLimits?.drawdownReducePct ??
+                                    (current.stopLoss || stopLoss)?.thresholdPct
+                                }
+                              : current.exposureLimits
                           }))
                         }
                       >
@@ -3029,13 +3318,7 @@ function RiskPolicyLibraryPanel({
                         step="0.1"
                         value={String(stopLoss.thresholdPct)}
                         onChange={(event) =>
-                          updatePolicy((current) => ({
-                            ...current,
-                            stopLoss: {
-                              ...(current.stopLoss || stopLoss),
-                              thresholdPct: normalizeNumber(event.target.value) ?? 0
-                            }
-                          }))
+                          updateStopLossThreshold(normalizeNumber(event.target.value))
                         }
                       />
                     </div>
@@ -3354,6 +3637,16 @@ function RiskPolicyLibraryPanel({
                 detail="Desk operating posture for the loaded policy."
               />
               <ConfigurationMetricCard
+                label="Volatility"
+                value={formatVolatilityTolerance(strategyVolatilityTolerance)}
+                detail="Strategy-level realized-vol gate for freezing new buys."
+              />
+              <ConfigurationMetricCard
+                label="Drawdown"
+                value={formatDrawdownStages(exposureLimits)}
+                detail="Soft reduce threshold followed by the hard block threshold."
+              />
+              <ConfigurationMetricCard
                 label="Blocked"
                 value={getBlockedRegimes(draft.activeRevision?.config.regimeGate).length || 'None'}
                 detail={summarizeBlockedRegimes(draft.activeRevision?.config.regimeGate)}
@@ -3392,10 +3685,18 @@ function RiskPolicyLibraryPanel({
               </div>
               <div>
                 <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Take Profit
+                  Drawdown
                 </div>
                 <div className="mt-1 text-sm font-medium">
-                  {takeProfit?.enabled ? 'Enabled' : 'Disabled'}
+                  {formatDrawdownStages(exposureLimits)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                  Volatility
+                </div>
+                <div className="mt-1 text-sm font-medium">
+                  {formatVolatilityTolerance(strategyVolatilityTolerance)}
                 </div>
               </div>
               <div>

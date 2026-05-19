@@ -19,6 +19,10 @@ import {
   type StrategyEditorMode
 } from '@/features/strategies/lib/strategyDraft';
 import {
+  formatDrawdownStages,
+  formatVolatilityTolerance
+} from '@/features/strategies/lib/riskDisplay';
+import {
   formatStrategyTimestamp,
   formatStrategyType,
   getStrategyComponentPin,
@@ -136,6 +140,7 @@ function StrategyLibrarySummaryPanel({
         strategy.config.riskPolicyVersion
       )
     : {};
+  const riskPolicy = strategy?.config.strategyRiskPolicy || strategy?.config.riskPolicy || null;
   const exitPin = strategy
     ? getStrategyComponentPin(
         strategy,
@@ -298,7 +303,7 @@ function StrategyLibrarySummaryPanel({
                   label="Position Policy"
                   name={strategy.config.riskProfileName}
                   version={strategy.config.riskProfileVersion}
-                  detail="Position sizing, max size, and order confirmation snapshot."
+                  detail="Position sizing, volatility gating, and order confirmation snapshot."
                   tab="position-policy"
                 />
                 <StrategyPinnedCard
@@ -307,6 +312,36 @@ function StrategyLibrarySummaryPanel({
                   version={exitPin.version}
                   detail="Ordered exit stack pinned for the saved strategy assembly."
                   tab="exit-rules"
+                />
+              </div>
+            </section>
+
+            <section className="space-y-4 rounded-[2rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-5">
+              <div>
+                <h4 className="font-display text-lg text-foreground">Resolved Risk Snapshot</h4>
+                <p className="text-sm text-muted-foreground">
+                  Saved strategy revisions carry the pinned position-volatility,
+                  strategy-volatility, and drawdown controls shown here.
+                </p>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-3">
+                <SummaryTile
+                  label="Position Volatility"
+                  value={formatVolatilityTolerance(
+                    strategy.config.positionPolicy?.positionVolatilityTolerance
+                  )}
+                  detail="Per-position gate resolved from the pinned risk profile snapshot."
+                />
+                <SummaryTile
+                  label="Strategy Volatility"
+                  value={formatVolatilityTolerance(riskPolicy?.strategyVolatilityTolerance)}
+                  detail="Strategy-level realized-vol gate resolved from the pinned risk policy."
+                />
+                <SummaryTile
+                  label="Drawdown Ladder"
+                  value={formatDrawdownStages(riskPolicy?.exposureLimits)}
+                  detail="Soft reduce threshold followed by the hard block threshold."
                 />
               </div>
             </section>

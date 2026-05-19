@@ -18,6 +18,11 @@ import type { StrategyDetail, StrategyRiskPolicy, StrategySummary } from '@/type
 import { ExitRuleVisual } from '@/features/strategies/components/ExitRuleVisual';
 import { getExitRuleDescription } from '@/features/strategies/lib/strategyDraft';
 import {
+  formatDrawdownStages,
+  formatRiskPercent,
+  formatVolatilityTolerance
+} from '@/features/strategies/lib/riskDisplay';
+import {
   describeComponentRegimeGates,
   describeRegimeSource,
   describeStrategyExecution,
@@ -45,13 +50,6 @@ interface StrategyEditorPanelProps {
   onDuplicateStrategy: () => void;
   onOpenBacktest: () => void;
   onDeleteStrategy: () => void;
-}
-
-function formatRatio(value?: number | null): string {
-  if (value === undefined || value === null) {
-    return 'Unset';
-  }
-  return `${value.toFixed(1)}%`;
 }
 
 function formatRiskLabel(value?: string | null): string {
@@ -145,6 +143,8 @@ export function StrategyEditorPanel({
   onDeleteStrategy
 }: StrategyEditorPanelProps) {
   const riskPolicy = strategy?.config.strategyRiskPolicy || strategy?.config.riskPolicy || null;
+  const positionVolatilityTolerance = strategy?.config.positionPolicy?.positionVolatilityTolerance;
+  const hasRiskSnapshot = Boolean(riskPolicy || strategy?.config.positionPolicy);
   const universePin = strategy
     ? getStrategyComponentPin(
         strategy,
@@ -402,44 +402,65 @@ export function StrategyEditorPanel({
                     </p>
                   </div>
                 </div>
-                {riskPolicy ? (
+                {hasRiskSnapshot ? (
                   <div className="grid gap-3 md:grid-cols-2">
                     <PanelTile
                       label="State"
                       value={riskPolicyState(riskPolicy)}
-                      detail={`Scope: ${formatRiskLabel(riskPolicy.scope)}.`}
+                      detail={
+                        riskPolicy
+                          ? `Scope: ${formatRiskLabel(riskPolicy.scope)}.`
+                          : 'No risk-policy snapshot is attached to this strategy revision.'
+                      }
+                    />
+                    <PanelTile
+                      label="Position Volatility"
+                      value={formatVolatilityTolerance(positionVolatilityTolerance)}
+                      detail="Per-position gate resolved from the pinned risk profile snapshot."
+                    />
+                    <PanelTile
+                      label="Strategy Volatility"
+                      value={formatVolatilityTolerance(riskPolicy?.strategyVolatilityTolerance)}
+                      detail="Strategy-level realized-vol gate resolved from the pinned risk policy."
+                    />
+                    <PanelTile
+                      label="Drawdown Ladder"
+                      value={formatDrawdownStages(riskPolicy?.exposureLimits)}
+                      detail="Reduce threshold mirrors the stop trigger; block threshold freezes new buys."
                     />
                     <PanelTile
                       label="Stop Loss"
                       value={
-                        riskPolicy.stopLoss?.enabled
-                          ? formatRatio(riskPolicy.stopLoss.thresholdPct)
+                        riskPolicy?.stopLoss?.enabled
+                          ? formatRiskPercent(riskPolicy.stopLoss.thresholdPct)
                           : 'Disabled'
                       }
-                      detail={`Action: ${formatRiskLabel(riskPolicy.stopLoss?.action)}.`}
+                      detail={`Action: ${formatRiskLabel(riskPolicy?.stopLoss?.action)}.`}
                     />
                     <PanelTile
                       label="Take Profit"
                       value={
-                        riskPolicy.takeProfit?.enabled
-                          ? formatRatio(riskPolicy.takeProfit.thresholdPct)
+                        riskPolicy?.takeProfit?.enabled
+                          ? formatRiskPercent(riskPolicy.takeProfit.thresholdPct)
                           : 'Disabled'
                       }
-                      detail={`Action: ${formatRiskLabel(riskPolicy.takeProfit?.action)}.`}
+                      detail={`Action: ${formatRiskLabel(riskPolicy?.takeProfit?.action)}.`}
                     />
                     <PanelTile
                       label="Reentry"
-                      value={`${riskPolicy.reentry.cooldownBars} bars`}
+                      value={riskPolicy ? `${riskPolicy.reentry.cooldownBars} bars` : 'Unset'}
                       detail={
-                        riskPolicy.reentry.requireApproval
-                          ? 'Manual approval required.'
-                          : 'Automatic reentry allowed.'
+                        riskPolicy
+                          ? riskPolicy.reentry.requireApproval
+                            ? 'Manual approval required.'
+                            : 'Automatic reentry allowed.'
+                          : 'No risk-policy snapshot is attached to this strategy revision.'
                       }
                     />
                   </div>
                 ) : (
                   <EmptySection>
-                    No risk policy snapshot is attached to this strategy revision.
+                    No risk policy or risk profile snapshot is attached to this strategy revision.
                   </EmptySection>
                 )}
               </div>

@@ -108,6 +108,10 @@ describe('configuration library APIs', () => {
         policy: {
           enabled: true,
           scope: 'strategy',
+          strategyVolatilityTolerance: {
+            metric: 'realized_vol_20d',
+            maxPct: 18
+          },
           stopLoss: {
             id: 'strategy-stop-loss',
             enabled: true,
@@ -133,6 +137,10 @@ describe('configuration library APIs', () => {
           targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
           maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
           maxOpenPositions: 20,
+          positionVolatilityTolerance: {
+            metric: 'atr_14d_pct_of_close',
+            maxPct: 12
+          },
           allowedAssetClasses: ['equity'],
           requireOrderConfirmation: true
         }

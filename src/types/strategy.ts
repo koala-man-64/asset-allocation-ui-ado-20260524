@@ -96,6 +96,10 @@ export type StrategyRiskSide = 'long' | 'short';
 export type StrategyPositionAssetClass = 'equity' | 'option';
 export type StrategyPositionSizeMode = 'pct_of_allocatable_capital' | 'notional_base_ccy';
 export type StrategyRiskPresetClass = 'conservative' | 'balanced' | 'aggressive';
+export type StrategyVolatilityMetric =
+  | 'realized_vol_20d'
+  | 'realized_vol_60d'
+  | 'atr_14d_pct_of_close';
 export type StrategyRiskOptionMode =
   | 'blocked'
   | 'covered_only'
@@ -143,10 +147,16 @@ export interface StrategyPositionSizeLimit {
   value: number;
 }
 
+export interface VolatilityTolerance {
+  metric: StrategyVolatilityMetric;
+  maxPct: number;
+}
+
 export interface StrategyPositionPolicy {
   targetPositionSize?: StrategyPositionSizeLimit | null;
   maxPositionSize?: StrategyPositionSizeLimit | null;
   maxOpenPositions?: number | null;
+  positionVolatilityTolerance?: VolatilityTolerance | null;
   allowedAssetClasses: StrategyPositionAssetClass[];
   requireOrderConfirmation: boolean;
 }
@@ -230,6 +240,7 @@ export interface StrategyRiskPolicy {
   enabled: boolean;
   operatingMode?: RiskPolicyOperatingMode | null;
   scope: StrategyRiskPolicyScope;
+  strategyVolatilityTolerance?: VolatilityTolerance | null;
   stopLoss?: StrategyRiskStopLossPolicy | null;
   takeProfit?: StrategyRiskTakeProfitPolicy | null;
   reentry: StrategyRiskReentryPolicy;

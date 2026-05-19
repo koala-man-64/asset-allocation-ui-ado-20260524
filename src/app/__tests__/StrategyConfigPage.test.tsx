@@ -135,8 +135,31 @@ function buildStrategyDetail(name: string, overrides: Partial<Record<string, unk
         modelName: 'default-regime',
         modelVersion: 1
       },
-      riskPolicy: buildDefaultRiskPolicy(),
-      strategyRiskPolicy: buildDefaultRiskPolicy(),
+      positionPolicy: {
+        targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
+        maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
+        maxOpenPositions: 20,
+        positionVolatilityTolerance: {
+          metric: 'atr_14d_pct_of_close',
+          maxPct: 12
+        },
+        allowedAssetClasses: ['equity'],
+        requireOrderConfirmation: true
+      },
+      riskPolicy: {
+        ...buildDefaultRiskPolicy(),
+        strategyVolatilityTolerance: {
+          metric: 'realized_vol_60d',
+          maxPct: 22
+        }
+      },
+      strategyRiskPolicy: {
+        ...buildDefaultRiskPolicy(),
+        strategyVolatilityTolerance: {
+          metric: 'realized_vol_60d',
+          maxPct: 22
+        }
+      },
       exits: [
         {
           id: 'stop-8',
@@ -428,6 +451,9 @@ describe('StrategyConfigPage', () => {
       screen.getByText(/limit single-name downside when price breaches the fixed stop/i)
     ).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /fixed stop visual preview, 8%/i })).toBeInTheDocument();
+    expect(screen.getByText('ATR 14D % Of Close <= 12.0%')).toBeInTheDocument();
+    expect(screen.getByText('Realized Vol 60D <= 22.0%')).toBeInTheDocument();
+    expect(screen.getByText('Reduce 8.0% | Block 12.0%')).toBeInTheDocument();
     expect(screen.getByText(/strategy editor panel/i)).toBeInTheDocument();
     expect(screen.getByText(/strategy explorer panel/i)).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: /trade history/i })).toBeInTheDocument();

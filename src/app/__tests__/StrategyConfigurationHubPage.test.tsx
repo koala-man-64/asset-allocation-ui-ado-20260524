@@ -768,6 +768,79 @@ describe('StrategyConfigurationHubPage', () => {
     expect(screen.queryByText('Position Policy Library')).not.toBeInTheDocument();
   });
 
+  it('saves position volatility tolerance from the position policy editor', async () => {
+    const user = userEvent.setup();
+
+    renderHub('/strategy-configurations?tab=position-policy');
+
+    expect(await screen.findByText('Position Policy Library')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/policy name/i, { selector: 'input' }), {
+      target: { value: 'balanced-vol-gated' }
+    });
+    await user.click(
+      screen.getByRole('checkbox', { name: /enable position volatility tolerance/i })
+    );
+    await user.click(screen.getByRole('combobox', { name: /^volatility metric$/i }));
+    await user.click(await screen.findByRole('option', { name: 'ATR 14D % Of Close' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: /^max vol %$/i }), {
+      target: { value: '12.5' }
+    });
+    await user.click(screen.getByRole('button', { name: /^save position policy$/i }));
+
+    await waitFor(() => {
+      expect(strategyRiskProfileApi.saveStrategyRiskProfile).toHaveBeenCalledWith({
+        name: 'balanced-vol-gated',
+        description: '',
+        config: {
+          presetClass: 'balanced',
+          positionPolicy: expect.objectContaining({
+            positionVolatilityTolerance: {
+              metric: 'atr_14d_pct_of_close',
+              maxPct: 12.5
+            }
+          })
+        }
+      });
+    });
+  });
+
+  it('saves strategy volatility tolerance from the NAV policy editor', async () => {
+    const user = userEvent.setup();
+
+    renderHub('/strategy-configurations?tab=risk-policy');
+
+    expect(await screen.findByText('NAV Circuit Breaker Policy')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/policy name/i, { selector: 'input' }), {
+      target: { value: 'balanced-vol-policy' }
+    });
+    await user.click(
+      screen.getByRole('checkbox', { name: /enable strategy volatility tolerance/i })
+    );
+    await user.click(screen.getByRole('combobox', { name: /strategy volatility metric/i }));
+    await user.click(await screen.findByRole('option', { name: 'Realized Vol 60D' }));
+    fireEvent.change(screen.getByRole('spinbutton', { name: /strategy max vol %/i }), {
+      target: { value: '22' }
+    });
+    await user.click(screen.getByRole('button', { name: /^save nav policy$/i }));
+
+    await waitFor(() => {
+      expect(riskPolicyApi.saveRiskPolicy).toHaveBeenCalledWith(expect.objectContaining({
+        name: 'balanced-vol-policy',
+        description: '',
+        config: expect.objectContaining({
+          policy: expect.objectContaining({
+            strategyVolatilityTolerance: {
+              metric: 'realized_vol_60d',
+              maxPct: 22
+            }
+          })
+        })
+      }));
+    });
+  });
+
   it('shows help tooltips for position policy and NAV circuit-breaker fields', async () => {
     const user = userEvent.setup();
 
@@ -779,6 +852,8 @@ describe('StrategyConfigurationHubPage', () => {
       'Policy Name',
       'Preset Class',
       'Target Size',
+      'Volatility Metric',
+      'Max Vol %',
       'Allowed Asset Classes',
       'Require Order Confirmation',
       'Save Position Policy'
@@ -801,6 +876,10 @@ describe('StrategyConfigurationHubPage', () => {
       'Policy Name',
       'Operating Mode',
       'Gross %',
+      'Drawdown Reduce %',
+      'Max Drawdown / Block %',
+      'Strategy Volatility Metric',
+      'Strategy Max Vol %',
       'Options Mode',
       'Allow Live Orders',
       'ADV %',
