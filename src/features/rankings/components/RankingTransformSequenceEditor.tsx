@@ -14,6 +14,10 @@ import {
 import { cn } from '@/app/components/ui/utils';
 import type { RankingTransform, RankingTransformType } from '@/types/strategy';
 import {
+  RANKING_EDITOR_CLIENT_ID_KEY,
+  getRankingEditorClientId
+} from '@/features/rankings/hooks/useRankingDraftEditor';
+import {
   buildEmptyTransform,
   getTransformParamConfig,
   moveItem,
@@ -29,18 +33,18 @@ const TRANSFORM_HELP = {
   add: 'Adds a transform at the end of this sequence. Transform order matters because each step consumes the previous step output.'
 } as const;
 
-interface RankingTransformSequenceEditorProps {
+interface RankingTransformSequenceEditorProps<TTransform extends RankingTransform> {
   title: string;
   description: string;
-  transforms: RankingTransform[];
-  onChange: (nextValue: RankingTransform[]) => void;
+  transforms: TTransform[];
+  onChange: (nextValue: TTransform[]) => void;
   addLabel?: string;
   emptyLabel?: string;
   className?: string;
   readOnly?: boolean;
 }
 
-export function RankingTransformSequenceEditor({
+export function RankingTransformSequenceEditor<TTransform extends RankingTransform>({
   title,
   description,
   transforms,
@@ -49,21 +53,18 @@ export function RankingTransformSequenceEditor({
   emptyLabel = 'No transforms configured.',
   className,
   readOnly = false
-}: RankingTransformSequenceEditorProps) {
+}: RankingTransformSequenceEditorProps<TTransform>) {
   const idPrefix = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  const transformKeyMap = useRef(new WeakMap<RankingTransform, string>());
   const nextTransformKeyId = useRef(0);
 
-  const getTransformKey = (transform: RankingTransform) => {
-    const existingKey = transformKeyMap.current.get(transform);
-    if (existingKey) {
-      return existingKey;
-    }
-
+  const createClientTransform = (
+    type: RankingTransformType = 'percentile_rank'
+  ): TTransform => {
     nextTransformKeyId.current += 1;
-    const nextKey = `${idPrefix}-transform-row-${nextTransformKeyId.current}`;
-    transformKeyMap.current.set(transform, nextKey);
-    return nextKey;
+    return {
+      ...buildEmptyTransform(type),
+      [RANKING_EDITOR_CLIENT_ID_KEY]: `${idPrefix}-transform-${nextTransformKeyId.current}`
+    } as unknown as TTransform;
   };
 
   return (
@@ -81,7 +82,7 @@ export function RankingTransformSequenceEditor({
           type="button"
           variant="secondary"
           size="sm"
-          onClick={() => onChange([...transforms, buildEmptyTransform()])}
+          onClick={() => onChange([...transforms, createClientTransform()])}
           disabled={readOnly}
         >
           <Plus className="h-4 w-4" />
@@ -101,7 +102,7 @@ export function RankingTransformSequenceEditor({
 
             return (
               <div
-                key={getTransformKey(transform)}
+                key={getRankingEditorClientId(transform) ?? `${idPrefix}-transform-row-${index}`}
                 className="rounded-md border border-border/60 bg-card/85 p-3"
               >
                 <div className="flex flex-wrap items-center gap-3">
@@ -117,9 +118,12 @@ export function RankingTransformSequenceEditor({
                       onValueChange={(value) => {
                         const nextTransforms = transforms.slice();
                         nextTransforms[index] = {
+                          ...(getRankingEditorClientId(transform)
+                            ? { [RANKING_EDITOR_CLIENT_ID_KEY]: getRankingEditorClientId(transform) }
+                            : {}),
                           type: value as RankingTransformType,
                           params: {}
-                        };
+                        } as unknown as TTransform;
                         onChange(nextTransforms);
                       }}
                       disabled={readOnly}

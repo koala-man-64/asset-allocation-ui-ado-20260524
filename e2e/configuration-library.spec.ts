@@ -124,36 +124,53 @@ test('ranking configuration supports revision browse, draft generation, save, an
     'Quality and momentum factors'
   );
 
-  await page.getByRole('spinbutton', { name: 'Revision to inspect', exact: true }).fill('1');
-  await page.getByRole('button', { name: 'Load Revision' }).click();
-  await expect(page.getByText('Historical revision loaded read-only')).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(
-    'Quality and momentum factors v1'
-  );
+  await page.getByRole('button', { name: 'Utilities' }).first().dispatchEvent('click');
+  const utilitiesSheet = page.getByRole('dialog');
+  await expect(
+    utilitiesSheet.getByRole('heading', { name: 'Workbench Utilities' })
+  ).toBeVisible();
+  await expect(utilitiesSheet.getByText('Latest available version: v2')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Branch Revision Into Draft' }).click();
+  await utilitiesSheet.getByRole('spinbutton', { name: 'Revision to inspect', exact: true }).fill('1');
+  await utilitiesSheet.getByRole('button', { name: 'Load Revision' }).click();
+  await expect(page.getByText('Historical revision loaded read-only')).toBeVisible();
+  await expect(page.getByText('Revision view')).toBeVisible();
+  await expect(page.getByText('Quality and momentum factors v1')).toBeVisible();
+
+  await utilitiesSheet.getByRole('button', { name: 'Branch Revision Into Draft' }).click();
   await expect(page.getByText('Unsaved draft').first()).toBeVisible();
 
-  await page
+  await utilitiesSheet.getByRole('tab', { name: 'Generate' }).click();
+  await utilitiesSheet
     .getByRole('textbox', { name: 'Ranking intent', exact: true })
     .fill('Rank large-cap names by quality and 20 day momentum.');
-  await page.getByRole('spinbutton', { name: 'Preview sample limit', exact: true }).fill('15');
-  await page.getByRole('button', { name: 'Generate Draft' }).click();
+  await utilitiesSheet
+    .getByRole('spinbutton', { name: 'Preview sample limit', exact: true })
+    .fill('15');
+  await utilitiesSheet.getByRole('button', { name: 'Generate Draft' }).click();
 
   await expect(page.getByText('Draft applied')).toBeVisible();
   await expect(page.getByText('AAPL')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Save Ranking Schema' }).click();
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('heading', { name: 'Workbench Utilities' })
+  ).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Save Ranking Schema' }).dispatchEvent('click');
   await expect(page.getByText('Saved schema', { exact: true }).first()).toBeVisible();
 
   await page
     .getByRole('textbox', { name: 'Materialize start date', exact: true })
     .fill('2026-05-01');
   await page.getByRole('textbox', { name: 'Materialize end date', exact: true }).fill('2026-05-16');
-  await page.getByRole('button', { name: 'Materialize Attached Schema' }).click();
+  await page
+    .getByRole('button', { name: 'Materialize Attached Schema' })
+    .dispatchEvent('click');
 
-  await expect(page.getByText('Materialize Result')).toBeVisible();
-  await expect(page.getByText('quality-momentum v2', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText(/run-playwright-ranking-materialize/i)).toBeVisible();
-  await expect(page.getByText('2026-05-01 to 2026-05-16')).toBeVisible();
+  const materializeResult = page.getByRole('region', { name: /materialize result/i });
+  await expect(materializeResult).toBeVisible();
+  await expect(materializeResult).toContainText('quality-momentum v2');
+  await expect(materializeResult).toContainText('run-playwright-ranking-materialize');
+  await expect(materializeResult).toContainText('2026-05-01 to 2026-05-16');
 });

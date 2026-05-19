@@ -10,6 +10,7 @@ import {
   CardTitle
 } from '@/app/components/ui/card';
 import { cn } from '@/app/components/ui/utils';
+import { getRankingEditorClientId } from '@/features/rankings/hooks/useRankingDraftEditor';
 import type { RankingGroup } from '@/types/strategy';
 
 interface RankingGroupOverviewProps {
@@ -65,7 +66,7 @@ export function RankingGroupOverview({
 
               return (
                 <div
-                  key={`${group.name}-${index}`}
+                  key={getRankingEditorClientId(group) ?? `${group.name}-${index}`}
                   data-ranking-group-row
                   className={cn(
                     'rounded-md border border-mcm-walnut/20 bg-card/85 p-2 transition-colors',

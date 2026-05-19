@@ -159,8 +159,12 @@ export function moveItem<T>(items: T[], fromIndex: number, toIndex: number): T[]
 }
 
 function cloneTransform(transform: RankingTransform): RankingTransform {
+  const { __clientId: _clientId, ...transformWithoutClientId } = transform as RankingTransform & {
+    __clientId?: string;
+  };
+
   return {
-    ...transform,
+    ...transformWithoutClientId,
     params: { ...transform.params }
   };
 }
@@ -172,16 +176,24 @@ function appendCopySuffix(value: string, fallback: string): string {
 }
 
 export function cloneFactor(factor: RankingFactor): RankingFactor {
+  const { __clientId: _clientId, ...factorWithoutClientId } = factor as RankingFactor & {
+    __clientId?: string;
+  };
+
   return {
-    ...factor,
+    ...factorWithoutClientId,
     name: appendCopySuffix(factor.name, 'factor-copy'),
     transforms: factor.transforms.map(cloneTransform)
   };
 }
 
 export function cloneGroup(group: RankingGroup): RankingGroup {
+  const { __clientId: _clientId, ...groupWithoutClientId } = group as RankingGroup & {
+    __clientId?: string;
+  };
+
   return {
-    ...group,
+    ...groupWithoutClientId,
     name: appendCopySuffix(group.name, 'group-copy'),
     transforms: group.transforms.map(cloneTransform),
     factors: group.factors.map(cloneFactor)

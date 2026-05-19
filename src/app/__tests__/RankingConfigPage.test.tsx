@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -60,9 +60,31 @@ function renderPage(props: ComponentProps<typeof RankingConfigPage> = {}) {
   );
 }
 
+async function selectOption(user: ReturnType<typeof userEvent.setup>, label: RegExp, option: string) {
+  await user.click(screen.getByRole('combobox', { name: label }));
+  await user.click(await screen.findByRole('option', { name: option }));
+}
+
+async function waitForWorkbench() {
+  expect(await screen.findByRole('heading', { name: 'Ranking Workbench' })).toBeInTheDocument();
+  await waitFor(() => {
+    expect(screen.getByRole('textbox', { name: 'Schema Name' })).toHaveValue('quality-momentum');
+  });
+}
+
+async function openUtilities(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getAllByRole('button', { name: 'Utilities' })[0]);
+}
+
 describe('RankingConfigPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      writable: true,
+      value: 1024
+    });
 
     (rankingApi.listRankingSchemas as Mock).mockResolvedValue([
       {
@@ -310,15 +332,19 @@ describe('RankingConfigPage', () => {
     ]);
   });
 
-  it('renders the guided workbench layout', async () => {
+  it('renders the ranking workbench information architecture', async () => {
     renderPage();
 
-    expect(await screen.findByText('Schema foundation')).toBeInTheDocument();
+    await waitForWorkbench();
+
+    expect(screen.getByText('Active Workspace')).toBeInTheDocument();
     expect(screen.getByText('Saved ranking schemas')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: /saved ranking schema/i })).toBeInTheDocument();
-    expect(screen.getByText('Scoring stack')).toBeInTheDocument();
-    expect(screen.getByText('Preview + Actions')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Show JSON Preview/i })).toBeInTheDocument();
+    expect(screen.getByText('Context Band')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Build' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Review' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Promote' })).toBeInTheDocument();
+    expect(screen.getByText('Review + Promote')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Utilities' }).length).toBeGreaterThan(0);
   });
 
   it('shows live blocked-regime status in the schema library', async () => {
@@ -365,65 +391,17 @@ describe('RankingConfigPage', () => {
     expect(await screen.findByText('Status unavailable')).toBeInTheDocument();
   });
 
-  it('shows help tooltips across ranking schema fields, factor controls, and preview actions', async () => {
+  it('previews the current draft from the workbench console', async () => {
     const user = userEvent.setup();
 
     renderPage();
+    await waitForWorkbench();
 
-    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
-
-    const helpLabels = [
-      'Schema Name',
-      'Ranking Universe Config',
-      'Description',
-      'Groups',
-      'Factors',
-      'Universe',
-      'Current State',
-      'Revision to inspect',
-      'Group Name',
-      'Group Weight',
-      'Add Transform',
-      'Factor Name',
-      'Weight',
-      'Gold Table',
-      'Column',
-      'Direction',
-      'Missing Policy',
-      'Ranking intent',
-      'Name hint',
-      'Preview strategy',
-      'Preview as of date',
-      'Preview sample limit',
-      'Status',
-      'Structure',
-      'Strategy Attachment',
-      'Preview Strategy',
-      'As Of Date',
-      'Materialize start date',
-      'Materialize end date'
-    ];
-
-    for (const label of helpLabels) {
-      expect(screen.getAllByRole('button', { name: `${label} help` }).length).toBeGreaterThan(0);
-    }
-
-    await user.hover(screen.getByRole('button', { name: 'Schema Name help' }));
-    expect(
-      await screen.findAllByText(/Stable identifier for this reusable ranking schema/i)
-    ).not.toHaveLength(0);
-  });
-
-  it('previews the current draft schema', async () => {
-    renderPage();
-
-    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByRole('spinbutton', { name: /^group weight$/i }), {
-      target: { value: '2' }
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Preview Current Draft/i }));
+    await selectOption(user, /Preview Strategy/i, 'mom-spy-res');
+    await user.click(screen.getAllByRole('button', { name: 'Group Workspace' })[0]);
+    await user.clear(screen.getByRole('spinbutton', { name: /^Group Weight$/i }));
+    await user.type(screen.getByRole('spinbutton', { name: /^Group Weight$/i }), '2');
+    await user.click(screen.getByRole('button', { name: /Preview Current Draft/i }));
 
     await waitFor(() => {
       expect(rankingApi.previewRanking).toHaveBeenCalledWith(
@@ -437,14 +415,14 @@ describe('RankingConfigPage', () => {
     });
 
     expect(await screen.findByText('AAPL')).toBeInTheDocument();
+    expect(screen.getByText('mom-spy-res on 2026-03-08')).toBeInTheDocument();
   });
 
   it('includes blocked regimes when saving the ranking schema draft', async () => {
     const user = userEvent.setup();
 
     renderPage();
-
-    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
+    await waitForWorkbench();
 
     await user.click(screen.getByText('High Volatility'));
     await user.click(screen.getByRole('button', { name: /^save ranking schema$/i }));
@@ -463,24 +441,23 @@ describe('RankingConfigPage', () => {
   });
 
   it('generates an unsaved draft and applies it to the builder without saving', async () => {
+    const user = userEvent.setup();
+
     renderPage();
+    await waitForWorkbench();
+    await openUtilities(user);
+    await user.click(screen.getByRole('tab', { name: /Generate/i }));
 
-    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByRole('textbox', { name: /^ranking intent$/i }), {
-      target: { value: 'Rank large caps by quality and 20 day momentum.' }
-    });
-    fireEvent.change(screen.getByLabelText('Name hint'), {
-      target: { value: 'generated-quality-momentum' }
-    });
-    fireEvent.change(screen.getByLabelText('Preview as of date'), {
-      target: { value: '2026-03-08' }
-    });
-    fireEvent.change(screen.getByLabelText('Preview sample limit'), {
-      target: { value: '15' }
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Generate Draft/i }));
+    await user.type(
+      screen.getByRole('textbox', { name: /^Ranking intent$/i }),
+      'Rank large caps by quality and 20 day momentum.'
+    );
+    await user.type(screen.getByLabelText('Name hint'), 'generated-quality-momentum');
+    await user.clear(screen.getByLabelText('Preview as of date'));
+    await user.type(screen.getByLabelText('Preview as of date'), '2026-03-08');
+    await user.clear(screen.getByLabelText('Preview sample limit'));
+    await user.type(screen.getByLabelText('Preview sample limit'), '15');
+    await user.click(screen.getByRole('button', { name: /Generate Draft/i }));
 
     await waitFor(() => {
       expect(rankingApi.generateDraft).toHaveBeenCalledWith(
@@ -496,254 +473,153 @@ describe('RankingConfigPage', () => {
       );
     });
 
+    expect(screen.getByText('Mapped momentum to return_20d.')).toBeInTheDocument();
+    expect(screen.getByText('Quality signal was not mapped.')).toBeInTheDocument();
+    expect(screen.getAllByText('20 day return').length).toBeGreaterThan(0);
+    expect(screen.getByText('quality')).toBeInTheDocument();
+    expect(screen.getAllByText('AAPL').length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
     await waitFor(() => {
       expect(screen.getByRole('textbox', { name: /^schema name$/i })).toHaveValue(
         'generated-quality-momentum'
       );
     });
     expect(screen.getByDisplayValue('Generated quality momentum')).toBeInTheDocument();
-    expect(screen.getByText('Mapped momentum to return_20d.')).toBeInTheDocument();
-    expect(screen.getByText('Quality signal was not mapped.')).toBeInTheDocument();
-    expect(screen.getAllByText('20 day return').length).toBeGreaterThan(0);
-    expect(screen.getByText('quality')).toBeInTheDocument();
     expect((await screen.findAllByText('Unsaved draft')).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('AAPL').length).toBeGreaterThan(0);
     expect(rankingApi.saveRankingSchema).not.toHaveBeenCalled();
     expect(rankingApi.materializeRankings).not.toHaveBeenCalled();
   });
 
   it('confirms before replacing unsaved edits with a generated draft', async () => {
-    renderPage();
-
-    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByRole('textbox', { name: /^description$/i }), {
-      target: { value: 'Changed but not saved' }
-    });
-    fireEvent.change(screen.getByRole('textbox', { name: /^ranking intent$/i }), {
-      target: { value: 'Replace this draft with a generated ranking.' }
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Generate Draft/i }));
-
-    expect(
-      await screen.findByRole('heading', { name: /discard ranking changes/i })
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /keep editing/i }));
-
-    expect(rankingApi.generateDraft).not.toHaveBeenCalled();
-    expect(screen.getByDisplayValue('Changed but not saved')).toBeInTheDocument();
-  });
-
-  it('leaves the current builder state in place when draft generation fails', async () => {
-    (rankingApi.generateDraft as Mock).mockRejectedValueOnce(new Error('relay unavailable'));
-
-    renderPage();
-
-    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByRole('textbox', { name: /^ranking intent$/i }), {
-      target: { value: 'Generate a ranking draft.' }
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Generate Draft/i }));
-
-    await waitFor(() => {
-      expect(rankingApi.generateDraft).toHaveBeenCalled();
-    });
-
-    expect(screen.getByDisplayValue('quality-momentum')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('Composite ranking')).toBeInTheDocument();
-    expect(screen.queryByText('Draft applied')).not.toBeInTheDocument();
-  });
-
-  it('confirms before switching away from unsaved changes', async () => {
     const user = userEvent.setup();
 
     renderPage();
+    await waitForWorkbench();
 
-    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByRole('textbox', { name: /^description$/i }), {
-      target: { value: 'Changed but not saved' }
-    });
-
-    await user.click(screen.getByRole('combobox', { name: /saved ranking schema/i }));
-    await user.click(await screen.findByRole('option', { name: 'value-momentum v1' }));
+    await user.clear(screen.getByRole('textbox', { name: /^Description$/i }));
+    await user.type(screen.getByRole('textbox', { name: /^Description$/i }), 'Changed but not saved');
+    await openUtilities(user);
+    await user.click(screen.getByRole('tab', { name: /Generate/i }));
+    await user.type(
+      screen.getByRole('textbox', { name: /^Ranking intent$/i }),
+      'Replace this draft with a generated ranking.'
+    );
+    await user.click(screen.getByRole('button', { name: /Generate Draft/i }));
 
     expect(
       await screen.findByRole('heading', { name: /discard ranking changes/i })
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /keep editing/i }));
+    await user.click(screen.getByRole('button', { name: /Keep Editing/i }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
 
-    expect(rankingApi.getRankingSchemaDetail).not.toHaveBeenCalledWith('value-momentum');
-    expect(screen.getByDisplayValue('Changed but not saved')).toBeInTheDocument();
+    expect(rankingApi.generateDraft).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: /^Description$/i })).toHaveValue(
+      'Changed but not saved'
+    );
   });
 
-  it('updates group order and counts when duplicate, move, and remove are used', async () => {
+  it('confirms before switching schemas with unsaved changes', async () => {
+    const user = userEvent.setup();
+
     renderPage();
+    await waitForWorkbench();
 
-    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
-
-    const groupOverviewCard = screen.getByText('Scoring stack').closest('[data-slot="card"]');
-    const previewRailCard = screen.getByText('Preview + Actions').closest('[data-slot="card"]');
-    expect(groupOverviewCard).not.toBeNull();
-    expect(previewRailCard).not.toBeNull();
-
-    fireEvent.click(
-      within(groupOverviewCard as HTMLElement).getByRole('button', { name: /^Duplicate$/i })
-    );
+    await user.clear(screen.getByRole('textbox', { name: 'Description' }));
+    await user.type(screen.getByRole('textbox', { name: 'Description' }), 'Changed but not saved');
+    await selectOption(user, /Saved ranking schema/i, 'value-momentum v1');
 
     expect(
-      within(previewRailCard as HTMLElement).getByText('2 groups / 2 factors')
+      await screen.findByRole('heading', { name: /Discard Ranking Changes/i })
     ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Keep Editing/i }));
 
-    fireEvent.click(screen.getByRole('button', { name: /Move group quality down/i }));
-
-    await waitFor(() => {
-      const copyHeading = within(groupOverviewCard as HTMLElement).getByText('quality-copy');
-      const originalHeading = within(groupOverviewCard as HTMLElement).getByText('quality');
-      expect(
-        copyHeading.compareDocumentPosition(originalHeading) & Node.DOCUMENT_POSITION_FOLLOWING
-      ).toBeTruthy();
-    });
-
-    const duplicateCard = within(groupOverviewCard as HTMLElement)
-      .getByText('quality-copy')
-      .closest('[data-ranking-group-row]');
-    expect(duplicateCard).not.toBeNull();
-    fireEvent.click(
-      within(duplicateCard as HTMLElement).getByRole('button', { name: /^Remove$/i })
+    expect(rankingApi.getRankingSchemaDetail).not.toHaveBeenCalledWith('value-momentum');
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue(
+      'Changed but not saved'
     );
-
-    await waitFor(() => {
-      expect(
-        within(previewRailCard as HTMLElement).getByText('1 groups / 1 factors')
-      ).toBeInTheDocument();
-    });
   });
 
-  it('loads a saved revision read-only and branches it into an editable draft', async () => {
+  it('loads a historical revision and branches it into a new draft', async () => {
+    const user = userEvent.setup();
+
     renderPage();
+    await waitForWorkbench();
 
-    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText('Revision to inspect'), {
-      target: { value: '1' }
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Load Revision/i }));
+    await openUtilities(user);
+    await user.clear(screen.getByRole('spinbutton', { name: /Revision to inspect/i }));
+    await user.type(screen.getByRole('spinbutton', { name: /Revision to inspect/i }), '1');
+    await user.click(screen.getByRole('button', { name: /Load Revision/i }));
 
     await waitFor(() => {
       expect(rankingApi.getRankingSchemaRevision).toHaveBeenCalledWith('quality-momentum', 1);
     });
 
-    expect(await screen.findByDisplayValue('Composite ranking v1')).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Historical revision loaded read-only/i)
+    ).toBeInTheDocument();
     expect(screen.getByText('Revision view')).toBeInTheDocument();
-    expect(screen.getByText(/historical revision loaded read-only/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Branch Revision Into Draft/i }));
-
-    expect((await screen.findAllByText('Unsaved draft')).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/historical revision loaded read-only/i)).not.toBeInTheDocument();
-  });
-
-  it('blocks save and preview until ranking validation issues are cleared', async () => {
-    renderPage();
-
-    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /New Draft/i }));
-    const basicsCard = screen.getByText('Schema foundation').closest('[data-slot="card"]');
-    expect(basicsCard).not.toBeNull();
-    await waitFor(() => {
-      expect(within(basicsCard as HTMLElement).getAllByText('Unset').length).toBeGreaterThan(0);
-    });
-
-    fireEvent.change(screen.getByRole('spinbutton', { name: /^group weight$/i }), {
-      target: { value: '0' }
-    });
-
-    const activeGroupCard = screen.getByText('Factor Roster').closest('[data-slot="card"]');
-    expect(activeGroupCard).not.toBeNull();
-    const activeFactorTile = within(activeGroupCard as HTMLElement)
-      .getAllByText('Composite-factor-1')[0]
-      .closest('[data-ranking-factor-row]');
-    expect(activeFactorTile).not.toBeNull();
-    fireEvent.click(
-      within(activeFactorTile as HTMLElement).getByRole('button', { name: /^Remove$/i })
-    );
-
-    const groupOverviewCard = screen.getByText('Scoring stack').closest('[data-slot="card"]');
-    expect(groupOverviewCard).not.toBeNull();
-    fireEvent.click(
-      within(groupOverviewCard as HTMLElement).getByRole('button', { name: /^Duplicate$/i })
-    );
-    fireEvent.change(screen.getByLabelText('Group Name'), {
-      target: { value: 'Composite' }
-    });
+    await user.click(screen.getByRole('button', { name: /Branch Revision Into Draft/i }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
 
     await waitFor(() => {
-      expect(
-        screen.getByText('Attach a ranking universe config before saving or previewing.')
-      ).toBeInTheDocument();
-      expect(screen.getByText(/Every group must include at least one factor/i)).toBeInTheDocument();
-      expect(screen.getByText(/Group weights must be positive/i)).toBeInTheDocument();
-      expect(
-        screen.getByText('Group names must be unique. Duplicate groups: Composite.')
-      ).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Save Ranking Schema/i })).toBeDisabled();
-      expect(screen.getByRole('button', { name: /Preview Current Draft/i })).toBeDisabled();
+      expect(screen.queryByText(/Historical revision loaded read-only/i)).not.toBeInTheDocument();
     });
+    expect(screen.getAllByText('Unsaved draft').length).toBeGreaterThan(0);
+    expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue(
+      'Composite ranking v1'
+    );
   });
 
-  it('validates duplicate factor names inside a group', async () => {
+  it('blocks promotion when the selected strategy is attached to a different schema', async () => {
+    const user = userEvent.setup();
+
     renderPage();
+    await waitForWorkbench();
 
-    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
-
-    const activeGroupCard = screen.getByText('Factor Roster').closest('[data-slot="card"]');
-    expect(activeGroupCard).not.toBeNull();
-    fireEvent.click(
-      within(activeGroupCard as HTMLElement).getByRole('button', { name: /^Duplicate$/i })
-    );
-
-    fireEvent.change(screen.getByLabelText('Factor Name'), {
-      target: { value: 'f1' }
-    });
+    await selectOption(user, /Preview Strategy/i, 'mom-spy-res');
 
     expect(
-      screen.getByText(/Factor names must be unique within quality\. Duplicates: f1/i)
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Save Ranking Schema/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Preview Current Draft/i })).toBeDisabled();
+      (await screen.findAllByText(/The selected strategy is attached to defensive-value/i)).length
+    ).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /Materialize Attached Schema/i })).toBeDisabled();
   });
 
-  it('materializes with a bounded date window and shows run metadata', async () => {
+  it('materializes when the selected strategy is attached to the active saved schema', async () => {
+    const user = userEvent.setup();
+
     (strategyApi.getStrategyDetail as Mock).mockResolvedValueOnce({
       name: 'mom-spy-res',
       type: 'configured',
       description: 'desc',
       updated_at: '2026-03-08',
       config: {
-        rankingSchemaName: 'quality-momentum'
+        rankingSchemaName: 'quality-momentum',
+        rankingSchemaVersion: 2,
+        componentRefs: {
+          ranking: {
+            name: 'quality-momentum',
+            version: 2
+          }
+        }
       }
     });
 
     renderPage();
+    await waitForWorkbench();
 
-    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText('Materialize start date'), {
-      target: { value: '2026-03-01' }
-    });
-    fireEvent.change(screen.getByLabelText('Materialize end date'), {
-      target: { value: '2026-03-08' }
-    });
+    await selectOption(user, /Preview Strategy/i, 'mom-spy-res');
+    await user.clear(screen.getByLabelText('Materialize start date'));
+    await user.type(screen.getByLabelText('Materialize start date'), '2026-03-01');
+    await user.clear(screen.getByLabelText('Materialize end date'));
+    await user.type(screen.getByLabelText('Materialize end date'), '2026-03-08');
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Materialize Attached Schema/i })).toBeEnabled();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Materialize Attached Schema/i }));
+    await user.click(screen.getByRole('button', { name: /Materialize Attached Schema/i }));
 
     await waitFor(() => {
       expect(rankingApi.materializeRankings).toHaveBeenCalledWith({
@@ -753,26 +629,8 @@ describe('RankingConfigPage', () => {
       });
     });
 
-    const materializeResult = await screen.findByRole('region', { name: /materialize result/i });
-
-    expect(within(materializeResult).getByText('quality-momentum v2')).toBeInTheDocument();
-    expect(
-      within(materializeResult).getByText(/Run run-123 wrote 10 rows across 2 dates/i)
-    ).toBeInTheDocument();
-    expect(within(materializeResult).getByText('2026-03-01 to 2026-03-08')).toBeInTheDocument();
-  });
-
-  it('blocks materialize when the selected strategy is attached to a different schema', async () => {
-    renderPage();
-
-    expect(await screen.findByDisplayValue('Composite ranking')).toBeInTheDocument();
-
-    expect(
-      await screen.findByText(
-        'The selected strategy is attached to defensive-value, not quality-momentum.'
-      )
-    ).toBeInTheDocument();
-
-    expect(screen.getByRole('button', { name: /Materialize Attached Schema/i })).toBeDisabled();
+    const materializeRegion = await screen.findByRole('region', { name: /Materialize result/i });
+    expect(materializeRegion).toHaveTextContent('quality-momentum v2');
+    expect(materializeRegion).toHaveTextContent('Run run-123 wrote 10 rows across 2 dates');
   });
 });

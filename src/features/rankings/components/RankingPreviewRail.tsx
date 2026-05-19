@@ -10,7 +10,9 @@ import {
   CardHeader,
   CardTitle
 } from '@/app/components/ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/app/components/ui/collapsible';
 import { Input } from '@/app/components/ui/input';
+import { Progress } from '@/app/components/ui/progress';
 import {
   Select,
   SelectContent,
@@ -71,6 +73,7 @@ interface RankingPreviewRailProps {
   previewIsStale: boolean;
   readinessItems: ReadinessItem[];
   attachedSchemaName?: string | null;
+  attachedSchemaVersion?: number | null;
   strategyDetailLoading: boolean;
   strategyDetailError?: string;
   materializeBlockingReason?: string | null;
@@ -125,6 +128,7 @@ export function RankingPreviewRail({
   previewIsStale,
   readinessItems,
   attachedSchemaName,
+  attachedSchemaVersion,
   strategyDetailLoading,
   strategyDetailError,
   materializeBlockingReason,
@@ -135,45 +139,58 @@ export function RankingPreviewRail({
   const groupCount = draft.config.groups.length;
   const factorCount = countFactors(draft.config.groups);
   const readyCount = readinessItems.filter((item) => item.ready).length;
+  const readinessPercent = readinessItems.length > 0 ? (readyCount / readinessItems.length) * 100 : 0;
   const isBlocked = validationIssues.length > 0 || Boolean(materializeBlockingReason);
+  const attachedVersionLabel = attachedSchemaVersion ? ` v${attachedSchemaVersion}` : '';
+  const attachmentMatchesActive =
+    Boolean(attachedSchemaName) && attachedSchemaName === draft.name && !hasUnsavedChanges && !isInspectingRevision;
+  const attachmentHasVersionDrift =
+    Boolean(attachedSchemaVersion && draft.version && attachedSchemaName === draft.name) &&
+    attachedSchemaVersion !== draft.version;
 
   return (
     <Card className={cn(sticky && 'xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)]', className)}>
       <CardHeader className="border-b border-border/40 px-3 py-2">
         <div className="space-y-0.5">
           <div className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">
-            Preview + Actions
+            Review + Promote
           </div>
           <CardTitle className="truncate text-sm">{schemaLabel}</CardTitle>
           <CardDescription className="text-xs leading-4">
-            Preview uses the draft on this page. Materialize runs the ranking schema attached to the
-            selected strategy.
+            Keep draft review and strategy-backed promotion visible without crowding the build
+            canvas.
           </CardDescription>
         </div>
       </CardHeader>
       <CardContent className={cn('space-y-3 p-3', sticky && 'xl:overflow-y-auto')}>
-        <div
-          className={cn(
-            'rounded-md border p-2',
-            isBlocked
-              ? 'border-mcm-mustard/45 bg-mcm-mustard/10'
-              : 'border-mcm-teal/35 bg-mcm-teal/10'
-          )}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-              Desk Gate
+        <div className="space-y-2 rounded-md border border-border/60 bg-background/45 p-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                Draft Control
+              </div>
+              <p className="text-xs leading-4 text-muted-foreground">
+                Save the active workbench before trusting attachment state or promotion controls.
+              </p>
             </div>
-            <Badge variant={isBlocked ? 'outline' : 'secondary'}>
-              {isBlocked ? 'Blocked / Review' : 'Ready'}
+            <Badge
+              variant={
+                isInspectingRevision || !isPersistedSelection || hasUnsavedChanges
+                  ? 'default'
+                  : 'secondary'
+              }
+            >
+              {isInspectingRevision
+                ? 'Historical revision'
+                : isPersistedSelection && !hasUnsavedChanges
+                  ? 'Saved schema'
+                  : 'Unsaved draft'}
             </Badge>
           </div>
-          <p className="mt-1 text-xs leading-4 text-muted-foreground">
-            {materializeBlockingReason
-              ? `Blocked: ${materializeBlockingReason}`
-              : validationIssues[0] ||
-                'Save, preview, and materialize controls are clear for the selected context.'}
-          </p>
+          <Button type="button" className="w-full" onClick={onSave} disabled={saveDisabled}>
+            <Save className="h-4 w-4" />
+            {savePending ? 'Saving draft...' : 'Save Ranking Schema'}
+          </Button>
         </div>
 
         <div className={cn('grid gap-2 sm:grid-cols-3', sticky && 'xl:grid-cols-1')}>
@@ -184,18 +201,8 @@ export function RankingPreviewRail({
               className="tracking-[0.18em]"
             />
             <div className="mt-1 flex items-center gap-2">
-              <Badge
-                variant={
-                  isInspectingRevision || !isPersistedSelection || hasUnsavedChanges
-                    ? 'default'
-                    : 'secondary'
-                }
-              >
-                {isInspectingRevision
-                  ? 'Historical revision'
-                  : isPersistedSelection && !hasUnsavedChanges
-                    ? 'Saved schema'
-                    : 'Unsaved draft'}
+              <Badge variant={isBlocked ? 'outline' : 'secondary'}>
+                {isBlocked ? 'Review required' : 'Ready'}
               </Badge>
             </div>
           </div>
@@ -218,60 +225,65 @@ export function RankingPreviewRail({
             <div className="mt-1 truncate text-sm text-foreground">
               {strategyDetailLoading
                 ? 'Checking attachment...'
-                : attachedSchemaName || 'No ranking schema attached'}
+                : attachedSchemaName
+                  ? `${attachedSchemaName}${attachedVersionLabel}`
+                  : 'No ranking schema attached'}
             </div>
+            {attachmentHasVersionDrift ? (
+              <p className="mt-1 text-xs leading-4 text-mcm-mustard">
+                Strategy pin differs from the workspace version in view.
+              </p>
+            ) : null}
           </div>
         </div>
 
         <div className="space-y-2 rounded-md border border-border/60 bg-background/45 p-3">
-          <div className="space-y-0.5">
-            <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-              Readiness Checklist ({readyCount}/{readinessItems.length})
-            </div>
-            <p className="text-xs leading-4 text-muted-foreground">
-              Make the draft explicit before saving or promoting it into a strategy-backed
-              materialization run.
-            </p>
-          </div>
-          <div className="space-y-1">
-            {readinessItems.map((item) => (
-              <div
-                key={item.label}
-                className="flex items-start gap-2 rounded-md border border-mcm-walnut/15 bg-card/80 px-2 py-2"
-              >
-                {item.ready ? (
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 text-mcm-teal" />
-                ) : (
-                  <AlertTriangle className="mt-0.5 h-4 w-4 text-mcm-mustard" />
-                )}
-                <div className="min-w-0 space-y-0.5">
-                  <div className="text-sm font-semibold text-foreground">{item.label}</div>
-                  <p className="text-xs leading-4 text-muted-foreground">{item.detail}</p>
-                </div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                Review Lane
               </div>
-            ))}
+              <p className="text-xs leading-4 text-muted-foreground">
+                Preview uses the current draft directly. Treat it as draft evidence, not promotion.
+              </p>
+            </div>
+            <Badge variant="outline">
+              {readyCount}/{readinessItems.length} checks
+            </Badge>
           </div>
-        </div>
-
-        {validationIssues.length > 0 ? (
-          <Alert>
-            <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>Validation issues</AlertTitle>
-            <AlertDescription>
-              <ul className="list-disc pl-4">
-                {validationIssues.map((issue) => (
-                  <li key={issue}>{issue}</li>
-                ))}
-              </ul>
-            </AlertDescription>
-          </Alert>
-        ) : null}
-
-        <div className="space-y-2">
-          <Button type="button" className="w-full" onClick={onSave} disabled={saveDisabled}>
-            <Save className="h-4 w-4" />
-            {savePending ? 'Saving draft...' : 'Save Ranking Schema'}
-          </Button>
+          <Progress value={readinessPercent} />
+          <Collapsible>
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-xs text-muted-foreground">
+                {previewIsStale
+                  ? 'Preview evidence is stale against the current draft.'
+                  : 'Preview evidence matches the current draft and controls.'}
+              </div>
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="outline" size="sm">
+                  Readiness Details
+                </Button>
+              </CollapsibleTrigger>
+            </div>
+            <CollapsibleContent className="mt-2 space-y-1">
+              {readinessItems.map((item) => (
+                <div
+                  key={item.label}
+                  className="flex items-start gap-2 rounded-md border border-mcm-walnut/15 bg-card/80 px-2 py-2"
+                >
+                  {item.ready ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 text-mcm-teal" />
+                  ) : (
+                    <AlertTriangle className="mt-0.5 h-4 w-4 text-mcm-mustard" />
+                  )}
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-sm font-semibold text-foreground">{item.label}</div>
+                    <p className="text-xs leading-4 text-muted-foreground">{item.detail}</p>
+                  </div>
+                </div>
+              ))}
+            </CollapsibleContent>
+          </Collapsible>
 
           <div className={cn('grid gap-2 sm:grid-cols-2', sticky && 'xl:grid-cols-1')}>
             <div className="grid gap-2">
@@ -319,17 +331,28 @@ export function RankingPreviewRail({
             <Eye className="h-4 w-4" />
             {previewPending ? 'Previewing draft...' : 'Preview Current Draft'}
           </Button>
+        </div>
 
-          <Button
-            type="button"
-            className="w-full"
-            onClick={onMaterialize}
-            disabled={materializeDisabled}
-          >
-            <RefreshCcw className="h-4 w-4" />
-            {materializePending ? 'Materializing...' : 'Materialize Attached Schema'}
-          </Button>
-
+        <div className="space-y-2 rounded-md border border-border/60 bg-background/45 p-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                Promote Lane
+              </div>
+              <p className="text-xs leading-4 text-muted-foreground">
+                Materialization is strategy-driven and uses the schema attached to the selected strategy.
+              </p>
+            </div>
+            <Badge variant={attachmentMatchesActive ? 'secondary' : 'outline'}>
+              {attachmentMatchesActive ? 'Attached' : 'Blocked'}
+            </Badge>
+          </div>
+          <p className="text-xs leading-4 text-muted-foreground">
+            {materializeBlockingReason
+              ? `Blocked: ${materializeBlockingReason}`
+              : validationIssues[0] ||
+                'Promotion controls are clear for the selected strategy attachment.'}
+          </p>
           <div className={cn('grid gap-2 sm:grid-cols-2', sticky && 'xl:grid-cols-1')}>
             <div className="grid gap-2">
               <FieldLabel
@@ -358,16 +381,30 @@ export function RankingPreviewRail({
               />
             </div>
           </div>
+          <Button
+            type="button"
+            className="w-full"
+            onClick={onMaterialize}
+            disabled={materializeDisabled}
+          >
+            <RefreshCcw className="h-4 w-4" />
+            {materializePending ? 'Materializing...' : 'Materialize Attached Schema'}
+          </Button>
         </div>
 
-        <Alert>
-          <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Materialize is strategy-driven</AlertTitle>
-          <AlertDescription>
-            Preview ignores the saved strategy attachment and uses this draft directly. Materialize
-            does not; it uses the ranking schema bound to the selected strategy.
-          </AlertDescription>
-        </Alert>
+        {validationIssues.length > 0 ? (
+          <Alert>
+            <AlertTriangle className="h-4 w-4" />
+            <AlertTitle>Validation issues</AlertTitle>
+            <AlertDescription>
+              <ul className="list-disc pl-4">
+                {validationIssues.map((issue) => (
+                  <li key={issue}>{issue}</li>
+                ))}
+              </ul>
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
         {strategyDetailError ? (
           <Alert variant="destructive">
@@ -380,7 +417,7 @@ export function RankingPreviewRail({
         {materializeBlockingReason ? (
           <Alert>
             <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>Materialize blocked</AlertTitle>
+            <AlertTitle>Promote blocked</AlertTitle>
             <AlertDescription>{materializeBlockingReason}</AlertDescription>
           </Alert>
         ) : null}
@@ -392,7 +429,7 @@ export function RankingPreviewRail({
           >
             <div className="space-y-0.5">
               <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                Materialize Result
+                Promotion Result
               </div>
               <div className="font-mono text-sm font-semibold text-foreground">
                 {materializeResult.rankingSchemaName} v{materializeResult.rankingSchemaVersion}
@@ -427,7 +464,7 @@ export function RankingPreviewRail({
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-0.5">
                 <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Preview Result
+                  Preview Snapshot
                 </div>
                 <div className="font-mono text-sm font-semibold text-foreground">
                   {previewResult.strategyName} on {previewResult.asOfDate}

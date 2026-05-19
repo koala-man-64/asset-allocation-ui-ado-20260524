@@ -12,6 +12,7 @@ import {
 } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
 import { cn } from '@/app/components/ui/utils';
+import { getRankingEditorClientId } from '@/features/rankings/hooks/useRankingDraftEditor';
 import type {
   RankingCatalogColumn,
   RankingFactor,
@@ -186,7 +187,7 @@ export function RankingGroupWorkspace({
 
                   return (
                     <div
-                      key={`${factor.name}-${factorIndex}`}
+                      key={getRankingEditorClientId(factor) ?? `${factor.name}-${factorIndex}`}
                       data-ranking-factor-row
                       className={cn(
                         'rounded-md border border-mcm-walnut/20 bg-card/85 p-2 transition-colors',
