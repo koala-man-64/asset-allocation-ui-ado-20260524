@@ -28,6 +28,17 @@ export function normalizeRegimeGate(gate?: RegimeGateConfig | null): RegimeGateC
   };
 }
 
+export function coerceRegimeGate(gate: unknown): RegimeGateConfig {
+  const candidate = gate as { blockedRegimes?: unknown } | null | undefined;
+  const blockedRegimes = Array.isArray(candidate?.blockedRegimes)
+    ? candidate.blockedRegimes.filter((value): value is string => typeof value === 'string')
+    : [];
+
+  return normalizeRegimeGate({
+    blockedRegimes: blockedRegimes as RegimeCode[]
+  });
+}
+
 export function getBlockedRegimes(gate?: RegimeGateConfig | null): RegimeCode[] {
   return normalizeRegimeGate(gate).blockedRegimes;
 }

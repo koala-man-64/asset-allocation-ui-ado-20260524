@@ -80,7 +80,8 @@ stages:
 
           - script: |
               set -euo pipefail
-              pnpm install --frozen-lockfile
+              pnpm install --lockfile-only --no-frozen-lockfile --store-dir "${PNPM_STORE_DIR:?PNPM_STORE_DIR is required}"
+              pnpm install --frozen-lockfile --store-dir "${PNPM_STORE_DIR:?PNPM_STORE_DIR is required}"
               pnpm exec playwright install --with-deps chromium
               pnpm build
               build_id="${BUILD_BUILDID:-0}"

@@ -73,7 +73,7 @@ stages:
           - script: |
               set -euo pipefail
               cd "$(Pipeline.Workspace)/asset-allocation-contracts/ts"
-              pnpm install --frozen-lockfile
+              pnpm install --frozen-lockfile --store-dir "${PNPM_STORE_DIR:?PNPM_STORE_DIR is required}"
               cd "$(Pipeline.Workspace)/asset-allocation-ui"
               contracts_version="$(npm view @asset-allocation/contracts version)"
               echo "Resolved latest @asset-allocation/contracts version: ${contracts_version}"
@@ -84,18 +84,18 @@ stages:
               python -m venv "$(Pipeline.Workspace)/ui-contracts-compat-python-venv"
               . "$(Pipeline.Workspace)/ui-contracts-compat-python-venv/bin/activate"
               python scripts/pin_contracts_version.py --version "${contracts_version}"
-              pnpm install --lockfile-only --no-frozen-lockfile
+              pnpm install --lockfile-only --no-frozen-lockfile --store-dir "${PNPM_STORE_DIR:?PNPM_STORE_DIR is required}"
               python -m pip install --upgrade pip
               python -m pip install pytest
               python -m pytest tests/test_multirepo_dependency_contract.py -q
-              pnpm install --frozen-lockfile
+              pnpm install --frozen-lockfile --store-dir "${PNPM_STORE_DIR:?PNPM_STORE_DIR is required}"
               compat_dir=/tmp/asset-allocation-ui-compat
               rm -rf "${compat_dir}"
               mkdir -p "${compat_dir}"
               tar -C "$(Pipeline.Workspace)/asset-allocation-ui" --exclude=.git --exclude=node_modules -cf - . | tar -C "${compat_dir}" -xf -
               node --input-type=module -e "import { readFileSync, writeFileSync } from 'node:fs'; const packageJsonPath = process.argv[1]; const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8')); packageJson.dependencies['@asset-allocation/contracts'] = 'file:$(Pipeline.Workspace)/asset-allocation-contracts/ts'; writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2) + '\n');" "${compat_dir}/package.json"
               cd "${compat_dir}"
-              pnpm install --no-frozen-lockfile
+              pnpm install --no-frozen-lockfile --store-dir "${PNPM_STORE_DIR:?PNPM_STORE_DIR is required}"
               pnpm exec tsc --noEmit
               pnpm vitest run src/app/__tests__/App.auth.test.tsx src/contexts/__tests__/AuthContext.test.tsx src/services/__tests__/apiService.test.ts src/hooks/useRealtime.test.tsx
               pnpm build

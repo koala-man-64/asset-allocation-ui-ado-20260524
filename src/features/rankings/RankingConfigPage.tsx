@@ -40,12 +40,17 @@ import { rankingApi } from '@/services/rankingApi';
 import { strategyApi } from '@/services/strategyApi';
 import { universeApi } from '@/services/universeApi';
 import { rankingKeys, strategyKeys, universeKeys } from '@/services/queryKeyFactories';
+import {
+  coerceRegimeGate,
+  normalizeRegimeGate,
+  type RegimeGateSnapshotState
+} from '@/features/configurations/lib/regimeGate';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 import type { RegimeSnapshot } from '@/types/regime';
-import type { RegimeGateSnapshotState } from '@/features/configurations/lib/regimeGate';
 import type {
   RankingCatalogColumn,
   RankingMaterializationSummary,
+  RankingSchemaConfig,
   RankingSchemaDraftGenerationResponse,
   RankingSchemaDetail,
   RankingSchemaLibraryDetail,
@@ -65,6 +70,21 @@ interface RankingConfigPageProps {
   regimeSnapshotState?: RegimeGateSnapshotState;
 }
 
+function normalizeRankingSchemaConfig(
+  config?: RankingSchemaConfig | Partial<RankingSchemaDetail['config']> | null
+): RankingSchemaDetail['config'] {
+  const candidate = (config ?? {}) as Partial<RankingSchemaDetail['config']> & {
+    regimeGate?: unknown;
+  };
+
+  return {
+    ...candidate,
+    groups: candidate.groups || [],
+    overallTransforms: candidate.overallTransforms || [],
+    regimeGate: normalizeRegimeGate(coerceRegimeGate(candidate.regimeGate))
+  };
+}
+
 function toRankingDraft(source: RankingSchemaLibraryDetail | RankingSchemaRevision): RankingSchemaDetail {
   if ('rankingSchema' in source) {
     const activeRevision = source.activeRevision;
@@ -79,13 +99,14 @@ function toRankingDraft(source: RankingSchemaLibraryDetail | RankingSchemaRevisi
       archived: source.rankingSchema.archived,
       usageCount: source.rankingSchema.usageCount,
       updatedAt: source.rankingSchema.updatedAt ?? source.rankingSchema.updated_at,
-      config:
+      config: normalizeRankingSchemaConfig(
         activeRevision?.config || {
           universeConfigName: undefined,
           regimeGate: source.rankingSchema.regimeGate || { blockedRegimes: [] },
           groups: [],
           overallTransforms: []
         }
+      )
     };
   }
 
@@ -97,7 +118,7 @@ function toRankingDraft(source: RankingSchemaLibraryDetail | RankingSchemaRevisi
     intendedUse: source.intendedUse || 'research',
     thesis: source.thesis || '',
     whatToMonitor: source.whatToMonitor || [],
-    config: source.config
+    config: normalizeRankingSchemaConfig(source.config)
   };
 }
 
@@ -234,8 +255,13 @@ export function RankingConfigPage({
       preserveDraftGenerationResult?: boolean;
     }
   ) => {
-    setDraft(nextDraft);
-    setBaselineSnapshot(serializeSchemaDetail(nextDraft));
+    const normalizedDraft = {
+      ...nextDraft,
+      config: normalizeRankingSchemaConfig(nextDraft.config)
+    };
+
+    setDraft(normalizedDraft);
+    setBaselineSnapshot(serializeSchemaDetail(normalizedDraft));
     setSelectedSchemaName(options.nextSelectedSchemaName);
     setIsCreatingNew(options.nextIsCreatingNew);
     setInspectedRevisionVersion(options.nextInspectedRevisionVersion ?? null);
@@ -470,7 +496,7 @@ export function RankingConfigPage({
         intendedUse: 'research',
         thesis: '',
         whatToMonitor: [],
-        config: result.draft.config
+        config: normalizeRankingSchemaConfig(result.draft.config)
       };
 
       applyDraftWorkspace(generatedDraft, {

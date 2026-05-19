@@ -115,7 +115,6 @@ vi.mock('@/services/strategyRiskProfileApi', () => ({
     deleteStrategyRiskProfile: vi.fn()
   }
 }));
-
 function LocationProbe() {
   const location = useLocation();
   return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
@@ -732,6 +731,15 @@ describe('StrategyConfigurationHubPage', () => {
         'Failed to save rebalance policy: Cash buffer percent must be between 0 and less than 100.'
       );
     });
+  });
+
+  it('redirects the removed regime-policy tab to the ranking editor', async () => {
+    renderHub('/strategy-configurations?tab=regime-policy');
+
+    expect(await screen.findByTestId('ranking-tab-body')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Ranking' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('location')).toHaveTextContent('/strategy-configurations?tab=ranking');
+    expect(screen.queryByRole('tab', { name: 'Regime Policy' })).not.toBeInTheDocument();
   });
 
   it('routes position policy and risk to separate top-level workbenches', async () => {

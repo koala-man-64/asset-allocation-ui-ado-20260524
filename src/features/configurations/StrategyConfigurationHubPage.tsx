@@ -57,6 +57,7 @@ import {
 } from '@/features/configurations/components/ConfigurationWorkbench';
 import { StrategyLibraryTabPanel } from '@/features/configurations/components/StrategyLibraryTabPanel';
 import {
+  coerceRegimeGate,
   REGIME_CODE_OPTIONS,
   formatRegimeCode,
   getBlockedRegimes,
@@ -428,6 +429,9 @@ function isConfigTab(value: string | null): value is ConfigTab {
 
 function getConfigTabFromSearch(search: string): ConfigTab {
   const requestedTab = new URLSearchParams(search).get('tab');
+  if (requestedTab === 'regime-policy') {
+    return 'ranking';
+  }
   return isConfigTab(requestedTab) ? requestedTab : 'universe';
 }
 
@@ -847,6 +851,55 @@ function normalizeExitRuleSetForSave(config: ExitRuleSetConfig): ExitRuleSetConf
   };
 }
 
+type RebalancePolicyDraftConfig = NonNullable<RebalancePolicyDetail['activeRevision']>['config'];
+
+function normalizeRebalancePolicyConfig(
+  config?: Partial<RebalancePolicyDraftConfig> | null
+): RebalancePolicyDraftConfig {
+  const candidate = (config ?? {}) as Partial<RebalancePolicyDraftConfig> & {
+    regimeGate?: unknown;
+  };
+
+  return {
+    ...DEFAULT_REBALANCE_POLICY,
+    ...candidate,
+    regimeGate: coerceRegimeGate(candidate.regimeGate)
+  };
+}
+
+function buildEmptyRebalancePolicyDetail(): RebalancePolicyDetail {
+  return {
+    policy: { name: '', description: '', version: 1, regimeGate: { blockedRegimes: [] } },
+    activeRevision: {
+      name: '',
+      version: 1,
+      description: '',
+      config: normalizeRebalancePolicyConfig()
+    },
+    revisions: []
+  };
+}
+
+function normalizeRebalancePolicyDetail(detail: RebalancePolicyDetail): RebalancePolicyDetail {
+  return {
+    ...detail,
+    policy: {
+      ...detail.policy,
+      regimeGate: coerceRegimeGate(detail.policy.regimeGate)
+    },
+    activeRevision: detail.activeRevision
+      ? {
+          ...detail.activeRevision,
+          config: normalizeRebalancePolicyConfig(detail.activeRevision.config)
+        }
+      : null,
+    revisions: detail.revisions.map((revision) => ({
+      ...revision,
+      config: normalizeRebalancePolicyConfig(revision.config)
+    }))
+  };
+}
+
 function diagnosticBadgeVariant(severity?: ExitRuleDiagnostic['severity'] | null) {
   if (severity === 'error') return 'destructive';
   if (severity === 'warning') return 'secondary';
@@ -1144,16 +1197,7 @@ function RebalancePolicyPanel({
 }: SharedRegimeStatusProps) {
   const queryClient = useQueryClient();
   const [selectedName, setSelectedName] = useState<string | null>(null);
-  const [draft, setDraft] = useState<RebalancePolicyDetail>({
-    policy: { name: '', description: '', version: 1, regimeGate: { blockedRegimes: [] } },
-    activeRevision: {
-      name: '',
-      version: 1,
-      description: '',
-      config: { ...DEFAULT_REBALANCE_POLICY, regimeGate: { blockedRegimes: [] } }
-    },
-    revisions: []
-  });
+  const [draft, setDraft] = useState<RebalancePolicyDetail>(buildEmptyRebalancePolicyDetail());
 
   const listQuery = useQuery({
     queryKey: ['rebalance-policies'],
@@ -1174,36 +1218,25 @@ function RebalancePolicyPanel({
 
   useEffect(() => {
     if (detailQuery.data) {
-      setDraft(detailQuery.data);
+      setDraft(normalizeRebalancePolicyDetail(detailQuery.data));
     }
   }, [detailQuery.data]);
 
   const createDraft = () => {
     setSelectedName(null);
-    setDraft({
-      policy: { name: '', description: '', version: 1, regimeGate: { blockedRegimes: [] } },
-      activeRevision: {
-        name: '',
-        version: 1,
-        description: '',
-        config: { ...DEFAULT_REBALANCE_POLICY, regimeGate: { blockedRegimes: [] } }
-      },
-      revisions: []
-    });
+    setDraft(buildEmptyRebalancePolicyDetail());
   };
 
-  const config =
-    draft.activeRevision?.config || { ...DEFAULT_REBALANCE_POLICY, regimeGate: { blockedRegimes: [] } };
+  const config = normalizeRebalancePolicyConfig(draft.activeRevision?.config);
   const setConfig = (patch: Partial<NonNullable<RebalancePolicyDetail['activeRevision']>['config']>) => {
     setDraft((current) => ({
       ...current,
       activeRevision: {
         ...(current.activeRevision || { name: current.policy.name, version: 1, description: '' }),
-        config: {
-          ...DEFAULT_REBALANCE_POLICY,
-          ...config,
+        config: normalizeRebalancePolicyConfig({
+          ...normalizeRebalancePolicyConfig(current.activeRevision?.config),
           ...patch
-        }
+        })
       }
     }));
   };
@@ -1222,6 +1255,8 @@ function RebalancePolicyPanel({
         throw new Error(policyError);
       }
 
+      const normalizedConfig = normalizeRebalancePolicyConfig(config);
+
       return rebalancePolicyApi.saveRebalancePolicy({
         name: draft.policy.name.trim(),
         description: draft.policy.description || '',
@@ -1229,10 +1264,7 @@ function RebalancePolicyPanel({
         intendedUse: draft.policy.intendedUse || 'research',
         thesis: draft.policy.thesis || '',
         whatToMonitor: draft.policy.whatToMonitor || [],
-        config: {
-          ...DEFAULT_REBALANCE_POLICY,
-          ...config
-        }
+        config: normalizedConfig
       });
     },
     onSuccess: async (result) => {
@@ -4163,6 +4195,24 @@ export function StrategyConfigurationHubPage() {
   useEffect(() => {
     setActiveTab(urlTab);
   }, [urlTab]);
+
+  useEffect(() => {
+    const requestedTab = new URLSearchParams(location.search).get('tab');
+    if (requestedTab !== 'regime-policy') {
+      return;
+    }
+
+    const nextParams = new URLSearchParams(location.search);
+    nextParams.set('tab', 'ranking');
+    navigate(
+      {
+        pathname: location.pathname,
+        search: `?${nextParams.toString()}`,
+        hash: location.hash
+      },
+      { replace: true }
+    );
+  }, [location.hash, location.pathname, location.search, navigate]);
 
   const handleTabChange = (value: string) => {
     if (!isConfigTab(value)) {

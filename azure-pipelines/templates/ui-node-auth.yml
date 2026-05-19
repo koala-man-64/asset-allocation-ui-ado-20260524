@@ -27,3 +27,14 @@ steps:
   - task: npmAuthenticate@0
     inputs:
       workingFile: ${{ parameters.npmrcPath }}
+
+  - script: |
+      set -euo pipefail
+      workspace_root="${PIPELINE_WORKSPACE:-$PWD}"
+      job_name="${SYSTEM_JOBNAME:-job}"
+      job_slug="$(printf '%s' "$job_name" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9._-' '-')"
+      store_dir="${workspace_root}/.pnpm-store/${BUILD_BUILDID:-local}/${job_slug}"
+      mkdir -p "$store_dir"
+      echo "Using isolated pnpm store: $store_dir"
+      echo "##vso[task.setvariable variable=PNPM_STORE_DIR]$store_dir"
+    displayName: Configure isolated pnpm store

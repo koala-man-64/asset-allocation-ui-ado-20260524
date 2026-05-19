@@ -27,7 +27,8 @@ steps:
       mkdir -p "$corepack_home"
       corepack enable --install-directory "$corepack_home"
       export PATH="$corepack_home:$PATH"
-      pnpm install --frozen-lockfile
+      pnpm install --lockfile-only --no-frozen-lockfile --store-dir "${PNPM_STORE_DIR:?PNPM_STORE_DIR is required}"
+      pnpm install --frozen-lockfile --store-dir "${PNPM_STORE_DIR:?PNPM_STORE_DIR is required}"
       pnpm format:check
       pnpm lint
       pnpm exec tsc --noEmit
