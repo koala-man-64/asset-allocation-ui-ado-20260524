@@ -20,6 +20,10 @@ const GOLD_REGIME_JOB_PORTAL_URL =
   'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/gold-regime-job/overview';
 const BROKER_MAINTAINER_AZURE_ID =
   '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-broker-connection-maintainer';
+const DEFAULT_OPERATIONAL_JOB_RESOURCE_BASE =
+  '/subscriptions/eabd0bb1-8f36-4f27-ad86-8b33e02aaeb9/resourceGroups/AssetAllocationRG/providers/Microsoft.App/jobs';
+const DEFAULT_OPERATIONAL_CONTAINER_APP_RESOURCE_BASE =
+  '/subscriptions/eabd0bb1-8f36-4f27-ad86-8b33e02aaeb9/resourceGroups/AssetAllocationRG/providers/Microsoft.App/containerApps';
 
 const DATA_LAYERS: DataLayer[] = [
   {
@@ -195,6 +199,27 @@ describe('operational job classification', () => {
         expect.objectContaining({
           name: 'symbol-cleanup-job',
           category: 'symbol-cleanup'
+        })
+      ])
+    );
+  });
+
+  it('seeds expected operational rows with Azure resource links', () => {
+    const targets = buildOperationalJobTargets({});
+
+    expect(targets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'gold-regime-job',
+          jobUrl: `${DEFAULT_OPERATIONAL_JOB_RESOURCE_BASE}/gold-regime-job`
+        }),
+        expect.objectContaining({
+          name: 'results-reconcile-job',
+          jobUrl: `${DEFAULT_OPERATIONAL_JOB_RESOURCE_BASE}/results-reconcile-job`
+        }),
+        expect.objectContaining({
+          name: BROKER_CONNECTION_MAINTAINER_JOB_NAME,
+          jobUrl: `${DEFAULT_OPERATIONAL_CONTAINER_APP_RESOURCE_BASE}/${BROKER_CONNECTION_MAINTAINER_JOB_NAME}`
         })
       ])
     );
@@ -388,6 +413,38 @@ describe('operational job classification', () => {
           category: 'regime',
           jobUrl: GOLD_REGIME_JOB_PORTAL_URL,
           runningState: 'Succeeded'
+        })
+      ])
+    );
+  });
+
+  it('uses the live Azure resource base when a sibling operational job omits azureId', () => {
+    const targets = buildOperationalJobTargets({
+      managedContainerJobs: [
+        {
+          name: 'aca-job-backtest-runner',
+          resourceType: 'Microsoft.App/jobs',
+          azureId: BACKTEST_JOB_AZURE_ID,
+          runningState: 'Running',
+          lastModifiedAt: '2026-04-18T14:31:00Z'
+        },
+        {
+          name: 'results-reconcile-job',
+          resourceType: 'Microsoft.App/jobs',
+          jobKey: 'results-reconcile',
+          runningState: 'Succeeded',
+          lastModifiedAt: '2026-04-18T14:32:00Z'
+        }
+      ]
+    });
+
+    expect(targets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'results-reconcile-job',
+          category: 'results-reconciliation',
+          jobUrl:
+            '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/results-reconcile-job'
         })
       ])
     );

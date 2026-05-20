@@ -63,6 +63,16 @@ const CATEGORY_ORDER: Record<OperationalJobCategory, number> = {
   'other-operational': 7
 };
 
+const DEFAULT_CONTAINER_APP_JOB_RESOURCE_BASE =
+  '/subscriptions/eabd0bb1-8f36-4f27-ad86-8b33e02aaeb9/resourceGroups/AssetAllocationRG/providers/Microsoft.App/jobs';
+const DEFAULT_CONTAINER_APP_RESOURCE_BASE =
+  '/subscriptions/eabd0bb1-8f36-4f27-ad86-8b33e02aaeb9/resourceGroups/AssetAllocationRG/providers/Microsoft.App/containerApps';
+
+const DEFAULT_RESOURCE_BASE_BY_CONTROL_KIND: Record<OperationalJobControlKind, string> = {
+  'container-app-job': DEFAULT_CONTAINER_APP_JOB_RESOURCE_BASE,
+  'container-app': DEFAULT_CONTAINER_APP_RESOURCE_BASE
+};
+
 export interface ExpectedOperationalJob {
   name: string;
   category: OperationalJobCategory;
@@ -184,6 +194,93 @@ function controlKindFromResourceType(
     return 'container-app-job';
   }
   return null;
+}
+
+function controlKindFromResourceUrl(value?: string | null): OperationalJobControlKind | null {
+  const text = String(value || '').trim();
+  if (!text) return null;
+  if (/\/providers\/Microsoft\.App\/containerApps\//i.test(text)) return 'container-app';
+  if (/\/providers\/Microsoft\.App\/jobs\//i.test(text)) return 'container-app-job';
+  return null;
+}
+
+function resourceSegmentForControlKind(controlKind: OperationalJobControlKind): string {
+  return controlKind === 'container-app' ? 'containerApps' : 'jobs';
+}
+
+function extractAzureResourceBase(
+  value: string | null | undefined,
+  controlKind: OperationalJobControlKind
+): string {
+  const text = String(value || '').trim();
+  if (!text) return '';
+
+  const segment = resourceSegmentForControlKind(controlKind);
+  const match = text.match(
+    new RegExp(
+      `^(.*\\/providers\\/Microsoft\\.App\\/${segment})\\/[^/?#]+(?:\\/(?:overview|executions))?(?:[?#].*)?$`,
+      'i'
+    )
+  );
+  return match?.[1] || '';
+}
+
+function buildOperationalResourceBases(
+  managedContainerJobs: ManagedContainerJob[],
+  operationalJobUrlsByKey: Map<string, string>
+): Map<OperationalJobControlKind, string> {
+  const bases = new Map<OperationalJobControlKind, string>();
+  const remember = (controlKind: OperationalJobControlKind | null, value?: string | null) => {
+    if (!controlKind || bases.has(controlKind)) return;
+    const base = extractAzureResourceBase(value, controlKind);
+    if (base) {
+      bases.set(controlKind, base);
+    }
+  };
+
+  for (const url of operationalJobUrlsByKey.values()) {
+    remember('container-app-job', url);
+  }
+
+  for (const resource of managedContainerJobs) {
+    const controlKind =
+      controlKindFromResourceType(resource.resourceType) ||
+      controlKindFromResourceUrl(resource.azureId);
+    remember(controlKind, resource.azureId);
+  }
+
+  return bases;
+}
+
+function buildOperationalResourceUrl(
+  name: string | null | undefined,
+  controlKind: OperationalJobControlKind,
+  resourceBases: Map<OperationalJobControlKind, string>
+): string | null {
+  const resourceName = String(name || '').trim();
+  if (!resourceName) return null;
+
+  const resourceBase =
+    resourceBases.get(controlKind) || DEFAULT_RESOURCE_BASE_BY_CONTROL_KIND[controlKind];
+  const trimmedBase = resourceBase.replace(/\/+$/g, '');
+  if (!trimmedBase) return null;
+
+  return `${trimmedBase}/${encodeURIComponent(resourceName)}`;
+}
+
+function resolveOperationalJobUrl({
+  explicitUrl,
+  name,
+  controlKind,
+  resourceBases
+}: {
+  explicitUrl?: string | null;
+  name: string;
+  controlKind: OperationalJobControlKind;
+  resourceBases: Map<OperationalJobControlKind, string>;
+}): string | null {
+  const explicit = String(explicitUrl || '').trim();
+  return explicit || buildOperationalResourceUrl(name, controlKind, resourceBases);
 }
 
 function normalizeClassifierText(value?: string | null): string {
@@ -337,8 +434,10 @@ function timestampRank(value?: string | null): number {
 
 function buildConfiguredJobTarget(
   job: ExpectedOperationalJob,
-  jobUrl?: string | null
+  jobUrl: string | null | undefined,
+  resourceBases: Map<OperationalJobControlKind, string>
 ): OperationalJobTarget {
+  const controlKind = job.controlKind || 'container-app-job';
   return {
     name: job.name,
     label: job.name,
@@ -351,9 +450,14 @@ function buildConfiguredJobTarget(
     duration: null,
     recordsProcessed: null,
     triggeredBy: null,
-    jobUrl: jobUrl || null,
+    jobUrl: resolveOperationalJobUrl({
+      explicitUrl: jobUrl,
+      name: job.name,
+      controlKind,
+      resourceBases
+    }),
     signals: null,
-    controlKind: job.controlKind || 'container-app-job'
+    controlKind
   };
 }
 
@@ -390,6 +494,10 @@ export function buildOperationalJobTargets({
 }): OperationalJobTarget[] {
   const domainJobKeys = buildDomainJobKeySet(dataLayers);
   const operationalJobUrlsByKey = buildOperationalJobUrlIndex(dataLayers, domainJobKeys);
+  const operationalResourceBases = buildOperationalResourceBases(
+    managedContainerJobs,
+    operationalJobUrlsByKey
+  );
   const runByKey =
     jobStatusesByKey ??
     new Map(
@@ -407,7 +515,14 @@ export function buildOperationalJobTargets({
   for (const job of EXPECTED_OPERATIONAL_JOBS) {
     const key = toJobKey(job.name);
     if (key) {
-      targets.set(key, buildConfiguredJobTarget(job, operationalJobUrlsByKey.get(key)));
+      targets.set(
+        key,
+        buildConfiguredJobTarget(
+          job,
+          operationalJobUrlsByKey.get(key),
+          operationalResourceBases
+        )
+      );
     }
   }
 
@@ -448,7 +563,15 @@ export function buildOperationalJobTargets({
       duration: run?.duration ?? null,
       recordsProcessed: run?.recordsProcessed ?? null,
       triggeredBy: run?.triggeredBy ?? null,
-      jobUrl: resource.azureId || existing?.jobUrl || operationalJobUrlsByKey.get(key) || null,
+      jobUrl:
+        resolveOperationalJobUrl({
+          explicitUrl: resource.azureId || operationalJobUrlsByKey.get(key),
+          name,
+          controlKind,
+          resourceBases: operationalResourceBases
+        }) ||
+        existing?.jobUrl ||
+        null,
       signals: resource.signals || null,
       controlKind
     });
@@ -484,6 +607,16 @@ export function buildOperationalJobTargets({
         runningState:
           statusEntry.runningState || jobStates[targetKey] || existing.runningState || null,
         recentStatus: statusEntry.status ?? run.status ?? existing.recentStatus ?? null,
+        jobUrl:
+          existing.jobUrl ||
+          resolveOperationalJobUrl({
+            explicitUrl: operationalJobUrlsByKey.get(key),
+            name: existing.name,
+            controlKind:
+              existing.controlKind ||
+              (category === 'broker-connectivity' ? 'container-app' : 'container-app-job'),
+            resourceBases: operationalResourceBases
+          }),
         controlKind:
           existing.controlKind ||
           (category === 'broker-connectivity' ? 'container-app' : 'container-app-job')
@@ -503,7 +636,12 @@ export function buildOperationalJobTargets({
       duration: run.duration ?? null,
       recordsProcessed: run.recordsProcessed ?? null,
       triggeredBy: run.triggeredBy || null,
-      jobUrl: operationalJobUrlsByKey.get(key) || null,
+      jobUrl: resolveOperationalJobUrl({
+        explicitUrl: operationalJobUrlsByKey.get(key),
+        name,
+        controlKind: category === 'broker-connectivity' ? 'container-app' : 'container-app-job',
+        resourceBases: operationalResourceBases
+      }),
       signals: null,
       controlKind: category === 'broker-connectivity' ? 'container-app' : 'container-app-job'
     });
