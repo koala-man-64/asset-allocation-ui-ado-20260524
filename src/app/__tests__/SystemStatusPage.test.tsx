@@ -24,7 +24,8 @@ const {
   domainLayerCoverageSpy,
   jobLogStreamSpy,
   operationalJobSpy,
-  pullRequestSyncSpy
+  pullRequestSyncSpy,
+  jobDetailSheetSpy
 } = vi.hoisted(() => ({
   MOCK_RUN_TIMESTAMPS: {
     latest: '2026-03-11T12:00:00.000Z',
@@ -34,7 +35,8 @@ const {
   domainLayerCoverageSpy: vi.fn(),
   jobLogStreamSpy: vi.fn(),
   operationalJobSpy: vi.fn(),
-  pullRequestSyncSpy: vi.fn()
+  pullRequestSyncSpy: vi.fn(),
+  jobDetailSheetSpy: vi.fn()
 }));
 
 vi.mock('@/services/DataService', () => ({
@@ -68,7 +70,38 @@ vi.mock('@/features/system-status/components/JobLogStreamPanel', () => ({
 vi.mock('@/features/system-status/components/JobsBoard', () => ({
   JobsBoard: (props: unknown) => {
     operationalJobSpy(props);
-    return <div data-testid="mock-operational-job-monitor">Mock Jobs Board</div>;
+    const typed = props as {
+      onSelectJob?: (job: { name: string }) => void;
+    };
+    return (
+      <div data-testid="mock-operational-job-monitor">
+        <span>Mock Jobs Board</span>
+        <button
+          type="button"
+          data-testid="mock-jobs-board-select"
+          onClick={() => typed.onSelectJob?.({ name: 'aca-job-backtest-runner' })}
+        >
+          Select Job
+        </button>
+      </div>
+    );
+  }
+}));
+
+vi.mock('@/features/system-status/components/JobDetailSheet', () => ({
+  JobDetailSheet: (props: unknown) => {
+    jobDetailSheetSpy(props);
+    const typed = props as {
+      target: { jobName: string } | null;
+    };
+    return (
+      <div
+        data-testid="mock-job-detail-sheet"
+        data-target={typed.target ? typed.target.jobName : ''}
+      >
+        Mock Job Detail Sheet
+      </div>
+    );
   }
 }));
 
@@ -445,6 +478,7 @@ describe('SystemStatusPage', () => {
     jobLogStreamSpy.mockClear();
     operationalJobSpy.mockClear();
     pullRequestSyncSpy.mockClear();
+    jobDetailSheetSpy.mockClear();
   });
 
   const createQueryClient = () =>
@@ -2011,5 +2045,39 @@ describe('SystemStatusPage', () => {
         })
       ])
     );
+  });
+
+  it('renders the JobDetailSheet closed by default and opens it when a row is selected', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SystemStatusPage />);
+
+    await waitFor(() => {
+      expect(jobDetailSheetSpy).toHaveBeenCalled();
+    });
+
+    const initialProps = jobDetailSheetSpy.mock.calls.at(0)?.[0] as {
+      target: { jobName: string } | null;
+    };
+    expect(initialProps.target).toBeNull();
+
+    const sheet = await screen.findByTestId('mock-job-detail-sheet');
+    expect(sheet).toHaveAttribute('data-target', '');
+
+    await user.click(await screen.findByTestId('mock-jobs-board-select'));
+
+    await waitFor(() => {
+      const sheetAfter = screen.getByTestId('mock-job-detail-sheet');
+      expect(sheetAfter).toHaveAttribute('data-target', 'aca-job-backtest-runner');
+    });
+
+    const latestProps = jobDetailSheetSpy.mock.calls.at(-1)?.[0] as {
+      target: { kind: string; jobName: string } | null;
+      onOpenChange: (open: boolean) => void;
+    };
+    expect(latestProps.target).toEqual({
+      kind: 'operational',
+      jobName: 'aca-job-backtest-runner'
+    });
+    expect(typeof latestProps.onOpenChange).toBe('function');
   });
 });

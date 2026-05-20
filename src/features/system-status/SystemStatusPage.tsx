@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 
 import { ErrorBoundary } from '@/app/components/common/ErrorBoundary';
@@ -7,8 +7,13 @@ import { Skeleton } from '@/app/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { PageLoader } from '@/app/components/common/PageLoader';
 import { useSystemStatusViewModel } from '@/hooks/useSystemStatusViewModel';
+import {
+  JobDetailSheet,
+  type JobDetailSheetTarget
+} from '@/features/system-status/components/JobDetailSheet';
 import { JobStatusDebugOverlay } from '@/features/system-status/components/JobStatusDebugOverlay';
 import { SystemStatusSummaryPanel } from '@/features/system-status/components/SystemStatusSummaryPanel';
+import type { OperationalJobTarget } from '@/features/system-status/lib/operationalJobs';
 
 // Lazy load components to reduce initial bundle size of the page
 const DomainLayerComparisonPanel = lazy(() =>
@@ -96,6 +101,14 @@ export function SystemStatusPage() {
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeSection, setActiveSection] = useState('workflows');
+  const [selectedJobTarget, setSelectedJobTarget] = useState<JobDetailSheetTarget | null>(null);
+
+  const selectedJob = useMemo<OperationalJobTarget | null>(() => {
+    if (!selectedJobTarget) return null;
+    return (
+      operationalJobs.find((job) => job.name === selectedJobTarget.jobName) ?? null
+    );
+  }, [operationalJobs, selectedJobTarget]);
 
   const errorMessage = error instanceof Error ? error.message : 'No telemetry available';
 
@@ -193,6 +206,9 @@ export function SystemStatusPage() {
               onRefresh={handleRefresh}
               isRefreshing={isRefreshing}
               isFetching={isFetching}
+              onSelectJob={(job) =>
+                setSelectedJobTarget({ kind: 'operational', jobName: job.name })
+              }
             />
           </SystemStatusTabPanel>
 
@@ -261,6 +277,14 @@ export function SystemStatusPage() {
           </SystemStatusTabPanel>
         </Tabs>
       </div>
+      <JobDetailSheet
+        target={selectedJobTarget}
+        onOpenChange={(open) => {
+          if (!open) setSelectedJobTarget(null);
+        }}
+        selectedJob={selectedJob}
+        recentJobs={recentJobs}
+      />
       <JobStatusDebugOverlay />
     </div>
   );
