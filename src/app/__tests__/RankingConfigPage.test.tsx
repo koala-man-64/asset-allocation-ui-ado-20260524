@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -339,11 +339,13 @@ describe('RankingConfigPage', () => {
 
     expect(screen.getByText('Active Workspace')).toBeInTheDocument();
     expect(screen.getByText('Saved ranking schemas')).toBeInTheDocument();
-    expect(screen.getByText('Context Band')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Schema' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Live Regime' })).toBeInTheDocument();
+    expect(screen.getByText('Workbench Navigation')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Build' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Review' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Promote' })).toBeInTheDocument();
-    expect(screen.getByText('Review + Promote')).toBeInTheDocument();
+    expect(screen.getByText(/Preview \+ Actions:/)).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Utilities' }).length).toBeGreaterThan(0);
   });
 
@@ -367,8 +369,10 @@ describe('RankingConfigPage', () => {
       } as never
     });
 
-    expect(await screen.findByText('Inactive now')).toBeInTheDocument();
-    expect(screen.getAllByText('Liquidity Stress').length).toBeGreaterThan(0);
+    const schemaRow = await screen.findByRole('row', { name: /quality-momentum/i });
+
+    expect(within(schemaRow).getByText('Inactive now')).toBeInTheDocument();
+    expect(within(schemaRow).getByText('Liquidity Stress')).toBeInTheDocument();
   });
 
   it('shows status unavailable when the current regime snapshot is unavailable', async () => {
@@ -388,7 +392,9 @@ describe('RankingConfigPage', () => {
       regimeSnapshotState: 'unavailable'
     });
 
-    expect(await screen.findByText('Status unavailable')).toBeInTheDocument();
+    const schemaRow = await screen.findByRole('row', { name: /quality-momentum/i });
+
+    expect(within(schemaRow).getByText('Status unavailable')).toBeInTheDocument();
   });
 
   it('previews the current draft from the workbench console', async () => {
@@ -527,7 +533,7 @@ describe('RankingConfigPage', () => {
 
     await user.clear(screen.getByRole('textbox', { name: 'Description' }));
     await user.type(screen.getByRole('textbox', { name: 'Description' }), 'Changed but not saved');
-    await selectOption(user, /Saved ranking schema/i, 'value-momentum v1');
+    await user.click(screen.getByRole('button', { name: /Load value-momentum ranking schema/i }));
 
     expect(
       await screen.findByRole('heading', { name: /Discard Ranking Changes/i })

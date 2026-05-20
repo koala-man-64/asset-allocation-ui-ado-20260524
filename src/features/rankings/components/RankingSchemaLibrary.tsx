@@ -1,6 +1,7 @@
 import { FileStack } from 'lucide-react';
 import { PageLoader } from '@/app/components/common/PageLoader';
 import { Badge } from '@/app/components/ui/badge';
+import { Button } from '@/app/components/ui/button';
 import {
   Card,
   CardAction,
@@ -10,12 +11,13 @@ import {
   CardTitle
 } from '@/app/components/ui/card';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/app/components/ui/select';
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
+} from '@/app/components/ui/table';
 import { cn } from '@/app/components/ui/utils';
 import {
   formatRegimeCode,
@@ -42,6 +44,45 @@ interface RankingSchemaLibraryProps {
   regimeSnapshotState: RegimeGateSnapshotState;
 }
 
+function formatSchemaToken(value?: string | null) {
+  if (!value) {
+    return 'Unspecified';
+  }
+
+  return value
+    .replace(/[_-]/g, ' ')
+    .replace(/\b\w/g, (character) => character.toUpperCase());
+}
+
+function getSchemaUpdatedAt(schema: RankingSchemaSummary) {
+  return schema.updatedAt ?? schema.updated_at ?? undefined;
+}
+
+function getLiveStateLabel(liveState: ReturnType<typeof getRegimeGateLiveState>) {
+  switch (liveState) {
+    case 'inactive':
+      return 'Inactive now';
+    case 'active':
+      return 'Active now';
+    case 'unavailable':
+      return 'Status unavailable';
+    default:
+      return 'Checking status';
+  }
+}
+
+function getLiveStateVariant(liveState: ReturnType<typeof getRegimeGateLiveState>) {
+  if (liveState === 'inactive') {
+    return 'destructive' as const;
+  }
+
+  if (liveState === 'active') {
+    return 'secondary' as const;
+  }
+
+  return 'outline' as const;
+}
+
 export function RankingSchemaLibrary({
   schemas,
   selectedSchemaName,
@@ -58,12 +99,11 @@ export function RankingSchemaLibrary({
 }: RankingSchemaLibraryProps) {
   const draftLabel = draftName.trim() || 'Untitled draft';
   const activeSchema = schemas.find((schema) => schema.name === selectedSchemaName) ?? null;
-  const selectorValue = isCreatingNew ? '__new__' : (selectedSchemaName ?? '__new__');
   const liveState = activeSchema
     ? getRegimeGateLiveState(activeSchema.regimeGate, regimeSnapshotState, currentRegimeSnapshot)
     : 'checking';
   const blockedRegimes = getBlockedRegimes(activeSchema?.regimeGate);
-  const activeSchemaUpdatedAt = activeSchema?.updatedAt ?? activeSchema?.updated_at ?? undefined;
+  const activeSchemaUpdatedAt = activeSchema ? getSchemaUpdatedAt(activeSchema) : undefined;
 
   return (
     <Card className={cn(className)}>
@@ -73,45 +113,25 @@ export function RankingSchemaLibrary({
             Schema Library
           </div>
           <CardTitle className="text-sm">Saved ranking schemas</CardTitle>
-          <CardDescription className="max-w-[26ch] text-xs leading-4">
-            Load a published configuration or start a fresh draft without losing your place in the
-            builder.
+          <CardDescription className="text-xs leading-4">
+            Select a saved configuration from the table, or start a fresh draft without losing your
+            place in the builder.
           </CardDescription>
         </div>
         <CardAction className="flex items-center gap-2">
           <Badge variant="secondary">{schemas.length} total</Badge>
+          <Button
+            type="button"
+            variant={isCreatingNew ? 'secondary' : 'outline'}
+            size="sm"
+            onClick={onCreateNew}
+            disabled={isLoading}
+          >
+            New Draft
+          </Button>
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-3 p-3">
-        <div className="grid gap-2">
-          <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-            Saved schema
-          </div>
-          <Select
-            value={selectorValue}
-            disabled={isLoading || Boolean(error) || schemas.length === 0}
-            onValueChange={(value) => {
-              if (value === '__new__') {
-                onCreateNew();
-                return;
-              }
-              onSelectSchema(value);
-            }}
-          >
-            <SelectTrigger aria-label="Saved ranking schema">
-              <SelectValue placeholder="Select a saved ranking schema" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__new__">New draft</SelectItem>
-              {schemas.map((schema) => (
-                <SelectItem key={schema.name} value={schema.name}>
-                  {schema.name} v{schema.version}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
         <div className="rounded-md border border-mcm-walnut/25 bg-mcm-cream/60 p-2">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 space-y-0.5">
@@ -140,65 +160,128 @@ export function RankingSchemaLibrary({
         ) : schemas.length === 0 ? (
           <div className="rounded-md border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-3 text-sm text-muted-foreground">
             No ranking schemas have been saved yet. Build a draft and publish it when the readiness
-            rail is clear.
-          </div>
-        ) : activeSchema ? (
-          <div className="rounded-md border border-mcm-walnut/20 bg-card/85 p-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex min-w-0 items-center gap-2">
-                  <FileStack className="h-4 w-4 text-mcm-teal" />
-                  <span className="truncate font-mono text-sm font-semibold text-foreground">
-                    {activeSchema.name}
-                  </span>
-                </div>
-                <p className="mt-1 text-xs leading-4 text-muted-foreground">
-                  {activeSchema.description || 'No description provided.'}
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-1">
-                <Badge variant="default">v{activeSchema.version}</Badge>
-                {!isCreatingNew ? <Badge variant="secondary">Loaded</Badge> : null}
-                <Badge
-                  variant={
-                    liveState === 'inactive'
-                      ? 'destructive'
-                      : liveState === 'active'
-                        ? 'secondary'
-                        : 'outline'
-                  }
-                >
-                  {liveState === 'inactive'
-                    ? 'Inactive now'
-                    : liveState === 'active'
-                      ? 'Active now'
-                      : liveState === 'unavailable'
-                        ? 'Status unavailable'
-                        : 'Checking status'}
-                </Badge>
-              </div>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {blockedRegimes.length ? (
-                blockedRegimes.map((regimeCode) => (
-                  <Badge key={regimeCode} variant="outline">
-                    {formatRegimeCode(regimeCode)}
-                  </Badge>
-                ))
-              ) : (
-                <Badge variant="outline">No blocked regimes</Badge>
-              )}
-            </div>
-            <div className="mt-2 font-mono text-[11px] text-muted-foreground">
-              Last updated {formatTimestamp(activeSchemaUpdatedAt)}
-            </div>
+            panel is clear.
           </div>
         ) : (
-          <div className="rounded-md border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-3 text-sm text-muted-foreground">
-            Draft mode is active. Select a saved schema from the dropdown to load it into the
-            builder.
+          <div className="overflow-hidden rounded-md border border-border/60">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Schema</TableHead>
+                  <TableHead>Version</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead>Status / Use</TableHead>
+                  <TableHead>Live Regime</TableHead>
+                  <TableHead>Usage</TableHead>
+                  <TableHead>Updated</TableHead>
+                  <TableHead className="text-right">State</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {schemas.map((schema) => {
+                  const isLoaded = !isCreatingNew && schema.name === selectedSchemaName;
+                  const schemaLiveState = getRegimeGateLiveState(
+                    schema.regimeGate,
+                    regimeSnapshotState,
+                    currentRegimeSnapshot
+                  );
+                  const schemaBlockedRegimes = getBlockedRegimes(schema.regimeGate);
+
+                  return (
+                    <TableRow
+                      key={schema.name}
+                      data-state={isLoaded ? 'selected' : undefined}
+                      className={cn(!isLoaded && 'cursor-pointer')}
+                      onClick={() => {
+                        if (!isLoaded) {
+                          onSelectSchema(schema.name);
+                        }
+                      }}
+                    >
+                      <TableCell className="min-w-[15rem]">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <FileStack className="h-4 w-4 text-mcm-teal" />
+                          <span className="truncate font-mono text-sm font-semibold">
+                            {schema.name}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="default">v{schema.version}</Badge>
+                      </TableCell>
+                      <TableCell className="min-w-[20rem] max-w-[28rem] whitespace-normal font-sans text-xs leading-4 text-muted-foreground">
+                        {schema.description || 'No description provided.'}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1">
+                          <Badge variant="outline">{formatSchemaToken(schema.status)}</Badge>
+                          <Badge variant="secondary">{formatSchemaToken(schema.intendedUse)}</Badge>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1">
+                          <Badge variant={getLiveStateVariant(schemaLiveState)}>
+                            {getLiveStateLabel(schemaLiveState)}
+                          </Badge>
+                          {schemaBlockedRegimes.length ? (
+                            schemaBlockedRegimes.slice(0, 2).map((regimeCode) => (
+                              <Badge key={regimeCode} variant="outline">
+                                {formatRegimeCode(regimeCode)}
+                              </Badge>
+                            ))
+                          ) : (
+                            <Badge variant="outline">No blocked regimes</Badge>
+                          )}
+                          {schemaBlockedRegimes.length > 2 ? (
+                            <Badge variant="outline">+{schemaBlockedRegimes.length - 2}</Badge>
+                          ) : null}
+                        </div>
+                      </TableCell>
+                      <TableCell>{schema.usageCount ?? 0}</TableCell>
+                      <TableCell>{formatTimestamp(getSchemaUpdatedAt(schema))}</TableCell>
+                      <TableCell className="text-right">
+                        {isLoaded ? (
+                          <Badge variant="secondary">Loaded</Badge>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Load ${schema.name} ranking schema`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onSelectSchema(schema.name);
+                            }}
+                          >
+                            Load
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
           </div>
         )}
+
+        {activeSchema ? (
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted-foreground">
+            <span>Loaded {activeSchema.name}</span>
+            <span>v{activeSchema.version}</span>
+            <span>{getLiveStateLabel(liveState)}</span>
+            <span>Last updated {formatTimestamp(activeSchemaUpdatedAt)}</span>
+            {blockedRegimes.length ? (
+              blockedRegimes.map((regimeCode) => (
+                <Badge key={regimeCode} variant="outline">
+                  {formatRegimeCode(regimeCode)}
+                </Badge>
+              ))
+            ) : (
+              <Badge variant="outline">No blocked regimes</Badge>
+            )}
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );

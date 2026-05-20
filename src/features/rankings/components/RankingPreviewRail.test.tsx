@@ -80,4 +80,60 @@ describe('RankingPreviewRail', () => {
     expect(screen.getByRole('button', { name: /Materialize Attached Schema/i })).toBeDisabled();
     expect(screen.getByText('defensive-value v5')).toBeInTheDocument();
   });
+
+  it('renders stale draft preview evidence in the inline action panel', () => {
+    render(
+      <RankingPreviewRail
+        draft={draft}
+        schemaLabel="quality-momentum"
+        strategies={[{ name: 'mom-spy-res', type: 'configured', updated_at: '2026-03-08' }]}
+        previewStrategyName="mom-spy-res"
+        previewDate="2026-03-08"
+        materializeStartDate=""
+        materializeEndDate=""
+        isPersistedSelection
+        isInspectingRevision={false}
+        validationIssues={[]}
+        onPreviewStrategyNameChange={vi.fn()}
+        onPreviewDateChange={vi.fn()}
+        onMaterializeStartDateChange={vi.fn()}
+        onMaterializeEndDateChange={vi.fn()}
+        onSave={vi.fn()}
+        saveDisabled={false}
+        savePending={false}
+        onPreview={vi.fn()}
+        previewDisabled={false}
+        previewPending={false}
+        onMaterialize={vi.fn()}
+        materializeDisabled={false}
+        materializePending={false}
+        previewIsStale
+        readinessItems={[
+          { label: 'Schema name', detail: 'ready', ready: true },
+          { label: 'Promotion target', detail: 'ready', ready: true }
+        ]}
+        attachedSchemaName="quality-momentum"
+        attachedSchemaVersion={2}
+        strategyDetailLoading={false}
+        hasUnsavedChanges={false}
+        previewResult={{
+          strategyName: 'mom-spy-res',
+          asOfDate: '2026-03-08',
+          rowCount: 2,
+          rows: [
+            { symbol: 'AAPL', rank: 1, score: 0.9 },
+            { symbol: 'MSFT', rank: 2, score: 0.8 }
+          ],
+          warnings: ['Refresh before review.']
+        }}
+      />
+    );
+
+    expect(screen.getByText('Action Panel')).toBeInTheDocument();
+    expect(screen.getByText('Preview + Actions: quality-momentum')).toBeInTheDocument();
+    expect(screen.getByText('Preview needs refresh')).toBeInTheDocument();
+    expect(screen.getByText('Refresh before review.')).toBeInTheDocument();
+    expect(screen.getByText('AAPL')).toBeInTheDocument();
+    expect(screen.getByText('MSFT')).toBeInTheDocument();
+  });
 });

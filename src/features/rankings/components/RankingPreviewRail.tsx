@@ -133,7 +133,6 @@ export function RankingPreviewRail({
   strategyDetailError,
   materializeBlockingReason,
   hasUnsavedChanges,
-  sticky = true,
   className
 }: RankingPreviewRailProps) {
   const groupCount = draft.config.groups.length;
@@ -149,20 +148,20 @@ export function RankingPreviewRail({
     attachedSchemaVersion !== draft.version;
 
   return (
-    <Card className={cn(sticky && 'xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)]', className)}>
+    <Card className={cn(className)}>
       <CardHeader className="border-b border-border/40 px-3 py-2">
         <div className="space-y-0.5">
           <div className="text-[11px] font-black uppercase tracking-[0.2em] text-muted-foreground">
-            Review + Promote
+            Action Panel
           </div>
-          <CardTitle className="truncate text-sm">{schemaLabel}</CardTitle>
+          <CardTitle className="truncate text-sm">Preview + Actions: {schemaLabel}</CardTitle>
           <CardDescription className="text-xs leading-4">
-            Keep draft review and strategy-backed promotion visible without crowding the build
-            canvas.
+            Run the draft save, preview, and strategy-backed promotion flow after the active
+            editor surface.
           </CardDescription>
         </div>
       </CardHeader>
-      <CardContent className={cn('space-y-3 p-3', sticky && 'xl:overflow-y-auto')}>
+      <CardContent className="space-y-4 p-3">
         <div className="space-y-2 rounded-md border border-border/60 bg-background/45 p-3">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-0.5">
@@ -193,7 +192,7 @@ export function RankingPreviewRail({
           </Button>
         </div>
 
-        <div className={cn('grid gap-2 sm:grid-cols-3', sticky && 'xl:grid-cols-1')}>
+        <div className="grid gap-2 md:grid-cols-3">
           <div className="rounded-md border border-mcm-walnut/25 bg-mcm-paper/70 p-2">
             <MetadataLabel
               label="Status"
@@ -285,7 +284,7 @@ export function RankingPreviewRail({
             </CollapsibleContent>
           </Collapsible>
 
-          <div className={cn('grid gap-2 sm:grid-cols-2', sticky && 'xl:grid-cols-1')}>
+          <div className="grid gap-2 md:grid-cols-2">
             <div className="grid gap-2">
               <FieldLabel
                 htmlFor="preview-strategy"
@@ -353,7 +352,7 @@ export function RankingPreviewRail({
               : validationIssues[0] ||
                 'Promotion controls are clear for the selected strategy attachment.'}
           </p>
-          <div className={cn('grid gap-2 sm:grid-cols-2', sticky && 'xl:grid-cols-1')}>
+          <div className="grid gap-2 md:grid-cols-2">
             <div className="grid gap-2">
               <FieldLabel
                 htmlFor="materialize-start-date"

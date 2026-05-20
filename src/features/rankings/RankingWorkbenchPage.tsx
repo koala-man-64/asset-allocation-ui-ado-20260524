@@ -1,22 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ExternalLink, PanelRightOpen, Sparkles, Wrench } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Sparkles, Wrench } from 'lucide-react';
 import { PageHero } from '@/app/components/common/PageHero';
 import { PageLoader } from '@/app/components/common/PageLoader';
 import { StatePanel } from '@/app/components/common/StatePanel';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle
-} from '@/app/components/ui/drawer';
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup
-} from '@/app/components/ui/resizable';
 import { Tabs, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { useIsMobile } from '@/app/components/ui/use-mobile';
 import { RankingWorkbenchGroupNavigator } from '@/features/rankings/components/RankingWorkbenchGroupNavigator';
@@ -61,35 +49,6 @@ const BUILD_SECTION_LABELS: Array<{ value: BuildSection; label: string }> = [
   { value: 'group', label: 'Group Workspace' },
   { value: 'transforms', label: 'Overall Transforms' }
 ];
-
-function useMinWidth(minWidth: number) {
-  const getMatches = () => {
-    if (typeof window === 'undefined') {
-      return false;
-    }
-
-    return window.innerWidth >= minWidth;
-  };
-
-  const [matches, setMatches] = useState(getMatches);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') {
-      return undefined;
-    }
-
-    const query = window.matchMedia(`(min-width: ${minWidth}px)`);
-    const onChange = () => setMatches(getMatches());
-    query.addEventListener('change', onChange);
-    setMatches(getMatches());
-
-    return () => {
-      query.removeEventListener('change', onChange);
-    };
-  }, [minWidth]);
-
-  return matches;
-}
 
 function ReviewBoard({
   readinessItems,
@@ -388,11 +347,9 @@ export function RankingWorkbenchPage({
 }: RankingWorkbenchPageProps = {}) {
   const controller = useRankingWorkbenchController();
   const isMobile = useIsMobile();
-  const isDesktopWorkbench = useMinWidth(1280);
   const [mode, setMode] = useState<WorkbenchMode>('build');
   const [buildSection, setBuildSection] = useState<BuildSection>('foundation');
   const [utilitiesOpen, setUtilitiesOpen] = useState(false);
-  const [mobilePromoteOpen, setMobilePromoteOpen] = useState(false);
 
   const validation = validateRankingDraft(controller.draftEditor.persistedDraft);
   const validationIssues = validation.issues;
@@ -708,7 +665,7 @@ export function RankingWorkbenchPage({
     />
   );
 
-  const renderWorkbenchConsole = (sticky = false) => (
+  const workbenchConsole = (
     <RankingPreviewRail
       draft={controller.draftEditor.persistedDraft}
       schemaLabel={controller.selectedSchemaLabel}
@@ -743,7 +700,7 @@ export function RankingWorkbenchPage({
       strategyDetailError={controller.strategyDetailError}
       materializeBlockingReason={materializeBlockingReason}
       hasUnsavedChanges={controller.draftEditor.hasUnsavedChanges}
-      sticky={sticky}
+      sticky={false}
     />
   );
 
@@ -760,7 +717,7 @@ export function RankingWorkbenchPage({
         <PageHero
           kicker="Ranking Configuration"
           title="Ranking Workbench"
-          subtitle="Operate the ranking tab like a desk tool: persistent context on the left, active build surface in the middle, and strategy-backed promotion controls on the right."
+          subtitle="Operate the ranking tab as a top-down desk workflow: pick a saved schema, edit the active surface, then run preview and promotion actions from the inline console."
           actions={
             <div className="flex flex-wrap gap-2">
               {utilitiesButton}
@@ -778,6 +735,24 @@ export function RankingWorkbenchPage({
         summaries={workbenchSummaries}
       />
 
+      <RankingSchemaLibrary
+        schemas={controller.schemas}
+        selectedSchemaName={controller.selectedSchemaName}
+        isCreatingNew={controller.isCreatingNew}
+        hasUnsavedChanges={controller.draftEditor.hasUnsavedChanges}
+        draftName={controller.draftEditor.persistedDraft.name}
+        isLoading={controller.schemas.length === 0 && controller.detailQuery.isLoading}
+        error={controller.listError}
+        onCreateNew={() => {
+          void controller.openNewDraft();
+        }}
+        onSelectSchema={(name) => {
+          void controller.loadSchema(name);
+        }}
+        currentRegimeSnapshot={currentRegimeSnapshot}
+        regimeSnapshotState={regimeSnapshotState}
+      />
+
       <Tabs value={mode} onValueChange={(value) => setMode(value as WorkbenchMode)} className="gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList className="h-10">
@@ -787,130 +762,47 @@ export function RankingWorkbenchPage({
               </TabsTrigger>
             ))}
           </TabsList>
-          {!embedded && isMobile ? (
-            <Button type="button" variant="outline" onClick={() => setMobilePromoteOpen(true)}>
-              <PanelRightOpen className="h-4 w-4" />
-              Review / Promote
-            </Button>
-          ) : null}
+          {utilitiesButton}
         </div>
       </Tabs>
 
-      {!isDesktopWorkbench ? (
-        <div className="space-y-3">
-          <div className="space-y-3 rounded-xl border border-border/60 bg-background/40 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Context Band
-                </div>
-                <div className="text-sm text-muted-foreground">
-                  Schema selection, section jumps, and group navigation stay compressed above the fold.
-                </div>
-              </div>
-              {utilitiesButton}
+      <div className="space-y-3 rounded-xl border border-border/60 bg-background/40 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+              Workbench Navigation
             </div>
-            <RankingSchemaLibrary
-              schemas={controller.schemas}
-              selectedSchemaName={controller.selectedSchemaName}
-              isCreatingNew={controller.isCreatingNew}
-              hasUnsavedChanges={controller.draftEditor.hasUnsavedChanges}
-              draftName={controller.draftEditor.persistedDraft.name}
-              isLoading={controller.detailQuery.isLoading || controller.schemas.length === 0}
-              error={controller.listError}
-              onCreateNew={() => {
-                void controller.openNewDraft();
-              }}
-              onSelectSchema={(name) => {
-                void controller.loadSchema(name);
-              }}
-              currentRegimeSnapshot={currentRegimeSnapshot}
-              regimeSnapshotState={regimeSnapshotState}
-            />
-            {buildSectionButtons}
-            <RankingWorkbenchGroupNavigator
-              groups={controller.draftEditor.draft.config.groups}
-              activeGroupId={controller.draftEditor.activeGroupId}
-              readOnly={controller.isInspectingRevision}
-              onSelectGroup={(groupId) => {
-                setMode('build');
-                setBuildSection('group');
-                controller.draftEditor.selectGroup(groupId);
-              }}
-              onAddGroup={() => controller.draftEditor.addGroup(controller.rankingCatalog)}
-              onDuplicateGroup={(groupId) => controller.draftEditor.duplicateGroup(groupId)}
-              onMoveGroup={(groupId, direction) => controller.draftEditor.moveGroup(groupId, direction)}
-              onRemoveGroup={(groupId) => controller.draftEditor.removeGroup(groupId)}
-            />
+            <div className="text-sm text-muted-foreground">
+              Switch build sections and ranking groups without leaving the top-down editor flow.
+            </div>
           </div>
+        </div>
+        <div className="grid gap-3 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+          {buildSectionButtons}
+          <RankingWorkbenchGroupNavigator
+            groups={controller.draftEditor.draft.config.groups}
+            activeGroupId={controller.draftEditor.activeGroupId}
+            readOnly={controller.isInspectingRevision}
+            onSelectGroup={(groupId) => {
+              setMode('build');
+              setBuildSection('group');
+              controller.draftEditor.selectGroup(groupId);
+            }}
+            onAddGroup={() => controller.draftEditor.addGroup(controller.rankingCatalog)}
+            onDuplicateGroup={(groupId) => controller.draftEditor.duplicateGroup(groupId)}
+            onMoveGroup={(groupId, direction) => controller.draftEditor.moveGroup(groupId, direction)}
+            onRemoveGroup={(groupId) => controller.draftEditor.removeGroup(groupId)}
+          />
+        </div>
+      </div>
 
-          {mode === 'build' ? buildCanvas : null}
-          {mode === 'review' ? reviewBoard : null}
-          {mode === 'promote' ? promoteBoard : null}
-          {!isMobile ? <div>{renderWorkbenchConsole(true)}</div> : null}
-        </div>
-      ) : (
-        <div>
-          <ResizablePanelGroup orientation="horizontal" className="min-h-[calc(100vh-18rem)] rounded-xl border border-border/60 bg-[#050b16]">
-            <ResizablePanel defaultSize={24} minSize={18} className="min-w-[20rem]">
-              <div className="h-full overflow-y-auto p-3">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                      Navigator
-                    </div>
-                    {utilitiesButton}
-                  </div>
-                  <RankingSchemaLibrary
-                    schemas={controller.schemas}
-                    selectedSchemaName={controller.selectedSchemaName}
-                    isCreatingNew={controller.isCreatingNew}
-                    hasUnsavedChanges={controller.draftEditor.hasUnsavedChanges}
-                    draftName={controller.draftEditor.persistedDraft.name}
-                    isLoading={controller.schemas.length === 0 && controller.detailQuery.isLoading}
-                    error={controller.listError}
-                    onCreateNew={() => {
-                      void controller.openNewDraft();
-                    }}
-                    onSelectSchema={(name) => {
-                      void controller.loadSchema(name);
-                    }}
-                    currentRegimeSnapshot={currentRegimeSnapshot}
-                    regimeSnapshotState={regimeSnapshotState}
-                  />
-                  {buildSectionButtons}
-                  <RankingWorkbenchGroupNavigator
-                    groups={controller.draftEditor.draft.config.groups}
-                    activeGroupId={controller.draftEditor.activeGroupId}
-                    readOnly={controller.isInspectingRevision}
-                    onSelectGroup={(groupId) => {
-                      setMode('build');
-                      setBuildSection('group');
-                      controller.draftEditor.selectGroup(groupId);
-                    }}
-                    onAddGroup={() => controller.draftEditor.addGroup(controller.rankingCatalog)}
-                    onDuplicateGroup={(groupId) => controller.draftEditor.duplicateGroup(groupId)}
-                    onMoveGroup={(groupId, direction) => controller.draftEditor.moveGroup(groupId, direction)}
-                    onRemoveGroup={(groupId) => controller.draftEditor.removeGroup(groupId)}
-                  />
-                </div>
-              </div>
-            </ResizablePanel>
-            <ResizableHandle withHandle />
-            <ResizablePanel defaultSize={48} minSize={34}>
-              <div className="h-full overflow-y-auto p-3">
-                {mode === 'build' ? buildCanvas : null}
-                {mode === 'review' ? reviewBoard : null}
-                {mode === 'promote' ? promoteBoard : null}
-              </div>
-            </ResizablePanel>
-            <ResizableHandle withHandle />
-            <ResizablePanel defaultSize={28} minSize={22}>
-              <div className="h-full overflow-y-auto p-3">{renderWorkbenchConsole(true)}</div>
-            </ResizablePanel>
-          </ResizablePanelGroup>
-        </div>
-      )}
+      <div className="space-y-3">
+        {mode === 'build' ? buildCanvas : null}
+        {mode === 'review' ? reviewBoard : null}
+        {mode === 'promote' ? promoteBoard : null}
+      </div>
+
+      {!isMobile ? workbenchConsole : null}
 
       {!embedded && isMobile ? (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-[#07101d]/95 p-3 backdrop-blur">
@@ -921,26 +813,14 @@ export function RankingWorkbenchPage({
             <Button type="button" variant="secondary" className="flex-1" onClick={controller.handlePreview} disabled={previewDisabled}>
               Preview
             </Button>
-            <Button type="button" variant="outline" onClick={() => setMobilePromoteOpen(true)}>
+            <Button type="button" variant="outline" onClick={controller.handleMaterialize} disabled={materializeDisabled}>
               Promote
             </Button>
           </div>
         </div>
       ) : null}
 
-      {isMobile ? (
-        <Drawer open={mobilePromoteOpen} onOpenChange={setMobilePromoteOpen}>
-          <DrawerContent className="max-h-[90vh] border-t-2 border-mcm-walnut bg-[#060d19]">
-            <DrawerHeader>
-              <DrawerTitle>Review + Promote</DrawerTitle>
-              <DrawerDescription>
-                Keep draft review and strategy-backed promotion accessible from the mobile action bar.
-              </DrawerDescription>
-            </DrawerHeader>
-            <div className="overflow-y-auto px-4 pb-4">{renderWorkbenchConsole(false)}</div>
-          </DrawerContent>
-        </Drawer>
-      ) : null}
+      {isMobile ? <div className="pb-20">{workbenchConsole}</div> : null}
 
       <RankingWorkbenchUtilitiesSheet
         open={utilitiesOpen}
