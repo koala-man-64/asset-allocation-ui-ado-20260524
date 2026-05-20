@@ -140,7 +140,7 @@ describe('PostgresExplorerPage', () => {
 
     await screen.findByText('AAPL');
 
-    fireEvent.click(screen.getByText('AAPL'));
+    fireEvent.click(screen.getByRole('button', { name: /open row 1/i }));
 
     const nameField = await screen.findByLabelText(/company_name/i);
     fireEvent.change(nameField, { target: { value: 'Apple Inc' } });
@@ -254,8 +254,7 @@ describe('PostgresExplorerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /query table/i }));
     await screen.findByText('AAPL');
 
-    fireEvent.click(screen.getByText('AAPL'));
-
+    expect(screen.queryByRole('button', { name: /open row 1/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: /edit ticket/i })).not.toBeInTheDocument();
     expect(screen.getAllByText(/Primary-key metadata is unavailable/i).length).toBeGreaterThan(0);
     expect(
@@ -284,20 +283,20 @@ describe('PostgresExplorerPage', () => {
 
     fireEvent.click(resultMatrix.getByRole('button', { name: /symbol/i }));
 
-    const ascRows = screen.getAllByRole('button', { name: /open row/i });
-    expect(within(ascRows[0]).getAllByRole('cell')[1]).toHaveTextContent('AAPL');
-    expect(within(ascRows[1]).getAllByRole('cell')[1]).toHaveTextContent('GOOG');
-    expect(within(ascRows[2]).getAllByRole('cell')[1]).toHaveTextContent('MSFT');
+    const ascRows = resultMatrix.getAllByRole('row').slice(1);
+    expect(within(ascRows[0]).getByText('AAPL')).toBeInTheDocument();
+    expect(within(ascRows[1]).getByText('GOOG')).toBeInTheDocument();
+    expect(within(ascRows[2]).getByText('MSFT')).toBeInTheDocument();
 
     fireEvent.click(resultMatrix.getByRole('button', { name: /symbol/i }));
 
-    const descRows = screen.getAllByRole('button', { name: /open row/i });
-    expect(within(descRows[0]).getAllByRole('cell')[1]).toHaveTextContent('MSFT');
-    expect(within(descRows[1]).getAllByRole('cell')[1]).toHaveTextContent('GOOG');
-    expect(within(descRows[2]).getAllByRole('cell')[1]).toHaveTextContent('AAPL');
+    const descRows = resultMatrix.getAllByRole('row').slice(1);
+    expect(within(descRows[0]).getByText('MSFT')).toBeInTheDocument();
+    expect(within(descRows[1]).getByText('GOOG')).toBeInTheDocument();
+    expect(within(descRows[2]).getByText('AAPL')).toBeInTheDocument();
   });
 
-  it('opens the row editor from keyboard row activation', async () => {
+  it('opens the row editor from the explicit row action', async () => {
     renderWithProviders(<PostgresExplorerPage />);
 
     await waitFor(() => {
@@ -307,9 +306,7 @@ describe('PostgresExplorerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /query table/i }));
     await screen.findByText('AAPL');
 
-    fireEvent.keyDown(screen.getByRole('button', { name: /open row 1/i }), {
-      key: 'Enter'
-    });
+    fireEvent.click(screen.getByRole('button', { name: /open row 1/i }));
 
     expect(await screen.findByTestId('postgres-edit-ticket')).toBeInTheDocument();
     expect(screen.getByLabelText(/company_name/i)).toHaveValue('Apple');

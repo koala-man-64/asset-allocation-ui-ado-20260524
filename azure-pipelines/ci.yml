@@ -68,8 +68,6 @@ stages:
           - checkout: self
 
           - template: templates/ui-pnpm-validation.yml
-            parameters:
-              validatePinnedImages: true
 
       - job: Playwright
         displayName: Playwright CI
@@ -87,7 +85,7 @@ stages:
               build_id="${BUILD_BUILDID:-0}"
               export PLAYWRIGHT_PREVIEW_PORT=$((4100 + (build_id % 1000)))
               echo "PLAYWRIGHT_PREVIEW_PORT=${PLAYWRIGHT_PREVIEW_PORT}"
-              pnpm test:e2e:ci
+              pnpm test:e2e:smoke
             env:
               VITE_UI_AUTH_ENABLED: 'false'
             displayName: Run Playwright smoke tests

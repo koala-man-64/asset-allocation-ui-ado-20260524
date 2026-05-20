@@ -263,6 +263,17 @@ def test_ui_runtime_deploy_stamps_container_app_release_provenance_tags() -> Non
     assert '"release_source_sha": os.environ["RELEASE_SOURCE_SHA"]' in text
     assert '"release_run_id": os.environ["DEPLOY_RELEASE_RUN_ID"]' in text
     assert '"deploy_run_id": os.environ["DEPLOY_DEPLOY_RUN_ID"]' in text
+    assert '"trigger_kind": os.environ["DEPLOY_TRIGGER_KIND"]' in text
+    assert (
+        '"trigger_source_pipeline": os.environ["DEPLOY_TRIGGER_SOURCE_PIPELINE"]'
+        in text
+    )
+    assert '"trigger_source_run_id": os.environ["DEPLOY_TRIGGER_SOURCE_RUN_ID"]' in text
+    assert (
+        '"trigger_source_run_number": os.environ["DEPLOY_TRIGGER_SOURCE_RUN_NUMBER"]'
+        in text
+    )
+    assert '"agent_name": os.environ["DEPLOY_AGENT_NAME"]' in text
     assert '"oauth2_proxy_image": os.environ["DEPLOY_OAUTH2_PROXY_IMAGE"]' in text
     assert '"redis_sidecar_image": os.environ["DEPLOY_REDIS_SIDECAR_IMAGE"]' in text
 
@@ -659,6 +670,32 @@ def test_ui_release_workflow_publishes_release_manifest_artifact() -> None:
     )
     assert '"run_id": os.environ["BUILD_BUILDID"]' in text
     assert '"run_attempt": os.environ["BUILD_BUILDNUMBER"]' in text
+    assert '"trigger_kind": trigger_kind' in text
+    assert '"trigger_source_pipeline": trigger_source_pipeline' in text
+    assert '"trigger_source_run_id": trigger_source_run_id' in text
+    assert '"trigger_source_run_number": trigger_source_run_number' in text
+    assert '"agent_name": agent_name' in text
+
+
+def test_ui_release_workflow_is_packaging_only() -> None:
+    text = workflow_text("release.yml")
+
+    assert "template: templates/ui-node-auth.yml" in text
+    assert "template: templates/ui-pnpm-validation.yml" not in text
+
+
+def test_shared_ui_validation_template_excludes_image_governance() -> None:
+    text = workflow_text("ui-pnpm-validation.yml")
+
+    assert "validatePinnedImages" not in text
+    assert "validate_pinned_image_digests.py" not in text
+
+
+def test_ui_ci_runs_smoke_playwright_subset() -> None:
+    text = workflow_text("ci.yml")
+
+    assert "pnpm test:e2e:smoke" in text
+    assert "pnpm test:e2e:ci" not in text
 
 
 def test_ui_container_workflows_reject_stale_image_paths() -> None:

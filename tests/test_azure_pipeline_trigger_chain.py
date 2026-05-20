@@ -7,6 +7,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 MAIN_PIPELINE_TRIGGER = (
     "      trigger:\n        branches:\n          include:\n            - main"
 )
+MAIN_BRANCH_TRIGGER = "trigger:\n  branches:\n    include:\n      - main"
 
 
 def read(path: str) -> str:
@@ -69,6 +70,7 @@ def test_production_deploy_remains_environment_approval_gated() -> None:
 def test_contracts_prerequisite_stage_precedes_dependent_workflows() -> None:
     workflows = {
         "azure-pipelines/ci.yml": "Validate",
+        "azure-pipelines/browser-functional.yml": "BrowserFunctional",
         "azure-pipelines/contracts-compat.yml": "Compatibility",
         "azure-pipelines/security.yml": "Security",
         "azure-pipelines/release.yml": "Release",
@@ -88,6 +90,7 @@ def test_contracts_prerequisite_stage_precedes_dependent_workflows() -> None:
 
 def test_ui_does_not_add_runtime_common_prerequisite_stage() -> None:
     for path in (
+        "azure-pipelines/browser-functional.yml",
         "azure-pipelines/ci.yml",
         "azure-pipelines/contracts-compat.yml",
         "azure-pipelines/security.yml",
@@ -95,3 +98,22 @@ def test_ui_does_not_add_runtime_common_prerequisite_stage() -> None:
         "azure-pipelines/deploy-prod.yml",
     ):
         assert "- stage: RuntimeCommonPrerequisite" not in read(path)
+
+
+def test_browser_functional_pipeline_runs_on_main_without_pr_validation() -> None:
+    text = read("azure-pipelines/browser-functional.yml")
+
+    assert "\npr: none\n" in text
+    assert MAIN_BRANCH_TRIGGER in text
+    assert "pnpm test:e2e:functional" in text
+
+
+def test_image_governance_pipeline_runs_on_main_and_schedule_without_pr_validation() -> (
+    None
+):
+    text = read("azure-pipelines/image-governance.yml")
+
+    assert "\npr: none\n" in text
+    assert MAIN_BRANCH_TRIGGER in text
+    assert "schedules:" in text
+    assert "python scripts/workflows/validate_pinned_image_digests.py" in text

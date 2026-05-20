@@ -4,10 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { DataTable } from '@/app/components/common/DataTable';
 
 describe('DataTable', () => {
-  it('preserves cell casing and supports keyboard row activation', () => {
+  it('preserves cell casing and exposes explicit row actions without button-role rows', () => {
     const onRowClick = vi.fn();
 
-    render(
+    const { container } = render(
       <DataTable
         data={[
           { ticker: 'AaBb', status: 'Ready' },
@@ -24,12 +24,12 @@ describe('DataTable', () => {
 
     expect(screen.getByText('AaBb')).toBeInTheDocument();
 
-    const firstRow = screen.getByRole('button', { name: 'Open AaBb' });
+    const openButton = screen.getByRole('button', { name: 'Open AaBb' });
 
-    fireEvent.keyDown(firstRow, { key: 'Enter' });
-    fireEvent.keyDown(firstRow, { key: ' ' });
+    expect(container.querySelector('tr[role="button"]')).toBeNull();
+
+    fireEvent.click(openButton);
 
     expect(onRowClick).toHaveBeenNthCalledWith(1, { ticker: 'AaBb', status: 'Ready' });
-    expect(onRowClick).toHaveBeenNthCalledWith(2, { ticker: 'AaBb', status: 'Ready' });
   });
 });

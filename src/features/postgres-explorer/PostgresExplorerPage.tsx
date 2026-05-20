@@ -464,7 +464,7 @@ export const PostgresExplorerPage: React.FC = () => {
   const editCapabilityLabel = tableMetadataLoading
     ? 'Loading table metadata...'
     : editingEnabled
-      ? 'Row editing enabled. Click a row to edit its fields.'
+      ? 'Row editing enabled. Use Open on a row to edit its fields.'
       : tableMetadata?.edit_reason || 'Row editing unavailable.';
   const scopeLabel =
     selectedSchema && selectedTable ? `${selectedSchema}.${selectedTable}` : 'No table';

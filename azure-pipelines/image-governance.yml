@@ -1,0 +1,39 @@
+name: ui-image-governance-$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr: none
+
+schedules:
+  - cron: "0 11 * * 1"
+    displayName: Weekly pinned image freshness
+    branches:
+      include:
+        - main
+    always: true
+
+pool:
+  name: local-docker-agents
+  demands:
+    - Agent.OS -equals Linux
+
+stages:
+  - stage: ImageGovernance
+    displayName: Validate pinned image freshness
+    jobs:
+      - job: ValidatePinnedImages
+        displayName: Validate pinned image digests
+        steps:
+          - checkout: self
+
+          - script: |
+              set -euo pipefail
+              echo "Agent.Name=${AGENT_NAME:-unknown}"
+              echo "Agent.OS=${AGENT_OS:-unknown}"
+              python --version
+              docker buildx version
+              python scripts/workflows/validate_pinned_image_digests.py
+            displayName: Validate pinned image digests

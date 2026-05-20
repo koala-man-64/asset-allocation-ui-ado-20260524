@@ -54,7 +54,7 @@ stages:
           - checkout: self
             fetchDepth: 0
 
-          - template: templates/ui-pnpm-validation.yml
+          - template: templates/ui-node-auth.yml
 
           - task: AzureCLI@2
             displayName: Build and push immutable UI image
@@ -96,6 +96,11 @@ stages:
               pipeline_definition_id = os.environ.get("SYSTEM_DEFINITIONID") or os.environ.get("BUILD_DEFINITIONID")
               if not pipeline_definition_id:
                   raise SystemExit("SYSTEM_DEFINITIONID is required to write the release manifest.")
+              trigger_kind = os.environ.get("RESOURCES_TRIGGERINGCATEGORY") or os.environ.get("BUILD_REASON") or ""
+              trigger_source_pipeline = os.environ.get("RESOURCES_PIPELINE_UICI_DEFINITIONNAME") or ""
+              trigger_source_run_id = os.environ.get("RESOURCES_PIPELINE_UICI_RUNID") or ""
+              trigger_source_run_number = os.environ.get("RESOURCES_PIPELINE_UICI_RUNNAME") or ""
+              agent_name = os.environ.get("AGENT_NAME") or ""
               manifest = {
                   "schema_version": 1,
                   "ci_provider": "azure-devops",
@@ -106,6 +111,11 @@ stages:
                   "pipeline_definition_id": pipeline_definition_id,
                   "run_id": os.environ["BUILD_BUILDID"],
                   "run_attempt": os.environ["BUILD_BUILDNUMBER"],
+                  "trigger_kind": trigger_kind,
+                  "trigger_source_pipeline": trigger_source_pipeline,
+                  "trigger_source_run_id": trigger_source_run_id,
+                  "trigger_source_run_number": trigger_source_run_number,
+                  "agent_name": agent_name,
                   "artifact_uri": artifact_uri,
                   "artifact_kind": "container-image",
                   "artifact_ref": os.environ["IMAGE_REF"],

@@ -141,6 +141,11 @@ jobs:
                   deploy_pipeline_name="${BUILD_DEFINITIONNAME:-asset-allocation-ui-deploy-prod}"
                   deploy_run_id="${BUILD_BUILDID:-}"
                   deploy_run_number="${BUILD_BUILDNUMBER:-}"
+                  trigger_kind="${RESOURCES_TRIGGERINGCATEGORY:-${BUILD_REASON:-}}"
+                  trigger_source_pipeline="${RESOURCES_PIPELINE_UIRELEASE_DEFINITIONNAME:-asset-allocation-ui-release}"
+                  trigger_source_run_id="${RESOURCES_PIPELINE_UIRELEASE_RUNID:-}"
+                  trigger_source_run_number="${RESOURCES_PIPELINE_UIRELEASE_RUNNAME:-}"
+                  agent_name="${AGENT_NAME:-unknown}"
                   provenance_tags=(
                     "aa_repo=asset-allocation-ui"
                     "aa_environment=prod"
@@ -287,6 +292,11 @@ jobs:
                   export DEPLOY_DEPLOY_PIPELINE="${deploy_pipeline_name}"
                   export DEPLOY_DEPLOY_RUN_ID="${deploy_run_id}"
                   export DEPLOY_DEPLOY_RUN_NUMBER="${deploy_run_number}"
+                  export DEPLOY_TRIGGER_KIND="${trigger_kind}"
+                  export DEPLOY_TRIGGER_SOURCE_PIPELINE="${trigger_source_pipeline}"
+                  export DEPLOY_TRIGGER_SOURCE_RUN_ID="${trigger_source_run_id}"
+                  export DEPLOY_TRIGGER_SOURCE_RUN_NUMBER="${trigger_source_run_number}"
+                  export DEPLOY_AGENT_NAME="${agent_name}"
                   python - <<'PY'
                   import json
                   import os
@@ -303,6 +313,11 @@ jobs:
                       "deploy_pipeline": os.environ["DEPLOY_DEPLOY_PIPELINE"],
                       "deploy_run_id": os.environ["DEPLOY_DEPLOY_RUN_ID"],
                       "deploy_run_number": os.environ["DEPLOY_DEPLOY_RUN_NUMBER"],
+                      "trigger_kind": os.environ["DEPLOY_TRIGGER_KIND"],
+                      "trigger_source_pipeline": os.environ["DEPLOY_TRIGGER_SOURCE_PIPELINE"],
+                      "trigger_source_run_id": os.environ["DEPLOY_TRIGGER_SOURCE_RUN_ID"],
+                      "trigger_source_run_number": os.environ["DEPLOY_TRIGGER_SOURCE_RUN_NUMBER"],
+                      "agent_name": os.environ["DEPLOY_AGENT_NAME"],
                       "resource_name": os.environ["UI_APP_NAME"],
                       "rollback_reason": os.environ.get("ROLLBACK_REASON") or "",
                       "build_id": os.environ["BUILD_BUILDID"],

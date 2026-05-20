@@ -1,6 +1,7 @@
 import js from "@eslint/js";
 import tsPlugin from "@typescript-eslint/eslint-plugin";
 import tsParser from "@typescript-eslint/parser";
+import jsxA11yPlugin from "eslint-plugin-jsx-a11y";
 import reactPlugin from "eslint-plugin-react";
 import reactHooksPlugin from "eslint-plugin-react-hooks";
 import prettierConfig from "eslint-config-prettier";
@@ -30,6 +31,7 @@ export default [
         },
         plugins: {
             "@typescript-eslint": tsPlugin,
+            "jsx-a11y": jsxA11yPlugin,
             react: reactPlugin,
             "react-hooks": reactHooksPlugin,
         },
@@ -40,6 +42,7 @@ export default [
         },
         rules: {
             ...tsPlugin.configs.recommended.rules,
+            ...jsxA11yPlugin.configs.recommended.rules,
             ...reactPlugin.configs.recommended.rules,
             ...reactHooksPlugin.configs.recommended.rules,
             "no-undef": "off",
@@ -47,6 +50,20 @@ export default [
             "react/prop-types": "off",
             "@typescript-eslint/no-explicit-any": "warn",
             "@typescript-eslint/no-unused-vars": ["warn", { "argsIgnorePattern": "^_" }],
+            "jsx-a11y/anchor-has-content": "off",
+            "jsx-a11y/heading-has-content": "off",
+            "jsx-a11y/img-redundant-alt": "off",
+            "jsx-a11y/label-has-associated-control": "off",
+            "jsx-a11y/no-noninteractive-element-to-interactive-role": "error",
+            "jsx-a11y/no-noninteractive-element-interactions": "off",
+            "jsx-a11y/no-noninteractive-tabindex": [
+                "error",
+                {
+                    allowExpressionValues: true,
+                    roles: ["group", "region", "separator"],
+                },
+            ],
+            "jsx-a11y/role-has-required-aria-props": "off",
             "react-hooks/rules-of-hooks": "error",
             "react-hooks/exhaustive-deps": "warn",
             ...prettierConfig.rules,

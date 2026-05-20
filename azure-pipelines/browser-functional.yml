@@ -1,0 +1,69 @@
+name: ui-browser-functional-$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr: none
+
+pool:
+  name: local-docker-agents
+  demands:
+    - Agent.OS -equals Linux
+
+variables:
+  NODE_VERSION: '20.x'
+
+stages:
+  - stage: ContractsPrerequisite
+    displayName: Contracts package prerequisite
+    jobs:
+      - job: VerifyContractsPackage
+        displayName: Verify @asset-allocation/contracts package
+        steps:
+          - checkout: self
+
+          - template: templates/ui-node-auth.yml
+
+          - script: |
+              set -euo pipefail
+              contracts_version="$(node -e "const pkg = require('./package.json'); const version = pkg.dependencies['@asset-allocation/contracts']; if (!version) { throw new Error('@asset-allocation/contracts must be pinned in package.json'); } console.log(version);")"
+              npm view "@asset-allocation/contracts@${contracts_version}" version --userconfig .npmrc
+            displayName: Verify contracts package availability
+
+  - stage: BrowserFunctional
+    displayName: Browser functional validation
+    dependsOn: ContractsPrerequisite
+    jobs:
+      - job: PlaywrightFunctional
+        displayName: Playwright functional suite
+        steps:
+          - checkout: self
+
+          - template: templates/ui-node-auth.yml
+
+          - script: |
+              set -euo pipefail
+              pnpm install --lockfile-only --no-frozen-lockfile --store-dir "${PNPM_STORE_DIR:?PNPM_STORE_DIR is required}"
+              pnpm install --frozen-lockfile --store-dir "${PNPM_STORE_DIR:?PNPM_STORE_DIR is required}"
+              pnpm exec playwright install --with-deps chromium
+              pnpm build
+              mkdir -p playwright-report test-results
+              build_id="${BUILD_BUILDID:-0}"
+              export PLAYWRIGHT_PREVIEW_PORT=$((4200 + (build_id % 1000)))
+              echo "PLAYWRIGHT_PREVIEW_PORT=${PLAYWRIGHT_PREVIEW_PORT}"
+              pnpm test:e2e:functional
+            env:
+              VITE_UI_AUTH_ENABLED: 'false'
+            displayName: Run Playwright functional suite
+
+          - publish: playwright-report
+            artifact: ui-browser-functional-report
+            condition: always()
+            displayName: Publish Playwright HTML report
+
+          - publish: test-results
+            artifact: ui-browser-functional-results
+            condition: always()
+            displayName: Publish Playwright traces and results

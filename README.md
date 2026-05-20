@@ -53,8 +53,10 @@ If `pnpm` returns `404` for `@asset-allocation/contracts`, treat that as missing
 Canonical Azure DevOps pipelines live under `azure-pipelines/`.
 
 - `ci.yml` is the required validation path for PRs and `main`.
+- `browser-functional.yml` runs the broader non-visual Playwright suite after `main` merges and publishes retained browser artifacts.
+- `image-governance.yml` validates pinned base-image freshness on `main` and on a weekly schedule without blocking PRs.
 - `security.yml` runs lockfile-based dependency audits with OSV-Scanner.
-- `release.yml` builds the UI image, writes `release-manifest.json`, and is the release artifact producer for prod deploys.
+- `release.yml` is packaging-only: it builds the UI image, writes `release-manifest.json`, and produces the release artifact for prod deploys.
 - `deploy-prod.yml` deploys released immutable image digests through the `prod-ui` environment.
 - `rollback-prod.yml` deploys a specific prior UI image digest through the `prod-rollback` environment.
 - `templates/deploy-ui-runtime.yml` is the reusable prod apply-and-verify template used by deploy and rollback entry points.
@@ -90,13 +92,14 @@ corepack pnpm lint
 corepack pnpm typecheck
 corepack pnpm test --run
 corepack pnpm build
-corepack pnpm test:e2e:ci
+corepack pnpm test:e2e:smoke
+corepack pnpm test:e2e:functional
 corepack pnpm test:e2e:visual
 $env:PYTHONUTF8 = '1'
 $env:PYTHONIOENCODING = 'utf-8'
 python .codex/skills/code-drift-sentinel/scripts/codedrift_sentinel.py --mode audit --repo . --config .codedrift.yml
 ```
 
-`test:e2e:ci` derives its route smoke matrix from `APP_ROUTE_REGISTRY` so a route cannot bypass desktop, mobile, narrow-mobile, overflow, and accessibility coverage by being omitted from a hardcoded test list. Visual snapshot updates are intentional review artifacts; group baseline updates by route family instead of committing a single unreviewable snapshot churn.
+`test:e2e:smoke` is the narrow blocking PR browser gate. Use `test:e2e:functional` for the broader non-visual suite that runs post-merge, and keep visual snapshot updates intentional and grouped by route family instead of committing one large unreviewable churn.
 
 `format:check` is diff-scoped against `main` by default so legacy formatting debt outside the current change set does not block admin-shell work. Override the comparison ref with `FORMAT_BASE_REF` when needed.

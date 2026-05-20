@@ -130,53 +130,49 @@ export const DataTable = <T extends Record<string, unknown>>({
                 </TableHead>
               );
             })}
+            {onRowClick ? <TableHead className="w-24 text-right">Action</TableHead> : null}
           </TableRow>
         </TableHeader>
         <TableBody>
-          {sortedData.map((row, idx) => (
-            <TableRow
-              key={idx}
-              className={
-                onRowClick
-                  ? 'cursor-pointer focus-visible:outline-none focus-visible:[&>td]:bg-[#14213a]'
-                  : undefined
-              }
-              onClick={() => onRowClick?.(row)}
-              onKeyDown={(event) => {
-                if (!onRowClick) return;
+          {sortedData.map((row, idx) => {
+            const rowActionLabel = getRowAriaLabel?.(row) ?? `Open row ${idx + 1}`;
 
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  onRowClick(row);
-                }
-              }}
-              tabIndex={onRowClick ? 0 : undefined}
-              role={onRowClick ? 'button' : undefined}
-              aria-label={
-                onRowClick ? (getRowAriaLabel?.(row) ?? `Open row ${idx + 1}`) : undefined
-              }
-            >
-              <TableCell className="bg-[#10172b] text-right text-[11px] font-semibold text-muted-foreground select-none">
-                {idx + 1}
-              </TableCell>
-              {tableColumns.map((col) => {
-                const value = row[col.accessorKey as keyof T];
-                let displayValue: React.ReactNode = '-';
+            return (
+              <TableRow key={idx}>
+                <TableCell className="bg-[#10172b] text-right text-[11px] font-semibold text-muted-foreground select-none">
+                  {idx + 1}
+                </TableCell>
+                {tableColumns.map((col) => {
+                  const value = row[col.accessorKey as keyof T];
+                  let displayValue: React.ReactNode = '-';
 
-                if (value !== null && value !== undefined) {
-                  if (typeof value === 'object') {
-                    displayValue = JSON.stringify(value);
-                  } else if (typeof value === 'boolean') {
-                    displayValue = value ? 'true' : 'false';
-                  } else {
-                    displayValue = String(value);
+                  if (value !== null && value !== undefined) {
+                    if (typeof value === 'object') {
+                      displayValue = JSON.stringify(value);
+                    } else if (typeof value === 'boolean') {
+                      displayValue = value ? 'true' : 'false';
+                    } else {
+                      displayValue = String(value);
+                    }
                   }
-                }
 
-                return <TableCell key={String(col.accessorKey)}>{displayValue}</TableCell>;
-              })}
-            </TableRow>
-          ))}
+                  return <TableCell key={String(col.accessorKey)}>{displayValue}</TableCell>;
+                })}
+                {onRowClick ? (
+                  <TableCell className="bg-[#10172b] text-right">
+                    <button
+                      type="button"
+                      className="inline-flex items-center rounded-sm px-2 py-1 text-[11px] font-semibold text-foreground transition-colors hover:bg-[#14213a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                      onClick={() => onRowClick(row)}
+                      aria-label={rowActionLabel}
+                    >
+                      Open
+                    </button>
+                  </TableCell>
+                ) : null}
+              </TableRow>
+            );
+          })}
         </TableBody>
       </Table>
     </div>

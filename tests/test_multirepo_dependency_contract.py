@@ -119,7 +119,8 @@ def test_security_workflow_scans_lockfile_without_registry_auth() -> None:
 def test_release_workflow_uses_registry_auth_without_contracts_checkout() -> None:
     release_text = workflow_text("release.yml")
     assert "Checkout contracts repository" not in release_text
-    assert "template: templates/ui-pnpm-validation.yml" in release_text
+    assert "template: templates/ui-node-auth.yml" in release_text
+    assert "template: templates/ui-pnpm-validation.yml" not in release_text
     assert '--secret "id=npmrc,src=.npmrc"' in release_text
     assert "--file Dockerfile" in release_text
     assert "secrets.NPMRC" not in release_text

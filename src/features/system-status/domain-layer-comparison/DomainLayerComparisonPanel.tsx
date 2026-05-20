@@ -248,9 +248,8 @@ function CoverageStatusBadge({
 }: CoverageStatusBadgeProps) {
   return (
     <span
-      tabIndex={0}
       title={title || undefined}
-      className="inline-flex min-h-6 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mcm-teal/50"
+      className="inline-flex min-h-6 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em]"
       style={{
         backgroundColor,
         color,

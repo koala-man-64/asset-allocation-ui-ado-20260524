@@ -63,7 +63,7 @@ export function PostgresResultDossier({
             {data.length > 0 && editingEnabled ? (
               <span className="inline-flex items-center gap-1">
                 <Pencil className="h-3.5 w-3.5" />
-                Click a row to edit it.
+                Use Open on a row to edit it.
               </span>
             ) : (
               editCapabilityLabel

@@ -9,7 +9,6 @@ function Table({ className, ...props }: React.ComponentProps<'table'>) {
     <div
       data-slot="table-container"
       className="relative w-full overflow-x-auto border border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-      tabIndex={0}
     >
       <table
         data-slot="table"

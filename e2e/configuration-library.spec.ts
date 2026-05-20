@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await registerUiApiMocks(page);
 });
 
-test('configuration library tabs keep rendering after visiting Universe', async ({ page }) => {
+test('@smoke configuration library tabs keep rendering after visiting Universe', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/strategy-configurations?tab=ranking');
 

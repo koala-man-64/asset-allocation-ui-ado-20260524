@@ -35,7 +35,7 @@ test.beforeEach(async ({ page }) => {
   await registerUiApiMocks(page);
 });
 
-test('desktop smoke covers shell navigation, collapse state, and system-status accessibility', async ({
+test('@smoke desktop smoke covers shell navigation, collapse state, and system-status accessibility', async ({
   page
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

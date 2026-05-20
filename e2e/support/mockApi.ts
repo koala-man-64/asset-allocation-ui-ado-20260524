@@ -3209,6 +3209,98 @@ async function handleApiRoute(route: Route) {
 export async function registerUiApiMocks(page: Page) {
   resetBrokerMocks();
 
+  await page.addInitScript(() => {
+    const NativeWebSocket = window.WebSocket;
+    const REALTIME_PATH_FRAGMENT = '/api/ws/updates';
+
+    class MockRealtimeWebSocket extends EventTarget {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSING = 2;
+      static CLOSED = 3;
+
+      binaryType: BinaryType = 'blob';
+      bufferedAmount = 0;
+      extensions = '';
+      protocol = '';
+      readyState = MockRealtimeWebSocket.CONNECTING;
+      url: string;
+      onclose: ((event: CloseEvent) => void) | null = null;
+      onerror: ((event: Event) => void) | null = null;
+      onmessage: ((event: MessageEvent<string>) => void) | null = null;
+      onopen: ((event: Event) => void) | null = null;
+
+      constructor(url: string) {
+        super();
+        this.url = url;
+
+        window.setTimeout(() => {
+          if (this.readyState !== MockRealtimeWebSocket.CONNECTING) {
+            return;
+          }
+          this.readyState = MockRealtimeWebSocket.OPEN;
+          const event = new Event('open');
+          this.dispatchEvent(event);
+          this.onopen?.(event);
+        }, 0);
+      }
+
+      send(data: string) {
+        if (this.readyState !== MockRealtimeWebSocket.OPEN) {
+          throw new DOMException('The mock realtime websocket is not open.', 'InvalidStateError');
+        }
+
+        if (data === 'ping') {
+          window.setTimeout(() => {
+            if (this.readyState !== MockRealtimeWebSocket.OPEN) {
+              return;
+            }
+            const event = new MessageEvent('message', { data: 'pong' });
+            this.dispatchEvent(event);
+            this.onmessage?.(event);
+          }, 0);
+        }
+      }
+
+      close(code = 1000, reason = '') {
+        if (this.readyState === MockRealtimeWebSocket.CLOSED) {
+          return;
+        }
+        this.readyState = MockRealtimeWebSocket.CLOSING;
+        window.setTimeout(() => {
+          this.readyState = MockRealtimeWebSocket.CLOSED;
+          const event = new CloseEvent('close', { code, reason, wasClean: true });
+          this.dispatchEvent(event);
+          this.onclose?.(event);
+        }, 0);
+      }
+    }
+
+    function PatchedWebSocket(
+      this: unknown,
+      url: string | URL,
+      protocols?: string | string[]
+    ): WebSocket {
+      const resolvedUrl = String(url);
+      if (resolvedUrl.includes(REALTIME_PATH_FRAGMENT)) {
+        return new MockRealtimeWebSocket(resolvedUrl) as unknown as WebSocket;
+      }
+      return protocols === undefined
+        ? new NativeWebSocket(url)
+        : new NativeWebSocket(url, protocols);
+    }
+
+    PatchedWebSocket.prototype = NativeWebSocket.prototype;
+    Object.defineProperties(PatchedWebSocket, {
+      CONNECTING: { value: NativeWebSocket.CONNECTING ?? 0 },
+      OPEN: { value: NativeWebSocket.OPEN ?? 1 },
+      CLOSING: { value: NativeWebSocket.CLOSING ?? 2 },
+      CLOSED: { value: NativeWebSocket.CLOSED ?? 3 }
+    });
+
+    window.WebSocket = PatchedWebSocket as typeof WebSocket;
+  });
+
   await page.route('**/healthz', async (route) => {
     await route.fulfill({
       status: 200,
