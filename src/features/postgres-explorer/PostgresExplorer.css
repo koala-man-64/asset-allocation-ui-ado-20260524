@@ -7,10 +7,10 @@
 }
 
 .postgres-command-strip {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
   gap: 0.5rem;
   align-items: center;
+  justify-content: space-between;
   border: 1px solid var(--terminal-border);
   border-radius: var(--terminal-radius-sm);
   background:
@@ -39,14 +39,6 @@
   color: var(--terminal-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.postgres-command-metrics {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.35rem;
 }
 
 .postgres-chip {
@@ -80,14 +72,77 @@
   color: var(--terminal-cyan);
 }
 
+.postgres-query-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  border: 1px solid var(--terminal-border);
+  border-radius: var(--terminal-radius-sm);
+  background: linear-gradient(180deg, rgb(17 26 47 / 0.98), rgb(8 13 26 / 0.98)), #0b1020;
+  box-shadow: var(--terminal-shadow);
+  padding: 0.35rem 0.45rem;
+}
+
+.postgres-toolbar-command-group,
+.postgres-toolbar-readout,
+.postgres-toolbar-danger {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.postgres-toolbar-command-group,
+.postgres-toolbar-readout {
+  flex-wrap: wrap;
+}
+
+.postgres-toolbar-run {
+  min-width: 7rem;
+  justify-content: center;
+}
+
+.postgres-toolbar-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--terminal-muted);
+  font-family: var(--font-code);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.postgres-toolbar-limit .postgres-input {
+  width: 5.75rem;
+  min-height: 1.85rem;
+  padding-block: 0.2rem;
+}
+
+.postgres-toolbar-danger {
+  justify-content: flex-end;
+  border-left: 1px solid color-mix(in srgb, var(--terminal-red) 45%, transparent);
+  padding-left: 0.5rem;
+  color: var(--terminal-red);
+}
+
+.postgres-toolbar-purge {
+  border-color: color-mix(in srgb, var(--terminal-red) 55%, transparent);
+  color: var(--terminal-red);
+}
+
+.postgres-toolbar-purge:hover {
+  background: rgb(69 16 34 / 0.45);
+}
+
 .postgres-workstation {
   display: grid;
   min-height: 0;
   flex: 1;
   grid-template-areas:
     'result'
-    'browser'
-    'ticket';
+    'browser';
   grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
@@ -101,10 +156,6 @@
 
 .postgres-result-pane {
   grid-area: result;
-}
-
-.postgres-ticket-pane {
-  grid-area: ticket;
 }
 
 .postgres-dock-window {
@@ -260,16 +311,14 @@
   color: #ffffff;
 }
 
-.postgres-meta-grid,
-.postgres-ticket-grid {
+.postgres-meta-grid {
   display: grid;
   gap: 1px;
   border: 1px solid var(--terminal-grid);
   background: var(--terminal-grid);
 }
 
-.postgres-meta-row,
-.postgres-ticket-row {
+.postgres-meta-row {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -280,13 +329,11 @@
   font-size: 0.72rem;
 }
 
-.postgres-meta-row span,
-.postgres-ticket-row span {
+.postgres-meta-row span {
   color: var(--terminal-muted);
 }
 
-.postgres-meta-row strong,
-.postgres-ticket-row strong {
+.postgres-meta-row strong {
   min-width: 0;
   overflow: hidden;
   font-family: var(--font-code);
@@ -398,17 +445,6 @@
   font-size: 0.66rem;
 }
 
-.postgres-ticket-actions {
-  display: grid;
-  gap: 0.4rem;
-}
-
-.postgres-danger-zone {
-  border: 1px solid color-mix(in srgb, var(--terminal-red) 48%, transparent);
-  background: rgb(69 16 34 / 0.38);
-  padding: 0.5rem;
-}
-
 .postgres-ticket-note {
   border: 1px solid var(--terminal-grid);
   background: rgb(17 26 47 / 0.62);
@@ -468,11 +504,19 @@
 
 @media (max-width: 767px) {
   .postgres-command-strip {
+    align-items: flex-start;
+  }
+
+  .postgres-query-toolbar {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .postgres-command-metrics {
+  .postgres-toolbar-danger {
     justify-content: flex-start;
+    border-top: 1px solid color-mix(in srgb, var(--terminal-red) 45%, transparent);
+    border-left: 0;
+    padding-top: 0.45rem;
+    padding-left: 0;
   }
 
   .postgres-filter-row {
@@ -496,8 +540,8 @@
   }
 
   .postgres-workstation {
-    grid-template-areas: 'browser result ticket';
-    grid-template-columns: minmax(16rem, 18rem) minmax(0, 1fr) minmax(18rem, 20rem);
+    grid-template-areas: 'browser result';
+    grid-template-columns: minmax(16rem, 18rem) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
 

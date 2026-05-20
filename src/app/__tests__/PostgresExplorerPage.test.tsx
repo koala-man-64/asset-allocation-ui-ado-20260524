@@ -94,6 +94,41 @@ describe('PostgresExplorerPage', () => {
     expect(schemaOptions).not.toContain('information_schema');
   });
 
+  it('runs queries from the toolbar and applies the row limit', async () => {
+    renderWithProviders(<PostgresExplorerPage />);
+
+    const toolbar = within(screen.getByTestId('postgres-query-toolbar'));
+    const executeButton = toolbar.getByRole('button', { name: /execute query table/i });
+
+    expect(executeButton).toBeDisabled();
+    expect(screen.queryByTestId('postgres-query-ticket')).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(PostgresService.getTableMetadata).toHaveBeenCalledWith('core', 'symbols');
+    });
+
+    await waitFor(() => {
+      expect(executeButton).toBeEnabled();
+    });
+
+    fireEvent.change(toolbar.getByLabelText(/rows/i), {
+      target: { value: '25' }
+    });
+    fireEvent.click(executeButton);
+
+    await waitFor(() => {
+      expect(PostgresService.queryTable).toHaveBeenCalledWith({
+        schema_name: 'core',
+        table_name: 'symbols',
+        limit: 25,
+        filters: []
+      });
+    });
+
+    expect(toolbar.getByText(/rows 1/i)).toBeInTheDocument();
+    expect(toolbar.getByText(/filters 0/i)).toBeInTheDocument();
+  });
+
   it('opens a row editor and saves field updates', async () => {
     renderWithProviders(<PostgresExplorerPage />);
 
@@ -223,6 +258,9 @@ describe('PostgresExplorerPage', () => {
 
     expect(screen.queryByRole('dialog', { name: /edit ticket/i })).not.toBeInTheDocument();
     expect(screen.getAllByText(/Primary-key metadata is unavailable/i).length).toBeGreaterThan(0);
+    expect(
+      within(screen.getByTestId('postgres-query-toolbar')).getByText(/read only/i)
+    ).toBeInTheDocument();
     expect(PostgresService.updateRow).not.toHaveBeenCalled();
   });
 

@@ -13,8 +13,8 @@ import {
 import { Input } from '@/app/components/ui/input';
 import { Switch } from '@/app/components/ui/switch';
 import { Textarea } from '@/app/components/ui/textarea';
-import { PostgresActionRail } from '@/features/postgres-explorer/components/PostgresActionRail';
 import { PostgresQueryDeck } from '@/features/postgres-explorer/components/PostgresQueryDeck';
+import { PostgresQueryToolbar } from '@/features/postgres-explorer/components/PostgresQueryToolbar';
 import { PostgresResultDossier } from '@/features/postgres-explorer/components/PostgresResultDossier';
 import '@/features/postgres-explorer/PostgresExplorer.css';
 import {
@@ -484,18 +484,25 @@ export const PostgresExplorerPage: React.FC = () => {
           <span>Postgres Explorer</span>
           <span className="postgres-command-focus">{scopeLabel}</span>
         </div>
-        <div className="postgres-command-metrics" aria-label="Postgres command status">
-          <span className="postgres-chip">Rows {data.length}</span>
-          <span className="postgres-chip">Limit {limit}</span>
-          <span className="postgres-chip">Filters {queryFilters.length}</span>
-          <span className="postgres-chip" data-tone={editingEnabled ? 'live' : 'read'}>
-            {editingEnabled ? 'Edit Live' : 'Read Only'}
-          </span>
-          <span className="postgres-chip" data-tone={loading || purging ? 'busy' : undefined}>
-            {queryStateLabel}
-          </span>
-        </div>
       </div>
+
+      <PostgresQueryToolbar
+        selectedSchema={selectedSchema}
+        selectedTable={selectedTable}
+        limit={limit}
+        dataCount={data.length}
+        queryFiltersCount={queryFilters.length}
+        editingEnabled={editingEnabled}
+        editCapabilityLabel={editCapabilityLabel}
+        loading={loading}
+        purging={purging}
+        tablesLoading={tablesLoading}
+        tableMetadataLoading={tableMetadataLoading}
+        queryStateLabel={queryStateLabel}
+        onLimitChange={setLimit}
+        onQuery={() => void fetchData()}
+        onPurge={() => void purgeData()}
+      />
 
       <div className="postgres-workstation" data-testid="postgres-workstation">
         <PostgresQueryDeck
@@ -531,23 +538,6 @@ export const PostgresExplorerPage: React.FC = () => {
           editingEnabled={editingEnabled}
           editCapabilityLabel={editCapabilityLabel}
           onRowClick={openEditor}
-        />
-
-        <PostgresActionRail
-          selectedSchema={selectedSchema}
-          selectedTable={selectedTable}
-          limit={limit}
-          dataCount={data.length}
-          queryFiltersCount={queryFilters.length}
-          editingEnabled={editingEnabled}
-          editCapabilityLabel={editCapabilityLabel}
-          loading={loading}
-          purging={purging}
-          tablesLoading={tablesLoading}
-          tableMetadataLoading={tableMetadataLoading}
-          onLimitChange={setLimit}
-          onQuery={() => void fetchData()}
-          onPurge={() => void purgeData()}
         />
       </div>
 
