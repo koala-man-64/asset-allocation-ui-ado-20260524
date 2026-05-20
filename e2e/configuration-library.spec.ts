@@ -95,9 +95,7 @@ test('plaintext universe generation applies an unsaved editor draft', async ({ p
   await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(
     'Generated liquid quality universe'
   );
-  await expect(
-    page.getByRole('textbox', { name: 'Serialized Definition', exact: true })
-  ).toHaveValue(/"field": "market.close"/);
+  await expect(page.getByText('market.close').first()).toBeVisible();
 });
 
 test('universe preview renders company rows for the active draft', async ({ page }) => {
@@ -126,12 +124,12 @@ test('ranking configuration supports revision browse, draft generation, save, an
 
   await page.getByRole('button', { name: 'Utilities' }).first().dispatchEvent('click');
   const utilitiesSheet = page.getByRole('dialog');
-  await expect(
-    utilitiesSheet.getByRole('heading', { name: 'Workbench Utilities' })
-  ).toBeVisible();
+  await expect(utilitiesSheet.getByRole('heading', { name: 'Workbench Utilities' })).toBeVisible();
   await expect(utilitiesSheet.getByText('Latest available version: v2')).toBeVisible();
 
-  await utilitiesSheet.getByRole('spinbutton', { name: 'Revision to inspect', exact: true }).fill('1');
+  await utilitiesSheet
+    .getByRole('spinbutton', { name: 'Revision to inspect', exact: true })
+    .fill('1');
   await utilitiesSheet.getByRole('button', { name: 'Load Revision' }).click();
   await expect(page.getByText('Historical revision loaded read-only')).toBeVisible();
   await expect(page.getByText('Revision view')).toBeVisible();
@@ -153,9 +151,7 @@ test('ranking configuration supports revision browse, draft generation, save, an
   await expect(page.getByText('AAPL')).toBeVisible();
 
   await page.keyboard.press('Escape');
-  await expect(
-    page.getByRole('heading', { name: 'Workbench Utilities' })
-  ).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Workbench Utilities' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Save Ranking Schema' }).dispatchEvent('click');
   await expect(page.getByText('Saved schema', { exact: true }).first()).toBeVisible();
@@ -164,9 +160,7 @@ test('ranking configuration supports revision browse, draft generation, save, an
     .getByRole('textbox', { name: 'Materialize start date', exact: true })
     .fill('2026-05-01');
   await page.getByRole('textbox', { name: 'Materialize end date', exact: true }).fill('2026-05-16');
-  await page
-    .getByRole('button', { name: 'Materialize Attached Schema' })
-    .dispatchEvent('click');
+  await page.getByRole('button', { name: 'Materialize Attached Schema' }).dispatchEvent('click');
 
   const materializeResult = page.getByRole('region', { name: /materialize result/i });
   await expect(materializeResult).toBeVisible();

@@ -190,6 +190,10 @@ describe('UniverseConfigPage', () => {
 
     expect(await screen.findByDisplayValue('Large cap cohort')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^universe library$/i })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: /^universe library$/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^current universe large-cap-quality$/i })
+    ).toBeDisabled();
     expect(screen.getAllByText('large-cap-quality').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /^archive universe$/i })).toBeInTheDocument();
   });
@@ -210,7 +214,6 @@ describe('UniverseConfigPage', () => {
       'Description',
       'Definition summary',
       'Plaintext description',
-      'Serialized Definition',
       'Field',
       'Operator',
       'Value',
