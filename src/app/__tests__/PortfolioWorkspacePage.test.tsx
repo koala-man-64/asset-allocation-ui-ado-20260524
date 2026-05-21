@@ -459,30 +459,32 @@ describe('PortfolioWorkspacePage', () => {
         updated_at: '2026-04-16T12:00:00Z'
       }
     ]);
-    vi.mocked(strategyApi.getStrategyDetail).mockImplementation(async (name: string) => ({
-      name,
-      type: 'configured',
-      description: `${name} desk summary`,
-      updated_at: '2026-04-15T12:00:00Z',
-      output_table_name: `${name}_daily`,
-      config: {
-        universeConfigName: 'large-cap',
-        rebalance: 'weekly',
-        longOnly: true,
-        topN: 25,
-        lookbackWindow: 90,
-        holdingPeriod: 30,
-        costModel: 'default',
-        rankingSchemaName: 'quality',
-        intrabarConflictPolicy: 'stop_first',
-        regimeSource: {
-          modelName: 'strategy-native',
-          modelVersion: 1
-        },
-        regimeGates: {},
-        exits: []
-      }
-    }));
+    vi.mocked(strategyApi.getStrategyDetail).mockImplementation(
+      async (name: string, _signal?: AbortSignal) => ({
+        name,
+        type: 'configured',
+        description: `${name} desk summary`,
+        updated_at: '2026-04-15T12:00:00Z',
+        output_table_name: `${name}_daily`,
+        config: {
+          regimeGates: {},
+          universeConfigName: 'large-cap',
+          rebalance: 'weekly',
+          longOnly: true,
+          topN: 25,
+          lookbackWindow: 90,
+          holdingPeriod: 30,
+          costModel: 'default',
+          rankingSchemaName: 'quality',
+          intrabarConflictPolicy: 'stop_first',
+          regimeSource: {
+            modelName: 'strategy-native',
+            modelVersion: 1
+          },
+          exits: []
+        }
+      })
+    );
     vi.mocked(backtestApi.listRuns).mockResolvedValue({
       runs: [
         {
@@ -572,7 +574,10 @@ describe('PortfolioWorkspacePage', () => {
         }
       ]
     });
-    vi.stubGlobal('confirm', vi.fn(() => true));
+    vi.stubGlobal(
+      'confirm',
+      vi.fn(() => true)
+    );
   });
 
   it('defaults to the overview tab and renders regime, drift, and next rebalance metrics', async () => {
@@ -601,9 +606,9 @@ describe('PortfolioWorkspacePage', () => {
 
     await user.click(screen.getByRole('combobox', { name: /select strategy for quality-carry/i }));
     await user.click(await screen.findByText('quality-carry-v2'));
-    expect(await screen.findByRole('combobox', { name: /select strategy for quality-carry/i })).toHaveTextContent(
-      /quality-carry-v2/i
-    );
+    expect(
+      await screen.findByRole('combobox', { name: /select strategy for quality-carry/i })
+    ).toHaveTextContent(/quality-carry-v2/i);
 
     await user.click(screen.getByRole('button', { name: /preview allocation stack/i }));
 
@@ -671,7 +676,9 @@ describe('PortfolioWorkspacePage', () => {
     expect(await screen.findByText(/desk verdict/i)).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: /trading/i }));
 
-    expect(await screen.findByRole('button', { name: /refresh materialization/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: /refresh materialization/i })
+    ).toBeInTheDocument();
     expect(screen.getByText(/executed trade \/ ledger blotter/i)).toBeInTheDocument();
     expect(screen.getAllByText('MSFT').length).toBeGreaterThan(0);
     expect(screen.getByText(/rebalance fill/i)).toBeInTheDocument();

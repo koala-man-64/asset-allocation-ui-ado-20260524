@@ -73,6 +73,7 @@ describe('strategyApi', () => {
       type: 'configured',
       description: 'desk note',
       config: {
+        regimeGates: {},
         rebalance: 'weekly',
         longOnly: true,
         topN: 20,
@@ -80,7 +81,6 @@ describe('strategyApi', () => {
         holdingPeriod: 21,
         costModel: 'default',
         intrabarConflictPolicy: 'stop_first',
-        regimeGates: {},
         exits: []
       }
     };

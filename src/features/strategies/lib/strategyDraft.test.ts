@@ -119,10 +119,63 @@ describe('strategyDraft helpers', () => {
       modelName: 'desk-regime',
       modelVersion: null
     });
+    expect(strategy.config.regimeGates).toEqual({});
     expect(strategy.config.regimePolicy).toBeUndefined();
     expect(strategy.config.strategyRiskPolicy?.strategyVolatilityTolerance).toEqual({
       metric: 'realized_vol_60d',
       maxPct: 24
+    });
+  });
+
+  it('preserves weighted strategy regime gates on incoming strategy detail', () => {
+    const strategy = normalizeStrategyDetail({
+      name: 'weighted-routing',
+      type: 'configured',
+      config: {
+        rebalance: 'weekly',
+        longOnly: true,
+        topN: 15,
+        lookbackWindow: 63,
+        holdingPeriod: 21,
+        costModel: 'default',
+        intrabarConflictPolicy: 'stop_first',
+        exits: [],
+        regimeGates: {
+          'risk-on': {
+            when: {
+              requiredRegimes: ['trending_up'],
+              blockedRegimes: ['liquidity_stress'],
+              requireAllRequired: false,
+              honorModelHalt: true,
+              blockWhenUnclassified: true
+            },
+            allocations: [
+              {
+                strategyRef: { name: 'quality-momentum', version: 3 },
+                weight: 1.5
+              }
+            ]
+          }
+        }
+      }
+    });
+
+    expect(strategy.config.regimeGates).toEqual({
+      'risk-on': {
+        when: {
+          requiredRegimes: ['trending_up'],
+          blockedRegimes: ['liquidity_stress'],
+          requireAllRequired: false,
+          honorModelHalt: true,
+          blockWhenUnclassified: true
+        },
+        allocations: [
+          {
+            strategyRef: { name: 'quality-momentum', version: 3 },
+            weight: 1.5
+          }
+        ]
+      }
     });
   });
 
@@ -136,6 +189,7 @@ describe('strategyDraft helpers', () => {
         modelName: 'desk-regime',
         modelVersion: 5
       },
+      regimeGates: {},
       regimePolicyConfigName: 'legacy-regime',
       regimePolicyConfigVersion: 3,
       riskPolicyName: 'legacy-risk',
@@ -162,7 +216,6 @@ describe('strategyDraft helpers', () => {
       costModel: 'default',
       intrabarConflictPolicy: 'stop_first',
       exits: [],
-      regimeGates: {},
       componentRefs: {
         universe: { name: 'component-universe', version: 7 },
         regimePolicy: { name: 'legacy-regime', version: 3 },
@@ -235,6 +288,7 @@ describe('strategyDraft helpers', () => {
     });
 
     expect(strategy.config.exits[0]?.description).toBe('');
+    expect(strategy.config.regimeGates).toEqual({});
     expect(getExitRuleDescription(strategy.config.exits[0]!)).toContain('single-position drawdown');
     expect(getExitRuleVisualKey(strategy.config.exits[0]!)).toBe('stop_loss_fixed');
   });
@@ -247,6 +301,7 @@ describe('strategyDraft helpers', () => {
       updated_at: '2026-04-15T12:00:00Z',
       output_table_name: 'quality_trend_daily',
       config: {
+        regimeGates: {},
         rebalance: 'weekly',
         longOnly: true,
         topN: 20,
@@ -254,7 +309,6 @@ describe('strategyDraft helpers', () => {
         holdingPeriod: 21,
         costModel: 'default',
         intrabarConflictPolicy: 'stop_first',
-        regimeGates: {},
         exits: []
       }
     });

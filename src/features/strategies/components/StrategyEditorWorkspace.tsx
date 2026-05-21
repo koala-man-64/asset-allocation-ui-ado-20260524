@@ -253,7 +253,10 @@ function VersionPinSelector({
           </p>
         </div>
         <Button asChild type="button" variant="ghost" size="sm">
-          <Link to={href || `/strategy-configurations?tab=${tab}`} aria-label={`Open ${label} library`}>
+          <Link
+            to={href || `/strategy-configurations?tab=${tab}`}
+            aria-label={`Open ${label} library`}
+          >
             <ExternalLink className="h-4 w-4" />
             Open Library
           </Link>
@@ -1220,9 +1223,9 @@ export function StrategyEditorWorkspace({
                   {currentConfig.strategyRiskPolicy || currentConfig.riskPolicy
                     ? 'present'
                     : 'absent'}
-                  , exits {currentConfig.exits?.length || 0}. The control plane refreshes these
-                  from the pinned revisions on save and evaluates blocked-regime gates against the
-                  shared regime source.
+                  , exits {currentConfig.exits?.length || 0}. The control plane refreshes these from
+                  the pinned revisions on save and evaluates blocked-regime gates against the shared
+                  regime source.
                 </div>
               </section>
             </div>

@@ -173,9 +173,7 @@ function normalizeRegimeCodeList(value: unknown): RegimeCode[] {
     return [];
   }
 
-  return Array.from(
-    new Set(value.filter((item): item is RegimeCode => typeof item === 'string'))
-  );
+  return Array.from(new Set(value.filter((item): item is RegimeCode => typeof item === 'string')));
 }
 
 export function buildDefaultStrategyRegimeGatePlan(): StrategyRegimeGatePlan {
@@ -321,6 +319,7 @@ export function normalizeStrategyComponentRefs(
   return {
     ...config,
     componentRefs: refs,
+    regimeGates: normalizeStrategyRegimeGates(config.regimeGates),
     universeConfigName: refs.universe?.name ?? config.universeConfigName,
     universeConfigVersion: refs.universe?.version ?? config.universeConfigVersion,
     rankingSchemaName: refs.ranking?.name ?? config.rankingSchemaName,

@@ -271,9 +271,12 @@ export interface StrategyRiskPolicy {
 }
 
 export type UniverseGroupOperator = 'and' | 'or';
-export type StrategyConfigWithRiskPolicy = StrategyConfig & {
-  componentRefs?: StrategyComponentRefs | null;
+type StrategyConfigWithRegimeGatesCompat = Omit<StrategyConfig, 'regimeGates'> & {
   regimeGates?: Record<string, StrategyRegimeGatePlan> | null;
+};
+
+export type StrategyConfigWithRiskPolicy = StrategyConfigWithRegimeGatesCompat & {
+  componentRefs?: StrategyComponentRefs | null;
   regimeSource?: RegimeSourceRef | null;
   universeConfigVersion?: number | null;
   rankingSchemaVersion?: number | null;
