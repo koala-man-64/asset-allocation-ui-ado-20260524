@@ -13,6 +13,7 @@ import { DataService } from '@/services/DataService';
 import { REALTIME_STATUS_EVENT } from '@/services/realtimeBus';
 import type {
   DeploymentProvenanceView,
+  PipelineSyncView,
   PullRequestSyncView,
   SystemStatusViewResponse
 } from '@/services/apiService';
@@ -24,6 +25,7 @@ const {
   domainLayerCoverageSpy,
   jobLogStreamSpy,
   operationalJobSpy,
+  pipelineSyncSpy,
   pullRequestSyncSpy
 } = vi.hoisted(() => ({
   MOCK_RUN_TIMESTAMPS: {
@@ -34,6 +36,7 @@ const {
   domainLayerCoverageSpy: vi.fn(),
   jobLogStreamSpy: vi.fn(),
   operationalJobSpy: vi.fn(),
+  pipelineSyncSpy: vi.fn(),
   pullRequestSyncSpy: vi.fn()
 }));
 
@@ -85,6 +88,13 @@ vi.mock('@/features/system-status/components/PullRequestSyncPanel', () => ({
   PullRequestSyncPanel: (props: unknown) => {
     pullRequestSyncSpy(props);
     return <div data-testid="mock-pull-request-sync-panel">Mock Pull Request Sync Panel</div>;
+  }
+}));
+
+vi.mock('@/features/system-status/components/PipelineSyncPanel', () => ({
+  PipelineSyncPanel: (props: unknown) => {
+    pipelineSyncSpy(props);
+    return <div data-testid="mock-pipeline-sync-panel">Mock Pipeline Sync Panel</div>;
   }
 }));
 
@@ -196,6 +206,62 @@ function buildPullRequestSyncView(
   };
 }
 
+function buildPipelineSyncView(overrides: Partial<PipelineSyncView> = {}): PipelineSyncView {
+  const checkedAt = new Date().toISOString();
+  return {
+    checkedAt,
+    status: 'available',
+    result: 'healthy',
+    summary: {
+      totalPipelines: 1,
+      healthy: 1,
+      running: 0,
+      failed: 0,
+      pendingApprovals: 0,
+      blocked: 0,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    pipelines: [
+      {
+        repo: 'asset-allocation-ui',
+        pipelineId: 44,
+        pipelineName: 'asset-allocation-ui-deploy',
+        pipelineType: 'deploy',
+        definitionPath: '\\asset-allocation',
+        defaultBranch: 'refs/heads/main',
+        latestRun: {
+          pipelineId: 44,
+          pipelineName: 'asset-allocation-ui-deploy',
+          runId: 1960,
+          runNumber: 'ui-deploy-20260521.1',
+          status: 'completed',
+          result: 'succeeded',
+          sourceSha: 'abcdef1234567890abcdef1234567890abcdef12',
+          sourceBranch: 'refs/heads/main',
+          queuedAt: checkedAt,
+          startedAt: checkedAt,
+          finishedAt: checkedAt,
+          links: [],
+          warnings: []
+        },
+        activeRuns: [],
+        failedStages: [],
+        pendingApprovals: [],
+        actions: [],
+        links: [],
+        warnings: [],
+        errors: []
+      }
+    ],
+    links: [],
+    warnings: [],
+    errors: [],
+    ...overrides
+  };
+}
+
 function buildSystemStatusView(
   overrides: Partial<SystemStatusViewResponse> = {}
 ): SystemStatusViewResponse {
@@ -207,10 +273,12 @@ function buildSystemStatusView(
       systemHealth: 'live-refresh',
       deploymentProvenance: 'live-refresh',
       pullRequestSync: 'live-refresh',
+      pipelineSync: 'live-refresh',
       metadataSnapshot: 'persisted-snapshot'
     },
     deploymentProvenance: buildDeploymentProvenanceView({ checkedAt: generatedAt }),
     pullRequestSync: buildPullRequestSyncView({ checkedAt: generatedAt }),
+    pipelineSync: buildPipelineSyncView({ checkedAt: generatedAt }),
     metadataSnapshot: {
       version: 1,
       updatedAt: generatedAt,
@@ -444,6 +512,7 @@ describe('SystemStatusPage', () => {
     deploymentProvenanceSpy.mockClear();
     jobLogStreamSpy.mockClear();
     operationalJobSpy.mockClear();
+    pipelineSyncSpy.mockClear();
     pullRequestSyncSpy.mockClear();
   });
 
@@ -478,6 +547,7 @@ describe('SystemStatusPage', () => {
     const workflowsTab = await screen.findByRole('tab', { name: 'Operational' });
     const coverageTab = screen.getByRole('tab', { name: 'Coverage' });
     const deploymentsTab = screen.getByRole('tab', { name: 'Deployments' });
+    const pipelinesTab = screen.getByRole('tab', { name: 'Pipelines' });
     const pullRequestsTab = screen.getByRole('tab', { name: 'Pull Requests' });
     const runtimeTab = screen.getByRole('tab', { name: 'Runtime' });
     const logsTab = screen.getByRole('tab', { name: 'Logs' });
@@ -512,6 +582,12 @@ describe('SystemStatusPage', () => {
       expect(deploymentsTab).toHaveAttribute('aria-selected', 'true');
     });
     expect(await screen.findByTestId('mock-deployment-provenance-panel')).toBeVisible();
+
+    await user.click(pipelinesTab);
+    await waitFor(() => {
+      expect(pipelinesTab).toHaveAttribute('aria-selected', 'true');
+    });
+    expect(await screen.findByTestId('mock-pipeline-sync-panel')).toBeVisible();
 
     await user.click(pullRequestsTab);
     await waitFor(() => {
@@ -623,6 +699,71 @@ describe('SystemStatusPage', () => {
     });
     expect(pullRequestSyncSpy.mock.calls.at(-1)?.[0]).toMatchObject({
       pullRequestSync: payload.pullRequestSync,
+      isFetching: expect.any(Boolean),
+      isRefreshing: false
+    });
+  });
+
+  it('passes pipeline sync data to the pipelines panel', async () => {
+    const payload = buildSystemStatusView({
+      pipelineSync: buildPipelineSyncView({
+        result: 'blocked',
+        summary: {
+          totalPipelines: 1,
+          healthy: 0,
+          running: 0,
+          failed: 0,
+          pendingApprovals: 1,
+          blocked: 1,
+          unknown: 0,
+          unavailable: 0,
+          error: 0
+        },
+        pipelines: [
+          {
+            repo: 'asset-allocation-ui',
+            pipelineId: 44,
+            pipelineName: 'asset-allocation-ui-deploy',
+            pipelineType: 'deploy',
+            definitionPath: '\\asset-allocation',
+            defaultBranch: 'refs/heads/main',
+            latestRun: null,
+            activeRuns: [],
+            failedStages: [],
+            pendingApprovals: [
+              {
+                approvalId: 'approval-1',
+                status: 'pending',
+                approverDisplayName: 'Rudy Prokes',
+                approverUniqueName: 'rdprokes@example.com',
+                action: {
+                  kind: 'approve-check',
+                  label: 'Approve check',
+                  pipelineId: 44,
+                  runId: 1960,
+                  approvalId: 'approval-1',
+                  links: []
+                },
+                links: []
+              }
+            ],
+            actions: [],
+            links: [],
+            warnings: [],
+            errors: []
+          }
+        ]
+      })
+    });
+    vi.mocked(DataService.getSystemStatusView).mockResolvedValue(payload);
+
+    renderWithProviders(<SystemStatusPage />);
+
+    await waitFor(() => {
+      expect(pipelineSyncSpy).toHaveBeenCalled();
+    });
+    expect(pipelineSyncSpy.mock.calls.at(-1)?.[0]).toMatchObject({
+      pipelineSync: payload.pipelineSync,
       isFetching: expect.any(Boolean),
       isRefreshing: false
     });

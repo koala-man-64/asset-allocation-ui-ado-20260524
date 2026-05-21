@@ -58,10 +58,40 @@ test('@smoke desktop smoke covers shell navigation, collapse state, and system-s
   await page.getByRole('tab', { name: 'Deployments' }).click();
   await expect(page.getByRole('heading', { name: 'Deployments' })).toBeVisible();
   await expect(page.getByText('asset-allocation-ui').first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Pipelines' }).click();
+  await expect(page.getByRole('heading', { name: 'Pipelines' })).toBeVisible();
+  const pipelineDesktopList = page.getByTestId('pipeline-sync-desktop-list');
+  await expect(pipelineDesktopList.getByText('asset-allocation-ui-deploy')).toBeVisible();
+  await expect(pipelineDesktopList.getByText('Approval waiting')).toBeVisible();
+  await expect(
+    pipelineDesktopList.getByRole('button', { name: 'Approve check for asset-allocation-ui-deploy' })
+  ).toBeVisible();
+  await expect(
+    pipelineDesktopList.getByRole('button', {
+      name: 'Retry stage Deploy prod for asset-allocation-ui-deploy'
+    })
+  ).toBeVisible();
+  await expect(
+    pipelineDesktopList.getByRole('button', {
+      name: 'Cancel run 1961 for asset-allocation-control-plane-ci'
+    })
+  ).toBeVisible();
+  await expect(
+    pipelineDesktopList.getByRole('link', { name: 'Open asset-allocation-ui-deploy in Azure Pipelines' })
+  ).toHaveAttribute('href', 'https://dev.azure.com/example/_build?definitionId=44');
+  await pipelineDesktopList
+    .getByRole('button', { name: 'Show evidence for asset-allocation-ui-deploy' })
+    .click();
+  await expect(pipelineDesktopList.getByText('Failed Stages', { exact: true })).toBeVisible();
+  await expect(pipelineDesktopList.getByText('Pending Approvals', { exact: true })).toBeVisible();
+  await expectNoPageHorizontalOverflow(page);
   await page.getByRole('tab', { name: 'Pull Requests' }).click();
   await expect(page.getByRole('heading', { name: 'Open Pull Requests' })).toBeVisible();
+  const pullRequestsPanel = page
+    .getByRole('tabpanel')
+    .filter({ has: page.getByRole('heading', { name: 'Open Pull Requests' }) });
   const pullRequestDesktopList = page.getByTestId('pull-request-desktop-list');
-  await expect(page.getByText('needs action')).toBeVisible();
+  await expect(pullRequestsPanel.getByText('needs action')).toBeVisible();
   await expect(pullRequestDesktopList.getByText('Target moved')).toBeVisible();
   await expect(pullRequestDesktopList.getByText('Pipeline approval')).toBeVisible();
   await expect(
@@ -207,6 +237,32 @@ test('deployments tab stays compact on mobile', async ({ page }) => {
     page.getByRole('region', { name: 'asset-allocation-jobs deployment evidence' })
   ).toContainText('aca-job-backtest-runner');
 
+  await expectNoPageHorizontalOverflow(page);
+  await expectNoSeriousViolations(page);
+});
+
+test('pipelines tab stays compact on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/system-status');
+
+  await page.getByRole('tab', { name: 'Pipelines' }).click();
+  await expect(page.getByRole('heading', { name: 'Pipelines' })).toBeVisible();
+  const pipelineMobileList = page.getByTestId('pipeline-sync-mobile-list');
+  await expect(pipelineMobileList.getByText('asset-allocation-ui-deploy')).toBeVisible();
+  await expect(pipelineMobileList.getByText('main / abcdef123456')).toBeVisible();
+  await expect(
+    pipelineMobileList.getByRole('button', { name: 'Approve check for asset-allocation-ui-deploy' })
+  ).toBeVisible();
+
+  const evidenceButton = pipelineMobileList.getByRole('button', {
+    name: /evidence for asset-allocation-ui-deploy/
+  });
+  await expect(evidenceButton).toHaveAttribute('aria-expanded', 'false');
+  await evidenceButton.click();
+  await expect(evidenceButton).toHaveAttribute('aria-expanded', 'true');
+  await expect(
+    pipelineMobileList.getByRole('link', { name: 'Open failed stage Deploy prod for asset-allocation-ui-deploy' })
+  ).toBeVisible();
   await expectNoPageHorizontalOverflow(page);
   await expectNoSeriousViolations(page);
 });

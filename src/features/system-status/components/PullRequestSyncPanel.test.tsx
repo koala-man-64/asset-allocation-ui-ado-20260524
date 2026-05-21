@@ -534,6 +534,9 @@ describe('PullRequestSyncPanel', () => {
         reviewerUniqueName: 'rdprokes@example.com'
       });
     });
+    await waitFor(() => {
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
 
     fireEvent.click(retryButton);
     await waitFor(() => {

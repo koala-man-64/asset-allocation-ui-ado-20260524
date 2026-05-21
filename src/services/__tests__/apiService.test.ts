@@ -393,7 +393,7 @@ describe('apiService cookie auth transport', () => {
     expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/system/status-view');
   });
 
-  it('normalizes missing pull request sync arrays from status-view responses', async () => {
+  it('normalizes missing operations sync arrays from status-view responses', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ status: 'ok' })).mockResolvedValueOnce(
       jsonResponse({
         version: 1,
@@ -520,6 +520,88 @@ describe('apiService cookie auth transport', () => {
           warnings: null,
           errors: null
         },
+        pipelineSync: {
+          checkedAt: '2026-05-15T12:00:00.000Z',
+          status: 'available',
+          result: 'blocked',
+          summary: {
+            totalPipelines: 1,
+            healthy: 0,
+            running: 0,
+            failed: 0,
+            pendingApprovals: 1,
+            blocked: 1,
+            unknown: 0,
+            unavailable: 0,
+            error: 0
+          },
+          pipelines: [
+            {
+              repo: 'asset-allocation-ui',
+              pipelineId: 44,
+              pipelineName: 'asset-allocation-ui-deploy',
+              pipelineType: 'deploy',
+              latestRun: {
+                pipelineId: 44,
+                pipelineName: 'asset-allocation-ui-deploy',
+                runId: 1960,
+                runNumber: 'ui-deploy-20260515.1',
+                status: 'completed',
+                result: 'failed',
+                links: null,
+                warnings: null
+              },
+              activeRuns: null,
+              failedStages: [
+                {
+                  name: 'Deploy prod',
+                  status: 'failed',
+                  result: 'failed',
+                  runId: 1960,
+                  action: {
+                    kind: 'retry-stage',
+                    label: 'Retry stage',
+                    pipelineId: 44,
+                    runId: 1960,
+                    stageName: 'Deploy prod',
+                    links: null
+                  },
+                  links: null,
+                  warnings: null
+                }
+              ],
+              pendingApprovals: [
+                {
+                  approvalId: 'approval-1',
+                  status: 'pending',
+                  action: {
+                    kind: 'approve-check',
+                    label: 'Approve check',
+                    pipelineId: 44,
+                    runId: 1960,
+                    approvalId: 'approval-1',
+                    links: null
+                  },
+                  links: null
+                }
+              ],
+              actions: [
+                {
+                  kind: 'queue',
+                  label: 'Queue pipeline',
+                  pipelineId: 44,
+                  links: null
+                }
+              ],
+              links: null,
+              warnings: null,
+              errors: null
+            }
+          ],
+          links: null,
+          warnings: null,
+          errors: null
+        },
         metadataSnapshot: {
           version: 1,
           updatedAt: null,
@@ -529,6 +611,7 @@ describe('apiService cookie auth transport', () => {
         sources: {
           systemHealth: 'live-refresh',
           deploymentProvenance: 'live-refresh',
+          pullRequestSync: 'live-refresh',
           metadataSnapshot: 'persisted-snapshot'
         }
       })
@@ -555,6 +638,22 @@ describe('apiService cookie auth transport', () => {
     expect(response.pullRequestSync.links).toEqual([]);
     expect(response.pullRequestSync.warnings).toEqual([]);
     expect(response.pullRequestSync.errors).toEqual([]);
+    expect(response.pipelineSync.pipelines[0]?.latestRun?.links).toEqual([]);
+    expect(response.pipelineSync.pipelines[0]?.latestRun?.warnings).toEqual([]);
+    expect(response.pipelineSync.pipelines[0]?.activeRuns).toEqual([]);
+    expect(response.pipelineSync.pipelines[0]?.failedStages[0]?.links).toEqual([]);
+    expect(response.pipelineSync.pipelines[0]?.failedStages[0]?.warnings).toEqual([]);
+    expect(response.pipelineSync.pipelines[0]?.failedStages[0]?.action?.links).toEqual([]);
+    expect(response.pipelineSync.pipelines[0]?.pendingApprovals[0]?.links).toEqual([]);
+    expect(response.pipelineSync.pipelines[0]?.pendingApprovals[0]?.action?.links).toEqual([]);
+    expect(response.pipelineSync.pipelines[0]?.actions[0]?.links).toEqual([]);
+    expect(response.pipelineSync.pipelines[0]?.links).toEqual([]);
+    expect(response.pipelineSync.pipelines[0]?.warnings).toEqual([]);
+    expect(response.pipelineSync.pipelines[0]?.errors).toEqual([]);
+    expect(response.pipelineSync.links).toEqual([]);
+    expect(response.pipelineSync.warnings).toEqual([]);
+    expect(response.pipelineSync.errors).toEqual([]);
     expect(response.sources.pullRequestSync).toBe('live-refresh');
+    expect(response.sources.pipelineSync).toBe('live-refresh');
   });
 });

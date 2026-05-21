@@ -110,6 +110,26 @@ function mockStatusView(systemHealth: SystemHealth): void {
       warnings: [],
       errors: []
     },
+    pipelineSync: {
+      checkedAt: '2026-05-01T12:00:00Z',
+      status: 'available',
+      result: 'healthy',
+      summary: {
+        totalPipelines: 0,
+        healthy: 0,
+        running: 0,
+        failed: 0,
+        pendingApprovals: 0,
+        blocked: 0,
+        unknown: 0,
+        unavailable: 0,
+        error: 0
+      },
+      pipelines: [],
+      links: [],
+      warnings: [],
+      errors: []
+    },
     metadataSnapshot: {
       version: 1,
       updatedAt: null,
@@ -120,6 +140,7 @@ function mockStatusView(systemHealth: SystemHealth): void {
       systemHealth: 'cache',
       deploymentProvenance: 'live-refresh',
       pullRequestSync: 'live-refresh',
+      pipelineSync: 'live-refresh',
       metadataSnapshot: 'persisted-snapshot'
     }
   });

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   DeploymentProvenanceView,
   DomainMetadataSnapshotResponse,
+  PipelineSyncView,
   PullRequestSyncView
 } from '@/services/apiService';
 import type { SystemHealth } from '@/types/strategy';
@@ -28,7 +29,12 @@ const { MockApiError, mockApiService, mockLogUiDiagnostic } = vi.hoisted(() => {
       clearJobLock: vi.fn(),
       approvePullRequest: vi.fn(),
       approvePullRequestPipelineCheck: vi.fn(),
-      retryPullRequestValidation: vi.fn()
+      retryPullRequestValidation: vi.fn(),
+      queuePipeline: vi.fn(),
+      cancelPipelineRun: vi.fn(),
+      retryPipelineRun: vi.fn(),
+      retryPipelineStage: vi.fn(),
+      approvePipelineCheck: vi.fn()
     },
     mockLogUiDiagnostic: vi.fn()
   };
@@ -102,17 +108,40 @@ const pullRequestSync: PullRequestSyncView = {
   errors: []
 };
 
+const pipelineSync: PipelineSyncView = {
+  checkedAt: '2026-04-30T14:02:35.000Z',
+  status: 'available',
+  result: 'healthy',
+  summary: {
+    totalPipelines: 0,
+    healthy: 0,
+    running: 0,
+    failed: 0,
+    pendingApprovals: 0,
+    blocked: 0,
+    unknown: 0,
+    unavailable: 0,
+    error: 0
+  },
+  pipelines: [],
+  links: [],
+  warnings: [],
+  errors: []
+};
+
 const systemStatusView = {
   version: 1,
   generatedAt: '2026-04-30T14:02:35.000Z',
   systemHealth,
   deploymentProvenance,
   pullRequestSync,
+  pipelineSync,
   metadataSnapshot,
   sources: {
     systemHealth: 'cache',
     deploymentProvenance: 'live-refresh',
     pullRequestSync: 'live-refresh',
+    pipelineSync: 'live-refresh',
     metadataSnapshot: 'persisted-snapshot'
   }
 };
@@ -441,6 +470,89 @@ describe('DataService pull request actions', () => {
         runId: 1960,
         approvalId: 'b2d2ab90-b959-4cc1-a63b-663965c445d2'
       },
+      signal
+    );
+  });
+});
+
+describe('DataService pipeline actions', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('delegates pipeline queue requests to apiService', async () => {
+    const response = {
+      pipelineId: 44,
+      pipelineName: 'asset-allocation-ui-deploy',
+      action: 'queue' as const,
+      status: 'accepted' as const,
+      message: 'Queued the pipeline run.',
+      runId: 1961,
+      details: {},
+      links: [],
+      warnings: []
+    };
+    const signal = new AbortController().signal;
+    mockApiService.queuePipeline.mockResolvedValueOnce(response);
+
+    await expect(DataService.queuePipeline({ pipelineId: 44 }, signal)).resolves.toBe(response);
+    expect(mockApiService.queuePipeline).toHaveBeenCalledWith({ pipelineId: 44 }, signal);
+  });
+
+  it('delegates pipeline cancel, retry, stage retry, and approval requests to apiService', async () => {
+    const response = {
+      pipelineId: 44,
+      action: 'retry-run' as const,
+      status: 'accepted' as const,
+      message: 'Queued a replacement run.',
+      details: {},
+      links: [],
+      warnings: []
+    };
+    const signal = new AbortController().signal;
+    mockApiService.cancelPipelineRun.mockResolvedValueOnce(response);
+    mockApiService.retryPipelineRun.mockResolvedValueOnce(response);
+    mockApiService.retryPipelineStage.mockResolvedValueOnce(response);
+    mockApiService.approvePipelineCheck.mockResolvedValueOnce({
+      ...response,
+      action: 'approve-check' as const,
+      status: 'completed' as const,
+      approvalStatus: 'approved' as const
+    });
+
+    await expect(
+      DataService.cancelPipelineRun({ pipelineId: 44, runId: 1960 }, signal)
+    ).resolves.toBe(response);
+    await expect(
+      DataService.retryPipelineRun({ pipelineId: 44, runId: 1960 }, signal)
+    ).resolves.toBe(response);
+    await expect(
+      DataService.retryPipelineStage(
+        { pipelineId: 44, runId: 1960, stageName: 'Deploy prod' },
+        signal
+      )
+    ).resolves.toBe(response);
+    await expect(
+      DataService.approvePipelineCheck(
+        { pipelineId: 44, runId: 1960, approvalId: 'approval-1' },
+        signal
+      )
+    ).resolves.toMatchObject({ action: 'approve-check', approvalStatus: 'approved' });
+
+    expect(mockApiService.cancelPipelineRun).toHaveBeenCalledWith(
+      { pipelineId: 44, runId: 1960 },
+      signal
+    );
+    expect(mockApiService.retryPipelineRun).toHaveBeenCalledWith(
+      { pipelineId: 44, runId: 1960 },
+      signal
+    );
+    expect(mockApiService.retryPipelineStage).toHaveBeenCalledWith(
+      { pipelineId: 44, runId: 1960, stageName: 'Deploy prod' },
+      signal
+    );
+    expect(mockApiService.approvePipelineCheck).toHaveBeenCalledWith(
+      { pipelineId: 44, runId: 1960, approvalId: 'approval-1' },
       signal
     );
   });

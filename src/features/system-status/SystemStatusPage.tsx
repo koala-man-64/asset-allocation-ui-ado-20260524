@@ -37,6 +37,11 @@ const DeploymentProvenancePanel = lazy(() =>
     default: m.DeploymentProvenancePanel
   }))
 );
+const PipelineSyncPanel = lazy(() =>
+  import('@/features/system-status/components/PipelineSyncPanel').then((m) => ({
+    default: m.PipelineSyncPanel
+  }))
+);
 const PullRequestSyncPanel = lazy(() =>
   import('@/features/system-status/components/PullRequestSyncPanel').then((m) => ({
     default: m.PullRequestSyncPanel
@@ -173,6 +178,7 @@ export function SystemStatusPage() {
               <TabsTrigger value="workflows">Operational</TabsTrigger>
               <TabsTrigger value="coverage">Coverage</TabsTrigger>
               <TabsTrigger value="deployments">Deployments</TabsTrigger>
+              <TabsTrigger value="pipelines">Pipelines</TabsTrigger>
               <TabsTrigger value="pull-requests">Pull Requests</TabsTrigger>
               <TabsTrigger value="runtime">Runtime</TabsTrigger>
               <TabsTrigger value="logs">Logs</TabsTrigger>
@@ -222,6 +228,19 @@ export function SystemStatusPage() {
           >
             <DeploymentProvenancePanel
               deploymentProvenance={systemStatusView?.deploymentProvenance}
+              onRefresh={handleRefresh}
+              isRefreshing={isRefreshing}
+              isFetching={isFetching}
+            />
+          </SystemStatusTabPanel>
+
+          <SystemStatusTabPanel
+            value="pipelines"
+            fallbackClassName="h-[260px]"
+            active={activeSection === 'pipelines'}
+          >
+            <PipelineSyncPanel
+              pipelineSync={systemStatusView?.pipelineSync}
               onRefresh={handleRefresh}
               isRefreshing={isRefreshing}
               isFetching={isFetching}

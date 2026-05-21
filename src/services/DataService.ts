@@ -7,6 +7,11 @@ import type {
   ContainerAppLogsResponse,
   ContainerAppControlResponse,
   ContainerAppsStatusResponse,
+  PipelineActionResponse,
+  PipelineApprovalActionRequest,
+  PipelineQueueActionRequest,
+  PipelineRunActionRequest,
+  PipelineStageRetryActionRequest,
   PullRequestActionResponse,
   PullRequestApproveRequest,
   PullRequestPipelineApprovalRequest,
@@ -181,6 +186,30 @@ function buildUnavailablePullRequestSync(
   };
 }
 
+function buildUnavailablePipelineSync(cause: unknown): SystemStatusViewResponse['pipelineSync'] {
+  const errorMessage = cause instanceof Error ? cause.message : String(cause ?? 'Unknown error');
+  return {
+    checkedAt: new Date().toISOString(),
+    status: 'unavailable',
+    result: 'unavailable',
+    summary: {
+      totalPipelines: 0,
+      healthy: 0,
+      running: 0,
+      failed: 0,
+      pendingApprovals: 0,
+      blocked: 0,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    pipelines: [],
+    links: [],
+    warnings: [],
+    errors: [`Pipeline sync is unavailable in fallback mode: ${errorMessage}`]
+  };
+}
+
 async function buildFallbackSystemStatusView(
   params: { refresh?: boolean },
   cause: unknown,
@@ -204,11 +233,13 @@ async function buildFallbackSystemStatusView(
     systemHealth,
     deploymentProvenance: buildUnavailableDeploymentProvenance(cause),
     pullRequestSync: buildUnavailablePullRequestSync(cause),
+    pipelineSync: buildUnavailablePipelineSync(cause),
     metadataSnapshot,
     sources: {
       systemHealth: params.refresh ? 'live-refresh' : 'cache',
       deploymentProvenance: 'cache',
       pullRequestSync: 'cache',
+      pipelineSync: 'cache',
       metadataSnapshot: 'persisted-snapshot'
     }
   };
@@ -432,6 +463,41 @@ export const DataService = {
     signal?: AbortSignal
   ): Promise<PullRequestActionResponse> {
     return apiService.approvePullRequestPipelineCheck(repositoryId, pullRequestId, payload, signal);
+  },
+
+  queuePipeline(
+    payload: PipelineQueueActionRequest,
+    signal?: AbortSignal
+  ): Promise<PipelineActionResponse> {
+    return apiService.queuePipeline(payload, signal);
+  },
+
+  cancelPipelineRun(
+    payload: PipelineRunActionRequest,
+    signal?: AbortSignal
+  ): Promise<PipelineActionResponse> {
+    return apiService.cancelPipelineRun(payload, signal);
+  },
+
+  retryPipelineRun(
+    payload: PipelineRunActionRequest,
+    signal?: AbortSignal
+  ): Promise<PipelineActionResponse> {
+    return apiService.retryPipelineRun(payload, signal);
+  },
+
+  retryPipelineStage(
+    payload: PipelineStageRetryActionRequest,
+    signal?: AbortSignal
+  ): Promise<PipelineActionResponse> {
+    return apiService.retryPipelineStage(payload, signal);
+  },
+
+  approvePipelineCheck(
+    payload: PipelineApprovalActionRequest,
+    signal?: AbortSignal
+  ): Promise<PipelineActionResponse> {
+    return apiService.approvePipelineCheck(payload, signal);
   },
 
   getPersistedDomainMetadataSnapshotCache(): Promise<DomainMetadataSnapshotResponse> {

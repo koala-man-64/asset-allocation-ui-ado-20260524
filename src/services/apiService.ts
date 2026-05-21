@@ -1309,17 +1309,205 @@ export interface PullRequestActionResponse {
   warnings: string[];
 }
 
+export type PipelineSyncViewStatus = 'available' | 'partial' | 'unavailable' | 'error';
+export type PipelineSyncResult =
+  | 'healthy'
+  | 'attention'
+  | 'blocked'
+  | 'running'
+  | 'unknown'
+  | 'unavailable'
+  | 'error';
+export type PipelineDefinitionType =
+  | 'ci'
+  | 'security'
+  | 'release'
+  | 'deploy'
+  | 'rollback'
+  | 'compatibility'
+  | 'governance'
+  | 'other';
+export type PipelineRunLifecycleStatus =
+  | 'notStarted'
+  | 'inProgress'
+  | 'completed'
+  | 'cancelling'
+  | 'postponed'
+  | 'unknown';
+export type PipelineRunResult =
+  | 'succeeded'
+  | 'partiallySucceeded'
+  | 'failed'
+  | 'canceled'
+  | 'skipped'
+  | 'unknown';
+export type PipelineStageLifecycleStatus =
+  | 'succeeded'
+  | 'failed'
+  | 'canceled'
+  | 'skipped'
+  | 'running'
+  | 'pending'
+  | 'unknown';
+export type PipelineApprovalStatus = 'pending' | 'approved' | 'rejected' | 'skipped' | 'unknown';
+export type PipelineSyncActionKind =
+  | 'queue'
+  | 'cancel'
+  | 'retry-run'
+  | 'retry-stage'
+  | 'approve-check'
+  | 'open';
+
+export interface PipelineSyncLink {
+  label: string;
+  href: string;
+}
+
+export interface PipelineSyncAction {
+  kind: PipelineSyncActionKind;
+  label: string;
+  href?: string | null;
+  disabledReason?: string | null;
+  pipelineId?: number | null;
+  runId?: number | null;
+  stageName?: string | null;
+  approvalId?: string | null;
+  links: PipelineSyncLink[];
+}
+
+export interface PipelineApproval {
+  approvalId: string;
+  status: PipelineApprovalStatus;
+  approverDisplayName?: string | null;
+  approverUniqueName?: string | null;
+  instructions?: string | null;
+  reason?: string | null;
+  action?: PipelineSyncAction | null;
+  links: PipelineSyncLink[];
+}
+
+export interface PipelineStageSummary {
+  name: string;
+  status: PipelineStageLifecycleStatus;
+  result?: PipelineStageLifecycleStatus | null;
+  runId?: number | null;
+  runName?: string | null;
+  pipelineName?: string | null;
+  approval?: PipelineApproval | null;
+  action?: PipelineSyncAction | null;
+  links: PipelineSyncLink[];
+  warnings: string[];
+}
+
+export interface PipelineSyncRunSummary {
+  pipelineId?: number | null;
+  pipelineName: string;
+  runId?: number | null;
+  runNumber?: string | null;
+  status: PipelineRunLifecycleStatus;
+  result: PipelineRunResult;
+  reason?: string | null;
+  sourceSha?: string | null;
+  sourceBranch?: string | null;
+  queuedAt?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  links: PipelineSyncLink[];
+  warnings: string[];
+}
+
+export interface PipelineSyncRow {
+  repo: string;
+  pipelineId?: number | null;
+  pipelineName: string;
+  pipelineType: PipelineDefinitionType;
+  definitionPath?: string | null;
+  defaultBranch?: string | null;
+  latestRun?: PipelineSyncRunSummary | null;
+  activeRuns: PipelineSyncRunSummary[];
+  failedStages: PipelineStageSummary[];
+  pendingApprovals: PipelineApproval[];
+  actions: PipelineSyncAction[];
+  links: PipelineSyncLink[];
+  warnings: string[];
+  errors: string[];
+}
+
+export interface PipelineSyncSummary {
+  totalPipelines: number;
+  healthy: number;
+  running: number;
+  failed: number;
+  pendingApprovals: number;
+  blocked: number;
+  unknown: number;
+  unavailable: number;
+  error: number;
+}
+
+export interface PipelineSyncView {
+  checkedAt: string;
+  status: PipelineSyncViewStatus;
+  result: PipelineSyncResult;
+  summary: PipelineSyncSummary;
+  pipelines: PipelineSyncRow[];
+  links: PipelineSyncLink[];
+  warnings: string[];
+  errors: string[];
+}
+
+export interface PipelineQueueActionRequest {
+  pipelineId: number;
+  sourceBranch?: string | null;
+}
+
+export interface PipelineRunActionRequest {
+  pipelineId: number;
+  runId: number;
+}
+
+export interface PipelineStageRetryActionRequest {
+  pipelineId: number;
+  runId: number;
+  stageName?: string | null;
+}
+
+export interface PipelineApprovalActionRequest {
+  pipelineId: number;
+  runId: number;
+  approvalId: string;
+  comment?: string | null;
+}
+
+export interface PipelineActionResponse {
+  pipelineId: number;
+  pipelineName?: string | null;
+  action: PipelineSyncActionKind;
+  status: 'accepted' | 'completed';
+  message: string;
+  runId?: number | null;
+  runName?: string | null;
+  stageName?: string | null;
+  approvalId?: string | null;
+  approvalStatus?: PipelineApprovalStatus | null;
+  details: Record<string, unknown>;
+  links: PipelineSyncLink[];
+  warnings: string[];
+}
+
 export interface SystemStatusViewResponse {
   version: number;
   generatedAt: string;
   systemHealth: SystemHealth;
   deploymentProvenance: DeploymentProvenanceView;
   pullRequestSync: PullRequestSyncView;
+  pipelineSync: PipelineSyncView;
   metadataSnapshot: DomainMetadataSnapshotResponse;
   sources: {
     systemHealth: 'cache' | 'live-refresh';
     deploymentProvenance: 'cache' | 'live-refresh';
     pullRequestSync: 'cache' | 'live-refresh';
+    pipelineSync: 'cache' | 'live-refresh';
     metadataSnapshot: 'persisted-snapshot';
   };
 }
@@ -1370,6 +1558,29 @@ function emptyPullRequestSyncView(checkedAt: string): PullRequestSyncView {
   };
 }
 
+function emptyPipelineSyncView(checkedAt: string): PipelineSyncView {
+  return {
+    checkedAt,
+    status: 'unavailable',
+    result: 'unavailable',
+    summary: {
+      totalPipelines: 0,
+      healthy: 0,
+      running: 0,
+      failed: 0,
+      pendingApprovals: 0,
+      blocked: 0,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    pipelines: [],
+    links: [],
+    warnings: [],
+    errors: ['Pipeline sync is not present in the status-view payload.']
+  };
+}
+
 function normalizePullRequestSyncAction(
   action?: PullRequestSyncAction | null
 ): PullRequestSyncAction | null {
@@ -1412,11 +1623,57 @@ function normalizePullRequestStage(stage: PullRequestPipelineStage): PullRequest
   };
 }
 
+function normalizePipelineSyncAction(action?: PipelineSyncAction | null): PipelineSyncAction | null {
+  if (!action) return null;
+  return {
+    ...action,
+    links: normalizeArrayField(action.links, [])
+  };
+}
+
+function normalizePipelineApproval(
+  approval?: PipelineApproval | null
+): PipelineApproval | null {
+  if (!approval) return null;
+  return {
+    ...approval,
+    action: normalizePipelineSyncAction(approval.action),
+    links: normalizeArrayField(approval.links, [])
+  };
+}
+
+function normalizePipelineStage(stage: PipelineStageSummary): PipelineStageSummary {
+  return {
+    ...stage,
+    approval: normalizePipelineApproval(stage.approval),
+    action: normalizePipelineSyncAction(stage.action),
+    links: normalizeArrayField(stage.links, []),
+    warnings: normalizeArrayField(stage.warnings, [])
+  };
+}
+
+function normalizePipelineRun(run: PipelineSyncRunSummary): PipelineSyncRunSummary {
+  return {
+    ...run,
+    links: normalizeArrayField(run.links, []),
+    warnings: normalizeArrayField(run.warnings, [])
+  };
+}
+
 function normalizePullRequestActionResponse(
   response: PullRequestActionResponse
 ): PullRequestActionResponse {
   return {
     ...response,
+    links: normalizeArrayField(response.links, []),
+    warnings: normalizeArrayField(response.warnings, [])
+  };
+}
+
+function normalizePipelineActionResponse(response: PipelineActionResponse): PipelineActionResponse {
+  return {
+    ...response,
+    details: response.details ?? {},
     links: normalizeArrayField(response.links, []),
     warnings: normalizeArrayField(response.warnings, [])
   };
@@ -1531,6 +1788,7 @@ export const apiService = {
         response.deploymentProvenance ?? emptyDeploymentProvenanceView(response.generatedAt);
       const pullRequestSync =
         response.pullRequestSync ?? emptyPullRequestSyncView(response.generatedAt);
+      const pipelineSync = response.pipelineSync ?? emptyPipelineSyncView(response.generatedAt);
       return {
         ...response,
         systemHealth: {
@@ -1570,6 +1828,27 @@ export const apiService = {
           warnings: normalizeArrayField(pullRequestSync.warnings, []),
           errors: normalizeArrayField(pullRequestSync.errors, [])
         },
+        pipelineSync: {
+          ...pipelineSync,
+          pipelines: normalizeArrayField(pipelineSync.pipelines, []).map((row) => ({
+            ...row,
+            latestRun: row.latestRun ? normalizePipelineRun(row.latestRun) : null,
+            activeRuns: normalizeArrayField(row.activeRuns, []).map(normalizePipelineRun),
+            failedStages: normalizeArrayField(row.failedStages, []).map(normalizePipelineStage),
+            pendingApprovals: normalizeArrayField(row.pendingApprovals, [])
+              .map(normalizePipelineApproval)
+              .filter((approval): approval is PipelineApproval => Boolean(approval)),
+            actions: normalizeArrayField(row.actions, [])
+              .map(normalizePipelineSyncAction)
+              .filter((action): action is PipelineSyncAction => Boolean(action)),
+            links: normalizeArrayField(row.links, []),
+            warnings: normalizeArrayField(row.warnings, []),
+            errors: normalizeArrayField(row.errors, [])
+          })),
+          links: normalizeArrayField(pipelineSync.links, []),
+          warnings: normalizeArrayField(pipelineSync.warnings, []),
+          errors: normalizeArrayField(pipelineSync.errors, [])
+        },
         metadataSnapshot: {
           ...response.metadataSnapshot,
           warnings: normalizeArrayField(response.metadataSnapshot.warnings, [])
@@ -1577,7 +1856,8 @@ export const apiService = {
         sources: {
           ...response.sources,
           deploymentProvenance: response.sources?.deploymentProvenance ?? 'live-refresh',
-          pullRequestSync: response.sources?.pullRequestSync ?? 'live-refresh'
+          pullRequestSync: response.sources?.pullRequestSync ?? 'live-refresh',
+          pipelineSync: response.sources?.pipelineSync ?? 'live-refresh'
         }
       };
     });
@@ -1629,6 +1909,76 @@ export const apiService = {
         signal
       }
     ).then(normalizePullRequestActionResponse);
+  },
+
+  queuePipeline(
+    payload: PipelineQueueActionRequest,
+    signal?: AbortSignal
+  ): Promise<PipelineActionResponse> {
+    return request<PipelineActionResponse>(
+      `/system/pipeline-sync/${encodeURIComponent(String(payload.pipelineId))}/queue`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        signal
+      }
+    ).then(normalizePipelineActionResponse);
+  },
+
+  cancelPipelineRun(
+    payload: PipelineRunActionRequest,
+    signal?: AbortSignal
+  ): Promise<PipelineActionResponse> {
+    return request<PipelineActionResponse>(
+      `/system/pipeline-sync/${encodeURIComponent(String(payload.pipelineId))}/runs/${encodeURIComponent(String(payload.runId))}/cancel`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        signal
+      }
+    ).then(normalizePipelineActionResponse);
+  },
+
+  retryPipelineRun(
+    payload: PipelineRunActionRequest,
+    signal?: AbortSignal
+  ): Promise<PipelineActionResponse> {
+    return request<PipelineActionResponse>(
+      `/system/pipeline-sync/${encodeURIComponent(String(payload.pipelineId))}/runs/${encodeURIComponent(String(payload.runId))}/retry`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        signal
+      }
+    ).then(normalizePipelineActionResponse);
+  },
+
+  retryPipelineStage(
+    payload: PipelineStageRetryActionRequest,
+    signal?: AbortSignal
+  ): Promise<PipelineActionResponse> {
+    return request<PipelineActionResponse>(
+      `/system/pipeline-sync/${encodeURIComponent(String(payload.pipelineId))}/runs/${encodeURIComponent(String(payload.runId))}/retry-stage`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        signal
+      }
+    ).then(normalizePipelineActionResponse);
+  },
+
+  approvePipelineCheck(
+    payload: PipelineApprovalActionRequest,
+    signal?: AbortSignal
+  ): Promise<PipelineActionResponse> {
+    return request<PipelineActionResponse>(
+      `/system/pipeline-sync/${encodeURIComponent(String(payload.pipelineId))}/runs/${encodeURIComponent(String(payload.runId))}/approve-check`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        signal
+      }
+    ).then(normalizePipelineActionResponse);
   },
 
   getPersistedDomainMetadataSnapshotCache(): Promise<DomainMetadataSnapshotResponse> {

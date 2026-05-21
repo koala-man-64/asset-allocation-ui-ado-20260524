@@ -475,6 +475,273 @@ const systemStatusViewPayload = {
     warnings: [],
     errors: []
   },
+  pipelineSync: {
+    checkedAt: NOW,
+    status: 'partial',
+    result: 'blocked',
+    summary: {
+      totalPipelines: 4,
+      healthy: 1,
+      running: 1,
+      failed: 1,
+      pendingApprovals: 1,
+      blocked: 1,
+      unknown: 0,
+      unavailable: 0,
+      error: 0
+    },
+    pipelines: [
+      {
+        repo: 'asset-allocation-ui',
+        pipelineId: 44,
+        pipelineName: 'asset-allocation-ui-deploy',
+        pipelineType: 'deploy',
+        definitionPath: '\\asset-allocation',
+        defaultBranch: 'refs/heads/main',
+        latestRun: {
+          pipelineId: 44,
+          pipelineName: 'asset-allocation-ui-deploy',
+          runId: 1960,
+          runNumber: 'ui-deploy-20260521.1',
+          status: 'completed',
+          result: 'failed',
+          reason: 'manual',
+          sourceSha: 'abcdef1234567890abcdef1234567890abcdef12',
+          sourceBranch: 'refs/heads/main',
+          queuedAt: NOW,
+          startedAt: NOW,
+          finishedAt: NOW,
+          links: [
+            { label: 'Pipeline run', href: 'https://dev.azure.com/example/_build/results?buildId=1960' }
+          ],
+          warnings: []
+        },
+        activeRuns: [],
+        failedStages: [
+          {
+            name: 'Deploy prod',
+            status: 'failed',
+            result: 'failed',
+            runId: 1960,
+            runName: 'ui-deploy-20260521.1',
+            pipelineName: 'asset-allocation-ui-deploy',
+            action: {
+              kind: 'retry-stage',
+              label: 'Retry stage',
+              pipelineId: 44,
+              runId: 1960,
+              stageName: 'Deploy prod',
+              href: 'https://dev.azure.com/example/_build/results?buildId=1960',
+              links: []
+            },
+            links: [
+              { label: 'Pipeline run', href: 'https://dev.azure.com/example/_build/results?buildId=1960' }
+            ],
+            warnings: ['Deployment stage failed.']
+          }
+        ],
+        pendingApprovals: [
+          {
+            approvalId: 'approval-1',
+            status: 'pending',
+            approverDisplayName: 'Rudy Prokes',
+            approverUniqueName: 'rdprokes@example.com',
+            instructions: 'Approve production deploy.',
+            reason: 'Pipeline gate is waiting for approval.',
+            action: {
+              kind: 'approve-check',
+              label: 'Approve check',
+              pipelineId: 44,
+              runId: 1960,
+              approvalId: 'approval-1',
+              href: 'https://dev.azure.com/example/_build/results?buildId=1960',
+              links: []
+            },
+            links: []
+          }
+        ],
+        actions: [
+          {
+            kind: 'open',
+            label: 'Open pipeline',
+            pipelineId: 44,
+            href: 'https://dev.azure.com/example/_build?definitionId=44',
+            links: []
+          },
+          {
+            kind: 'queue',
+            label: 'Queue pipeline',
+            pipelineId: 44,
+            href: 'https://dev.azure.com/example/_build?definitionId=44',
+            links: []
+          },
+          {
+            kind: 'retry-stage',
+            label: 'Retry stage',
+            pipelineId: 44,
+            runId: 1960,
+            stageName: 'Deploy prod',
+            href: 'https://dev.azure.com/example/_build/results?buildId=1960',
+            links: []
+          },
+          {
+            kind: 'approve-check',
+            label: 'Approve check',
+            pipelineId: 44,
+            runId: 1960,
+            approvalId: 'approval-1',
+            href: 'https://dev.azure.com/example/_build/results?buildId=1960',
+            links: []
+          }
+        ],
+        links: [
+          { label: 'Pipeline', href: 'https://dev.azure.com/example/_build?definitionId=44' }
+        ],
+        warnings: [],
+        errors: []
+      },
+      {
+        repo: 'asset-allocation-control-plane',
+        pipelineId: 45,
+        pipelineName: 'asset-allocation-control-plane-ci',
+        pipelineType: 'ci',
+        definitionPath: '\\asset-allocation',
+        defaultBranch: 'refs/heads/main',
+        latestRun: {
+          pipelineId: 45,
+          pipelineName: 'asset-allocation-control-plane-ci',
+          runId: 1961,
+          runNumber: 'control-plane-ci-20260521.2',
+          status: 'inProgress',
+          result: 'unknown',
+          reason: 'individualCI',
+          sourceSha: 'bbbbccccddddeeeeffff00001111222233334444',
+          sourceBranch: 'refs/heads/main',
+          queuedAt: NOW,
+          startedAt: NOW,
+          finishedAt: null,
+          links: [
+            { label: 'Pipeline run', href: 'https://dev.azure.com/example/_build/results?buildId=1961' }
+          ],
+          warnings: []
+        },
+        activeRuns: [
+          {
+            pipelineId: 45,
+            pipelineName: 'asset-allocation-control-plane-ci',
+            runId: 1961,
+            runNumber: 'control-plane-ci-20260521.2',
+            status: 'inProgress',
+            result: 'unknown',
+            sourceSha: 'bbbbccccddddeeeeffff00001111222233334444',
+            sourceBranch: 'refs/heads/main',
+            queuedAt: NOW,
+            startedAt: NOW,
+            finishedAt: null,
+            links: [
+              { label: 'Pipeline run', href: 'https://dev.azure.com/example/_build/results?buildId=1961' }
+            ],
+            warnings: []
+          }
+        ],
+        failedStages: [],
+        pendingApprovals: [],
+        actions: [
+          {
+            kind: 'queue',
+            label: 'Queue pipeline',
+            pipelineId: 45,
+            href: 'https://dev.azure.com/example/_build?definitionId=45',
+            links: []
+          },
+          {
+            kind: 'cancel',
+            label: 'Cancel run',
+            pipelineId: 45,
+            runId: 1961,
+            href: 'https://dev.azure.com/example/_build/results?buildId=1961',
+            links: []
+          }
+        ],
+        links: [
+          { label: 'Pipeline', href: 'https://dev.azure.com/example/_build?definitionId=45' }
+        ],
+        warnings: [],
+        errors: []
+      },
+      {
+        repo: 'asset-allocation-jobs',
+        pipelineId: 46,
+        pipelineName: 'asset-allocation-jobs-security',
+        pipelineType: 'security',
+        definitionPath: '\\asset-allocation',
+        defaultBranch: 'refs/heads/main',
+        latestRun: {
+          pipelineId: 46,
+          pipelineName: 'asset-allocation-jobs-security',
+          runId: 1962,
+          runNumber: 'jobs-security-20260521.1',
+          status: 'completed',
+          result: 'succeeded',
+          sourceSha: 'ccccddddeeeeffff000011112222333344445555',
+          sourceBranch: 'refs/heads/main',
+          queuedAt: NOW,
+          startedAt: NOW,
+          finishedAt: NOW,
+          links: [
+            { label: 'Pipeline run', href: 'https://dev.azure.com/example/_build/results?buildId=1962' }
+          ],
+          warnings: []
+        },
+        activeRuns: [],
+        failedStages: [],
+        pendingApprovals: [],
+        actions: [
+          {
+            kind: 'queue',
+            label: 'Queue pipeline',
+            pipelineId: 46,
+            href: 'https://dev.azure.com/example/_build?definitionId=46',
+            links: []
+          }
+        ],
+        links: [
+          { label: 'Pipeline', href: 'https://dev.azure.com/example/_build?definitionId=46' }
+        ],
+        warnings: [],
+        errors: []
+      },
+      {
+        repo: 'asset-allocation-contracts',
+        pipelineId: 47,
+        pipelineName: 'asset-allocation-contracts-release',
+        pipelineType: 'release',
+        definitionPath: '\\asset-allocation',
+        defaultBranch: 'refs/heads/main',
+        latestRun: null,
+        activeRuns: [],
+        failedStages: [],
+        pendingApprovals: [],
+        actions: [
+          {
+            kind: 'queue',
+            label: 'Queue pipeline',
+            pipelineId: 47,
+            href: 'https://dev.azure.com/example/_build?definitionId=47',
+            links: []
+          }
+        ],
+        links: [
+          { label: 'Pipeline', href: 'https://dev.azure.com/example/_build?definitionId=47' }
+        ],
+        warnings: ['No recent run evidence was available.'],
+        errors: []
+      }
+    ],
+    links: [],
+    warnings: [],
+    errors: []
+  },
   pullRequestSync: {
     checkedAt: NOW,
     status: 'partial',
@@ -728,6 +995,7 @@ const systemStatusViewPayload = {
     systemHealth: 'live-refresh',
     deploymentProvenance: 'live-refresh',
     pullRequestSync: 'live-refresh',
+    pipelineSync: 'live-refresh',
     metadataSnapshot: 'persisted-snapshot'
   }
 };
@@ -3037,6 +3305,43 @@ async function handleApiRoute(route: Route) {
           : 'Approved pull request review.',
       runId: action === 'retry' ? Number(payload.runId || 1958) : null,
       reviewerUniqueName: payload.reviewerUniqueName ?? null,
+      links: [],
+      warnings: []
+    });
+  }
+
+  const pipelineActionMatch = apiPath.match(
+    /^\/system\/pipeline-sync\/(\d+)(?:\/runs\/(\d+))?\/(queue|cancel|retry|retry-stage|approve-check)$/
+  );
+  if (pipelineActionMatch && route.request().method() === 'POST') {
+    const pipelineId = Number(pipelineActionMatch[1] || 0);
+    const runId = pipelineActionMatch[2] ? Number(pipelineActionMatch[2]) : null;
+    const actionPath = pipelineActionMatch[3];
+    const payload = requestJson(route);
+    const action =
+      actionPath === 'retry' ? 'retry-run' : actionPath === 'approve-check' ? 'approve-check' : actionPath;
+    return json(route, {
+      pipelineId,
+      pipelineName:
+        pipelineId === 45
+          ? 'asset-allocation-control-plane-ci'
+          : 'asset-allocation-ui-deploy',
+      action,
+      status: action === 'approve-check' ? 'completed' : 'accepted',
+      message:
+        action === 'approve-check'
+          ? 'Approved the pipeline gate.'
+          : action === 'cancel'
+            ? 'Requested cancellation for the pipeline run.'
+            : action === 'queue'
+              ? 'Queued the pipeline run.'
+              : 'Queued a replacement pipeline run.',
+      runId: runId ?? Number(payload.runId || 1963),
+      runName: `pipeline-${runId ?? 1963}`,
+      stageName: payload.stageName ?? null,
+      approvalId: payload.approvalId ?? null,
+      approvalStatus: action === 'approve-check' ? 'approved' : null,
+      details: {},
       links: [],
       warnings: []
     });
