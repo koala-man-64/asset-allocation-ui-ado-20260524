@@ -32,7 +32,7 @@ export type {
 
 export const strategyApi = {
   async listStrategies(signal?: AbortSignal): Promise<StrategySummary[]> {
-    return request<StrategySummary[]>('/strategies', { signal });
+    return request<StrategySummary[]>('/strategies/', { signal });
   },
 
   async getStrategy(name: string, signal?: AbortSignal): Promise<StrategyConfig> {
@@ -65,7 +65,7 @@ export const strategyApi = {
     strategy: StrategyDetail,
     signal?: AbortSignal
   ): Promise<{ status: string; message: string }> {
-    return request<{ status: string; message: string }>('/strategies', {
+    return request<{ status: string; message: string }>('/strategies/', {
       method: 'POST',
       body: JSON.stringify(strategy),
       signal

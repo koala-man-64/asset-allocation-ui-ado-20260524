@@ -54,7 +54,7 @@ describe('strategyApi', () => {
     await invokeWithWarmup(jsonResponse([]), (api) => api.listStrategies());
 
     const url = new URL(fetchMock.mock.calls[1]?.[0] as string, 'http://localhost');
-    expect(url.pathname).toBe('/api/strategies');
+    expect(url.pathname).toBe('/api/strategies/');
   });
 
   it('encodes strategy names when requesting detail', async () => {
@@ -89,7 +89,7 @@ describe('strategyApi', () => {
     const url = new URL(fetchMock.mock.calls[1]?.[0] as string, 'http://localhost');
     const options = fetchMock.mock.calls[1]?.[1] as RequestInit;
 
-    expect(url.pathname).toBe('/api/strategies');
+    expect(url.pathname).toBe('/api/strategies/');
     expect(options.method).toBe('POST');
     expect(options.body).toBe(JSON.stringify(payload));
   });
