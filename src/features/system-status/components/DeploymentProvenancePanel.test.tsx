@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { renderWithProviders } from '@/test/utils';
 import { DeploymentProvenancePanel } from '@/features/system-status/components/DeploymentProvenancePanel';
@@ -93,7 +94,7 @@ function buildView(overrides: Partial<DeploymentProvenanceView> = {}): Deploymen
     checkedAt: CHECKED_AT,
     status: 'available',
     result: resources.some((resource) => resource.result !== 'consistent')
-      ? resources[0]?.result || 'unknown'
+      ? resources.find((resource) => resource.result !== 'consistent')?.result || 'unknown'
       : 'consistent',
     summary,
     resources,
@@ -105,42 +106,87 @@ function buildView(overrides: Partial<DeploymentProvenanceView> = {}): Deploymen
 }
 
 describe('DeploymentProvenancePanel', () => {
-  it('renders healthy deployed resource provenance with pipeline links', () => {
+  it('renders the fixed five-repo flow with neutral package repo placeholders', () => {
     renderWithProviders(<DeploymentProvenancePanel deploymentProvenance={buildView()} />);
 
-    const repoRegion = screen.getByRole('region', { name: 'asset-allocation-ui deployment flow' });
+    expect(screen.getByRole('heading', { name: 'Deployments' })).toBeInTheDocument();
 
-    expect(screen.getByText('Deployments by Repo')).toBeInTheDocument();
-    expect(screen.getByText(/Development originates in the repos\./)).toBeInTheDocument();
-    expect(within(repoRegion).getByText('vg-aa-prod-ui')).toBeInTheDocument();
-    expect(screen.getByText('sha abcdef123456')).toBeInTheDocument();
-    expect(screen.getAllByText('Consistent').length).toBeGreaterThan(0);
+    const rail = screen.getByTestId('deployment-repo-rail');
+    const repoButtons = within(rail).getAllByRole('button');
+
+    expect(repoButtons).toHaveLength(5);
+    expect(repoButtons[0]).toHaveTextContent('contracts');
+    expect(repoButtons[1]).toHaveTextContent('runtime-common');
+    expect(repoButtons[2]).toHaveTextContent('control-plane');
+    expect(repoButtons[3]).toHaveTextContent('jobs');
+    expect(repoButtons[4]).toHaveTextContent('ui');
+    expect(repoButtons[0]).toHaveTextContent('No live resource reported');
+    expect(repoButtons[1]).toHaveTextContent('No live resource reported');
+    expect(repoButtons[4]).toHaveAttribute('aria-pressed', 'true');
+
+    const inspector = screen.getByRole('region', {
+      name: 'asset-allocation-ui deployment evidence'
+    });
+    expect(within(inspector).getByText('vg-aa-prod-ui')).toBeInTheDocument();
+    expect(within(inspector).getByText('sha abcdef123456')).toBeInTheDocument();
+    expect(within(inspector).getByText(/Last deploy/)).toBeInTheDocument();
     expect(
-      screen.getAllByRole('link', { name: 'Open asset-allocation-ui-deploy 20260513.2' })[0]
+      screen.getByRole('link', { name: 'Open asset-allocation-ui-deploy 20260513.2' })
     ).toHaveAttribute('href', expect.stringContaining('buildId=5132'));
   });
 
-  it('groups deployment provenance under repos before listing Azure resources', () => {
+  it('defaults to the first attention repo and allows repo selection', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <DeploymentProvenancePanel
+        deploymentProvenance={buildView({
+          result: 'mismatch',
+          resources: [
+            buildResource({ resourceName: 'aca-ui-prod', repo: 'asset-allocation-ui' }),
+            buildResource({
+              resourceName: 'aca-job-bronze-market',
+              resourceType: 'Microsoft.App/jobs',
+              repo: 'asset-allocation-jobs',
+              result: 'mismatch',
+              warnings: ['Live release SHA tag does not match stamped source SHA.']
+            })
+          ]
+        })}
+      />
+    );
+
+    const jobsButton = screen.getByRole('button', {
+      name: /Show asset-allocation-jobs deployment evidence/
+    });
+    expect(jobsButton).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('deployment-attention-strip')).toHaveTextContent('jobs: Mismatch');
+    expect(
+      within(
+        screen.getByRole('region', { name: 'asset-allocation-jobs deployment evidence' })
+      ).getByText('aca-job-bronze-market')
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: /Show asset-allocation-ui deployment evidence/ })
+    );
+
+    expect(
+      screen.getByRole('region', { name: 'asset-allocation-ui deployment evidence' })
+    ).toBeInTheDocument();
+  });
+
+  it('surfaces missing run evidence without treating missing repos as healthy', async () => {
+    const user = userEvent.setup();
     renderWithProviders(
       <DeploymentProvenancePanel
         deploymentProvenance={buildView({
           resources: [
             buildResource({
-              resourceName: 'aca-ui-prod',
-              resourceType: 'Microsoft.App/containerApps',
-              repo: 'asset-allocation-ui'
-            }),
-            buildResource({
-              resourceName: 'aca-ui-staging',
-              resourceType: 'Microsoft.App/containerApps',
-              repo: 'asset-allocation-ui',
-              environment: 'staging'
-            }),
-            buildResource({
               resourceName: 'aca-job-backtest-runner',
               resourceType: 'Microsoft.App/jobs',
               repo: 'asset-allocation-jobs',
-              artifactDigest: 'mcr.io/asset-allocation/jobs@sha256:abcdef1234567890abcdef1234567890',
+              artifactDigest:
+                'mcr.io/asset-allocation/jobs@sha256:abcdef1234567890abcdef1234567890',
               releaseRun: null,
               deployRun: null,
               latestSuccessfulRun: null
@@ -150,65 +196,24 @@ describe('DeploymentProvenancePanel', () => {
       />
     );
 
-    const uiRegion = screen.getByRole('region', { name: 'asset-allocation-ui deployment flow' });
-    const jobsRegion = screen.getByRole('region', {
-      name: 'asset-allocation-jobs deployment flow'
-    });
-
-    expect(within(uiRegion).getByText('aca-ui-prod')).toBeInTheDocument();
-    expect(within(uiRegion).getByText('aca-ui-staging')).toBeInTheDocument();
-    expect(within(uiRegion).getByText('2 resources')).toBeInTheDocument();
-    expect(within(jobsRegion).getByText('aca-job-backtest-runner')).toBeInTheDocument();
-    expect(within(jobsRegion).getAllByText('jobs').length).toBeGreaterThan(0);
-  });
-
-  it('renders stale resources with operator warnings', () => {
-    renderWithProviders(
-      <DeploymentProvenancePanel
-        deploymentProvenance={buildView({
-          result: 'stale',
-          resources: [
-            buildResource({
-              result: 'stale',
-              warnings: ['Live source SHA differs from latest successful deploy run.']
-            })
-          ]
-        })}
-      />
-    );
-
-    expect(screen.getAllByText('Stale').length).toBeGreaterThan(0);
     expect(
-      screen.getAllByText('Live source SHA differs from latest successful deploy run.').length
-    ).toBeGreaterThan(0);
-  });
+      screen.getByRole('button', { name: /Show asset-allocation-contracts/ })
+    ).toHaveTextContent('No live resource reported');
+    expect(screen.getByText('no live resource').parentElement).toHaveTextContent('4');
 
-  it('renders mismatches and unavailable collector failures', () => {
-    renderWithProviders(
-      <DeploymentProvenancePanel
-        deploymentProvenance={buildView({
-          result: 'mismatch',
-          status: 'partial',
-          resources: [
-            buildResource({
-              resourceName: 'aca-job-bronze-market',
-              resourceType: 'Microsoft.App/jobs',
-              repo: 'asset-allocation-jobs',
-              result: 'mismatch',
-              warnings: ['Live release SHA tag does not match stamped source SHA.']
-            })
-          ],
-          errors: ['Azure DevOps pipeline runs are unavailable.']
-        })}
-      />
+    await user.click(
+      screen.getByRole('button', { name: /Show asset-allocation-jobs deployment evidence/ })
     );
 
-    expect(screen.getByText('aca-job-bronze-market')).toBeInTheDocument();
-    expect(screen.getAllByText('Mismatch').length).toBeGreaterThan(0);
-    expect(screen.getByText('Azure DevOps pipeline runs are unavailable.')).toBeInTheDocument();
+    const inspector = screen.getByRole('region', {
+      name: 'asset-allocation-jobs deployment evidence'
+    });
+    expect(within(inspector).getByText('aca-job-backtest-runner')).toBeInTheDocument();
+    expect(within(inspector).getByText('Deploy run')).toBeInTheDocument();
+    expect(within(inspector).getAllByText('N/A').length).toBeGreaterThan(0);
   });
 
-  it('renders unavailable and empty states explicitly', () => {
+  it('renders unavailable collector and empty states explicitly', () => {
     renderWithProviders(
       <DeploymentProvenancePanel
         deploymentProvenance={buildView({
@@ -234,6 +239,22 @@ describe('DeploymentProvenancePanel', () => {
     expect(
       screen.getByText('SYSTEM_STATUS_AZURE_DEVOPS_PAT is not configured.')
     ).toBeInTheDocument();
-    expect(screen.getByText('No deployed resource provenance available.')).toBeInTheDocument();
+    expect(
+      screen.getAllByText('No deployed resource provenance available.').length
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText('No live resource reported').length).toBeGreaterThan(0);
+  });
+
+  it('keeps refresh accessible and disabled while busy', () => {
+    const onRefresh = vi.fn();
+    renderWithProviders(
+      <DeploymentProvenancePanel
+        deploymentProvenance={buildView()}
+        onRefresh={onRefresh}
+        isRefreshing
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Refresh deployed versions' })).toBeDisabled();
   });
 });

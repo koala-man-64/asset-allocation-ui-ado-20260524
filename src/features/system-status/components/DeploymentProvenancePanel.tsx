@@ -1,12 +1,16 @@
-import type { ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
   CircleHelp,
   Clock3,
   ExternalLink,
-  GitCommit,
+  GitBranch,
+  Monitor,
+  Package,
   RefreshCw,
+  Server,
+  Workflow,
   XCircle
 } from 'lucide-react';
 
@@ -42,6 +46,14 @@ type DeploymentProvenancePanelProps = {
 type ResultConfig = {
   label: string;
   className: string;
+  barClassName: string;
+  icon: typeof CheckCircle2;
+};
+
+type RepoDefinition = {
+  repo: string;
+  shortLabel: string;
+  role: string;
   icon: typeof CheckCircle2;
 };
 
@@ -61,40 +73,56 @@ type RepoDeploymentGroup = {
   checkedAt: string | null;
 };
 
+type RepoFlowNode = RepoDeploymentGroup &
+  RepoDefinition & {
+    isMissing: boolean;
+    lastDeployedAt: string | null;
+    lastReleasedAt: string | null;
+    latestDeployRun: PipelineRunSummary | null;
+    latestReleaseRun: PipelineRunSummary | null;
+  };
+
 const RESULT_CONFIG: Record<ConsistencyStatus, ResultConfig> = {
   consistent: {
     label: 'Consistent',
-    className: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700',
+    className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200',
+    barClassName: 'bg-emerald-500',
     icon: CheckCircle2
   },
   stale: {
     label: 'Stale',
-    className: 'border-amber-500/25 bg-amber-500/10 text-amber-800',
+    className: 'border-amber-500/35 bg-amber-500/10 text-amber-200',
+    barClassName: 'bg-amber-500',
     icon: AlertTriangle
   },
   mismatch: {
     label: 'Mismatch',
-    className: 'border-rose-500/25 bg-rose-500/10 text-rose-700',
+    className: 'border-rose-500/35 bg-rose-500/10 text-rose-200',
+    barClassName: 'bg-rose-500',
     icon: XCircle
   },
   running: {
     label: 'Running',
-    className: 'border-sky-500/25 bg-sky-500/10 text-sky-700',
+    className: 'border-sky-500/35 bg-sky-500/10 text-sky-200',
+    barClassName: 'bg-sky-500',
     icon: Clock3
   },
   unknown: {
     label: 'Unknown',
     className: 'border-mcm-walnut/20 bg-mcm-paper/70 text-mcm-walnut/80',
+    barClassName: 'bg-mcm-walnut/35',
     icon: CircleHelp
   },
   unavailable: {
     label: 'Unavailable',
     className: 'border-mcm-walnut/20 bg-mcm-paper/70 text-mcm-walnut/80',
+    barClassName: 'bg-mcm-walnut/35',
     icon: CircleHelp
   },
   error: {
     label: 'Error',
-    className: 'border-destructive/25 bg-destructive/10 text-destructive',
+    className: 'border-destructive/35 bg-destructive/10 text-destructive',
+    barClassName: 'bg-destructive',
     icon: XCircle
   }
 };
@@ -108,6 +136,41 @@ const RESULT_PRIORITY: Record<ConsistencyStatus, number> = {
   unavailable: 5,
   error: 6
 };
+
+const REPO_FLOW: RepoDefinition[] = [
+  {
+    repo: 'asset-allocation-contracts',
+    shortLabel: 'contracts',
+    role: 'Shared schemas',
+    icon: Package
+  },
+  {
+    repo: 'asset-allocation-runtime-common',
+    shortLabel: 'runtime-common',
+    role: 'Runtime helpers',
+    icon: Workflow
+  },
+  {
+    repo: 'asset-allocation-control-plane',
+    shortLabel: 'control-plane',
+    role: 'API and operators',
+    icon: Server
+  },
+  {
+    repo: 'asset-allocation-jobs',
+    shortLabel: 'jobs',
+    role: 'Batch execution',
+    icon: Workflow
+  },
+  {
+    repo: 'asset-allocation-ui',
+    shortLabel: 'ui',
+    role: 'Operator console',
+    icon: Monitor
+  }
+];
+
+const DEFAULT_SELECTED_REPO = 'asset-allocation-ui';
 
 function shortSha(value?: string | null): string {
   const text = String(value || '').trim();
@@ -132,12 +195,22 @@ function runLabel(run?: PipelineRunSummary | null): string {
   return [run.pipelineName, number].filter(Boolean).join(' ');
 }
 
+function runTimestamp(run?: PipelineRunSummary | null): string | null {
+  return run?.finishedAt || run?.startedAt || run?.queuedAt || null;
+}
+
+function timestampMs(value?: string | null): number {
+  if (!value) return Number.NEGATIVE_INFINITY;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? time : Number.NEGATIVE_INFINITY;
+}
+
 function pipelineLink(run?: PipelineRunSummary | null) {
   const href = run?.links?.find((link) => link.href)?.href;
   if (!href) return null;
   return (
     <a
-      className="inline-flex items-center gap-1 text-mcm-teal hover:text-mcm-teal/80"
+      className="inline-flex items-center gap-1 text-mcm-teal hover:text-mcm-teal/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mcm-teal/40"
       href={href}
       target="_blank"
       rel="noreferrer"
@@ -178,7 +251,7 @@ function ResourceLink({ row }: { row: ResourceDeploymentVersion }) {
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex items-center gap-1 text-mcm-teal hover:text-mcm-teal/80"
+      className="inline-flex items-center gap-1 text-mcm-teal hover:text-mcm-teal/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mcm-teal/40"
       aria-label={`Open ${row.resourceName} in Azure`}
     >
       <ExternalLink className="h-3.5 w-3.5" />
@@ -191,6 +264,10 @@ function normalizeRepo(value?: string | null): string {
   return repo || 'Unmapped repo';
 }
 
+function shortRepoLabel(repo: string): string {
+  return repo.replace(/^asset-allocation-/, '');
+}
+
 function compareText(left?: string | null, right?: string | null): number {
   return String(left || '').localeCompare(String(right || ''), undefined, {
     numeric: true,
@@ -200,10 +277,7 @@ function compareText(left?: string | null, right?: string | null): number {
 
 function maxTimestamp(values: Array<string | null | undefined>): string | null {
   const timestamps = values
-    .map((value) => {
-      if (!value) return Number.NaN;
-      return new Date(value).getTime();
-    })
+    .map((value) => timestampMs(value))
     .filter((value) => Number.isFinite(value));
   if (!timestamps.length) return null;
   return new Date(Math.max(...timestamps)).toISOString();
@@ -225,21 +299,46 @@ function runKey(run: PipelineRunSummary): string {
   return [run.pipelineName, run.runId || '', run.runNumber || '', run.sourceSha || ''].join('|');
 }
 
+function dedupeRuns(runs: PipelineRunSummary[]): PipelineRunSummary[] {
+  const seen = new Set<string>();
+  const unique: PipelineRunSummary[] = [];
+  runs.forEach((run) => {
+    const key = runKey(run);
+    if (seen.has(key)) return;
+    seen.add(key);
+    unique.push(run);
+  });
+  return unique;
+}
+
 function uniqueRuns(
   rows: ResourceDeploymentVersion[],
   selector: (row: ResourceDeploymentVersion) => PipelineRunSummary | null | undefined
 ): PipelineRunSummary[] {
-  const seen = new Set<string>();
-  const runs: PipelineRunSummary[] = [];
-  rows.forEach((row) => {
-    const run = selector(row);
-    if (!run) return;
-    const key = runKey(run);
-    if (seen.has(key)) return;
-    seen.add(key);
-    runs.push(run);
-  });
-  return runs;
+  return dedupeRuns(
+    rows.flatMap((row) => {
+      const run = selector(row);
+      return run ? [run] : [];
+    })
+  );
+}
+
+function latestRun(runs: PipelineRunSummary[]): PipelineRunSummary | null {
+  return (
+    [...runs].sort(
+      (left, right) => timestampMs(runTimestamp(right)) - timestampMs(runTimestamp(left))
+    )[0] ?? null
+  );
+}
+
+function latestDeployRun(group: RepoDeploymentGroup): PipelineRunSummary | null {
+  const candidates = group.rows.flatMap((row) =>
+    [row.deployRun, row.latestSuccessfulRun].filter(
+      (run): run is PipelineRunSummary =>
+        run !== null && run !== undefined && run.result === 'succeeded'
+    )
+  );
+  return latestRun(dedupeRuns(candidates));
 }
 
 function summarizeRows(rows: ResourceDeploymentVersion[]): DeploymentProvenanceSummary {
@@ -252,6 +351,19 @@ function summarizeRows(rows: ResourceDeploymentVersion[]): DeploymentProvenanceS
     unknown: rows.filter((row) => row.result === 'unknown').length,
     unavailable: rows.filter((row) => row.result === 'unavailable').length,
     error: rows.filter((row) => row.result === 'error').length
+  };
+}
+
+function emptySummary(): DeploymentProvenanceSummary {
+  return {
+    totalResources: 0,
+    consistent: 0,
+    stale: 0,
+    mismatch: 0,
+    running: 0,
+    unknown: 0,
+    unavailable: 0,
+    error: 0
   };
 }
 
@@ -301,12 +413,85 @@ function groupResourcesByRepo(rows: ResourceDeploymentVersion[]): RepoDeployment
     );
 }
 
-function summarizeRepoOutcomes(groups: RepoDeploymentGroup[]) {
+function definitionForRepo(repo: string): RepoDefinition {
+  return (
+    REPO_FLOW.find((definition) => definition.repo === repo) || {
+      repo,
+      shortLabel: shortRepoLabel(repo),
+      role: 'Additional source',
+      icon: GitBranch
+    }
+  );
+}
+
+function emptyGroup(definition: RepoDefinition): RepoDeploymentGroup {
   return {
-    totalRepos: groups.length,
-    healthyRepos: groups.filter((group) => group.result === 'consistent').length,
-    attentionRepos: groups.filter((group) => group.result !== 'consistent').length
+    repo: definition.repo,
+    rows: [],
+    summary: emptySummary(),
+    result: 'unknown',
+    environments: [],
+    resourceTypes: [],
+    sourceShas: [],
+    artifactDigests: [],
+    releaseRuns: [],
+    deployRuns: [],
+    latestSuccessfulRuns: [],
+    warnings: [],
+    checkedAt: null
   };
+}
+
+function toFlowNode(definition: RepoDefinition, group?: RepoDeploymentGroup): RepoFlowNode {
+  const resolvedGroup = group || emptyGroup(definition);
+  const selectedDeployRun = latestDeployRun(resolvedGroup);
+  const selectedReleaseRun = latestRun(resolvedGroup.releaseRuns);
+  return {
+    ...resolvedGroup,
+    ...definition,
+    isMissing: resolvedGroup.rows.length === 0,
+    lastDeployedAt: runTimestamp(selectedDeployRun),
+    lastReleasedAt: runTimestamp(selectedReleaseRun),
+    latestDeployRun: selectedDeployRun,
+    latestReleaseRun: selectedReleaseRun
+  };
+}
+
+function buildRepoFlow(rows: ResourceDeploymentVersion[]): RepoFlowNode[] {
+  const grouped = groupResourcesByRepo(rows);
+  const groupsByRepo = new Map(grouped.map((group) => [group.repo, group]));
+  const expectedRepos = new Set(REPO_FLOW.map((definition) => definition.repo));
+  const expectedNodes = REPO_FLOW.map((definition) =>
+    toFlowNode(definition, groupsByRepo.get(definition.repo))
+  );
+  const extraNodes = grouped
+    .filter((group) => !expectedRepos.has(group.repo))
+    .map((group) => toFlowNode(definitionForRepo(group.repo), group))
+    .sort((left, right) => compareText(left.repo, right.repo));
+
+  return [...expectedNodes, ...extraNodes];
+}
+
+function requiresAttention(node: RepoFlowNode): boolean {
+  return !node.isMissing && node.result !== 'consistent';
+}
+
+function summarizeRepoOutcomes(nodes: RepoFlowNode[]) {
+  return {
+    totalRepos: nodes.length,
+    healthyRepos: nodes.filter((node) => !node.isMissing && node.result === 'consistent').length,
+    attentionRepos: nodes.filter(requiresAttention).length,
+    missingRepos: nodes.filter((node) => node.isMissing).length
+  };
+}
+
+function defaultSelectedRepo(nodes: RepoFlowNode[]): string {
+  return (
+    nodes.find(requiresAttention)?.repo ||
+    nodes.find((node) => node.repo === DEFAULT_SELECTED_REPO)?.repo ||
+    nodes[0]?.repo ||
+    DEFAULT_SELECTED_REPO
+  );
 }
 
 function resourceTypeLabel(value: string): string {
@@ -342,26 +527,42 @@ function ValueBadgeList({
   );
 }
 
-function RunList({ runs }: { runs: PipelineRunSummary[] }) {
-  if (!runs.length) {
-    return <span className="text-mcm-walnut/45">N/A</span>;
-  }
-
+function RepoFact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="space-y-1.5">
-      {runs.map((run) => (
-        <div key={runKey(run)} className="flex min-w-0 items-center gap-1">
-          <span className="min-w-0 truncate" title={runLabel(run)}>
-            {runLabel(run)}
-          </span>
-          {pipelineLink(run)}
-        </div>
-      ))}
+    <div className="min-w-0 space-y-1">
+      <div
+        className={`${StatusTypos.MONO} text-[10px] uppercase tracking-[0.16em] text-mcm-walnut/45`}
+      >
+        {label}
+      </div>
+      <div className="min-w-0 text-sm text-mcm-walnut/82">{children}</div>
     </div>
   );
 }
 
-function RepoEvidenceCard({
+function PipelineRunFact({ label, run }: { label: string; run?: PipelineRunSummary | null }) {
+  return (
+    <RepoFact label={label}>
+      {run ? (
+        <div className="space-y-1">
+          <div className="flex min-w-0 items-center gap-1">
+            <span className="min-w-0 truncate font-medium" title={runLabel(run)}>
+              {runLabel(run)}
+            </span>
+            {pipelineLink(run)}
+          </div>
+          <div className={`${StatusTypos.MONO} text-xs text-mcm-walnut/75`}>
+            {runTimestamp(run) ? displayTime(runTimestamp(run)) : 'Time N/A'}
+          </div>
+        </div>
+      ) : (
+        <span className="text-mcm-walnut/45">N/A</span>
+      )}
+    </RepoFact>
+  );
+}
+
+function InspectorSection({
   title,
   eyebrow,
   children
@@ -371,158 +572,177 @@ function RepoEvidenceCard({
   children: ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-mcm-walnut/12 bg-mcm-paper/72 p-3">
-      <div className={`${StatusTypos.MONO} text-[10px] uppercase tracking-[0.18em] text-mcm-walnut/45`}>
+    <section className="min-w-0 rounded-lg border border-mcm-walnut/12 bg-background/35 p-3">
+      <div
+        className={`${StatusTypos.MONO} text-[10px] uppercase tracking-[0.18em] text-mcm-walnut/45`}
+      >
         {eyebrow}
       </div>
-      <div className="mt-2 text-sm font-semibold text-mcm-walnut">{title}</div>
-      <div className="mt-3 space-y-3 text-xs text-mcm-walnut/80">{children}</div>
-    </div>
-  );
-}
-
-function RepoEvidenceRow({
-  label,
-  children
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="space-y-1">
-      <div className={`${StatusTypos.MONO} text-[10px] uppercase tracking-[0.16em] text-mcm-walnut/45`}>
-        {label}
-      </div>
-      <div className="text-xs text-mcm-walnut/82">{children}</div>
-    </div>
-  );
-}
-
-function RepoDeploymentFlow({ group }: { group: RepoDeploymentGroup }) {
-  return (
-    <section
-      aria-label={`${group.repo} deployment flow`}
-      className="rounded-xl border border-mcm-walnut/12 bg-white/55 shadow-sm"
-    >
-      <div className="border-b border-mcm-walnut/10 px-4 py-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <GitCommit className="h-4 w-4 text-mcm-teal" />
-              <h3 className="text-base font-semibold text-mcm-walnut">{group.repo}</h3>
-              <ResultBadge result={group.result} />
-              <Badge variant="outline" className="border-mcm-walnut/15 bg-mcm-paper/80 text-[10px]">
-                {group.summary.totalResources} resource{group.summary.totalResources === 1 ? '' : 's'}
-              </Badge>
-              {group.environments.map((environment) => (
-                <Badge
-                  key={`${group.repo}:${environment}`}
-                  variant="outline"
-                  className="border-mcm-walnut/15 bg-mcm-paper/80 text-[10px]"
-                >
-                  {environment}
-                </Badge>
-              ))}
-            </div>
-            <p className="max-w-3xl text-sm text-mcm-walnut/70">
-              Development starts in this repo. Release and deploy evidence stays attached here, and
-              the Azure resources below show where that repo currently lands in production.
-            </p>
-          </div>
-          <div className="text-xs text-mcm-walnut/60">
-            {group.checkedAt ? `Checked ${displayTime(group.checkedAt)}` : 'Checked N/A'}
-          </div>
-        </div>
-        <div className="mt-4 grid gap-3 xl:grid-cols-3">
-          <RepoEvidenceCard title="Source evidence" eyebrow="repo origin">
-            <RepoEvidenceRow label="Source SHAs">
-              <ValueBadgeList values={group.sourceShas} formatter={shortSha} />
-            </RepoEvidenceRow>
-            <RepoEvidenceRow label="Artifacts">
-              <ValueBadgeList values={group.artifactDigests} formatter={shortDigest} />
-            </RepoEvidenceRow>
-          </RepoEvidenceCard>
-          <RepoEvidenceCard title="Pipeline handoff" eyebrow="release to deploy">
-            <RepoEvidenceRow label="Release">
-              <RunList runs={group.releaseRuns} />
-            </RepoEvidenceRow>
-            <RepoEvidenceRow label="Deploy">
-              <RunList runs={group.deployRuns} />
-            </RepoEvidenceRow>
-            <RepoEvidenceRow label="Latest success">
-              <RunList runs={group.latestSuccessfulRuns} />
-            </RepoEvidenceRow>
-          </RepoEvidenceCard>
-          <RepoEvidenceCard title="Azure footprint" eyebrow="live destinations">
-            <RepoEvidenceRow label="Resource types">
-              <div className="flex flex-wrap gap-1.5">
-                {group.resourceTypes.length ? (
-                  group.resourceTypes.map((resourceType) => (
-                    <Badge
-                      key={`${group.repo}:${resourceType}`}
-                      variant="outline"
-                      className="border-mcm-walnut/15 bg-mcm-paper/75 text-[10px]"
-                      title={resourceType}
-                    >
-                      {resourceTypeLabel(resourceType)}
-                    </Badge>
-                  ))
-                ) : (
-                  <span className="text-mcm-walnut/45">N/A</span>
-                )}
-              </div>
-            </RepoEvidenceRow>
-            <RepoEvidenceRow label="Consistency">
-              <div className="flex flex-wrap gap-1.5">
-                <SummaryChip label="consistent" value={group.summary.consistent} />
-                <SummaryChip label="stale" value={group.summary.stale} />
-                <SummaryChip label="mismatch" value={group.summary.mismatch} />
-                <SummaryChip
-                  label="attention"
-                  value={
-                    group.summary.running +
-                    group.summary.unknown +
-                    group.summary.unavailable +
-                    group.summary.error
-                  }
-                />
-              </div>
-            </RepoEvidenceRow>
-          </RepoEvidenceCard>
-        </div>
-        {group.warnings.length ? (
-          <div className="mt-4 rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-800">
-            {group.warnings.join(' ')}
-          </div>
-        ) : null}
-      </div>
-      <div className="overflow-x-auto px-4 py-4">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Azure resource</TableHead>
-              <TableHead>Version</TableHead>
-              <TableHead>Pipeline runs</TableHead>
-              <TableHead>Consistency</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {group.rows.map((row) => (
-              <ResourceRow key={`${row.resourceType}:${row.resourceName}`} row={row} />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <h4 className="mt-1 text-sm font-semibold text-mcm-walnut">{title}</h4>
+      <div className="mt-3 space-y-3">{children}</div>
     </section>
+  );
+}
+
+function nodeEvidenceLabel(node: RepoFlowNode): string {
+  if (node.isMissing) return 'No live resource reported';
+  if (node.lastDeployedAt) return `Last deploy ${displayTime(node.lastDeployedAt)}`;
+  return 'No deploy evidence';
+}
+
+function RepoFlowButton({
+  node,
+  selected,
+  step,
+  isLast,
+  onSelect
+}: {
+  node: RepoFlowNode;
+  selected: boolean;
+  step: number;
+  isLast: boolean;
+  onSelect: (repo: string) => void;
+}) {
+  const config = RESULT_CONFIG[node.result] || RESULT_CONFIG.unknown;
+  const Icon = node.icon;
+  return (
+    <div className="relative min-w-0">
+      <button
+        type="button"
+        aria-pressed={selected}
+        aria-label={`Show ${node.repo} deployment evidence, ${nodeEvidenceLabel(node)}`}
+        className={`relative flex h-full min-h-[144px] w-full min-w-0 flex-col overflow-hidden rounded-lg border bg-background/35 p-3 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mcm-teal/45 ${
+          selected
+            ? 'border-mcm-teal/55 shadow-md shadow-mcm-teal/10'
+            : 'border-mcm-walnut/12 hover:border-mcm-teal/30'
+        }`}
+        onClick={() => onSelect(node.repo)}
+      >
+        <span
+          className={`absolute inset-y-0 left-0 w-1 ${node.isMissing ? 'bg-mcm-walnut/20' : config.barClassName}`}
+        />
+        <span className="flex items-start justify-between gap-2 pl-1">
+          <span className="flex min-w-0 items-center gap-2">
+            <span
+              className={`${StatusTypos.MONO} flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-mcm-walnut/12 bg-mcm-paper text-[10px] text-mcm-walnut/70`}
+            >
+              {step}
+            </span>
+            <Icon className="h-4 w-4 shrink-0 text-mcm-teal" />
+            <span className="min-w-0">
+              <span
+                className="block truncate text-sm font-semibold text-mcm-walnut"
+                title={node.repo}
+              >
+                {node.shortLabel}
+              </span>
+              <span className="block truncate text-[11px] text-mcm-walnut/75">{node.role}</span>
+            </span>
+          </span>
+          {node.warnings.length ? (
+            <AlertTriangle
+              className="h-4 w-4 shrink-0 text-amber-600"
+              aria-label="Warnings reported"
+            />
+          ) : null}
+        </span>
+        <span className="mt-3 pl-1">
+          <ResultBadge result={node.result} />
+        </span>
+        <span className="mt-auto space-y-1.5 pl-1 pt-4 text-xs text-mcm-walnut/80">
+          <span className="block">{nodeEvidenceLabel(node)}</span>
+          <span
+            className={`${StatusTypos.MONO} block truncate`}
+            title={runLabel(node.latestDeployRun)}
+          >
+            {node.latestDeployRun ? runLabel(node.latestDeployRun) : 'deploy N/A'}
+          </span>
+          <span className="block">
+            {node.summary.totalResources} resource{node.summary.totalResources === 1 ? '' : 's'}
+          </span>
+        </span>
+      </button>
+      {!isLast ? (
+        <span
+          aria-hidden="true"
+          className="absolute left-[calc(100%-0.25rem)] top-10 z-10 hidden h-px w-4 bg-mcm-walnut/20 lg:block"
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function AttentionStrip({ nodes }: { nodes: RepoFlowNode[] }) {
+  const attention = nodes.filter(requiresAttention);
+  if (!attention.length) return null;
+  return (
+    <div
+      className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-sm text-amber-200"
+      data-testid="deployment-attention-strip"
+    >
+      <span className="font-semibold">
+        {attention.length} repo{attention.length === 1 ? '' : 's'} need attention
+      </span>
+      {attention.map((node) => (
+        <Badge
+          key={node.repo}
+          variant="outline"
+          className="border-amber-500/35 bg-background/35 text-[11px] text-amber-200"
+        >
+          {node.shortLabel}: {RESULT_CONFIG[node.result].label}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
+function MissingRepoState({ node }: { node: RepoFlowNode }) {
+  return (
+    <div className="rounded-lg border border-mcm-walnut/12 bg-mcm-paper/80 px-4 py-6 text-sm text-mcm-walnut/82">
+      <div className="font-semibold text-mcm-walnut">{node.repo}</div>
+      <div className="mt-1">
+        No live resource reported for this repo in the current deployment payload.
+      </div>
+    </div>
+  );
+}
+
+function WarningList({ warnings }: { warnings: string[] }) {
+  if (!warnings.length) {
+    return <span className="text-sm text-mcm-walnut/45">No repo warnings reported.</span>;
+  }
+  if (warnings.length <= 2) {
+    return (
+      <div className="space-y-2 text-sm text-amber-200">
+        {warnings.map((warning) => (
+          <div
+            key={warning}
+            className="rounded-md border border-amber-500/20 bg-amber-500/10 px-3 py-2"
+          >
+            {warning}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <details className="rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+      <summary className="cursor-pointer font-semibold">Show {warnings.length} warnings</summary>
+      <div className="mt-2 space-y-2">
+        {warnings.map((warning) => (
+          <div key={warning}>{warning}</div>
+        ))}
+      </div>
+    </details>
   );
 }
 
 function ResourceRow({ row }: { row: ResourceDeploymentVersion }) {
   return (
     <TableRow>
-      <TableCell className="min-w-[240px] align-top">
+      <TableCell className="min-w-[220px] align-top">
         <div className="flex min-w-0 items-start gap-2">
-          <GitCommit className="mt-0.5 h-4 w-4 shrink-0 text-mcm-walnut/55" />
+          <Server className="mt-0.5 h-4 w-4 shrink-0 text-mcm-walnut/75" />
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-1">
               <span className="truncate font-semibold text-mcm-walnut" title={row.resourceName}>
@@ -531,10 +751,7 @@ function ResourceRow({ row }: { row: ResourceDeploymentVersion }) {
               <ResourceLink row={row} />
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <Badge
-                variant="outline"
-                className="border-mcm-walnut/15 bg-mcm-paper/75 text-[10px]"
-              >
+              <Badge variant="outline" className="border-mcm-walnut/15 bg-mcm-paper/75 text-[10px]">
                 {row.environment}
               </Badge>
               <Badge
@@ -554,41 +771,95 @@ function ResourceRow({ row }: { row: ResourceDeploymentVersion }) {
           <div title={row.artifactDigest || undefined}>img {shortDigest(row.artifactDigest)}</div>
         </div>
       </TableCell>
-      <TableCell className="min-w-[260px] align-top">
-        <div className="space-y-1 text-xs text-mcm-walnut/82">
-          <div className="flex min-w-0 items-center gap-1">
-            <span className="w-14 shrink-0 text-mcm-walnut/55">release</span>
-            <span className="min-w-0 truncate" title={runLabel(row.releaseRun)}>
-              {runLabel(row.releaseRun)}
-            </span>
-            {pipelineLink(row.releaseRun)}
-          </div>
-          <div className="flex min-w-0 items-center gap-1">
-            <span className="w-14 shrink-0 text-mcm-walnut/55">deploy</span>
-            <span className="min-w-0 truncate" title={runLabel(row.deployRun)}>
-              {runLabel(row.deployRun)}
-            </span>
-            {pipelineLink(row.deployRun)}
-          </div>
-          <div className="flex min-w-0 items-center gap-1">
-            <span className="w-14 shrink-0 text-mcm-walnut/55">latest</span>
-            <span className="min-w-0 truncate" title={runLabel(row.latestSuccessfulRun)}>
-              {runLabel(row.latestSuccessfulRun)}
-            </span>
-            {pipelineLink(row.latestSuccessfulRun)}
-          </div>
-        </div>
-      </TableCell>
       <TableCell className="align-top">
         <div className="space-y-2">
           <ResultBadge result={row.result} />
           <div className="text-xs text-mcm-walnut/65">{displayTime(row.checkedAt)}</div>
-          {row.warnings?.length ? (
-            <div className="max-w-[320px] text-xs text-amber-800">{row.warnings.join(' ')}</div>
-          ) : null}
         </div>
       </TableCell>
     </TableRow>
+  );
+}
+
+function RepoInspector({ node }: { node: RepoFlowNode }) {
+  return (
+    <section
+      aria-label={`${node.repo} deployment evidence`}
+      className="rounded-xl border border-mcm-walnut/12 bg-background/35 shadow-sm"
+      data-testid="deployment-repo-inspector"
+    >
+      <div className="flex flex-col gap-3 border-b border-mcm-walnut/10 px-4 py-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="truncate text-base font-semibold text-mcm-walnut" title={node.repo}>
+              {node.repo}
+            </h3>
+            <ResultBadge result={node.result} />
+            {node.isMissing ? (
+              <Badge variant="outline" className="border-mcm-walnut/15 bg-mcm-paper/80 text-[10px]">
+                No live resource reported
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="border-mcm-walnut/15 bg-mcm-paper/80 text-[10px]">
+                {node.summary.totalResources} resource{node.summary.totalResources === 1 ? '' : 's'}
+              </Badge>
+            )}
+          </div>
+          <div className="text-sm text-mcm-walnut/80">{nodeEvidenceLabel(node)}</div>
+        </div>
+        <div className="text-xs text-mcm-walnut/60">
+          {node.checkedAt ? `Checked ${displayTime(node.checkedAt)}` : 'Checked N/A'}
+        </div>
+      </div>
+
+      <div className="space-y-4 p-4">
+        {node.isMissing ? <MissingRepoState node={node} /> : null}
+        <div className="grid gap-3 xl:grid-cols-3">
+          <InspectorSection title="Lineage" eyebrow="source">
+            <RepoFact label="Source SHAs">
+              <ValueBadgeList values={node.sourceShas} formatter={shortSha} />
+            </RepoFact>
+            <RepoFact label="Artifacts">
+              <ValueBadgeList values={node.artifactDigests} formatter={shortDigest} />
+            </RepoFact>
+          </InspectorSection>
+
+          <InspectorSection title="Pipeline Runs" eyebrow="release to deploy">
+            <PipelineRunFact label="Release run" run={node.latestReleaseRun} />
+            <PipelineRunFact label="Deploy run" run={node.latestDeployRun} />
+          </InspectorSection>
+
+          <InspectorSection title="Warnings" eyebrow="operator notes">
+            <WarningList warnings={node.warnings} />
+          </InspectorSection>
+        </div>
+
+        <InspectorSection title="Live Resources" eyebrow="azure footprint">
+          {node.rows.length ? (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Azure resource</TableHead>
+                    <TableHead>Version</TableHead>
+                    <TableHead>Consistency</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {node.rows.map((row) => (
+                    <ResourceRow key={`${row.resourceType}:${row.resourceName}`} row={row} />
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : (
+            <div className="rounded-md border border-mcm-walnut/12 bg-mcm-paper/80 px-4 py-6 text-center text-sm text-mcm-walnut/82">
+              No deployed resource provenance available.
+            </div>
+          )}
+        </InspectorSection>
+      </div>
+    </section>
   );
 }
 
@@ -599,50 +870,62 @@ export function DeploymentProvenancePanel({
   isFetching = false
 }: DeploymentProvenancePanelProps) {
   const view = deploymentProvenance || null;
-  const rows = view?.resources || [];
+  const rows = useMemo(
+    () => deploymentProvenance?.resources ?? [],
+    [deploymentProvenance?.resources]
+  );
   const summary = view?.summary;
   const updatedAt = view?.checkedAt || null;
   const busy = isRefreshing || isFetching;
-  const repoGroups = groupResourcesByRepo(rows);
-  const repoSummary = summarizeRepoOutcomes(repoGroups);
+  const repoFlow = useMemo(() => buildRepoFlow(rows), [rows]);
+  const repoSummary = summarizeRepoOutcomes(repoFlow);
+  const initialRepo = defaultSelectedRepo(repoFlow);
+  const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
+  const activeRepoKey =
+    selectedRepo && repoFlow.some((node) => node.repo === selectedRepo)
+      ? selectedRepo
+      : initialRepo;
+  const activeNode = repoFlow.find((node) => node.repo === activeRepoKey) || repoFlow[0];
 
   return (
     <Card className="overflow-hidden border-mcm-walnut/12 bg-mcm-paper/92 shadow-sm">
       <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-mcm-walnut/10">
-        <div>
+        <div className="min-w-0">
           <CardTitle className="flex items-center gap-2 text-lg text-mcm-walnut">
-            <GitCommit className="h-5 w-5 text-mcm-teal" />
-            Deployments by Repo
+            <GitBranch className="h-5 w-5 text-mcm-teal" />
+            Deployments
           </CardTitle>
-          <p className="mt-2 max-w-3xl text-sm text-mcm-walnut/68">
-            Development originates in the repos. This view follows that path first, then shows the
-            release and deploy evidence, and finally the Azure resources each repo owns.
-          </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <SummaryChip label="repos" value={repoSummary.totalRepos} />
             <SummaryChip label="resources" value={summary?.totalResources ?? rows.length} />
-            <SummaryChip label="healthy repos" value={repoSummary.healthyRepos} />
+            <SummaryChip label="healthy" value={repoSummary.healthyRepos} />
             <SummaryChip label="attention" value={repoSummary.attentionRepos} />
+            <SummaryChip label="no live resource" value={repoSummary.missingRepos} />
           </div>
         </div>
-        {onRefresh ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                className="h-9 w-9 rounded-full"
-                onClick={onRefresh}
-                disabled={busy}
-                aria-label="Refresh deployed versions"
-              >
-                <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Refresh deployed versions</TooltipContent>
-          </Tooltip>
-        ) : null}
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="hidden text-xs text-mcm-walnut/60 sm:block">
+            {updatedAt ? `Checked ${displayTime(updatedAt)}` : 'Checked N/A'}
+          </div>
+          {onRefresh ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  className="h-9 w-9 rounded-full"
+                  onClick={onRefresh}
+                  disabled={busy}
+                  aria-label="Refresh deployed versions"
+                >
+                  <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Refresh deployed versions</TooltipContent>
+            </Tooltip>
+          ) : null}
+        </div>
       </CardHeader>
       <CardContent className="space-y-4 p-4">
         {view?.errors?.length ? (
@@ -651,25 +934,40 @@ export function DeploymentProvenancePanel({
           </div>
         ) : null}
         {view?.warnings?.length ? (
-          <div className="rounded-md border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-800">
+          <div className="rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
             {view.warnings.join(' ')}
           </div>
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-mcm-walnut/65">
           <ResultBadge result={view?.result || 'unknown'} />
-          <span>{updatedAt ? `Checked ${displayTime(updatedAt)}` : 'Checked N/A'}</span>
+          <span className="sm:hidden">
+            {updatedAt ? `Checked ${displayTime(updatedAt)}` : 'Checked N/A'}
+          </span>
         </div>
-        {repoGroups.length ? (
-          <div className="space-y-4">
-            {repoGroups.map((group) => (
-              <RepoDeploymentFlow key={group.repo} group={group} />
-            ))}
-          </div>
-        ) : (
-          <div className="rounded-md border border-mcm-walnut/12 bg-mcm-paper/70 px-4 py-6 text-center text-sm text-mcm-walnut/70">
+        <div
+          className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-5"
+          role="group"
+          aria-label="Repository deployment flow"
+          data-testid="deployment-repo-rail"
+        >
+          {repoFlow.map((node, index) => (
+            <RepoFlowButton
+              key={node.repo}
+              node={node}
+              selected={activeRepoKey === node.repo}
+              step={index + 1}
+              isLast={index === repoFlow.length - 1}
+              onSelect={setSelectedRepo}
+            />
+          ))}
+        </div>
+        <AttentionStrip nodes={repoFlow} />
+        {rows.length ? null : (
+          <div className="rounded-md border border-mcm-walnut/12 bg-mcm-paper/80 px-4 py-4 text-center text-sm text-mcm-walnut/82">
             No deployed resource provenance available.
           </div>
         )}
+        {activeNode ? <RepoInspector node={activeNode} /> : null}
       </CardContent>
     </Card>
   );

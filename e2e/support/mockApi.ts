@@ -296,11 +296,11 @@ const systemStatusViewPayload = {
   deploymentProvenance: {
     checkedAt: NOW,
     status: 'available',
-    result: 'consistent',
+    result: 'stale',
     summary: {
-      totalResources: 2,
+      totalResources: 3,
       consistent: 2,
-      stale: 0,
+      stale: 1,
       mismatch: 0,
       running: 0,
       unknown: 0,
@@ -376,6 +376,75 @@ const systemStatusViewPayload = {
           }
         ],
         warnings: []
+      },
+      {
+        resourceName: 'asset-allocation-control-plane-prod-with-long-resource-name',
+        resourceType: 'Microsoft.App/containerApps',
+        environment: 'prod',
+        repo: 'asset-allocation-control-plane',
+        artifactDigest: 'mcr.example.test/control-plane@sha256:abcdefabcdefabcdefabcdefabcdef',
+        sourceSha: 'bbbbccccddddeeeeffff00001111222233334444',
+        releaseRun: {
+          pipelineId: 27,
+          pipelineName: 'asset-allocation-control-plane-release',
+          runId: 2701,
+          runNumber: '20260514.3',
+          status: 'completed',
+          result: 'succeeded',
+          sourceSha: 'bbbbccccddddeeeeffff00001111222233334444',
+          sourceBranch: 'refs/heads/main',
+          queuedAt: NOW,
+          startedAt: NOW,
+          finishedAt: NOW,
+          links: [
+            { label: 'release', href: 'https://dev.azure.com/example/_build/results?buildId=2701' }
+          ],
+          warnings: []
+        },
+        deployRun: {
+          pipelineId: 28,
+          pipelineName: 'asset-allocation-control-plane-deploy-prod',
+          runId: 2801,
+          runNumber: '20260514.4',
+          status: 'completed',
+          result: 'succeeded',
+          sourceSha: 'bbbbccccddddeeeeffff00001111222233334444',
+          sourceBranch: 'refs/heads/main',
+          queuedAt: NOW,
+          startedAt: NOW,
+          finishedAt: NOW,
+          links: [
+            { label: 'deploy', href: 'https://dev.azure.com/example/_build/results?buildId=2801' }
+          ],
+          warnings: []
+        },
+        latestSuccessfulRun: {
+          pipelineId: 28,
+          pipelineName: 'asset-allocation-control-plane-deploy-prod',
+          runId: 2801,
+          runNumber: '20260514.4',
+          status: 'completed',
+          result: 'succeeded',
+          sourceSha: 'bbbbccccddddeeeeffff00001111222233334444',
+          sourceBranch: 'refs/heads/main',
+          queuedAt: NOW,
+          startedAt: NOW,
+          finishedAt: NOW,
+          links: [
+            { label: 'latest', href: 'https://dev.azure.com/example/_build/results?buildId=2801' }
+          ],
+          warnings: []
+        },
+        status: 'available',
+        result: 'stale',
+        checkedAt: NOW,
+        links: [
+          {
+            label: 'Azure resource',
+            href: 'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-control-plane/overview'
+          }
+        ],
+        warnings: ['Live source SHA differs from latest successful deploy run.']
       },
       {
         resourceName: 'aca-job-backtest-runner',

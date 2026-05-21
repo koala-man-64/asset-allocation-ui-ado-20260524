@@ -56,7 +56,7 @@ test('@smoke desktop smoke covers shell navigation, collapse state, and system-s
     'true'
   );
   await page.getByRole('tab', { name: 'Deployments' }).click();
-  await expect(page.getByRole('heading', { name: 'Deployments by Repo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Deployments' })).toBeVisible();
   await expect(page.getByText('asset-allocation-ui').first()).toBeVisible();
   await page.getByRole('tab', { name: 'Pull Requests' }).click();
   await expect(page.getByRole('heading', { name: 'Open Pull Requests' })).toBeVisible();
@@ -148,6 +148,63 @@ test('@smoke desktop smoke covers shell navigation, collapse state, and system-s
   await page.getByRole('link', { name: 'System Status' }).click();
   await expect(page).toHaveURL(/\/system-status$/);
 
+  await expectNoSeriousViolations(page);
+});
+
+test('deployments tab shows the five-repo flow and selected inspector', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/system-status');
+
+  await page.getByRole('tab', { name: 'Deployments' }).click();
+  await expect(page.getByRole('heading', { name: 'Deployments' })).toBeVisible();
+
+  const rail = page.getByTestId('deployment-repo-rail');
+  await expect(
+    rail.getByRole('button', { name: /Show asset-allocation-contracts deployment evidence/ })
+  ).toContainText('No live resource reported');
+  await expect(
+    rail.getByRole('button', { name: /Show asset-allocation-runtime-common deployment evidence/ })
+  ).toContainText('No live resource reported');
+  await expect(
+    rail.getByRole('button', { name: /Show asset-allocation-control-plane deployment evidence/ })
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('deployment-attention-strip')).toContainText('control-plane: Stale');
+
+  const controlPlaneInspector = page.getByRole('region', {
+    name: 'asset-allocation-control-plane deployment evidence'
+  });
+  await expect(controlPlaneInspector).toContainText(
+    'asset-allocation-control-plane-prod-with-long-resource-name'
+  );
+
+  await rail
+    .getByRole('button', { name: /Show asset-allocation-ui deployment evidence/ })
+    .click();
+  await expect(
+    page.getByRole('region', { name: 'asset-allocation-ui deployment evidence' })
+  ).toContainText('asset-allocation-ui');
+
+  await expectNoPageHorizontalOverflow(page);
+  await expectNoSeriousViolations(page);
+});
+
+test('deployments tab stays compact on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/system-status');
+
+  await page.getByRole('tab', { name: 'Deployments' }).click();
+  await expect(page.getByRole('heading', { name: 'Deployments' })).toBeVisible();
+
+  const rail = page.getByTestId('deployment-repo-rail');
+  await expect(
+    rail.getByRole('button', { name: /Show asset-allocation-contracts deployment evidence/ })
+  ).toBeVisible();
+  await rail.getByRole('button', { name: /Show asset-allocation-jobs deployment evidence/ }).click();
+  await expect(
+    page.getByRole('region', { name: 'asset-allocation-jobs deployment evidence' })
+  ).toContainText('aca-job-backtest-runner');
+
+  await expectNoPageHorizontalOverflow(page);
   await expectNoSeriousViolations(page);
 });
 
