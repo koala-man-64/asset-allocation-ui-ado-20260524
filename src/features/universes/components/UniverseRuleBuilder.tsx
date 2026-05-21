@@ -41,9 +41,10 @@ type NodePath = number[];
 
 const selectClassName =
   'h-10 w-full rounded-lg border border-border bg-input-background px-3 text-sm text-foreground shadow-sm outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50';
+const compactSelectClassName = cn(selectClassName, 'h-8 rounded-sm px-2 text-xs');
 
 const sectionClassName = 'universe-section-card rounded-xl border shadow-sm';
-const surfaceClassName = 'universe-condition-card rounded-lg border p-4';
+const surfaceClassName = 'universe-condition-card rounded-md border';
 
 const UNIVERSE_RULE_HELP = {
   values:
@@ -398,15 +399,15 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
 
     if (isNullOperator(condition.operator)) {
       return (
-        <div className="rounded-lg border border-dashed border-border/70 bg-muted/15 px-4 py-3 text-xs text-muted-foreground">
-          This operator does not require a value.
+        <div className="flex h-8 items-center rounded-sm border border-dashed border-border/70 bg-muted/15 px-2 font-mono text-[11px] text-muted-foreground">
+          No value required
         </div>
       );
     }
 
     if (isMultiValueOperator(condition.operator)) {
       return (
-        <div className="grid gap-2">
+        <div className="grid gap-1.5">
           <FieldLabel
             htmlFor={`universe-values-${path.join('-')}`}
             label="Values"
@@ -414,6 +415,7 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
           />
           <Textarea
             id={`universe-values-${path.join('-')}`}
+            className="min-h-14"
             value={toMultiValueText(condition.values)}
             onChange={(event) => handleMultiValueChange(path, event.target.value, valueKind)}
             placeholder="Enter one value per line or use commas."
@@ -424,7 +426,7 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
 
     if (valueKind === 'boolean') {
       return (
-        <div className="grid gap-2">
+        <div className="grid gap-1.5">
           <FieldLabel
             htmlFor={`universe-value-${path.join('-')}`}
             label="Value"
@@ -432,7 +434,7 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
           />
           <select
             id={`universe-value-${path.join('-')}`}
-            className={selectClassName}
+            className={compactSelectClassName}
             value={String(Boolean(condition.value))}
             onChange={(event) => handleBooleanValueChange(path, event.target.value)}
           >
@@ -453,7 +455,7 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
             : 'text';
 
     return (
-      <div className="grid gap-2">
+      <div className="grid gap-1.5">
         <FieldLabel
           htmlFor={`universe-value-${path.join('-')}`}
           label="Value"
@@ -461,6 +463,7 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
         />
         <Input
           id={`universe-value-${path.join('-')}`}
+          className="h-8 rounded-sm"
           type={type}
           value={condition.value === undefined ? '' : String(condition.value)}
           onChange={(event) => handleSingleValueChange(path, event.target.value, valueKind)}
@@ -474,38 +477,13 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
     if (!isUniverseGroup(node)) {
       const selectedField = getCatalogField(catalogQuery.data, node.field);
       const availableOperators = selectedField?.operators || [];
+      const isMultiValue = isMultiValueOperator(node.operator);
+      const valueEditor = renderConditionValueEditor(node, path);
 
       return (
         <div key={path.join('-') || 'condition-root'} className={surfaceClassName}>
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1">
-              <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                Condition
-              </div>
-              <div className="text-sm text-muted-foreground">
-                {node.field ? node.field : 'Select a field and operator to define this rule.'}
-              </div>
-              {selectedField ? (
-                <div className="text-xs text-muted-foreground">
-                  Value kind:{' '}
-                  <span className="font-medium text-foreground">{selectedField.valueKind}</span>
-                </div>
-              ) : null}
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => removeNode(path)}
-              aria-label={`Remove universe condition ${path.join('.') || 'root'}`}
-            >
-              <Trash2 className="h-4 w-4" />
-              Remove
-            </Button>
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-3">
-            <div className="grid gap-2">
+          <div className="grid gap-2 lg:grid-cols-[minmax(15rem,1.35fr)_minmax(8rem,0.55fr)_minmax(11rem,0.75fr)_max-content_2rem] lg:items-end">
+            <div className="grid min-w-0 gap-1.5">
               <FieldLabel
                 htmlFor={`universe-field-${path.join('-')}`}
                 label="Field"
@@ -513,7 +491,7 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
               />
               <select
                 id={`universe-field-${path.join('-')}`}
-                className={selectClassName}
+                className={compactSelectClassName}
                 value={node.field}
                 onChange={(event) => handleFieldChange(path, event.target.value)}
                 disabled={catalogQuery.isLoading || !catalogQuery.data?.fields.length}
@@ -527,7 +505,7 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
               </select>
             </div>
 
-            <div className="grid gap-2">
+            <div className="grid min-w-0 gap-1.5">
               <FieldLabel
                 htmlFor={`universe-operator-${path.join('-')}`}
                 label="Operator"
@@ -535,7 +513,7 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
               />
               <select
                 id={`universe-operator-${path.join('-')}`}
-                className={selectClassName}
+                className={compactSelectClassName}
                 value={node.operator}
                 onChange={(event) =>
                   handleOperatorChange(path, event.target.value as UniverseConditionOperator)
@@ -550,9 +528,32 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
                 ))}
               </select>
             </div>
-          </div>
 
-          {renderConditionValueEditor(node, path)}
+            {!isMultiValue ? <div className="min-w-0">{valueEditor}</div> : null}
+
+            <Badge
+              variant="outline"
+              className={cn(
+                'h-8 justify-center rounded-sm px-2 font-mono text-[10px] uppercase',
+                isMultiValue && 'lg:col-start-4'
+              )}
+            >
+              {selectedField?.valueKind || 'kind'}
+            </Badge>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className={cn('size-8', isMultiValue && 'lg:col-start-5')}
+              onClick={() => removeNode(path)}
+              aria-label={`Remove universe condition ${path.join('.') || 'root'}`}
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+
+            {isMultiValue ? <div className="min-w-0 lg:col-span-5">{valueEditor}</div> : null}
+          </div>
         </div>
       );
     }
@@ -561,27 +562,28 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
       <div
         key={path.join('-') || 'group-root'}
         className={cn(
-          'space-y-4 rounded-xl border p-4',
+          'rounded-lg border',
           depth === 0 ? 'universe-rule-group' : 'universe-rule-group universe-rule-group--nested'
         )}
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
+        <div className="flex flex-col gap-2 border-b border-border/50 pb-2 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
               {path.length === 0 ? 'Root Group' : 'Nested Group'}
             </div>
-            <div className="text-sm font-medium text-foreground">
-              <InlineFieldHelp
-                label={formatUniverseOperator(node.operator)}
-                tooltip={UNIVERSE_RULE_HELP.groupOperator}
-              />
-            </div>
-            <div className="text-xs text-muted-foreground">{node.clauses.length} clauses</div>
+            <InlineFieldHelp
+              label={formatUniverseOperator(node.operator)}
+              tooltip={UNIVERSE_RULE_HELP.groupOperator}
+              className="text-xs font-semibold text-foreground"
+            />
+            <Badge variant="outline" className="h-6 rounded-sm px-2 font-mono text-[10px]">
+              {node.clauses.length} clauses
+            </Badge>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <select
               aria-label={`Universe group operator ${path.join('.') || 'root'}`}
-              className={cn(selectClassName, 'h-9 w-auto min-w-[140px]')}
+              className={cn(compactSelectClassName, 'w-auto min-w-[120px]')}
               value={node.operator}
               onChange={(event) => setGroupOperator(path, event.target.value as 'and' | 'or')}
             >
@@ -592,6 +594,7 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
               type="button"
               variant="secondary"
               size="sm"
+              className="h-8"
               onClick={() => addCondition(path)}
               aria-label={`Add condition to universe group ${path.join('.') || 'root'}`}
             >
@@ -602,6 +605,7 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
               type="button"
               variant="outline"
               size="sm"
+              className="h-8"
               onClick={() => addGroup(path)}
               aria-label={`Add group to universe group ${path.join('.') || 'root'}`}
             >
@@ -612,20 +616,20 @@ export function UniverseRuleBuilder({ value, onChange }: UniverseRuleBuilderProp
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="icon"
+                className="size-8"
                 onClick={() => removeNode(path)}
                 aria-label={`Remove universe group ${path.join('.')}`}
               >
                 <Trash2 className="h-4 w-4" />
-                Remove Group
               </Button>
             ) : null}
           </div>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-2">
           {node.clauses.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border/70 bg-muted/15 px-4 py-3 text-sm text-muted-foreground">
+            <div className="rounded-sm border border-dashed border-border/70 bg-muted/15 px-3 py-2 text-xs text-muted-foreground">
               This group has no clauses yet.
             </div>
           ) : (
