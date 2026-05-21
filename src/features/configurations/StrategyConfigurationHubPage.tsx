@@ -554,11 +554,7 @@ function gateStatusBadge(
   return (
     <Badge
       variant={
-        liveState === 'inactive'
-          ? 'destructive'
-          : liveState === 'active'
-            ? 'secondary'
-            : 'outline'
+        liveState === 'inactive' ? 'destructive' : liveState === 'active' ? 'secondary' : 'outline'
       }
     >
       {liveState === 'inactive'
@@ -1289,7 +1285,9 @@ function RebalancePolicyPanel({
   };
 
   const config = normalizeRebalancePolicyConfig(draft.activeRevision?.config);
-  const setConfig = (patch: Partial<NonNullable<RebalancePolicyDetail['activeRevision']>['config']>) => {
+  const setConfig = (
+    patch: Partial<NonNullable<RebalancePolicyDetail['activeRevision']>['config']>
+  ) => {
     setDraft((current) => ({
       ...current,
       activeRevision: {
@@ -2055,8 +2053,8 @@ function PositionPolicyPanel() {
                 kicker="2. Size Controls"
                 description="Publish the reusable target size, hard max, and open-position envelope for this strategy sleeve."
               >
-                <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-5">
-                  <div className="grid gap-2">
+                <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 [grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]">
+                  <div className="grid min-w-0 gap-2">
                     <FieldLabel
                       htmlFor="risk-profile-preset"
                       label="Preset Class"
@@ -2088,7 +2086,7 @@ function PositionPolicyPanel() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="grid gap-2">
+                  <div className="grid min-w-0 gap-2">
                     <FieldLabel
                       htmlFor="risk-profile-target-mode"
                       label="Target Mode"
@@ -2115,7 +2113,7 @@ function PositionPolicyPanel() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="grid gap-2">
+                  <div className="grid min-w-0 gap-2">
                     <FieldLabel
                       htmlFor="risk-profile-target-value"
                       label="Target Size"
@@ -2135,7 +2133,7 @@ function PositionPolicyPanel() {
                       }
                     />
                   </div>
-                  <div className="grid gap-2">
+                  <div className="grid min-w-0 gap-2">
                     <FieldLabel
                       htmlFor="risk-profile-max-mode"
                       label="Max Mode"
@@ -2162,7 +2160,7 @@ function PositionPolicyPanel() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="grid gap-2">
+                  <div className="grid min-w-0 gap-2">
                     <FieldLabel
                       htmlFor="risk-profile-max-value"
                       label="Max Size"
@@ -2182,7 +2180,7 @@ function PositionPolicyPanel() {
                       }
                     />
                   </div>
-                  <div className="grid gap-2">
+                  <div className="grid min-w-0 gap-2">
                     <FieldLabel
                       htmlFor="risk-profile-open-positions"
                       label="Max Open Positions"
@@ -3743,10 +3741,7 @@ function RiskPolicyLibraryPanel({
   );
 }
 
-function ExitRuleSetPanel({
-  currentRegimeSnapshot,
-  regimeSnapshotState
-}: SharedRegimeStatusProps) {
+function ExitRuleSetPanel({ currentRegimeSnapshot, regimeSnapshotState }: SharedRegimeStatusProps) {
   const queryClient = useQueryClient();
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [newRuleType, setNewRuleType] = useState<ExitRuleType>('stop_loss_fixed');
@@ -3809,8 +3804,10 @@ function ExitRuleSetPanel({
     });
   };
 
-  const config =
-    draft.activeRevision?.config || { ...DEFAULT_EXIT_RULE_SET, regimeGate: { blockedRegimes: [] } };
+  const config = draft.activeRevision?.config || {
+    ...DEFAULT_EXIT_RULE_SET,
+    regimeGate: { blockedRegimes: [] }
+  };
   const fieldErrors = getExitRuleFieldErrors(config);
   const blockingFieldError = getFirstExitRuleFieldError(fieldErrors);
   const setConfig = (nextConfig: ExitRuleSetConfig) => {

@@ -774,6 +774,19 @@ describe('StrategyConfigurationHubPage', () => {
     expect(screen.queryByText('Position Policy Library')).not.toBeInTheDocument();
   });
 
+  it('wraps position policy sizing controls inside the available editor width', async () => {
+    renderHub('/strategy-configurations?tab=position-policy');
+
+    expect(await screen.findByText('Position Policy Library')).toBeInTheDocument();
+
+    const targetMode = screen.getByRole('combobox', { name: /^target mode$/i });
+    const sizingGrid = targetMode.closest('.grid')?.parentElement;
+
+    expect(sizingGrid).toHaveClass('[grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]');
+    expect(sizingGrid).not.toHaveClass('xl:grid-cols-5');
+    expect(targetMode).toHaveClass('min-w-0', 'overflow-hidden');
+  });
+
   it('saves position volatility tolerance from the position policy editor', async () => {
     const user = userEvent.setup();
 

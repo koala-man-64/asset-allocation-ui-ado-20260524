@@ -1,12 +1,25 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 import { registerUiApiMocks } from './support/mockApi';
+
+type BoundingBox = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
+
+function boxesOverlap(first: BoundingBox, second: BoundingBox) {
+  return !(
+    first.x + first.width <= second.x ||
+    second.x + second.width <= first.x ||
+    first.y + first.height <= second.y ||
+    second.y + second.height <= first.y
+  );
+}
 
 test.beforeEach(async ({ page }) => {
   await registerUiApiMocks(page);
 });
 
-test('@smoke configuration library tabs keep rendering after visiting Universe', async ({ page }) => {
+test('@smoke configuration library tabs keep rendering after visiting Universe', async ({
+  page
+}) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/strategy-configurations?tab=ranking');
 
@@ -75,6 +88,36 @@ test('risk and position policy render as separate top-level workbenches', async 
   );
   await expect(page.getByRole('heading', { name: 'Position Policy Library' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'NAV Policy Library' })).toHaveCount(0);
+});
+
+test('position policy sizing controls do not overlap at workstation width', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/strategy-configurations?tab=position-policy');
+
+  await expect(page.getByRole('heading', { name: 'Sizing Envelope' })).toBeVisible();
+
+  const controls = [
+    page.getByRole('combobox', { name: 'Preset Class' }),
+    page.getByRole('combobox', { name: 'Target Mode' }),
+    page.getByRole('spinbutton', { name: 'Target Size' }),
+    page.getByRole('combobox', { name: 'Max Mode' }),
+    page.getByRole('spinbutton', { name: 'Max Size' }),
+    page.getByRole('spinbutton', { name: 'Max Open Positions' })
+  ];
+
+  const boxes: BoundingBox[] = [];
+  for (const control of controls) {
+    await expect(control).toBeVisible();
+    const box = await control.boundingBox();
+    expect(box).not.toBeNull();
+    boxes.push(box!);
+  }
+
+  for (let index = 0; index < boxes.length; index += 1) {
+    for (let nextIndex = index + 1; nextIndex < boxes.length; nextIndex += 1) {
+      expect(boxesOverlap(boxes[index]!, boxes[nextIndex]!)).toBe(false);
+    }
+  }
 });
 
 test('plaintext universe generation applies an unsaved editor draft', async ({ page }) => {
