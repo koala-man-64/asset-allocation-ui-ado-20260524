@@ -191,6 +191,10 @@ describe('UniverseConfigPage', () => {
     expect(await screen.findByDisplayValue('Large cap cohort')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^universe library$/i })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: /^universe library$/i })).toBeInTheDocument();
+    expect(document.querySelector('[data-configuration-library-viewport="table"]')).toHaveAttribute(
+      'data-visible-rows',
+      '4'
+    );
     expect(
       screen.getByRole('button', { name: /^current universe large-cap-quality$/i })
     ).toBeDisabled();

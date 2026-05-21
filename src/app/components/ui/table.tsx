@@ -4,11 +4,23 @@ import * as React from 'react';
 
 import { cn } from './utils';
 
-function Table({ className, ...props }: React.ComponentProps<'table'>) {
+type TableProps = React.ComponentProps<'table'> & {
+  containerClassName?: string;
+  containerProps?: React.ComponentProps<'div'>;
+};
+
+function Table({ className, containerClassName, containerProps, ...props }: TableProps) {
+  const { className: containerPropsClassName, ...resolvedContainerProps } = containerProps || {};
+
   return (
     <div
+      {...resolvedContainerProps}
       data-slot="table-container"
-      className="relative w-full overflow-x-auto border border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+      className={cn(
+        'relative w-full overflow-x-auto border border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
+        containerClassName,
+        containerPropsClassName
+      )}
     >
       <table
         data-slot="table"

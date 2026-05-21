@@ -738,7 +738,9 @@ describe('StrategyConfigurationHubPage', () => {
 
     expect(await screen.findByTestId('ranking-tab-body')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Ranking' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('location')).toHaveTextContent('/strategy-configurations?tab=ranking');
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/strategy-configurations?tab=ranking'
+    );
     expect(screen.queryByRole('tab', { name: 'Regime Policy' })).not.toBeInTheDocument();
   });
 
@@ -752,6 +754,10 @@ describe('StrategyConfigurationHubPage', () => {
       'true'
     );
     expect(await screen.findByText('Position Policy Library')).toBeInTheDocument();
+    expect(document.querySelector('[data-configuration-library-viewport="rail"]')).toHaveAttribute(
+      'data-visible-rows',
+      '4'
+    );
     expect(screen.queryByText('NAV Policy Library')).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Sizing Profiles' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'NAV Policies' })).not.toBeInTheDocument();
@@ -826,18 +832,20 @@ describe('StrategyConfigurationHubPage', () => {
     await user.click(screen.getByRole('button', { name: /^save nav policy$/i }));
 
     await waitFor(() => {
-      expect(riskPolicyApi.saveRiskPolicy).toHaveBeenCalledWith(expect.objectContaining({
-        name: 'balanced-vol-policy',
-        description: '',
-        config: expect.objectContaining({
-          policy: expect.objectContaining({
-            strategyVolatilityTolerance: {
-              metric: 'realized_vol_60d',
-              maxPct: 22
-            }
+      expect(riskPolicyApi.saveRiskPolicy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'balanced-vol-policy',
+          description: '',
+          config: expect.objectContaining({
+            policy: expect.objectContaining({
+              strategyVolatilityTolerance: {
+                metric: 'realized_vol_60d',
+                maxPct: 22
+              }
+            })
           })
         })
-      }));
+      );
     });
   });
 

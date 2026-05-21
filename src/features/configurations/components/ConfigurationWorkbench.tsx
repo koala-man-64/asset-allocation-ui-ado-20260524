@@ -9,10 +9,23 @@ import {
   CardTitle
 } from '@/app/components/ui/card';
 import { cn } from '@/app/components/ui/utils';
-import { DeskGrid, DenseMetricCell, StatusChip, StatusStrip } from '@/app/components/common/WorkspacePrimitives';
+import {
+  DeskGrid,
+  DenseMetricCell,
+  StatusChip,
+  StatusStrip
+} from '@/app/components/common/WorkspacePrimitives';
 
 type StatusTone = 'default' | 'success' | 'warning' | 'danger' | 'focus';
 type WorkbenchVariant = 'standard' | 'explorer' | 'portfolio';
+type ConfigurationLibraryViewportVariant = 'table' | 'rail';
+
+export const CONFIGURATION_LIBRARY_VISIBLE_ROWS = 4;
+
+const configurationLibraryViewportClasses: Record<ConfigurationLibraryViewportVariant, string> = {
+  table: 'max-h-[calc(2rem+(2.75rem*4))] overflow-auto',
+  rail: 'max-h-[calc((7.25rem*4)+(0.75rem*3)+2rem)] overflow-y-auto'
+};
 
 export interface ConfigurationStatusItem {
   label: string;
@@ -52,6 +65,10 @@ interface ConfigurationMetricCardProps {
   detail?: ReactNode;
   className?: string;
   tone?: StatusTone;
+}
+
+interface ConfigurationLibraryViewportProps extends ComponentPropsWithoutRef<'div'> {
+  variant: ConfigurationLibraryViewportVariant;
 }
 
 export function ConfigurationWorkbench({
@@ -134,6 +151,29 @@ export function ConfigurationPanelCard({
       <CardContent className={cn('space-y-4 p-4', contentClassName)}>{children}</CardContent>
     </Card>
   );
+}
+
+export function ConfigurationLibraryViewport({
+  variant,
+  className,
+  ...props
+}: ConfigurationLibraryViewportProps) {
+  return (
+    <div
+      data-configuration-library-viewport={variant}
+      data-visible-rows={CONFIGURATION_LIBRARY_VISIBLE_ROWS}
+      className={cn('min-h-0', configurationLibraryViewportClasses[variant], className)}
+      {...props}
+    />
+  );
+}
+
+export function getConfigurationLibraryTableContainerProps() {
+  return {
+    className: configurationLibraryViewportClasses.table,
+    'data-configuration-library-viewport': 'table',
+    'data-visible-rows': CONFIGURATION_LIBRARY_VISIBLE_ROWS
+  } as const;
 }
 
 export function ConfigurationMetricCard({

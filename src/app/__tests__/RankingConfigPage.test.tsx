@@ -60,7 +60,11 @@ function renderPage(props: ComponentProps<typeof RankingConfigPage> = {}) {
   );
 }
 
-async function selectOption(user: ReturnType<typeof userEvent.setup>, label: RegExp, option: string) {
+async function selectOption(
+  user: ReturnType<typeof userEvent.setup>,
+  label: RegExp,
+  option: string
+) {
   await user.click(screen.getByRole('combobox', { name: label }));
   await user.click(await screen.findByRole('option', { name: option }));
 }
@@ -341,6 +345,10 @@ describe('RankingConfigPage', () => {
     expect(screen.getByText('Saved ranking schemas')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Schema' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Live Regime' })).toBeInTheDocument();
+    expect(document.querySelector('[data-configuration-library-viewport="table"]')).toHaveAttribute(
+      'data-visible-rows',
+      '4'
+    );
     expect(screen.getByText('Workbench Navigation')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Build' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Review' })).toBeInTheDocument();
@@ -504,7 +512,10 @@ describe('RankingConfigPage', () => {
     await waitForWorkbench();
 
     await user.clear(screen.getByRole('textbox', { name: /^Description$/i }));
-    await user.type(screen.getByRole('textbox', { name: /^Description$/i }), 'Changed but not saved');
+    await user.type(
+      screen.getByRole('textbox', { name: /^Description$/i }),
+      'Changed but not saved'
+    );
     await openUtilities(user);
     await user.click(screen.getByRole('tab', { name: /Generate/i }));
     await user.type(
@@ -561,9 +572,7 @@ describe('RankingConfigPage', () => {
       expect(rankingApi.getRankingSchemaRevision).toHaveBeenCalledWith('quality-momentum', 1);
     });
 
-    expect(
-      await screen.findByText(/Historical revision loaded read-only/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Historical revision loaded read-only/i)).toBeInTheDocument();
     expect(screen.getByText('Revision view')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Branch Revision Into Draft/i }));

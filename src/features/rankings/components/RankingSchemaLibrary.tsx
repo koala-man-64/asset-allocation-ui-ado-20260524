@@ -19,6 +19,7 @@ import {
   TableRow
 } from '@/app/components/ui/table';
 import { cn } from '@/app/components/ui/utils';
+import { getConfigurationLibraryTableContainerProps } from '@/features/configurations/components/ConfigurationWorkbench';
 import {
   formatRegimeCode,
   getBlockedRegimes,
@@ -49,9 +50,7 @@ function formatSchemaToken(value?: string | null) {
     return 'Unspecified';
   }
 
-  return value
-    .replace(/[_-]/g, ' ')
-    .replace(/\b\w/g, (character) => character.toUpperCase());
+  return value.replace(/[_-]/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 function getSchemaUpdatedAt(schema: RankingSchemaSummary) {
@@ -164,8 +163,8 @@ export function RankingSchemaLibrary({
           </div>
         ) : (
           <div className="overflow-hidden rounded-md border border-border/60">
-            <Table>
-              <TableHeader>
+            <Table containerProps={getConfigurationLibraryTableContainerProps()}>
+              <TableHeader className="sticky top-0 z-10">
                 <TableRow>
                   <TableHead>Schema</TableHead>
                   <TableHead>Version</TableHead>

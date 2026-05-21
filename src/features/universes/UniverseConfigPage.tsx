@@ -8,7 +8,8 @@ import { StatePanel } from '@/app/components/common/StatePanel';
 import { FieldLabel, MetadataLabel } from '@/app/components/common/FieldHelp';
 import {
   ConfigurationPanelCard,
-  ConfigurationStatusStrip
+  ConfigurationStatusStrip,
+  getConfigurationLibraryTableContainerProps
 } from '@/features/configurations/components/ConfigurationWorkbench';
 import { UniverseRuleBuilder } from '@/features/universes/components/UniverseRuleBuilder';
 import {
@@ -128,8 +129,11 @@ function UniverseLibraryTable({
           message="No saved universes yet. Start a new draft and publish it when the desk review is complete."
         />
       ) : (
-        <Table aria-label="Universe Library">
-          <TableHeader>
+        <Table
+          aria-label="Universe Library"
+          containerProps={getConfigurationLibraryTableContainerProps()}
+        >
+          <TableHeader className="sticky top-0 z-10">
             <TableRow>
               <TableHead>Status</TableHead>
               <TableHead>Universe</TableHead>
