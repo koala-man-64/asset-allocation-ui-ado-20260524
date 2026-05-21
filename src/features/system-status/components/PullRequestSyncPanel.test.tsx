@@ -4,6 +4,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 const { mockDataService, mockToast } = vi.hoisted(() => ({
   mockDataService: {
     approvePullRequest: vi.fn(),
+    approvePullRequestPipelineCheck: vi.fn(),
     retryPullRequestValidation: vi.fn()
   },
   mockToast: {
@@ -132,6 +133,19 @@ describe('PullRequestSyncPanel', () => {
       message: 'Queued retry for validation run.',
       runId: 1958,
       runName: 'ui-ci-20260517.1',
+      links: [],
+      warnings: []
+    });
+    mockDataService.approvePullRequestPipelineCheck.mockResolvedValue({
+      repositoryId: 'repo-ui',
+      pullRequestId: 280,
+      action: 'approve-check',
+      status: 'completed',
+      message: 'Approved the pull request pipeline gate.',
+      runId: 1960,
+      runName: 'ui-deploy-20260517.3',
+      approvalId: 'b2d2ab90-b959-4cc1-a63b-663965c445d2',
+      approvalStatus: 'approved',
       links: [],
       warnings: []
     });
@@ -363,6 +377,89 @@ describe('PullRequestSyncPanel', () => {
       expect(onRefresh).toHaveBeenCalledTimes(1);
     });
     expect(mockToast.success).toHaveBeenCalledWith('Approved pull request #280.');
+  });
+
+  it('approves a pending pipeline gate inline with a distinct row action', async () => {
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    renderWithProviders(
+      <PullRequestSyncPanel
+        onRefresh={onRefresh}
+        pullRequestSync={buildView({
+          summary: {
+            totalPullRequests: 1,
+            drafts: 0,
+            ready: 1,
+            synced: 1,
+            targetStale: 0,
+            sourceStale: 0,
+            conflicts: 0,
+            unknown: 0,
+            unavailable: 0,
+            error: 0,
+            pendingApprovals: 1
+          },
+          pullRequests: [
+            buildPullRequest({
+              stages: [
+                {
+                  name: 'Deploy approval',
+                  status: 'pending',
+                  result: 'pending',
+                  runId: 1960,
+                  runName: 'ui-deploy-20260517.3',
+                  pipelineName: 'asset-allocation-ui-deploy',
+                  approval: {
+                    approvalId: 'b2d2ab90-b959-4cc1-a63b-663965c445d2',
+                    status: 'pending',
+                    approverDisplayName: 'Rudy Prokes',
+                    approverUniqueName: 'rdprokes@example.com',
+                    instructions: 'Approve production deploy.',
+                    reason: 'Pipeline gate is waiting for approval.',
+                    action: {
+                      kind: 'approve-check',
+                      label: 'Approve pipeline gate',
+                      href: 'https://dev.azure.com/example/_build/results?buildId=1960',
+                      links: []
+                    },
+                    links: []
+                  },
+                  action: {
+                    kind: 'approve-check',
+                    label: 'Approve pipeline gate',
+                    href: 'https://dev.azure.com/example/_build/results?buildId=1960',
+                    links: []
+                  },
+                  links: [],
+                  warnings: []
+                }
+              ]
+            })
+          ]
+        })}
+      />
+    );
+
+    expect(screen.getAllByText('Pipeline approval').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('pipeline gates').length).toBeGreaterThan(0);
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Approve pipeline gate for pull request #280' })[0]
+    );
+
+    await waitFor(() => {
+      expect(mockDataService.approvePullRequestPipelineCheck).toHaveBeenCalledWith(
+        'repo-ui',
+        280,
+        {
+          runId: 1960,
+          approvalId: 'b2d2ab90-b959-4cc1-a63b-663965c445d2'
+        }
+      );
+    });
+    await waitFor(() => {
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+    });
+    expect(mockToast.success).toHaveBeenCalledWith('Approved the pull request pipeline gate.');
+    expect(screen.getByRole('button', { name: 'No pull requests ready for approval' })).toBeDisabled();
   });
 
   it('runs bulk approval and retry actions from the pull request header', async () => {

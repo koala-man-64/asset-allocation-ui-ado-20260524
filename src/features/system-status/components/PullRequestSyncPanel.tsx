@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  BadgeCheck,
   CheckCircle2,
   ChevronDown,
   CircleHelp,
@@ -63,6 +64,17 @@ type RetryTarget = {
   disabledReason?: string | null;
 };
 
+type PipelineApprovalActionItem = {
+  key: string;
+  repositoryId: string;
+  pullRequestId: number;
+  runId?: number | null;
+  approvalId?: string | null;
+  label: string;
+  href: string;
+  disabledReason?: string | null;
+};
+
 type ApprovalActionItem = {
   key: string;
   repositoryId: string;
@@ -101,6 +113,8 @@ type PullRequestRowView = {
   hasFailedStageFallback: boolean;
   approvalAction?: PullRequestSyncAction | null;
   approvalActionHref: string;
+  pipelineApprovalTargets: PipelineApprovalActionItem[];
+  pipelineApprovalCount: number;
   retryTargets: RetryTarget[];
   latestCommit?: PullRequestCommitSummary;
   hiddenCommitCount: number;
@@ -187,6 +201,17 @@ function retryTargetKey(stage: PullRequestPipelineStage): string {
   return `${stage.pipelineName || 'pipeline'}:${stage.name}:${stage.runId || 'run'}`;
 }
 
+function pipelineApprovalTargetKey(stage: PullRequestPipelineStage): string {
+  return `${stage.pipelineName || 'pipeline'}:${stage.name}:${stage.runId || 'run'}:${stage.approval?.approvalId || 'approval'}`;
+}
+
+function pipelineApprovalAction(stage: PullRequestPipelineStage): PullRequestSyncAction | null {
+  if (stage.approval?.action?.kind === 'approve-check') {
+    return stage.approval.action;
+  }
+  return stage.action?.kind === 'approve-check' ? stage.action : null;
+}
+
 function requeueJobLabel(value?: string | null): string {
   const text = String(value || '').trim();
   if (!text) return 'Requeue failed job';
@@ -198,6 +223,14 @@ function failedStages(row: PullRequestSyncRow): PullRequestPipelineStage[] {
   return (row.stages || []).filter(
     (stage) => failedValues.has(stage.status) || failedValues.has(stage.result || '')
   );
+}
+
+function pipelineApprovalStages(row: PullRequestSyncRow): PullRequestPipelineStage[] {
+  return (row.stages || []).filter((stage) => {
+    const action = pipelineApprovalAction(stage);
+    if (!action) return false;
+    return !stage.approval?.status || stage.approval.status === 'pending';
+  });
 }
 
 function hasFailedStageFallback(row: PullRequestSyncRow): boolean {
@@ -250,10 +283,11 @@ function severityClass(severity: RowSeverity): string {
 }
 
 function actionSortRank(view: PullRequestRowView): number {
-  if (view.approvalActionHref) return 0;
-  if (view.retryTargets.length) return 1;
-  if (view.href) return 2;
-  return 3;
+  if (view.pipelineApprovalTargets.length) return 0;
+  if (view.approvalActionHref) return 1;
+  if (view.retryTargets.length) return 2;
+  if (view.href) return 3;
+  return 4;
 }
 
 function compareRowViewsBySortKey(
@@ -287,6 +321,7 @@ function compareRowViewsBySortKey(
   return (
     compareNumbers(actionSortRank(left), actionSortRank(right)) ||
     compareText(left.nextAction, right.nextAction) ||
+    compareNumbers(right.pipelineApprovalTargets.length, left.pipelineApprovalTargets.length) ||
     compareNumbers(right.retryTargets.length, left.retryTargets.length)
   );
 }
@@ -384,9 +419,38 @@ function retryActionItems(rowViews: PullRequestRowView[]): RetryActionItem[] {
   return items;
 }
 
+function primaryPipelineApprovalActionItem(
+  rowView: PullRequestRowView
+): PipelineApprovalActionItem | null {
+  return rowView.pipelineApprovalTargets[0] || null;
+}
+
 function deriveRowView(row: PullRequestSyncRow): PullRequestRowView {
   const href = prHref(row);
   const stages = failedStages(row);
+  const pipelineApprovalTargets = row.repositoryId
+    ? pipelineApprovalStages(row).map((stage) => {
+        const action = pipelineApprovalAction(stage);
+        const approvalId = stage.approval?.approvalId || null;
+        return {
+          key: `${String(row.repositoryId)}:${row.pullRequestId}:${pipelineApprovalTargetKey(stage)}`,
+          repositoryId: String(row.repositoryId),
+          pullRequestId: row.pullRequestId,
+          runId: stage.runId || null,
+          approvalId,
+          label: 'Approve pipeline gate',
+          href: actionHref(action) || stageHref(stage) || href,
+          disabledReason:
+            action?.disabledReason ||
+            (!stage.runId
+              ? 'Pipeline run id unavailable.'
+              : !approvalId
+                ? 'Pipeline approval id unavailable.'
+                : null)
+        };
+      })
+    : [];
+  const pipelineApprovalCount = pipelineApprovalTargets.length;
   const hasFallback = hasFailedStageFallback(row);
   const failedStageCount = stages.length + (hasFallback ? 1 : 0);
   const approvalAction = row.approval?.action || null;
@@ -443,6 +507,11 @@ function deriveRowView(row: PullRequestSyncRow): PullRequestRowView {
     nextAction = 'Requeue failed job';
     severity = 'blocked';
     sortRank = 30;
+  } else if (pipelineApprovalCount) {
+    blockerLabel = pipelineApprovalCount === 1 ? 'Pipeline approval' : 'Pipeline approvals';
+    nextAction = 'Approve pipeline gate';
+    severity = 'review';
+    sortRank = 35;
   } else if (row.approval?.requiresUserApproval) {
     blockerLabel = 'Approval needed';
     nextAction = 'Approve pull request';
@@ -480,6 +549,8 @@ function deriveRowView(row: PullRequestSyncRow): PullRequestRowView {
     hasFailedStageFallback: hasFallback,
     approvalAction,
     approvalActionHref,
+    pipelineApprovalTargets,
+    pipelineApprovalCount,
     retryTargets,
     latestCommit,
     hiddenCommitCount,
@@ -631,6 +702,7 @@ function CommitLineage({ row }: { row: PullRequestSyncRow }) {
 function ApprovalAndStages({ view }: { view: PullRequestRowView }) {
   const { row, failedStages: stages } = view;
   const approval = row.approval;
+  const approvalStages = pipelineApprovalStages(row);
   const approvalLabel = approval
     ? approval.requiresUserApproval
       ? 'Your approval required'
@@ -665,6 +737,51 @@ function ApprovalAndStages({ view }: { view: PullRequestRowView }) {
         {approvalLabel}
       </span>
       {approvalTitle ? <div className="text-xs text-mcm-walnut/65">{approvalTitle}</div> : null}
+      {approvalStages.length ? (
+        <div className="space-y-1">
+          <div className={`${StatusTypos.MONO} text-xs text-sky-700`}>
+            {approvalStages.length} pipeline approval{approvalStages.length === 1 ? '' : 's'}
+          </div>
+          {approvalStages.map((stage) => {
+            const target = view.pipelineApprovalTargets.find(
+              (item) => item.key.includes(pipelineApprovalTargetKey(stage))
+            );
+            const title = [
+              stage.pipelineName,
+              stage.runName,
+              stage.approval?.approverDisplayName,
+              stage.approval?.instructions || stage.approval?.reason
+            ]
+              .filter(Boolean)
+              .join(' / ');
+            return (
+              <div
+                key={pipelineApprovalTargetKey(stage)}
+                className="text-xs text-mcm-walnut/75"
+                title={title || undefined}
+              >
+                {target?.href ? (
+                  <a
+                    className="inline-flex items-center gap-1 text-mcm-teal hover:text-mcm-teal/80"
+                    href={target.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label={`Open pipeline approval ${stage.name} for pull request #${row.pullRequestId}`}
+                  >
+                    {stage.name}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : (
+                  stage.name
+                )}
+                {stage.approval?.reason ? (
+                  <span className="ml-2 text-sky-700">{stage.approval.reason}</span>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
       {stages.length ? (
         <div className="space-y-1">
           <div className={`${StatusTypos.MONO} text-xs text-destructive`}>
@@ -710,25 +827,39 @@ function ApprovalAndStages({ view }: { view: PullRequestRowView }) {
 
 function PullRequestActions({
   view,
+  onApprovePipelineCheck,
   onApprove,
   onRetry,
   isMutating,
+  isPipelineApprovalBusy,
   isApprovalBusy,
   isRetryBusy
 }: {
   view: PullRequestRowView;
+  onApprovePipelineCheck: (item: PipelineApprovalActionItem) => void;
   onApprove: (item: ApprovalActionItem) => void;
   onRetry: (item: RetryActionItem) => void;
   isMutating: boolean;
+  isPipelineApprovalBusy: boolean;
   isApprovalBusy: boolean;
   isRetryBusy: boolean;
 }) {
   const { row, href } = view;
+  const pipelineApprovalItem = primaryPipelineApprovalActionItem(view);
   const approvalItem = approvalActionItem(view);
   const retryItem = primaryRetryActionItem(view);
+  const pipelineApprovalDisabled =
+    !pipelineApprovalItem ||
+    Boolean(pipelineApprovalItem.disabledReason) ||
+    isMutating ||
+    !pipelineApprovalItem.runId ||
+    !pipelineApprovalItem.approvalId;
   const approveDisabled = !approvalItem || Boolean(approvalItem.disabledReason) || isMutating;
   const retryDisabled =
     !retryItem || Boolean(retryItem.disabledReason) || isMutating || !retryItem.runId;
+  const pipelineApprovalTooltip = isPipelineApprovalBusy
+    ? 'Approving pipeline gate'
+    : pipelineApprovalItem?.disabledReason || 'Approve pipeline gate';
   const approveTooltip = isApprovalBusy
     ? 'Approving pull request'
     : approvalItem?.disabledReason ||
@@ -745,6 +876,30 @@ function PullRequestActions({
 
   return (
     <div className="flex items-center justify-end gap-1">
+      {pipelineApprovalItem ? (
+        <Tooltip key={pipelineApprovalItem.key}>
+          <TooltipTrigger asChild>
+            <span className="inline-flex">
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                className="h-8 w-8 border-sky-400/35 bg-sky-500/10 text-sky-700 hover:bg-sky-500/15"
+                onClick={() => onApprovePipelineCheck(pipelineApprovalItem)}
+                disabled={pipelineApprovalDisabled}
+                aria-label={`Approve pipeline gate for pull request #${row.pullRequestId}`}
+              >
+                {isPipelineApprovalBusy ? (
+                  <RefreshCw className="h-4 w-4 animate-spin" />
+                ) : (
+                  <BadgeCheck className="h-4 w-4" />
+                )}
+              </Button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{pipelineApprovalTooltip}</TooltipContent>
+        </Tooltip>
+      ) : null}
       <Tooltip>
         <TooltipTrigger asChild>
           <span className="inline-flex">
@@ -1139,6 +1294,9 @@ export function PullRequestSyncPanel({
       (count, row) => count + failedStages(row).length + (hasFailedStageFallback(row) ? 1 : 0),
       0
     );
+  const pendingPipelineApprovalCount =
+    summary?.pendingApprovals ??
+    rowViews.reduce((count, rowView) => count + rowView.pipelineApprovalCount, 0);
   const totalPullRequestCount = summary?.totalPullRequests ?? rows.length;
   const draftCount = summary?.drafts ?? rows.filter((row) => row.isDraft).length;
   const syncedCount =
@@ -1225,6 +1383,38 @@ export function PullRequestSyncPanel({
       await refreshAfterMutation('Requeue');
     } catch (error) {
       toast.error(`Failed to requeue validation job: ${formatSystemStatusText(error)}`);
+    } finally {
+      setActionBusy([item.key], false);
+    }
+  };
+  const handleApprovePipelineCheck = async (item: PipelineApprovalActionItem) => {
+    if (
+      item.disabledReason ||
+      !item.runId ||
+      !item.approvalId ||
+      hasPendingActions
+    ) {
+      return;
+    }
+    setActionBusy([item.key], true);
+    try {
+      const response = await DataService.approvePullRequestPipelineCheck(
+        item.repositoryId,
+        item.pullRequestId,
+        {
+          runId: item.runId,
+          approvalId: item.approvalId
+        }
+      );
+      toast.success(
+        responseMessage(
+          response.message,
+          `Approved pipeline gate for pull request #${item.pullRequestId}.`
+        )
+      );
+      await refreshAfterMutation('Pipeline gate approval');
+    } catch (error) {
+      toast.error(`Failed to approve pipeline gate: ${formatSystemStatusText(error)}`);
     } finally {
       setActionBusy([item.key], false);
     }
@@ -1325,6 +1515,13 @@ export function PullRequestSyncPanel({
             ) : null}
             {approvalRequiredCount ? (
               <SummaryMetric label="approval" value={approvalRequiredCount} tone="action" />
+            ) : null}
+            {pendingPipelineApprovalCount ? (
+              <SummaryMetric
+                label="pipeline gates"
+                value={pendingPipelineApprovalCount}
+                tone="action"
+              />
             ) : null}
             {failedStageCount ? (
               <SummaryMetric label="failed stages" value={failedStageCount} tone="action" />
@@ -1459,6 +1656,7 @@ export function PullRequestSyncPanel({
                 <TableBody>
                   {rowViews.map((rowView) => {
                     const retryItem = primaryRetryActionItem(rowView);
+                    const pipelineApprovalItem = primaryPipelineApprovalActionItem(rowView);
                     return (
                       <PullRequestCompactRow
                         key={rowView.rowKey}
@@ -1468,6 +1666,9 @@ export function PullRequestSyncPanel({
                         actions={
                           <PullRequestActions
                             view={rowView}
+                            onApprovePipelineCheck={(item) => {
+                              void handleApprovePipelineCheck(item);
+                            }}
                             onApprove={(item) => {
                               void handleApprove(item);
                             }}
@@ -1475,6 +1676,11 @@ export function PullRequestSyncPanel({
                               void handleRetry(item);
                             }}
                             isMutating={hasPendingActions}
+                            isPipelineApprovalBusy={
+                              pipelineApprovalItem
+                                ? pendingActionKeys.has(pipelineApprovalItem.key)
+                                : false
+                            }
                             isApprovalBusy={pendingActionKeys.has(rowView.rowKey)}
                             isRetryBusy={retryItem ? pendingActionKeys.has(retryItem.key) : false}
                           />
@@ -1488,6 +1694,7 @@ export function PullRequestSyncPanel({
             <div className="space-y-2 lg:hidden" data-testid="pull-request-mobile-list">
               {rowViews.map((rowView) => {
                 const retryItem = primaryRetryActionItem(rowView);
+                const pipelineApprovalItem = primaryPipelineApprovalActionItem(rowView);
                 return (
                   <PullRequestMobileCard
                     key={rowView.rowKey}
@@ -1497,6 +1704,9 @@ export function PullRequestSyncPanel({
                     actions={
                       <PullRequestActions
                         view={rowView}
+                        onApprovePipelineCheck={(item) => {
+                          void handleApprovePipelineCheck(item);
+                        }}
                         onApprove={(item) => {
                           void handleApprove(item);
                         }}
@@ -1504,6 +1714,9 @@ export function PullRequestSyncPanel({
                           void handleRetry(item);
                         }}
                         isMutating={hasPendingActions}
+                        isPipelineApprovalBusy={
+                          pipelineApprovalItem ? pendingActionKeys.has(pipelineApprovalItem.key) : false
+                        }
                         isApprovalBusy={pendingActionKeys.has(rowView.rowKey)}
                         isRetryBusy={retryItem ? pendingActionKeys.has(retryItem.key) : false}
                       />

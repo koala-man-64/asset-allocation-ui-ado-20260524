@@ -1160,7 +1160,7 @@ export interface PullRequestCommitSummary {
   warnings: string[];
 }
 
-export type PullRequestSyncActionKind = 'approve' | 'retry-stage' | 'open';
+export type PullRequestSyncActionKind = 'approve' | 'retry-stage' | 'approve-check' | 'open';
 export type PullRequestApprovalVote =
   | 'approved'
   | 'approved-with-suggestions'
@@ -1175,6 +1175,12 @@ export type PullRequestStageLifecycleStatus =
   | 'skipped'
   | 'running'
   | 'pending'
+  | 'unknown';
+export type PullRequestPipelineApprovalStatus =
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'skipped'
   | 'unknown';
 
 export interface PullRequestSyncAction {
@@ -1195,6 +1201,17 @@ export interface PullRequestApprovalStatus {
   links: PullRequestSyncLink[];
 }
 
+export interface PullRequestPipelineApproval {
+  approvalId: string;
+  status: PullRequestPipelineApprovalStatus;
+  approverDisplayName?: string | null;
+  approverUniqueName?: string | null;
+  instructions?: string | null;
+  reason?: string | null;
+  action?: PullRequestSyncAction | null;
+  links: PullRequestSyncLink[];
+}
+
 export interface PullRequestPipelineStage {
   name: string;
   status: PullRequestStageLifecycleStatus;
@@ -1202,6 +1219,7 @@ export interface PullRequestPipelineStage {
   runId?: number | null;
   runName?: string | null;
   pipelineName?: string | null;
+  approval?: PullRequestPipelineApproval | null;
   action?: PullRequestSyncAction | null;
   links: PullRequestSyncLink[];
   warnings: string[];
@@ -1248,6 +1266,7 @@ export interface PullRequestSyncSummary {
   error: number;
   approvalRequired?: number;
   failedStages?: number;
+  pendingApprovals?: number;
 }
 
 export interface PullRequestSyncView {
@@ -1269,6 +1288,12 @@ export interface PullRequestRetryRequest {
   runId: number;
 }
 
+export interface PullRequestPipelineApprovalRequest {
+  runId: number;
+  approvalId: string;
+  comment?: string | null;
+}
+
 export interface PullRequestActionResponse {
   repositoryId: string;
   pullRequestId: number;
@@ -1278,6 +1303,8 @@ export interface PullRequestActionResponse {
   reviewerUniqueName?: string | null;
   runId?: number | null;
   runName?: string | null;
+  approvalId?: string | null;
+  approvalStatus?: PullRequestPipelineApprovalStatus | null;
   links: PullRequestSyncLink[];
   warnings: string[];
 }
@@ -1364,9 +1391,21 @@ function normalizePullRequestApproval(
   };
 }
 
+function normalizePullRequestPipelineApproval(
+  approval?: PullRequestPipelineApproval | null
+): PullRequestPipelineApproval | null {
+  if (!approval) return null;
+  return {
+    ...approval,
+    action: normalizePullRequestSyncAction(approval.action),
+    links: normalizeArrayField(approval.links, [])
+  };
+}
+
 function normalizePullRequestStage(stage: PullRequestPipelineStage): PullRequestPipelineStage {
   return {
     ...stage,
+    approval: normalizePullRequestPipelineApproval(stage.approval),
     action: normalizePullRequestSyncAction(stage.action),
     links: normalizeArrayField(stage.links, []),
     warnings: normalizeArrayField(stage.warnings, [])
@@ -1568,6 +1607,22 @@ export const apiService = {
   ): Promise<PullRequestActionResponse> {
     return request<PullRequestActionResponse>(
       `/system/pull-request-sync/${encodeURIComponent(repositoryId)}/${encodeURIComponent(String(pullRequestId))}/retry`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        signal
+      }
+    ).then(normalizePullRequestActionResponse);
+  },
+
+  approvePullRequestPipelineCheck(
+    repositoryId: string,
+    pullRequestId: number,
+    payload: PullRequestPipelineApprovalRequest,
+    signal?: AbortSignal
+  ): Promise<PullRequestActionResponse> {
+    return request<PullRequestActionResponse>(
+      `/system/pull-request-sync/${encodeURIComponent(repositoryId)}/${encodeURIComponent(String(pullRequestId))}/approve-check`,
       {
         method: 'POST',
         body: JSON.stringify(payload),

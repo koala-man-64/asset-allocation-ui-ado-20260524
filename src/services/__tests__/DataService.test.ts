@@ -27,6 +27,7 @@ const { MockApiError, mockApiService, mockLogUiDiagnostic } = vi.hoisted(() => {
       getAuthSessionStatusWithMeta: vi.fn(),
       clearJobLock: vi.fn(),
       approvePullRequest: vi.fn(),
+      approvePullRequestPipelineCheck: vi.fn(),
       retryPullRequestValidation: vi.fn()
     },
     mockLogUiDiagnostic: vi.fn()
@@ -402,6 +403,44 @@ describe('DataService pull request actions', () => {
       'repo-ui',
       280,
       { runId: 1958 },
+      signal
+    );
+  });
+
+  it('delegates pull request pipeline approval requests to apiService', async () => {
+    const response = {
+      repositoryId: 'repo-ui',
+      pullRequestId: 280,
+      action: 'approve-check' as const,
+      status: 'completed' as const,
+      message: 'Approved the pull request pipeline gate.',
+      runId: 1960,
+      approvalId: 'b2d2ab90-b959-4cc1-a63b-663965c445d2',
+      approvalStatus: 'approved' as const,
+      links: [],
+      warnings: []
+    };
+    const signal = new AbortController().signal;
+    mockApiService.approvePullRequestPipelineCheck.mockResolvedValueOnce(response);
+
+    await expect(
+      DataService.approvePullRequestPipelineCheck(
+        'repo-ui',
+        280,
+        {
+          runId: 1960,
+          approvalId: 'b2d2ab90-b959-4cc1-a63b-663965c445d2'
+        },
+        signal
+      )
+    ).resolves.toBe(response);
+    expect(mockApiService.approvePullRequestPipelineCheck).toHaveBeenCalledWith(
+      'repo-ui',
+      280,
+      {
+        runId: 1960,
+        approvalId: 'b2d2ab90-b959-4cc1-a63b-663965c445d2'
+      },
       signal
     );
   });

@@ -243,6 +243,21 @@ describe('apiService cookie auth transport', () => {
           links: null,
           warnings: null
         })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          repositoryId: 'repo-ui',
+          pullRequestId: 280,
+          action: 'approve-check',
+          status: 'completed',
+          message: 'Approved the pull request pipeline gate.',
+          runId: 1960,
+          runName: 'ui-deploy-20260517.3',
+          approvalId: 'b2d2ab90-b959-4cc1-a63b-663965c445d2',
+          approvalStatus: 'approved',
+          links: null,
+          warnings: null
+        })
       );
 
     const { apiService } = await importApiService();
@@ -250,6 +265,10 @@ describe('apiService cookie auth transport', () => {
       reviewerUniqueName: 'rdprokes@example.com'
     });
     const retry = await apiService.retryPullRequestValidation('repo-ui', 280, { runId: 1958 });
+    const pipelineApproval = await apiService.approvePullRequestPipelineCheck('repo-ui', 280, {
+      runId: 1960,
+      approvalId: 'b2d2ab90-b959-4cc1-a63b-663965c445d2'
+    });
 
     const approvalCall = fetchMock.mock.calls.find(([url]) =>
       String(url).includes('/system/pull-request-sync/repo-ui/280/approve')
@@ -257,16 +276,29 @@ describe('apiService cookie auth transport', () => {
     const retryCall = fetchMock.mock.calls.find(([url]) =>
       String(url).includes('/system/pull-request-sync/repo-ui/280/retry')
     );
+    const pipelineApprovalCall = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes('/system/pull-request-sync/repo-ui/280/approve-check')
+    );
     expect((approvalCall?.[1] as RequestInit).method).toBe('POST');
     expect((approvalCall?.[1] as RequestInit).body).toBe(
       JSON.stringify({ reviewerUniqueName: 'rdprokes@example.com' })
     );
     expect((retryCall?.[1] as RequestInit).method).toBe('POST');
     expect((retryCall?.[1] as RequestInit).body).toBe(JSON.stringify({ runId: 1958 }));
+    expect((pipelineApprovalCall?.[1] as RequestInit).method).toBe('POST');
+    expect((pipelineApprovalCall?.[1] as RequestInit).body).toBe(
+      JSON.stringify({
+        runId: 1960,
+        approvalId: 'b2d2ab90-b959-4cc1-a63b-663965c445d2'
+      })
+    );
     expect(approval.links).toEqual([]);
     expect(approval.warnings).toEqual([]);
     expect(retry.links).toEqual([]);
     expect(retry.warnings).toEqual([]);
+    expect(pipelineApproval.links).toEqual([]);
+    expect(pipelineApproval.warnings).toEqual([]);
+    expect(pipelineApproval.approvalStatus).toBe('approved');
   });
 
   it('serializes stock screener filters with the contract query names', async () => {
@@ -454,6 +486,29 @@ describe('apiService cookie auth transport', () => {
                   },
                   links: null,
                   warnings: null
+                },
+                {
+                  name: 'Deploy approval',
+                  status: 'pending',
+                  result: 'pending',
+                  runId: 1960,
+                  approval: {
+                    approvalId: 'b2d2ab90-b959-4cc1-a63b-663965c445d2',
+                    status: 'pending',
+                    action: {
+                      kind: 'approve-check',
+                      label: 'Approve pipeline gate',
+                      links: null
+                    },
+                    links: null
+                  },
+                  action: {
+                    kind: 'approve-check',
+                    label: 'Approve pipeline gate',
+                    links: null
+                  },
+                  links: null,
+                  warnings: null
                 }
               ],
               links: null,
@@ -492,6 +547,11 @@ describe('apiService cookie auth transport', () => {
     expect(response.pullRequestSync.pullRequests[0]?.stages?.[0]?.links).toEqual([]);
     expect(response.pullRequestSync.pullRequests[0]?.stages?.[0]?.warnings).toEqual([]);
     expect(response.pullRequestSync.pullRequests[0]?.stages?.[0]?.action?.links).toEqual([]);
+    expect(response.pullRequestSync.pullRequests[0]?.stages?.[1]?.approval?.links).toEqual([]);
+    expect(
+      response.pullRequestSync.pullRequests[0]?.stages?.[1]?.approval?.action?.links
+    ).toEqual([]);
+    expect(response.pullRequestSync.pullRequests[0]?.stages?.[1]?.action?.links).toEqual([]);
     expect(response.pullRequestSync.links).toEqual([]);
     expect(response.pullRequestSync.warnings).toEqual([]);
     expect(response.pullRequestSync.errors).toEqual([]);

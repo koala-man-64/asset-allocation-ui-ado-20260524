@@ -305,7 +305,10 @@ const systemStatusViewPayload = {
       running: 0,
       unknown: 0,
       unavailable: 0,
-      error: 0
+      error: 0,
+      approvalRequired: 1,
+      failedStages: 1,
+      pendingApprovals: 1
     },
     resources: [
       {
@@ -549,7 +552,39 @@ const systemStatusViewPayload = {
           },
           links: []
         },
-        stages: [],
+        stages: [
+          {
+            name: 'deploy / approval',
+            status: 'pending',
+            result: 'pending',
+            runId: 1960,
+            runName: 'ui-deploy-20260517.3',
+            pipelineName: 'asset-allocation-ui-deploy',
+            approval: {
+              approvalId: 'b2d2ab90-b959-4cc1-a63b-663965c445d2',
+              status: 'pending',
+              approverDisplayName: 'Rudy Prokes',
+              approverUniqueName: 'rdprokes@example.com',
+              instructions: 'Approve the deploy gate.',
+              reason: 'Pipeline gate is waiting for approval.',
+              action: {
+                kind: 'approve-check',
+                label: 'Approve pipeline gate',
+                href: 'https://dev.azure.com/example/_build/results?buildId=1960',
+                links: []
+              },
+              links: []
+            },
+            action: {
+              kind: 'approve-check',
+              label: 'Approve pipeline gate',
+              href: 'https://dev.azure.com/example/_build/results?buildId=1960',
+              links: []
+            },
+            links: [],
+            warnings: []
+          }
+        ],
         links: [
           {
             label: 'Pull request',
@@ -2967,6 +3002,44 @@ async function handleApiRoute(route: Route) {
 
   if (apiPath === '/system/status-view') {
     return json(route, systemStatusViewPayload);
+  }
+
+  const pullRequestActionMatch = apiPath.match(
+    /^\/system\/pull-request-sync\/([^/]+)\/(\d+)\/(approve|retry|approve-check)$/
+  );
+  if (pullRequestActionMatch && route.request().method() === 'POST') {
+    const repositoryId = decodeURIComponent(pullRequestActionMatch[1] || '');
+    const pullRequestId = Number(pullRequestActionMatch[2] || 0);
+    const action = pullRequestActionMatch[3];
+    const payload = requestJson(route);
+    if (action === 'approve-check') {
+      return json(route, {
+        repositoryId,
+        pullRequestId,
+        action,
+        status: 'completed',
+        message: 'Approved the pull request pipeline gate.',
+        runId: Number(payload.runId || 1960),
+        approvalId: String(payload.approvalId || 'b2d2ab90-b959-4cc1-a63b-663965c445d2'),
+        approvalStatus: 'approved',
+        links: [],
+        warnings: []
+      });
+    }
+    return json(route, {
+      repositoryId,
+      pullRequestId,
+      action: action === 'retry' ? 'retry-stage' : 'approve',
+      status: action === 'retry' ? 'accepted' : 'completed',
+      message:
+        action === 'retry'
+          ? 'Queued the pull request build policy evaluation.'
+          : 'Approved pull request review.',
+      runId: action === 'retry' ? Number(payload.runId || 1958) : null,
+      reviewerUniqueName: payload.reviewerUniqueName ?? null,
+      links: [],
+      warnings: []
+    });
   }
 
   if (apiPath === '/system/container-apps') {

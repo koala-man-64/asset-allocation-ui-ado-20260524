@@ -63,12 +63,15 @@ test('@smoke desktop smoke covers shell navigation, collapse state, and system-s
   const pullRequestDesktopList = page.getByTestId('pull-request-desktop-list');
   await expect(page.getByText('needs action')).toBeVisible();
   await expect(pullRequestDesktopList.getByText('Target moved')).toBeVisible();
-  await expect(pullRequestDesktopList.getByText('Approval needed')).toBeVisible();
+  await expect(pullRequestDesktopList.getByText('Pipeline approval')).toBeVisible();
   await expect(
     pullRequestDesktopList.getByText('AB#178 Add system status deployment provenance')
   ).toBeVisible();
   await expect(
     pullRequestDesktopList.getByRole('button', { name: 'Approve pull request #280' })
+  ).toBeVisible();
+  await expect(
+    pullRequestDesktopList.getByRole('button', { name: 'Approve pipeline gate for pull request #280' })
   ).toBeVisible();
   await expect(
     pullRequestDesktopList.getByRole('link', { name: 'Open pull request #280 in Azure Repos' })
@@ -220,6 +223,9 @@ test('pull request sync panel stays compact on mobile', async ({ page }) => {
   ).toBeVisible();
   await expect(
     pullRequestMobileList.getByText('codex/deployment-provenance -> main')
+  ).toBeVisible();
+  await expect(
+    pullRequestMobileList.getByRole('button', { name: 'Approve pipeline gate for pull request #280' })
   ).toBeVisible();
 
   const evidenceButton = pullRequestMobileList.getByRole('button', {
