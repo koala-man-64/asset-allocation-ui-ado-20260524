@@ -163,17 +163,24 @@ export function RankingSchemaLibrary({
           </div>
         ) : (
           <div className="overflow-hidden rounded-md border border-border/60">
-            <Table containerProps={getConfigurationLibraryTableContainerProps()}>
+            <Table
+              className="min-w-[70rem] table-fixed"
+              containerProps={getConfigurationLibraryTableContainerProps()}
+            >
+              <colgroup>
+                <col className="w-[25%]" />
+                <col className="w-[34%]" />
+                <col className="w-[13%]" />
+                <col className="w-[16%]" />
+                <col className="w-[12%]" />
+              </colgroup>
               <TableHeader className="sticky top-0 z-10">
                 <TableRow>
                   <TableHead>Schema</TableHead>
-                  <TableHead>Version</TableHead>
                   <TableHead>Description</TableHead>
                   <TableHead>Status / Use</TableHead>
                   <TableHead>Live Regime</TableHead>
-                  <TableHead>Usage</TableHead>
                   <TableHead>Updated</TableHead>
-                  <TableHead className="text-right">State</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -197,27 +204,35 @@ export function RankingSchemaLibrary({
                         }
                       }}
                     >
-                      <TableCell className="min-w-[15rem]">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <FileStack className="h-4 w-4 text-mcm-teal" />
-                          <span className="truncate font-mono text-sm font-semibold">
-                            {schema.name}
-                          </span>
+                      <TableCell className="whitespace-normal py-1 align-top">
+                        <div className="flex min-w-0 items-start gap-2">
+                          <FileStack className="mt-0.5 h-4 w-4 shrink-0 text-mcm-teal" />
+                          <div className="min-w-0 space-y-1">
+                            <span className="block font-mono text-[13px] font-semibold leading-4 [overflow-wrap:anywhere]">
+                              {schema.name}
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1">
+                              <Badge variant="default">v{schema.version}</Badge>
+                              {isLoaded ? <Badge variant="secondary">Loaded</Badge> : null}
+                            </div>
+                          </div>
                         </div>
                       </TableCell>
-                      <TableCell>
-                        <Badge variant="default">v{schema.version}</Badge>
+                      <TableCell className="whitespace-normal py-1 align-top font-sans text-xs text-muted-foreground">
+                        <p
+                          className="overflow-hidden leading-4 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]"
+                          title={schema.description || 'No description provided.'}
+                        >
+                          {schema.description || 'No description provided.'}
+                        </p>
                       </TableCell>
-                      <TableCell className="min-w-[20rem] max-w-[28rem] whitespace-normal font-sans text-xs leading-4 text-muted-foreground">
-                        {schema.description || 'No description provided.'}
-                      </TableCell>
-                      <TableCell>
+                      <TableCell className="whitespace-normal py-1 align-top">
                         <div className="flex flex-wrap gap-1">
                           <Badge variant="outline">{formatSchemaToken(schema.status)}</Badge>
                           <Badge variant="secondary">{formatSchemaToken(schema.intendedUse)}</Badge>
                         </div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="whitespace-normal py-1 align-top">
                         <div className="flex flex-wrap gap-1">
                           <Badge variant={getLiveStateVariant(schemaLiveState)}>
                             {getLiveStateLabel(schemaLiveState)}
@@ -236,25 +251,30 @@ export function RankingSchemaLibrary({
                           ) : null}
                         </div>
                       </TableCell>
-                      <TableCell>{schema.usageCount ?? 0}</TableCell>
-                      <TableCell>{formatTimestamp(getSchemaUpdatedAt(schema))}</TableCell>
-                      <TableCell className="text-right">
-                        {isLoaded ? (
-                          <Badge variant="secondary">Loaded</Badge>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            aria-label={`Load ${schema.name} ranking schema`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onSelectSchema(schema.name);
-                            }}
-                          >
-                            Load
-                          </Button>
-                        )}
+                      <TableCell className="whitespace-normal py-1 align-top text-right">
+                        <div className="flex flex-col items-end gap-1">
+                          <span className="font-mono text-[11px] leading-4 text-muted-foreground">
+                            {formatTimestamp(getSchemaUpdatedAt(schema))}
+                          </span>
+                          <span className="font-mono text-[11px] leading-4 text-muted-foreground">
+                            {schema.usageCount ?? 0} uses
+                          </span>
+                          {isLoaded ? null : (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-6 px-2 text-[11px]"
+                              aria-label={`Load ${schema.name} ranking schema`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onSelectSchema(schema.name);
+                              }}
+                            >
+                              Load
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
