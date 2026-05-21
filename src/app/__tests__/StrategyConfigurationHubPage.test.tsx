@@ -915,6 +915,7 @@ describe('StrategyConfigurationHubPage', () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: /^max vol %$/i }), {
       target: { value: '12.5' }
     });
+    await user.click(screen.getByRole('checkbox', { name: /^high volatility$/i }));
     await user.click(screen.getByRole('button', { name: /^save position policy$/i }));
 
     await waitFor(() => {
@@ -924,6 +925,9 @@ describe('StrategyConfigurationHubPage', () => {
         config: {
           presetClass: 'balanced',
           positionPolicy: expect.objectContaining({
+            regimeGate: {
+              blockedRegimes: ['high_volatility']
+            },
             positionVolatilityTolerance: {
               metric: 'atr_14d_pct_of_close',
               maxPct: 12.5

@@ -134,6 +134,7 @@ describe('configuration library APIs', () => {
       config: {
         presetClass: 'balanced',
         positionPolicy: {
+          regimeGate: { blockedRegimes: ['high_volatility'] },
           targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
           maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
           maxOpenPositions: 20,

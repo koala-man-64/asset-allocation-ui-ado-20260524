@@ -577,7 +577,12 @@ function ConfigTabContent({
         />
       );
     case 'position-policy':
-      return <PositionPolicyPanel />;
+      return (
+        <PositionPolicyPanel
+          currentRegimeSnapshot={currentRegimeSnapshot}
+          regimeSnapshotState={regimeSnapshotState}
+        />
+      );
     case 'risk-policy':
       return (
         <RiskPolicyPanel
@@ -1267,6 +1272,7 @@ function renderBlockedRegimeMeta(gate?: RegimeGateConfig | null) {
 
 function buildDefaultPositionPolicy(): StrategyPositionPolicy {
   return {
+    regimeGate: { blockedRegimes: [] },
     targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
     maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
     maxOpenPositions: 20,
@@ -2545,7 +2551,10 @@ function RebalancePolicyPanel({
   );
 }
 
-function PositionPolicyPanel() {
+function PositionPolicyPanel({
+  currentRegimeSnapshot,
+  regimeSnapshotState
+}: SharedRegimeStatusProps) {
   const queryClient = useQueryClient();
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [draft, setDraft] = useState<StrategyRiskProfileDetail>(buildDefaultRiskProfileDetail);
@@ -2582,6 +2591,7 @@ function PositionPolicyPanel() {
   const positionPolicy: StrategyPositionPolicy = {
     ...buildDefaultPositionPolicy(),
     ...rawPositionPolicy,
+    regimeGate: coerceRegimeGate(rawPositionPolicy.regimeGate),
     allowedAssetClasses: rawPositionPolicy.allowedAssetClasses?.length
       ? rawPositionPolicy.allowedAssetClasses
       : buildDefaultPositionPolicy().allowedAssetClasses
@@ -2730,6 +2740,17 @@ function PositionPolicyPanel() {
       )
     },
     {
+      id: 'regime',
+      header: 'Regime',
+      cellClassName: 'whitespace-normal align-top',
+      render: (item) => (
+        <div className="flex flex-wrap gap-1">
+          {gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)}
+          {renderBlockedRegimeMeta(item.regimeGate)}
+        </div>
+      )
+    },
+    {
       id: 'updated',
       header: 'Updated',
       cellClassName: 'font-mono text-xs text-muted-foreground',
@@ -2750,6 +2771,10 @@ function PositionPolicyPanel() {
             },
             { label: 'Preset', value: draft.config.presetClass },
             { label: 'Volatility', value: formatVolatilityTolerance(positionVolatilityTolerance) },
+            {
+              label: 'Blocked',
+              value: getBlockedRegimes(positionPolicy.regimeGate).length || 'None'
+            },
             { label: 'Assets', value: `${positionPolicy.allowedAssetClasses.length}` },
             {
               label: 'Confirm',
@@ -3067,8 +3092,22 @@ function PositionPolicyPanel() {
                   </ConfigurationPanelCard>
 
                   <ConfigurationPanelCard
+                    title="Regime Gate"
+                    kicker="4. Regime Controls"
+                    description="Set regimes where this position policy becomes reduce-only for position sizing."
+                  >
+                    <RegimeGateFieldset
+                      gate={positionPolicy.regimeGate}
+                      onChange={(regimeGate) => updatePositionPolicy({ regimeGate })}
+                      disabled={systemLocked}
+                      title="Blocked Regimes"
+                      tooltip="Blocked regimes prevent new positions and size increases while exits, reductions, and unwinds remain available."
+                    />
+                  </ConfigurationPanelCard>
+
+                  <ConfigurationPanelCard
                     title="Permissions"
-                    kicker="4. Review And Publish"
+                    kicker="5. Review And Publish"
                     description="Confirm which asset classes can use this position policy and whether order confirmation remains mandatory."
                   >
                     <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-[minmax(0,1fr)_280px]">
@@ -3157,6 +3196,11 @@ function PositionPolicyPanel() {
                     label="Volatility"
                     value={formatVolatilityTolerance(positionVolatilityTolerance)}
                     detail="Per-position gate for new entries and size increases."
+                  />
+                  <ConfigurationMetricCard
+                    label="Blocked Regimes"
+                    value={getBlockedRegimes(positionPolicy.regimeGate).length || 'None'}
+                    detail={summarizeBlockedRegimes(positionPolicy.regimeGate)}
                   />
                 </div>
               </ConfigurationPanelCard>

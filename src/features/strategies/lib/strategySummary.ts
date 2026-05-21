@@ -90,6 +90,7 @@ export function describeRegimeSource(strategy: StrategyDetail): string {
 export function describeComponentRegimeGates(strategy: StrategyDetail): string {
   const gates = [
     summarizeGate('Rebalance', strategy.config.rebalancePolicy?.regimeGate),
+    summarizeGate('Position', strategy.config.positionPolicy?.regimeGate),
     summarizeGate('Risk', strategy.config.riskRegimeGate),
     summarizeGate('Exit', strategy.config.exitRegimeGate)
   ].filter(Boolean);

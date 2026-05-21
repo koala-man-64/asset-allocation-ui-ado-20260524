@@ -87,6 +87,9 @@ test('risk and position policy render as separate top-level workbenches', async 
     'true'
   );
   await expect(page.getByRole('heading', { name: 'Position Policy Library' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Regime Gate' })).toBeVisible();
+  await expect(page.getByText('High Volatility').first()).toBeVisible();
+  await expect(page.getByText('Inactive now').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'NAV Policy Library' })).toHaveCount(0);
 });
 

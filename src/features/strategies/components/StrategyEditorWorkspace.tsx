@@ -57,6 +57,7 @@ import {
   normalizeStrategyDetail,
   type StrategyEditorMode
 } from '@/features/strategies/lib/strategyDraft';
+import { summarizeBlockedRegimes } from '@/features/configurations/lib/regimeGate';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 
 interface StrategyEditorWorkspaceProps {
@@ -188,7 +189,7 @@ function describeRiskProfile(profile?: StrategyRiskProfileSummary): string {
   const preset = profile.presetClass.replaceAll('_', ' ');
   const usage =
     typeof profile.usageCount === 'number' ? `${profile.usageCount} strategies` : 'usage unknown';
-  return `${preset} position policy, ${formatVersion(profile.version)}, ${usage}.`;
+  return `${preset} position policy, ${formatVersion(profile.version)}, ${usage}. ${summarizeBlockedRegimes(profile.regimeGate)}`;
 }
 
 function getPinnedRef(

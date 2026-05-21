@@ -1448,6 +1448,14 @@ const strategyDetails = {
       rankingSchemaVersion: 1,
       riskProfileName: 'balanced-sizing',
       riskProfileVersion: 2,
+      positionPolicy: {
+        regimeGate: { blockedRegimes: ['high_volatility'] },
+        targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
+        maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
+        maxOpenPositions: 20,
+        allowedAssetClasses: ['equity'],
+        requireOrderConfirmation: true
+      },
       rebalance: 'weekly',
       longOnly: true,
       topN: 25,
@@ -1810,7 +1818,8 @@ const strategyRiskProfileSummaries = [
     presetClass: 'balanced',
     version: 2,
     usageCount: 3,
-    updatedAt: NOW
+    updatedAt: NOW,
+    regimeGate: { blockedRegimes: ['high_volatility'] }
   },
   {
     name: 'conservative-sizing',
@@ -1828,6 +1837,7 @@ const strategyRiskProfileDetails = {
     config: {
       presetClass: 'balanced',
       positionPolicy: {
+        regimeGate: { blockedRegimes: ['high_volatility'] },
         targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
         maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
         maxOpenPositions: 20,
@@ -3472,6 +3482,20 @@ async function handleApiRoute(route: Route) {
 
   if (apiPath === '/regime-policies') {
     return json(route, { policies: regimePolicySummaries });
+  }
+
+  if (apiPath === '/regimes/current') {
+    return json(route, {
+      model_name: 'default-regime',
+      model_version: 1,
+      as_of_date: '2026-05-21',
+      effective_from_date: '2026-05-21',
+      primary_regime_code: 'high_volatility',
+      active_regimes: ['high_volatility'],
+      signals: [],
+      halt_flag: false,
+      halt_reason: null
+    });
   }
 
   if (apiPath === '/rebalance-policies') {

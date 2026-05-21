@@ -171,6 +171,7 @@ export interface VolatilityTolerance {
 }
 
 export interface StrategyPositionPolicy {
+  regimeGate?: RegimeGateConfig | null;
   targetPositionSize?: StrategyPositionSizeLimit | null;
   maxPositionSize?: StrategyPositionSizeLimit | null;
   maxOpenPositions?: number | null;
@@ -366,6 +367,7 @@ export interface StrategyRiskProfileSummary {
   isSystem?: boolean;
   usageCount?: number;
   updatedAt?: string | null;
+  regimeGate?: RegimeGateConfig | null;
 }
 
 export interface StrategyRiskProfileDetail extends StrategyRiskProfileSummary {

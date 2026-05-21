@@ -117,6 +117,13 @@ describe('strategySummary helpers', () => {
         riskRegimeGate: {
           blockedRegimes: ['high_volatility']
         },
+        positionPolicy: {
+          regimeGate: {
+            blockedRegimes: ['trending_down']
+          },
+          allowedAssetClasses: ['equity'],
+          requireOrderConfirmation: true
+        },
         exitRegimeGate: {
           blockedRegimes: ['unclassified']
         }
@@ -124,6 +131,7 @@ describe('strategySummary helpers', () => {
     });
 
     expect(description).toContain('Rebalance: Liquidity Stress');
+    expect(description).toContain('Position: Trending Down');
     expect(description).toContain('Risk: High Volatility');
     expect(description).toContain('Exit: Unclassified');
   });
