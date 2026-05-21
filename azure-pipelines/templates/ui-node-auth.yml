@@ -7,6 +7,11 @@ parameters:
     default: ".npmrc"
 
 steps:
+  - task: NodeTool@0
+    inputs:
+      versionSpec: ${{ parameters.nodeVersion }}
+    displayName: Use Node.js ${{ parameters.nodeVersion }}
+
   - script: |
       set -euo pipefail
       echo "Agent.Name=${AGENT_NAME:-unknown}"

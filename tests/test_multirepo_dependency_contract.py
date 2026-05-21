@@ -103,6 +103,13 @@ def test_ci_workflow_uses_registry_auth_without_contracts_checkout() -> None:
     assert "npmAuthenticate@0" in template
 
 
+def test_node_auth_template_installs_configured_node_before_validation() -> None:
+    template = workflow_text("templates/ui-node-auth.yml")
+    assert "task: NodeTool@0" in template
+    assert "versionSpec: ${{ parameters.nodeVersion }}" in template
+    assert template.index("task: NodeTool@0") < template.index("node --version")
+
+
 def test_security_workflow_scans_lockfile_without_registry_auth() -> None:
     text = workflow_text("security.yml")
     security_stage = text.split("- stage: Security", 1)[1]
