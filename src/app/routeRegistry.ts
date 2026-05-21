@@ -6,7 +6,6 @@ import {
   Briefcase,
   Bug,
   Database,
-  Filter,
   Folder,
   Globe,
   History,
@@ -14,9 +13,7 @@ import {
   Library,
   LogIn,
   Orbit,
-  ScanSearch,
   SlidersHorizontal,
-  Sparkles,
   Target
 } from 'lucide-react';
 
@@ -26,7 +23,6 @@ export type NavSectionKey = 'market-intelligence' | 'live-operations' | 'access'
 export type NavSubgroupKey =
   | 'data-access'
   | 'monitoring'
-  | 'data-hygiene'
   | 'strategy-setup'
   | 'portfolio-trading'
   | 'ops-tools';
@@ -65,7 +61,6 @@ export const NAV_SECTION_TITLES: Record<NavSectionKey, string> = {
 export const NAV_SUBGROUP_TITLES: Record<NavSubgroupKey, string> = {
   'data-access': 'DATA ACCESS',
   monitoring: 'MONITORING',
-  'data-hygiene': 'DATA HYGIENE',
   'strategy-setup': 'STRATEGY SETUP',
   'portfolio-trading': 'PORTFOLIO & TRADING',
   'ops-tools': 'OPS TOOLS'
@@ -75,7 +70,6 @@ export const NAV_SUBGROUP_ORDER_BY_SECTION: Partial<Record<NavSectionKey, NavSub
   'live-operations': [
     'data-access',
     'monitoring',
-    'data-hygiene',
     'strategy-setup',
     'portfolio-trading',
     'ops-tools'
@@ -126,34 +120,6 @@ export const APP_ROUTE_REGISTRY: AppRouteDefinition[] = [
     }
   },
   {
-    key: 'data-quality',
-    path: '/data-quality',
-    load: () =>
-      import('@/features/data-quality/DataQualityPage').then((module) => ({
-        default: module.DataQualityPage
-      })),
-    nav: {
-      label: 'Data Quality',
-      icon: ScanSearch,
-      sectionKey: 'live-operations',
-      subgroupKey: 'data-hygiene'
-    }
-  },
-  {
-    key: 'data-profiling',
-    path: '/data-profiling',
-    load: () =>
-      import('@/features/data-profiling/DataProfilingPage').then((module) => ({
-        default: module.DataProfilingPage
-      })),
-    nav: {
-      label: 'Data Profiling',
-      icon: BarChart3,
-      sectionKey: 'live-operations',
-      subgroupKey: 'data-hygiene'
-    }
-  },
-  {
     key: 'system-status',
     path: '/system-status',
     load: () =>
@@ -193,34 +159,6 @@ export const APP_ROUTE_REGISTRY: AppRouteDefinition[] = [
       icon: SlidersHorizontal,
       sectionKey: 'live-operations',
       subgroupKey: 'ops-tools'
-    }
-  },
-  {
-    key: 'symbol-purge',
-    path: '/symbol-purge',
-    load: () =>
-      import('@/features/symbol-purge/SymbolPurgeByCriteriaPage').then((module) => ({
-        default: module.SymbolPurgeByCriteriaPage
-      })),
-    nav: {
-      label: 'Symbol Purge',
-      icon: Filter,
-      sectionKey: 'live-operations',
-      subgroupKey: 'data-hygiene'
-    }
-  },
-  {
-    key: 'symbol-enrichment',
-    path: '/symbol-enrichment',
-    load: () =>
-      import('@/features/symbol-enrichment/SymbolEnrichmentPage').then((module) => ({
-        default: module.SymbolEnrichmentPage
-      })),
-    nav: {
-      label: 'Symbol Enrichment',
-      icon: Sparkles,
-      sectionKey: 'live-operations',
-      subgroupKey: 'data-hygiene'
     }
   },
   {

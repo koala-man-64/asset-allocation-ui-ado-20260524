@@ -30,10 +30,13 @@ describe('navigationModel', () => {
       ...defaultLiveOperations.slice(0, 2)
     ]);
     expect(normalizedOrder['live-operations']).toContain('/intraday-monitor');
-    expect(normalizedOrder['live-operations']).toContain('/symbol-enrichment');
     expect(normalizedOrder['live-operations']).toContain('/accounts');
     expect(normalizedOrder['live-operations']).toContain('/portfolios');
     expect(normalizedOrder['live-operations']).toContain('/backtests');
+    expect(normalizedOrder['live-operations']).not.toContain('/data-quality');
+    expect(normalizedOrder['live-operations']).not.toContain('/data-profiling');
+    expect(normalizedOrder['live-operations']).not.toContain('/symbol-purge');
+    expect(normalizedOrder['live-operations']).not.toContain('/symbol-enrichment');
     expect(normalizedOrder['live-operations']).not.toContain('/strategy-exploration');
     expect(normalizedOrder['live-operations']).not.toContain('/universes');
     expect(normalizedOrder['live-operations']).not.toContain('/rankings');
@@ -42,17 +45,17 @@ describe('navigationModel', () => {
 
   it('preserves pinned slots when reordering visible section items', () => {
     const nextOrder = moveNavItemWithinSectionOrder(
-      ['/data-explorer', '/data-quality', '/data-profiling', '/system-status'],
-      ['/data-quality'],
+      ['/data-explorer', '/regimes', '/intraday-monitor', '/system-status'],
+      ['/regimes'],
       2,
       0
     );
 
     expect(nextOrder).toEqual([
       '/system-status',
-      '/data-quality',
+      '/regimes',
       '/data-explorer',
-      '/data-profiling'
+      '/intraday-monitor'
     ]);
   });
 
@@ -90,7 +93,6 @@ describe('navigationModel', () => {
     expect(subgroupTransitions).toEqual([
       'DATA ACCESS',
       'MONITORING',
-      'DATA HYGIENE',
       'STRATEGY SETUP',
       'PORTFOLIO & TRADING',
       'OPS TOOLS'

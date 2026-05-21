@@ -141,7 +141,7 @@ describe('LeftNavigation', () => {
     expect(screen.getByText('UPTIME CLOCK')).toBeInTheDocument();
     expect(screen.getByText('DATA ACCESS')).toBeInTheDocument();
     expect(screen.getByText('MONITORING')).toBeInTheDocument();
-    expect(screen.getByText('DATA HYGIENE')).toBeInTheDocument();
+    expect(screen.queryByText('DATA HYGIENE')).not.toBeInTheDocument();
     expect(screen.getByText('STRATEGY SETUP')).toBeInTheDocument();
     expect(screen.getByText('PORTFOLIO & TRADING')).toBeInTheDocument();
     expect(screen.getByText('OPS TOOLS')).toBeInTheDocument();
@@ -191,14 +191,10 @@ describe('LeftNavigation', () => {
           'live-operations': [
             '/postgres-explorer',
             '/data-explorer',
-            '/data-quality',
-            '/data-profiling',
             '/regimes',
             '/system-status',
             '/intraday-monitor',
             '/debug-symbols',
-            '/symbol-purge',
-            '/symbol-enrichment',
             '/runtime-config',
             '/strategies',
             '/backtests',
@@ -222,13 +218,9 @@ describe('LeftNavigation', () => {
         '/stock-explorer',
         '/postgres-explorer',
         '/data-explorer',
-        '/data-quality',
-        '/data-profiling',
         '/regimes',
         '/intraday-monitor',
         '/debug-symbols',
-        '/symbol-purge',
-        '/symbol-enrichment',
         '/runtime-config',
         '/backtests',
         '/accounts',
@@ -269,17 +261,17 @@ describe('LeftNavigation', () => {
     renderNavigation();
 
     const liveOperationsBefore = useUIStore.getState().navOrderBySection['live-operations'];
-    const qualityIndex = liveOperationsBefore.indexOf('/data-quality');
-    const previousPath = liveOperationsBefore[qualityIndex - 1];
+    const regimesIndex = liveOperationsBefore.indexOf('/regimes');
+    const previousPath = liveOperationsBefore[regimesIndex - 1];
 
-    expect(qualityIndex).toBeGreaterThan(0);
+    expect(regimesIndex).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Move Data Quality up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Regime Monitor up' }));
 
     await waitFor(() => {
       const liveOperationsAfter = useUIStore.getState().navOrderBySection['live-operations'];
-      expect(liveOperationsAfter.indexOf('/data-quality')).toBe(qualityIndex - 1);
-      expect(liveOperationsAfter.indexOf(previousPath)).toBe(qualityIndex);
+      expect(liveOperationsAfter.indexOf('/regimes')).toBe(regimesIndex - 1);
+      expect(liveOperationsAfter.indexOf(previousPath)).toBe(regimesIndex);
     });
   });
 

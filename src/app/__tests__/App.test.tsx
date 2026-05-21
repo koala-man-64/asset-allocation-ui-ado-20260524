@@ -112,9 +112,6 @@ vi.mock('@/features/rankings/RankingConfigPage', () => ({
   RankingConfigPage: () => <div data-testid="mock-ranking-config">Mock Ranking Workbench</div>
 }));
 
-vi.mock('@/features/symbol-enrichment/SymbolEnrichmentPage', () => ({
-  SymbolEnrichmentPage: () => <div data-testid="mock-symbol-enrichment">Mock Symbol Enrichment</div>
-}));
 vi.mock('@/features/intraday-monitor/IntradayMonitorPage', () => ({
   IntradayMonitorPage: () => <div data-testid="mock-intraday-monitor">Mock Intraday Monitor</div>
 }));
@@ -297,13 +294,6 @@ describe('App Smoke Test', () => {
     expect(await screen.findByTestId('mock-regime-monitor')).toBeInTheDocument();
   });
 
-  it('renders the symbol enrichment route through the application shell', async () => {
-    window.history.pushState({}, 'Symbol Enrichment', '/symbol-enrichment');
-    renderWithProviders(<App />);
-
-    expect(await screen.findByTestId('mock-symbol-enrichment')).toBeInTheDocument();
-  });
-
   it('renders the intraday monitor route through the application shell', async () => {
     window.history.pushState({}, 'Intraday Monitor', '/intraday-monitor');
     renderWithProviders(<App />);
@@ -328,6 +318,10 @@ describe('App Smoke Test', () => {
     '/ranking-configurations',
     '/strategy-exploration',
     '/strategy-exploration/data-catalog',
+    '/data-quality',
+    '/data-profiling',
+    '/symbol-purge',
+    '/symbol-enrichment',
     '/data-admin/symbol-purge'
   ])('redirects removed alias route %s back to the canonical shell entrypoint', async (path) => {
     window.history.pushState({}, 'Legacy Route', path);

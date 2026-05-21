@@ -29,7 +29,7 @@ const denseMobileRoutes = [
   '/portfolios',
   '/stock-explorer',
   '/system-status',
-  '/data-quality'
+  '/data-explorer'
 ] as const;
 
 const accessibilityRoutes = [

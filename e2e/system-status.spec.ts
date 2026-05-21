@@ -133,7 +133,7 @@ test('@smoke desktop smoke covers shell navigation, collapse state, and system-s
   await expect(page.getByRole('button', { name: 'Expand navigation' })).toBeVisible();
   await page.getByRole('button', { name: 'Expand navigation' }).click();
 
-  const dataProfilingLink = page.getByRole('link', { name: 'Data Profiling' });
+  const dataExplorerLink = page.getByRole('link', { name: 'Data Explorer' });
   const routeTransitionIndicator = page.getByTestId('route-transition-indicator');
   await expect(routeTransitionIndicator).toHaveAttribute('data-state', 'idle');
   const routeTransitionActivated = page.waitForFunction(() => {
@@ -141,12 +141,12 @@ test('@smoke desktop smoke covers shell navigation, collapse state, and system-s
     return indicator?.getAttribute('data-state') !== 'idle';
   });
 
-  await dataProfilingLink.focus();
+  await dataExplorerLink.focus();
   await page.keyboard.press('Enter');
 
   await routeTransitionActivated;
-  await expect(page).toHaveURL(/\/data-profiling$/);
-  await expect(page.getByRole('heading', { name: 'Data Profiling' })).toBeVisible();
+  await expect(page).toHaveURL(/\/data-explorer$/);
+  await expect(page.getByRole('heading', { name: 'Data Explorer' })).toBeVisible();
 
   await page.getByRole('link', { name: 'System Status' }).click();
   await expect(page).toHaveURL(/\/system-status$/);
