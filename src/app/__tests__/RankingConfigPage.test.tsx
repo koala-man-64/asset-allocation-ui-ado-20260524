@@ -345,10 +345,12 @@ describe('RankingConfigPage', () => {
     expect(screen.getByText('Saved ranking schemas')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Schema' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Live Regime' })).toBeInTheDocument();
-    expect(document.querySelector('[data-configuration-library-viewport="table"]')).toHaveAttribute(
+    const rankingLibrary = screen.getByRole('table', { name: /^ranking schema library$/i });
+    expect(rankingLibrary.closest('[data-configuration-library-viewport="table"]')).toHaveAttribute(
       'data-visible-rows',
       '4'
     );
+    expect(rankingLibrary.querySelector('tr[data-state="selected"]')).toBeInTheDocument();
     expect(screen.getByText('Workbench Navigation')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Build' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Review' })).toBeInTheDocument();

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Globe, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Globe, Save, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { PageHero } from '@/app/components/common/PageHero';
@@ -8,9 +8,12 @@ import { StatePanel } from '@/app/components/common/StatePanel';
 import { FieldLabel, MetadataLabel } from '@/app/components/common/FieldHelp';
 import {
   ConfigurationPanelCard,
-  ConfigurationStatusStrip,
-  getConfigurationLibraryTableContainerProps
+  ConfigurationStatusStrip
 } from '@/features/configurations/components/ConfigurationWorkbench';
+import {
+  ConfigurationLibraryTable,
+  type ConfigurationLibraryTableColumn
+} from '@/features/configurations/components/ConfigurationLibraryTable';
 import { UniverseRuleBuilder } from '@/features/universes/components/UniverseRuleBuilder';
 import {
   buildEmptyUniverse,
@@ -21,14 +24,6 @@ import {
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow
-} from '@/app/components/ui/table';
 import { Textarea } from '@/app/components/ui/textarea';
 import { universeApi } from '@/services/universeApi';
 import { rankingKeys, strategyKeys, universeKeys } from '@/services/queryKeyFactories';
@@ -98,89 +93,60 @@ function UniverseLibraryTable({
   onCreate,
   onSelect
 }: UniverseLibraryTableProps) {
-  return (
-    <ConfigurationPanelCard
-      className="universe-shell-panel"
-      title="Universe Library"
-      kicker="Library"
-      description="Saved eligibility definitions available for ranking schemas and strategy pins."
-      actions={
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Badge variant="secondary">{items.length} total</Badge>
-          <Button type="button" variant="outline" size="sm" onClick={onCreate}>
-            <Plus className="h-4 w-4" />
-            New Universe
-          </Button>
-        </div>
-      }
-    >
-      {isLoading ? (
-        <StatePanel
-          tone="empty"
-          title="Loading Universe Library"
-          message="Fetching saved universe definitions."
-        />
-      ) : errorMessage ? (
-        <StatePanel tone="error" title="Universe Library Unavailable" message={errorMessage} />
-      ) : items.length === 0 ? (
-        <StatePanel
-          tone="empty"
-          title="No Saved Universes"
-          message="No saved universes yet. Start a new draft and publish it when the desk review is complete."
-        />
-      ) : (
-        <Table
-          aria-label="Universe Library"
-          containerProps={getConfigurationLibraryTableContainerProps()}
-        >
-          <TableHeader className="sticky top-0 z-10">
-            <TableRow>
-              <TableHead>Status</TableHead>
-              <TableHead>Universe</TableHead>
-              <TableHead>Description</TableHead>
-              <TableHead>Version</TableHead>
-              <TableHead>Updated</TableHead>
-              <TableHead className="text-right">Action</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((item) => {
-              const selected = selectedName === item.name;
+  const columns: ConfigurationLibraryTableColumn<UniverseConfigSummary>[] = [
+    {
+      id: 'status',
+      header: 'Status',
+      render: (item) => (
+        <Badge variant={selectedName === item.name ? 'default' : 'outline'}>
+          {selectedName === item.name ? 'Current' : 'Saved'}
+        </Badge>
+      )
+    },
+    {
+      id: 'universe',
+      header: 'Universe',
+      cellClassName: 'font-semibold',
+      render: (item) => item.name
+    },
+    {
+      id: 'description',
+      header: 'Description',
+      cellClassName: 'max-w-[36rem] whitespace-normal text-muted-foreground',
+      render: (item) => item.description || 'No desk note recorded.'
+    },
+    {
+      id: 'version',
+      header: 'Version',
+      render: (item) => `v${item.version}`
+    },
+    {
+      id: 'updated',
+      header: 'Updated',
+      render: (item) => formatDeskTimestamp(item.updated_at)
+    }
+  ];
 
-              return (
-                <TableRow key={item.name} data-state={selected ? 'selected' : undefined}>
-                  <TableCell>
-                    <Badge variant={selected ? 'default' : 'outline'}>
-                      {selected ? 'Current' : 'Saved'}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="font-semibold">{item.name}</TableCell>
-                  <TableCell className="max-w-[36rem] whitespace-normal text-muted-foreground">
-                    {item.description || 'No desk note recorded.'}
-                  </TableCell>
-                  <TableCell>v{item.version}</TableCell>
-                  <TableCell>{formatDeskTimestamp(item.updated_at)}</TableCell>
-                  <TableCell className="text-right">
-                    <Button
-                      type="button"
-                      variant={selected ? 'secondary' : 'outline'}
-                      size="sm"
-                      disabled={selected}
-                      aria-label={
-                        selected ? `Current universe ${item.name}` : `Load universe ${item.name}`
-                      }
-                      onClick={() => onSelect(item.name)}
-                    >
-                      {selected ? 'Current' : 'Load'}
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      )}
-    </ConfigurationPanelCard>
+  return (
+    <ConfigurationLibraryTable
+      title="Universe Library"
+      description="Saved eligibility definitions available for ranking schemas and strategy pins."
+      items={items}
+      columns={columns}
+      getItemName={(item) => item.name}
+      selectedName={selectedName}
+      isLoading={isLoading}
+      errorMessage={errorMessage}
+      emptyTitle="No Saved Universes"
+      emptyMessage="No saved universes yet. Start a new draft and publish it when the desk review is complete."
+      createLabel="New Universe"
+      onCreate={onCreate}
+      onSelect={onSelect}
+      countLabel={`${items.length} total`}
+      tableAriaLabel="Universe Library"
+      getLoadAriaLabel={(item) => `Load universe ${item.name}`}
+      getCurrentAriaLabel={(item) => `Current universe ${item.name}`}
+    />
   );
 }
 
@@ -407,7 +373,6 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
           ) : null}
 
           <ConfigurationPanelCard
-            className="universe-shell-panel universe-shell-panel--editor"
             title="Universe Editor"
             kicker="Editor"
             description="Maintain the active definition, inspect its structure, and publish a versioned update."

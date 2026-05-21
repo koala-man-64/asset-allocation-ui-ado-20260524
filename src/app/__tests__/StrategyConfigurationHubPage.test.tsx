@@ -13,6 +13,7 @@ import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
 import type { ExitRule, ExitRuleVisualKey } from '@/types/strategy';
+import { buildDefaultRiskPolicy } from '@/features/strategies/lib/strategyDraft';
 
 type ExitRuleEditorFixture = ExitRule & {
   description?: string;
@@ -141,6 +142,14 @@ function renderHub(initialEntry = '/strategy-configurations') {
   }
 
   return render(<StrategyConfigurationHubPage />, { wrapper: Wrapper });
+}
+
+function expectSelectedLibraryTable(table: HTMLElement) {
+  expect(table.closest('[data-configuration-library-viewport="table"]')).toHaveAttribute(
+    'data-visible-rows',
+    '4'
+  );
+  expect(table.querySelector('tr[data-state="selected"]')).toBeInTheDocument();
 }
 
 describe('StrategyConfigurationHubPage', () => {
@@ -570,6 +579,8 @@ describe('StrategyConfigurationHubPage', () => {
 
     renderHub('/strategy-configurations?tab=exit-rules');
 
+    const exitLibrary = await screen.findByRole('table', { name: /^exit library$/i });
+    expectSelectedLibraryTable(exitLibrary);
     expect(await screen.findByText('Preview Diagnostics')).toBeInTheDocument();
     expect(screen.getByText('unsupported evaluator')).toBeInTheDocument();
     expect(
@@ -584,6 +595,8 @@ describe('StrategyConfigurationHubPage', () => {
     renderHub('/strategy-configurations?tab=rebalance-policy');
 
     expect(await screen.findByRole('heading', { name: /rebalance identity/i })).toBeInTheDocument();
+    const rebalanceLibrary = await screen.findByRole('table', { name: /^rebalance library$/i });
+    expectSelectedLibraryTable(rebalanceLibrary);
     await waitFor(() => {
       expect(screen.getByRole('spinbutton', { name: /trade delay bars/i })).toHaveValue(1);
     });
@@ -754,10 +767,7 @@ describe('StrategyConfigurationHubPage', () => {
       'true'
     );
     expect(await screen.findByText('Position Policy Library')).toBeInTheDocument();
-    expect(document.querySelector('[data-configuration-library-viewport="rail"]')).toHaveAttribute(
-      'data-visible-rows',
-      '4'
-    );
+    expect(screen.queryByRole('table', { name: /^nav policy library$/i })).not.toBeInTheDocument();
     expect(screen.queryByText('NAV Policy Library')).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Sizing Profiles' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'NAV Policies' })).not.toBeInTheDocument();
@@ -785,6 +795,106 @@ describe('StrategyConfigurationHubPage', () => {
     expect(sizingGrid).toHaveClass('[grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]');
     expect(sizingGrid).not.toHaveClass('xl:grid-cols-5');
     expect(targetMode).toHaveClass('min-w-0', 'overflow-hidden');
+  });
+
+  it('renders a non-empty position policy library table with selected state and editor', async () => {
+    vi.mocked(strategyRiskProfileApi.listStrategyRiskProfiles).mockResolvedValue([
+      {
+        name: 'balanced-core-position',
+        description: 'Balanced sizing policy with volatility review.',
+        presetClass: 'balanced',
+        version: 2,
+        isSystem: false,
+        usageCount: 4,
+        updatedAt: '2026-05-18T14:20:00Z'
+      }
+    ]);
+    vi.mocked(strategyRiskProfileApi.getStrategyRiskProfileDetail).mockResolvedValue({
+      name: 'balanced-core-position',
+      description: 'Balanced sizing policy with volatility review.',
+      presetClass: 'balanced',
+      version: 2,
+      isSystem: false,
+      usageCount: 4,
+      updatedAt: '2026-05-18T14:20:00Z',
+      config: {
+        presetClass: 'balanced',
+        positionPolicy: {
+          targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
+          maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
+          maxOpenPositions: 20,
+          allowedAssetClasses: ['equity', 'option'],
+          requireOrderConfirmation: true,
+          positionVolatilityTolerance: {
+            metric: 'atr_14d_pct_of_close',
+            maxPct: 12.5
+          }
+        }
+      }
+    });
+
+    renderHub('/strategy-configurations?tab=position-policy');
+
+    const positionLibrary = await screen.findByRole('table', {
+      name: /^position policy library$/i
+    });
+    expectSelectedLibraryTable(positionLibrary);
+    expect(
+      await screen.findByRole('button', { name: /^current balanced-core-position$/i })
+    ).toBeDisabled();
+    expect(screen.getByRole('heading', { name: /^policy identity$/i })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('balanced-core-position')).toBeInTheDocument();
+  });
+
+  it('renders a non-empty NAV policy library table with selected state and editor', async () => {
+    const riskPolicy = buildDefaultRiskPolicy();
+    riskPolicy.strategyVolatilityTolerance = {
+      metric: 'realized_vol_60d',
+      maxPct: 22
+    };
+
+    vi.mocked(riskPolicyApi.listRiskPolicies).mockResolvedValue([
+      {
+        name: 'nav-prod-guard',
+        description: 'Production NAV tripwire policy.',
+        version: 5,
+        archived: false,
+        updatedAt: '2026-05-18T14:20:00Z',
+        regimeGate: { blockedRegimes: ['liquidity_stress'] }
+      }
+    ]);
+    vi.mocked(riskPolicyApi.getRiskPolicyDetail).mockResolvedValue({
+      policy: {
+        name: 'nav-prod-guard',
+        description: 'Production NAV tripwire policy.',
+        version: 5,
+        status: 'active',
+        intendedUse: 'research',
+        thesis: 'Protect NAV during liquidity stress.',
+        whatToMonitor: ['Drawdown', 'Liquidity'],
+        regimeGate: { blockedRegimes: ['liquidity_stress'] }
+      },
+      activeRevision: {
+        name: 'nav-prod-guard',
+        version: 5,
+        description: 'Production NAV tripwire policy.',
+        config: {
+          regimeGate: { blockedRegimes: ['liquidity_stress'] },
+          policy: riskPolicy
+        }
+      },
+      revisions: []
+    });
+
+    renderHub('/strategy-configurations?tab=risk-policy');
+
+    const navLibrary = await screen.findByRole('table', { name: /^nav policy library$/i });
+    expectSelectedLibraryTable(navLibrary);
+    expect(await screen.findByRole('button', { name: /^current nav-prod-guard$/i })).toBeDisabled();
+    expect(
+      screen.getByRole('heading', { name: /^nav circuit breaker policy$/i })
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue('nav-prod-guard')).toBeInTheDocument();
   });
 
   it('saves position volatility tolerance from the position policy editor', async () => {

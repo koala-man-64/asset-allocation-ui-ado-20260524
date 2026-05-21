@@ -180,6 +180,11 @@ describe('StrategyLibraryTabPanel', () => {
     expect(
       await screen.findByRole('heading', { name: 'Strategy Library Summary' })
     ).toBeInTheDocument();
+    const strategyLibrary = await screen.findByRole('table', { name: /^strategy library$/i });
+    expect(
+      strategyLibrary.closest('[data-configuration-library-viewport="table"]')
+    ).toHaveAttribute('data-visible-rows', '4');
+    expect(strategyLibrary.querySelector('tr[data-state="selected"]')).toBeInTheDocument();
     expect(await screen.findByText('default-regime')).toBeInTheDocument();
     expect(await screen.findByText('balanced-sizing')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Regime Source library' })).toHaveAttribute(
@@ -229,7 +234,7 @@ describe('StrategyLibraryTabPanel', () => {
     expect(await screen.findAllByText(/Filters saved strategies by name/i)).not.toHaveLength(0);
   });
 
-  it('opens the create strategy editor from the library rail', async () => {
+  it('opens the create strategy editor from the library table', async () => {
     const user = userEvent.setup();
     renderWithProviders(<StrategyLibraryTabPanel />);
 

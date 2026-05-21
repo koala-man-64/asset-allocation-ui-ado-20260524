@@ -1,19 +1,30 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CopyPlus, ExternalLink, PencilLine, Trash2 } from 'lucide-react';
+import { CopyPlus, ExternalLink, PencilLine, Search, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { PageLoader } from '@/app/components/common/PageLoader';
-import { MetadataLabel } from '@/app/components/common/FieldHelp';
+import { HelpTooltip, MetadataLabel } from '@/app/components/common/FieldHelp';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
+import { Input } from '@/app/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/app/components/ui/select';
+import {
+  ConfigurationLibraryTable,
+  type ConfigurationLibraryTableColumn
+} from '@/features/configurations/components/ConfigurationLibraryTable';
 import { strategyApi } from '@/services/strategyApi';
 import { strategyKeys } from '@/services/queryKeyFactories';
 import type { StrategyDetail, StrategySummary } from '@/types/strategy';
 import { StrategyDeleteDialog } from '@/features/strategies/components/StrategyDeleteDialog';
 import { StrategyEditorWorkspace } from '@/features/strategies/components/StrategyEditorWorkspace';
-import { StrategyLibraryRail } from '@/features/strategies/components/StrategyLibraryRail';
 import {
   normalizeStrategyDetail,
   type StrategyEditorMode
@@ -28,6 +39,7 @@ import {
   getStrategyComponentPin,
   getStrategySearchText,
   sortStrategies,
+  STRATEGY_SORT_OPTIONS,
   type StrategyLibrarySort
 } from '@/features/strategies/lib/strategySummary';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
@@ -36,6 +48,12 @@ interface StrategyEditorState {
   mode: StrategyEditorMode;
   strategyName?: string | null;
 }
+
+const STRATEGY_LIBRARY_TABLE_HELP = {
+  search:
+    'Filters saved strategies by name, type, or desk note before opening a configuration summary or editor.',
+  sort: 'Orders the visible strategy inventory. Sorting does not change saved strategies or configuration pins.'
+} as const;
 
 function formatVersion(version?: number | null): string {
   return typeof version === 'number' && Number.isFinite(version) ? `v${version}` : 'Unpinned';
@@ -87,7 +105,10 @@ function StrategyPinnedCard({
       </div>
       <p className="mt-3 text-sm text-muted-foreground">{detail}</p>
       <Button asChild type="button" variant="ghost" size="sm" className="mt-3 px-0">
-        <Link to={href || `/strategy-configurations?tab=${tab}`} aria-label={`Open ${label} library`}>
+        <Link
+          to={href || `/strategy-configurations?tab=${tab}`}
+          aria-label={`Open ${label} library`}
+        >
           <ExternalLink className="h-4 w-4" />
           Open Library
         </Link>
@@ -487,21 +508,110 @@ export function StrategyLibraryTabPanel() {
     setSelectedStrategyName(strategy.name);
     setEditorState(null);
   };
+  const strategyColumns: ConfigurationLibraryTableColumn<StrategySummary>[] = [
+    {
+      id: 'strategy',
+      header: 'Strategy',
+      cellClassName: 'whitespace-normal align-top',
+      render: (strategy, { selected }) => (
+        <div className="min-w-0 space-y-1">
+          <div className="font-mono text-sm font-semibold [overflow-wrap:anywhere]">
+            {strategy.name}
+          </div>
+          <div className="flex flex-wrap gap-1">
+            <Badge variant={strategy.type === 'configured' ? 'default' : 'outline'}>
+              {formatStrategyType(strategy.type)}
+            </Badge>
+            {selected ? <Badge variant="secondary">Loaded</Badge> : null}
+          </div>
+        </div>
+      )
+    },
+    {
+      id: 'type',
+      header: 'Type',
+      render: (strategy) => formatStrategyType(strategy.type)
+    },
+    {
+      id: 'description',
+      header: 'Description',
+      cellClassName: 'whitespace-normal text-muted-foreground',
+      render: (strategy) => (
+        <p className="line-clamp-2 text-xs leading-4">
+          {strategy.description || 'No desk note recorded.'}
+        </p>
+      )
+    },
+    {
+      id: 'updated',
+      header: 'Updated',
+      cellClassName: 'font-mono text-xs text-muted-foreground',
+      render: (strategy) => formatStrategyTimestamp(strategy.updated_at)
+    }
+  ];
 
   return (
     <div className="flex flex-col gap-6">
-      <StrategyLibraryRail
-        layout="stacked"
-        strategies={filteredStrategies}
-        selectedStrategyName={selectedStrategyName}
-        searchText={librarySearchText}
-        sortOrder={librarySortOrder}
+      <ConfigurationLibraryTable
+        title="Desk Inventory"
+        kicker="Strategy Library"
+        description="Search and sort saved strategies before opening the dossier."
+        items={filteredStrategies}
+        columns={strategyColumns}
+        getItemName={(strategy) => strategy.name}
+        selectedName={selectedStrategyName}
         isLoading={isStrategiesLoading}
         errorMessage={strategiesErrorMessage}
-        onSearchChange={setLibrarySearchText}
-        onSortOrderChange={setLibrarySortOrder}
-        onSelectStrategy={setSelectedStrategyName}
-        onCreateStrategy={() => openEditor('create')}
+        loadingLabel="Loading strategies..."
+        errorTitle="Strategy Library Unavailable"
+        emptyTitle="No strategies found"
+        emptyMessage="Start a new strategy draft or loosen the search filter to restore the library."
+        createLabel="Create Strategy"
+        countLabel={`${filteredStrategies.length} visible`}
+        onCreate={() => openEditor('create')}
+        onSelect={setSelectedStrategyName}
+        tableAriaLabel="Strategy Library"
+        getLoadAriaLabel={(strategy) => `Load strategy ${strategy.name}`}
+        controls={
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-center">
+            <div className="relative min-w-0">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                aria-label="Search strategies"
+                value={librarySearchText}
+                onChange={(event) => setLibrarySearchText(event.target.value)}
+                placeholder="Search name, type, or note"
+                className="pr-9 pl-9"
+              />
+              <div className="absolute top-1/2 right-2 -translate-y-1/2">
+                <HelpTooltip label="Search strategies">
+                  {STRATEGY_LIBRARY_TABLE_HELP.search}
+                </HelpTooltip>
+              </div>
+            </div>
+
+            <Select
+              value={librarySortOrder}
+              onValueChange={(value) => setLibrarySortOrder(value as StrategyLibrarySort)}
+            >
+              <div className="flex items-center gap-2">
+                <SelectTrigger aria-label="Sort strategies">
+                  <SelectValue placeholder="Sort strategies" />
+                </SelectTrigger>
+                <HelpTooltip label="Sort strategies">
+                  {STRATEGY_LIBRARY_TABLE_HELP.sort}
+                </HelpTooltip>
+              </div>
+              <SelectContent>
+                {STRATEGY_SORT_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        }
       />
 
       {editorState ? (

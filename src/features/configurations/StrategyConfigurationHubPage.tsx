@@ -27,14 +27,6 @@ import {
 } from '@/app/components/common/FieldHelp';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle
-} from '@/app/components/ui/card';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import { Input } from '@/app/components/ui/input';
 import {
@@ -46,10 +38,13 @@ import {
 } from '@/app/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { Textarea } from '@/app/components/ui/textarea';
-import { cn } from '@/app/components/ui/utils';
-import { ConfigurationLibraryRail } from '@/features/configurations/components/ConfigurationLibraryRail';
+import {
+  ConfigurationLibraryTable,
+  type ConfigurationLibraryTableColumn
+} from '@/features/configurations/components/ConfigurationLibraryTable';
 import { RegimeGateFieldset } from '@/features/configurations/components/RegimeGateFieldset';
 import {
+  ConfigurationEditorWithContext,
   ConfigurationMetricCard,
   ConfigurationPanelCard,
   ConfigurationStatusStrip,
@@ -58,7 +53,6 @@ import {
 import { StrategyLibraryTabPanel } from '@/features/configurations/components/StrategyLibraryTabPanel';
 import {
   coerceRegimeGate,
-  REGIME_CODE_OPTIONS,
   formatRegimeCode,
   getBlockedRegimes,
   getRegimeGateLiveState,
@@ -102,13 +96,16 @@ import type {
   ExitRulePreviewResponse,
   ExitRuleSetConfig,
   ExitRuleSetDetail,
+  ExitRuleSetSummary,
   ExitRuleType,
   ExitRuleVisualKey,
   IntrabarConflictPolicy,
   RebalancePolicy,
   RebalancePolicyDetail,
+  RebalancePolicySummary,
   RegimeGateConfig,
   RiskPolicyConfigDetail,
+  RiskPolicyConfigSummary,
   RiskPolicyOperatingMode,
   StrategyPositionAssetClass,
   StrategyPositionPolicy,
@@ -119,6 +116,7 @@ import type {
   StrategyRiskOptionMode,
   StrategyRiskPolicy,
   StrategyRiskProfileDetail,
+  StrategyRiskProfileSummary,
   StrategyRiskPresetClass,
   StrategyRiskSide,
   StrategyRiskStopLossAction,
@@ -611,6 +609,14 @@ function formatTimestamp(value?: string | null): string {
     dateStyle: 'medium',
     timeStyle: 'short'
   }).format(parsed);
+}
+
+function formatConfigToken(value?: string | null): string {
+  if (!value) {
+    return 'Unset';
+  }
+
+  return value.replace(/[_-]/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 function normalizeNumber(value: string): number | null {
@@ -1724,101 +1730,6 @@ function formatRuleImpactChange(changeType: string): string {
   return changeType.replaceAll('_', ' ');
 }
 
-function LibraryList<
-  T extends {
-    name: string;
-    description?: string;
-    version: number;
-    archived?: boolean;
-    isSystem?: boolean;
-    updatedAt?: string | null;
-  }
->({
-  title,
-  items,
-  selectedName,
-  isLoading,
-  error,
-  emptyTitle,
-  emptyMessage,
-  onCreate,
-  onSelect
-}: {
-  title: string;
-  items: T[];
-  selectedName: string | null;
-  isLoading: boolean;
-  error: unknown;
-  emptyTitle: string;
-  emptyMessage: string;
-  onCreate: () => void;
-  onSelect: (name: string) => void;
-}) {
-  const errorMessage = formatSystemStatusText(error);
-
-  return (
-    <Card className="mcm-panel border border-border/60 bg-card shadow-sm">
-      <CardHeader className="border-b border-border/60">
-        <div className="space-y-1">
-          <CardTitle className="text-lg font-semibold">{title}</CardTitle>
-          <CardDescription>Versioned definitions available for strategy pins.</CardDescription>
-        </div>
-        <CardAction>
-          <Button type="button" variant="outline" size="sm" onClick={onCreate}>
-            <Plus className="h-4 w-4" />
-            New
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="space-y-3 pt-5">
-        {isLoading ? (
-          <PageLoader text={`Loading ${title.toLowerCase()}...`} variant="panel" />
-        ) : errorMessage ? (
-          <StatePanel tone="error" title={`${title} Unavailable`} message={errorMessage} />
-        ) : items.length === 0 ? (
-          <StatePanel tone="empty" title={emptyTitle} message={emptyMessage} />
-        ) : (
-          items.map((item) => {
-            const selected = selectedName === item.name;
-            return (
-              <button
-                key={item.name}
-                type="button"
-                className={cn(
-                  'w-full rounded-xl border px-4 py-4 text-left transition-colors',
-                  selected
-                    ? 'border-primary/40 bg-accent/30 shadow-sm'
-                    : 'border-border/60 bg-background hover:bg-muted/25'
-                )}
-                onClick={() => onSelect(item.name)}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    <div className="truncate font-mono text-sm font-semibold text-foreground">
-                      {item.name}
-                    </div>
-                    <div className="text-sm leading-5 text-muted-foreground">
-                      {item.description || 'No description provided.'}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <Badge variant={selected ? 'default' : 'outline'}>v{item.version}</Badge>
-                    {item.isSystem ? <Badge variant="secondary">System</Badge> : null}
-                    {item.archived ? <Badge variant="secondary">Archived</Badge> : null}
-                  </div>
-                </div>
-                <div className="mt-3 text-xs text-muted-foreground">
-                  Updated {formatTimestamp(item.updatedAt)}
-                </div>
-              </button>
-            );
-          })
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
 function FieldError({ message }: { message?: string }) {
   if (!message) {
     return null;
@@ -2111,11 +2022,64 @@ function RebalancePolicyPanel({
       : typeof config.maxTurnoverPerRebalance === 'number'
         ? `${Math.round(config.maxTurnoverPerRebalance * 100)}%`
         : 'Open';
+  const rebalanceColumns: ConfigurationLibraryTableColumn<RebalancePolicySummary>[] = [
+    {
+      id: 'policy',
+      header: 'Policy',
+      cellClassName: 'whitespace-normal align-top',
+      render: (item, { selected }) => (
+        <div className="min-w-0 space-y-1">
+          <div className="font-mono text-sm font-semibold [overflow-wrap:anywhere]">
+            {item.name}
+          </div>
+          <p className="line-clamp-2 text-xs leading-4 text-muted-foreground">
+            {item.description || 'No desk note recorded.'}
+          </p>
+          <div className="flex flex-wrap gap-1">
+            <Badge variant={selected ? 'default' : 'outline'}>v{item.version}</Badge>
+            {item.archived ? <Badge variant="secondary">Archived</Badge> : null}
+          </div>
+        </div>
+      )
+    },
+    {
+      id: 'cadence',
+      header: 'Cadence',
+      render: (item) => <span>{formatConfigToken(item.cadence)}</span>
+    },
+    {
+      id: 'anchor',
+      header: 'Anchor',
+      render: (item) => <span>{formatConfigToken(item.anchor)}</span>
+    },
+    {
+      id: 'turnover',
+      header: 'Turnover',
+      render: (_item, { selected }) => (
+        <span className="font-mono text-xs">{selected ? turnoverLabel : 'Load to inspect'}</span>
+      )
+    },
+    {
+      id: 'regime',
+      header: 'Regime',
+      cellClassName: 'whitespace-normal align-top',
+      render: (item) => (
+        <div className="flex flex-wrap gap-1">
+          {gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)}
+          {renderBlockedRegimeMeta(item.regimeGate)}
+        </div>
+      )
+    },
+    {
+      id: 'updated',
+      header: 'Updated',
+      cellClassName: 'font-mono text-xs text-muted-foreground',
+      render: (item) => formatTimestamp(item.updatedAt)
+    }
+  ];
 
   return (
     <ConfigurationWorkbench
-      libraryClassName="xl:sticky xl:top-20 self-start"
-      railClassName="xl:sticky xl:top-20 self-start"
       status={
         <ConfigurationStatusStrip
           items={[
@@ -2132,10 +2096,12 @@ function RebalancePolicyPanel({
         />
       }
       library={
-        <ConfigurationLibraryRail
+        <ConfigurationLibraryTable
           title="Rebalance Library"
           description="Versioned schedule and turnover policies used by strategy pins and review decks."
           items={listQuery.data || []}
+          columns={rebalanceColumns}
+          getItemName={(item) => item.name}
           selectedName={selectedName}
           isLoading={listQuery.isLoading}
           errorMessage={listError}
@@ -2144,425 +2110,436 @@ function RebalancePolicyPanel({
           createLabel="New Policy"
           onCreate={createDraft}
           onSelect={setSelectedName}
-          renderItemMeta={(item) => renderBlockedRegimeMeta(item.regimeGate)}
-          renderItemBadges={(item) =>
-            gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)
-          }
+          countLabel={`${listQuery.data?.length || 0} policies`}
+          tableAriaLabel="Rebalance Library"
         />
       }
       editor={
-        <div className="space-y-2">
-          {detailError ? (
-            <StatePanel tone="error" title="Rebalance Policy Unavailable" message={detailError} />
-          ) : null}
+        <ConfigurationEditorWithContext
+          editor={
+            <div className="space-y-2">
+              {detailError ? (
+                <StatePanel
+                  tone="error"
+                  title="Rebalance Policy Unavailable"
+                  message={detailError}
+                />
+              ) : null}
 
-          {detailQuery.isLoading && selectedName ? (
-            <PageLoader text="Loading rebalance policy..." variant="panel" />
-          ) : (
-            <>
+              {detailQuery.isLoading && selectedName ? (
+                <PageLoader text="Loading rebalance policy..." variant="panel" />
+              ) : (
+                <>
+                  <ConfigurationPanelCard
+                    title="Rebalance Identity"
+                    kicker="1. Select Or Create"
+                    description="Name the reusable policy and capture the desk note that explains where it belongs."
+                    actions={<Badge variant="outline">v{draft.policy.version || 1}</Badge>}
+                  >
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="rebalance-policy-name"
+                          label="Policy Name"
+                          tooltip={REBALANCE_POLICY_HELP.policyName}
+                        />
+                        <Input
+                          id="rebalance-policy-name"
+                          readOnly={Boolean(selectedName)}
+                          value={draft.policy.name}
+                          onChange={(event) =>
+                            setDraft((current) => ({
+                              ...current,
+                              policy: { ...current.policy, name: event.target.value }
+                            }))
+                          }
+                          placeholder="e.g. monthly_last_trading_day"
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="rebalance-policy-description"
+                          label="Description"
+                          tooltip={REBALANCE_POLICY_HELP.description}
+                        />
+                        <Input
+                          id="rebalance-policy-description"
+                          value={draft.policy.description || ''}
+                          onChange={(event) =>
+                            setDraft((current) => ({
+                              ...current,
+                              policy: { ...current.policy, description: event.target.value }
+                            }))
+                          }
+                          placeholder="Describe the rebalance use case."
+                        />
+                      </div>
+                    </div>
+                  </ConfigurationPanelCard>
+
+                  <ConfigurationPanelCard
+                    title="Schedule"
+                    kicker="2. Schedule"
+                    description="Define when the policy wakes up and which session anchor it uses for portfolio changes."
+                  >
+                    <div className="grid gap-4 md:grid-cols-3">
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="rebalance-policy-cadence"
+                          label="Cadence"
+                          tooltip={REBALANCE_POLICY_HELP.cadence}
+                        />
+                        <Select
+                          value={config.cadence || 'monthly'}
+                          onValueChange={(value) =>
+                            setConfig({ cadence: value as RebalancePolicy['cadence'] })
+                          }
+                        >
+                          <SelectTrigger id="rebalance-policy-cadence">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="daily">Daily</SelectItem>
+                            <SelectItem value="weekly">Weekly</SelectItem>
+                            <SelectItem value="monthly">Monthly</SelectItem>
+                            <SelectItem value="quarterly">Quarterly</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="rebalance-policy-day-rule"
+                          label="Day Rule"
+                          tooltip={REBALANCE_POLICY_HELP.dayRule}
+                        />
+                        <Select
+                          value={config.dayRule || 'last_trading_day'}
+                          onValueChange={(value) =>
+                            setConfig({ dayRule: value as RebalancePolicy['dayRule'] })
+                          }
+                        >
+                          <SelectTrigger id="rebalance-policy-day-rule">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="first_trading_day">First Trading Day</SelectItem>
+                            <SelectItem value="last_trading_day">Last Trading Day</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="rebalance-policy-anchor"
+                          label="Anchor"
+                          tooltip={REBALANCE_POLICY_HELP.anchor}
+                        />
+                        <Select
+                          value={config.anchor || 'next_open'}
+                          onValueChange={(value) =>
+                            setConfig({ anchor: value as RebalancePolicy['anchor'] })
+                          }
+                        >
+                          <SelectTrigger id="rebalance-policy-anchor">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="close">Close Signal</SelectItem>
+                            <SelectItem value="next_open">Next Open</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                  </ConfigurationPanelCard>
+
+                  <ConfigurationPanelCard
+                    title="Timing And Trigger"
+                    kicker="3. Timing And Trigger"
+                    description="Tune how much drift must accumulate before the engine actually trades."
+                  >
+                    <div className="grid gap-4 md:grid-cols-3">
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="rebalance-policy-delay"
+                          label="Trade Delay Bars"
+                          tooltip={REBALANCE_POLICY_HELP.tradeDelayBars}
+                        />
+                        <Input
+                          id="rebalance-policy-delay"
+                          type="number"
+                          min={0}
+                          value={config.tradeDelayBars ?? 0}
+                          onChange={(event) =>
+                            setConfig({ tradeDelayBars: normalizeNumber(event.target.value) ?? 0 })
+                          }
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="rebalance-policy-drift"
+                          label="Drift Threshold Bps"
+                          tooltip={REBALANCE_POLICY_HELP.driftThresholdBps}
+                        />
+                        <Input
+                          id="rebalance-policy-drift"
+                          type="number"
+                          min={0}
+                          value={config.driftThresholdBps ?? ''}
+                          onChange={(event) =>
+                            setConfig({ driftThresholdBps: normalizeNumber(event.target.value) })
+                          }
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="rebalance-policy-turnover"
+                          label="Max Turnover Ratio"
+                          tooltip={REBALANCE_POLICY_HELP.maxTurnoverRatio}
+                        />
+                        <Input
+                          id="rebalance-policy-turnover"
+                          type="number"
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          value={config.maxTurnoverPerRebalance ?? ''}
+                          onChange={(event) =>
+                            setConfig({
+                              maxTurnoverPerRebalance: normalizeNumber(event.target.value)
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                  </ConfigurationPanelCard>
+
+                  <ConfigurationPanelCard
+                    title="Trade Constraints"
+                    kicker="4. Trade Constraints"
+                    description="Set the practical trade-size, cash, and turnover boundaries the runtime must respect."
+                  >
+                    <div className="grid gap-4 md:grid-cols-3">
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="rebalance-policy-min-notional"
+                          label="Min Trade Notional"
+                          tooltip={REBALANCE_POLICY_HELP.minTradeNotional}
+                        />
+                        <Input
+                          id="rebalance-policy-min-notional"
+                          type="number"
+                          min={0}
+                          step={100}
+                          value={config.minTradeNotional ?? 0}
+                          onChange={(event) =>
+                            setConfig({
+                              minTradeNotional: normalizeNumber(event.target.value) ?? 0
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="rebalance-policy-cash-buffer"
+                          label="Cash Buffer %"
+                          tooltip={REBALANCE_POLICY_HELP.cashBufferPct}
+                        />
+                        <Input
+                          id="rebalance-policy-cash-buffer"
+                          type="number"
+                          min={0}
+                          max={99.99}
+                          step={0.01}
+                          value={config.cashBufferPct ?? 0}
+                          onChange={(event) =>
+                            setConfig({ cashBufferPct: normalizeNumber(event.target.value) ?? 0 })
+                          }
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="rebalance-policy-turnover-pct"
+                          label="Max Turnover %"
+                          tooltip={REBALANCE_POLICY_HELP.maxTurnoverPct}
+                        />
+                        <Input
+                          id="rebalance-policy-turnover-pct"
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={0.01}
+                          value={config.maxTurnoverPct ?? ''}
+                          onChange={(event) =>
+                            setConfig({ maxTurnoverPct: normalizeNumber(event.target.value) })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2">
+                      <div className="flex items-start gap-3 text-sm">
+                        <Checkbox
+                          id="rebalance-policy-allow-partial"
+                          checked={config.allowPartialRebalance}
+                          onCheckedChange={(checked) =>
+                            setConfig({ allowPartialRebalance: checked === true })
+                          }
+                        />
+                        <div>
+                          <FieldLabel
+                            htmlFor="rebalance-policy-allow-partial"
+                            label="Allow Partial Rebalance"
+                            tooltip={REBALANCE_POLICY_HELP.allowPartialRebalance}
+                          />
+                          <span className="text-xs text-muted-foreground">
+                            Permit the runtime to submit a valid subset when constraints block the
+                            full trade list.
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-3 text-sm">
+                        <Checkbox
+                          id="rebalance-policy-close-removed"
+                          checked={config.closeRemovedPositions}
+                          onCheckedChange={(checked) =>
+                            setConfig({ closeRemovedPositions: checked === true })
+                          }
+                        />
+                        <div>
+                          <FieldLabel
+                            htmlFor="rebalance-policy-close-removed"
+                            label="Close Removed Positions"
+                            tooltip={REBALANCE_POLICY_HELP.closeRemovedPositions}
+                          />
+                          <span className="text-xs text-muted-foreground">
+                            Exit holdings that leave the target universe during a scheduled
+                            rebalance.
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </ConfigurationPanelCard>
+
+                  <ConfigurationPanelCard
+                    title="Regime Gating"
+                    kicker="5. Activation"
+                    description="Block this rebalance policy when the shared regime source moves into the selected regimes."
+                  >
+                    <RegimeGateFieldset
+                      gate={config.regimeGate}
+                      onChange={(regimeGate) => setConfig({ regimeGate })}
+                    />
+                  </ConfigurationPanelCard>
+                </>
+              )}
+            </div>
+          }
+          context={
+            <div className="space-y-2">
               <ConfigurationPanelCard
-                title="Rebalance Identity"
-                kicker="1. Select Or Create"
-                description="Name the reusable policy and capture the desk note that explains where it belongs."
-                actions={<Badge variant="outline">v{draft.policy.version || 1}</Badge>}
+                title="Desk Context"
+                kicker="Context"
+                description="Review readiness, trigger posture, and turnover boundaries before publishing."
               >
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="rebalance-policy-name"
-                      label="Policy Name"
-                      tooltip={REBALANCE_POLICY_HELP.policyName}
-                    />
-                    <Input
-                      id="rebalance-policy-name"
-                      readOnly={Boolean(selectedName)}
-                      value={draft.policy.name}
-                      onChange={(event) =>
-                        setDraft((current) => ({
-                          ...current,
-                          policy: { ...current.policy, name: event.target.value }
-                        }))
-                      }
-                      placeholder="e.g. monthly_last_trading_day"
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="rebalance-policy-description"
-                      label="Description"
-                      tooltip={REBALANCE_POLICY_HELP.description}
-                    />
-                    <Input
-                      id="rebalance-policy-description"
-                      value={draft.policy.description || ''}
-                      onChange={(event) =>
-                        setDraft((current) => ({
-                          ...current,
-                          policy: { ...current.policy, description: event.target.value }
-                        }))
-                      }
-                      placeholder="Describe the rebalance use case."
-                    />
-                  </div>
+                <div className="dense-metric-grid xl:grid-cols-1">
+                  <ConfigurationMetricCard
+                    label="State"
+                    value={selectedName ? 'Published' : 'Unsaved'}
+                    tone={selectedName ? 'success' : 'warning'}
+                    detail="Saved policies can be pinned by strategy revisions."
+                  />
+                  <ConfigurationMetricCard
+                    label="Cadence"
+                    value={config.cadence || 'Unset'}
+                    detail="Calendar interval used for scheduled checks."
+                  />
+                  <ConfigurationMetricCard
+                    label="Blocked"
+                    value={getBlockedRegimes(config.regimeGate).length || 'None'}
+                    detail={summarizeBlockedRegimes(config.regimeGate)}
+                  />
+                  <ConfigurationMetricCard
+                    label="Anchor"
+                    value={config.anchor || 'Unset'}
+                    detail="Signal timing anchor for execution."
+                  />
+                  <ConfigurationMetricCard
+                    label="Turnover"
+                    value={turnoverLabel}
+                    detail="Percent or ratio cap currently loaded in the draft."
+                  />
                 </div>
               </ConfigurationPanelCard>
 
               <ConfigurationPanelCard
-                title="Schedule"
-                kicker="2. Schedule"
-                description="Define when the policy wakes up and which session anchor it uses for portfolio changes."
+                title="Lifecycle Metadata"
+                kicker="5. Review And Publish"
+                description="Audit provenance and publish the current draft as the reusable rebalance configuration."
               >
-                <div className="grid gap-4 md:grid-cols-3">
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="rebalance-policy-cadence"
-                      label="Cadence"
-                      tooltip={REBALANCE_POLICY_HELP.cadence}
+                <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4">
+                  <div>
+                    <MetadataLabel
+                      label="Active Version"
+                      tooltip={REBALANCE_POLICY_HELP.activeVersion}
                     />
-                    <Select
-                      value={config.cadence || 'monthly'}
-                      onValueChange={(value) =>
-                        setConfig({ cadence: value as RebalancePolicy['cadence'] })
-                      }
-                    >
-                      <SelectTrigger id="rebalance-policy-cadence">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="daily">Daily</SelectItem>
-                        <SelectItem value="weekly">Weekly</SelectItem>
-                        <SelectItem value="monthly">Monthly</SelectItem>
-                        <SelectItem value="quarterly">Quarterly</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="rebalance-policy-day-rule"
-                      label="Day Rule"
-                      tooltip={REBALANCE_POLICY_HELP.dayRule}
-                    />
-                    <Select
-                      value={config.dayRule || 'last_trading_day'}
-                      onValueChange={(value) =>
-                        setConfig({ dayRule: value as RebalancePolicy['dayRule'] })
-                      }
-                    >
-                      <SelectTrigger id="rebalance-policy-day-rule">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="first_trading_day">First Trading Day</SelectItem>
-                        <SelectItem value="last_trading_day">Last Trading Day</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="rebalance-policy-anchor"
-                      label="Anchor"
-                      tooltip={REBALANCE_POLICY_HELP.anchor}
-                    />
-                    <Select
-                      value={config.anchor || 'next_open'}
-                      onValueChange={(value) =>
-                        setConfig({ anchor: value as RebalancePolicy['anchor'] })
-                      }
-                    >
-                      <SelectTrigger id="rebalance-policy-anchor">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="close">Close Signal</SelectItem>
-                        <SelectItem value="next_open">Next Open</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </ConfigurationPanelCard>
-
-              <ConfigurationPanelCard
-                title="Timing And Trigger"
-                kicker="3. Timing And Trigger"
-                description="Tune how much drift must accumulate before the engine actually trades."
-              >
-                <div className="grid gap-4 md:grid-cols-3">
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="rebalance-policy-delay"
-                      label="Trade Delay Bars"
-                      tooltip={REBALANCE_POLICY_HELP.tradeDelayBars}
-                    />
-                    <Input
-                      id="rebalance-policy-delay"
-                      type="number"
-                      min={0}
-                      value={config.tradeDelayBars ?? 0}
-                      onChange={(event) =>
-                        setConfig({ tradeDelayBars: normalizeNumber(event.target.value) ?? 0 })
-                      }
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="rebalance-policy-drift"
-                      label="Drift Threshold Bps"
-                      tooltip={REBALANCE_POLICY_HELP.driftThresholdBps}
-                    />
-                    <Input
-                      id="rebalance-policy-drift"
-                      type="number"
-                      min={0}
-                      value={config.driftThresholdBps ?? ''}
-                      onChange={(event) =>
-                        setConfig({ driftThresholdBps: normalizeNumber(event.target.value) })
-                      }
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="rebalance-policy-turnover"
-                      label="Max Turnover Ratio"
-                      tooltip={REBALANCE_POLICY_HELP.maxTurnoverRatio}
-                    />
-                    <Input
-                      id="rebalance-policy-turnover"
-                      type="number"
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      value={config.maxTurnoverPerRebalance ?? ''}
-                      onChange={(event) =>
-                        setConfig({ maxTurnoverPerRebalance: normalizeNumber(event.target.value) })
-                      }
-                    />
-                  </div>
-                </div>
-              </ConfigurationPanelCard>
-
-              <ConfigurationPanelCard
-                title="Trade Constraints"
-                kicker="4. Trade Constraints"
-                description="Set the practical trade-size, cash, and turnover boundaries the runtime must respect."
-              >
-                <div className="grid gap-4 md:grid-cols-3">
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="rebalance-policy-min-notional"
-                      label="Min Trade Notional"
-                      tooltip={REBALANCE_POLICY_HELP.minTradeNotional}
-                    />
-                    <Input
-                      id="rebalance-policy-min-notional"
-                      type="number"
-                      min={0}
-                      step={100}
-                      value={config.minTradeNotional ?? 0}
-                      onChange={(event) =>
-                        setConfig({ minTradeNotional: normalizeNumber(event.target.value) ?? 0 })
-                      }
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="rebalance-policy-cash-buffer"
-                      label="Cash Buffer %"
-                      tooltip={REBALANCE_POLICY_HELP.cashBufferPct}
-                    />
-                    <Input
-                      id="rebalance-policy-cash-buffer"
-                      type="number"
-                      min={0}
-                      max={99.99}
-                      step={0.01}
-                      value={config.cashBufferPct ?? 0}
-                      onChange={(event) =>
-                        setConfig({ cashBufferPct: normalizeNumber(event.target.value) ?? 0 })
-                      }
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="rebalance-policy-turnover-pct"
-                      label="Max Turnover %"
-                      tooltip={REBALANCE_POLICY_HELP.maxTurnoverPct}
-                    />
-                    <Input
-                      id="rebalance-policy-turnover-pct"
-                      type="number"
-                      min={0}
-                      max={100}
-                      step={0.01}
-                      value={config.maxTurnoverPct ?? ''}
-                      onChange={(event) =>
-                        setConfig({ maxTurnoverPct: normalizeNumber(event.target.value) })
-                      }
-                    />
-                  </div>
-                </div>
-
-                <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2">
-                  <div className="flex items-start gap-3 text-sm">
-                    <Checkbox
-                      id="rebalance-policy-allow-partial"
-                      checked={config.allowPartialRebalance}
-                      onCheckedChange={(checked) =>
-                        setConfig({ allowPartialRebalance: checked === true })
-                      }
-                    />
-                    <div>
-                      <FieldLabel
-                        htmlFor="rebalance-policy-allow-partial"
-                        label="Allow Partial Rebalance"
-                        tooltip={REBALANCE_POLICY_HELP.allowPartialRebalance}
-                      />
-                      <span className="text-xs text-muted-foreground">
-                        Permit the runtime to submit a valid subset when constraints block the full
-                        trade list.
-                      </span>
+                    <div className="mt-1 text-sm font-medium">
+                      v{draft.activeRevision?.version || draft.policy.version || 1}
                     </div>
                   </div>
-                  <div className="flex items-start gap-3 text-sm">
-                    <Checkbox
-                      id="rebalance-policy-close-removed"
-                      checked={config.closeRemovedPositions}
-                      onCheckedChange={(checked) =>
-                        setConfig({ closeRemovedPositions: checked === true })
-                      }
-                    />
-                    <div>
-                      <FieldLabel
-                        htmlFor="rebalance-policy-close-removed"
-                        label="Close Removed Positions"
-                        tooltip={REBALANCE_POLICY_HELP.closeRemovedPositions}
-                      />
-                      <span className="text-xs text-muted-foreground">
-                        Exit holdings that leave the target universe during a scheduled rebalance.
-                      </span>
+                  <div>
+                    <MetadataLabel label="Created" tooltip={REBALANCE_POLICY_HELP.created} />
+                    <div className="mt-1 text-sm font-medium">
+                      {formatTimestamp(draft.activeRevision?.createdAt)}
+                    </div>
+                  </div>
+                  <div>
+                    <MetadataLabel label="Created By" tooltip={REBALANCE_POLICY_HELP.createdBy} />
+                    <div className="mt-1 text-sm font-medium">
+                      {draft.activeRevision?.createdBy || 'Unknown'}
+                    </div>
+                  </div>
+                  <div>
+                    <MetadataLabel label="Config Hash" tooltip={REBALANCE_POLICY_HELP.configHash} />
+                    <div className="mt-1 break-all font-mono text-xs">
+                      {draft.activeRevision?.configHash || 'Not provided'}
                     </div>
                   </div>
                 </div>
+
+                <div className="grid gap-2 border-t border-border/60 pt-4">
+                  <Button type="button" variant="outline" onClick={createDraft}>
+                    <Plus className="h-4 w-4" />
+                    New Draft
+                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => selectedName && archiveMutation.mutate(selectedName)}
+                      disabled={!selectedName || archiveMutation.isPending}
+                    >
+                      <Archive className="h-4 w-4" />
+                      {archiveMutation.isPending ? 'Archiving...' : 'Archive'}
+                    </Button>
+                    <HelpTooltip label="Archive">{REBALANCE_POLICY_HELP.archive}</HelpTooltip>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      onClick={() => saveMutation.mutate()}
+                      disabled={saveMutation.isPending}
+                    >
+                      <Save className="h-4 w-4" />
+                      {saveMutation.isPending ? 'Saving...' : 'Save Rebalance Policy'}
+                    </Button>
+                    <HelpTooltip label="Save Rebalance Policy">
+                      {REBALANCE_POLICY_HELP.save}
+                    </HelpTooltip>
+                  </div>
+                </div>
               </ConfigurationPanelCard>
-
-              <ConfigurationPanelCard
-                title="Regime Gating"
-                kicker="5. Activation"
-                description="Block this rebalance policy when the shared regime source moves into the selected regimes."
-              >
-                <RegimeGateFieldset
-                  gate={config.regimeGate}
-                  onChange={(regimeGate) => setConfig({ regimeGate })}
-                />
-              </ConfigurationPanelCard>
-            </>
-          )}
-        </div>
-      }
-      rail={
-        <div className="space-y-2">
-          <ConfigurationPanelCard
-            title="Desk Context"
-            kicker="Context"
-            description="Review readiness, trigger posture, and turnover boundaries before publishing."
-          >
-            <div className="dense-metric-grid xl:grid-cols-1">
-              <ConfigurationMetricCard
-                label="State"
-                value={selectedName ? 'Published' : 'Unsaved'}
-                tone={selectedName ? 'success' : 'warning'}
-                detail="Saved policies can be pinned by strategy revisions."
-              />
-              <ConfigurationMetricCard
-                label="Cadence"
-                value={config.cadence || 'Unset'}
-                detail="Calendar interval used for scheduled checks."
-              />
-              <ConfigurationMetricCard
-                label="Blocked"
-                value={getBlockedRegimes(config.regimeGate).length || 'None'}
-                detail={summarizeBlockedRegimes(config.regimeGate)}
-              />
-              <ConfigurationMetricCard
-                label="Anchor"
-                value={config.anchor || 'Unset'}
-                detail="Signal timing anchor for execution."
-              />
-              <ConfigurationMetricCard
-                label="Turnover"
-                value={turnoverLabel}
-                detail="Percent or ratio cap currently loaded in the draft."
-              />
             </div>
-          </ConfigurationPanelCard>
-
-          <ConfigurationPanelCard
-            title="Lifecycle Metadata"
-            kicker="5. Review And Publish"
-            description="Audit provenance and publish the current draft as the reusable rebalance configuration."
-          >
-            <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4">
-              <div>
-                <MetadataLabel
-                  label="Active Version"
-                  tooltip={REBALANCE_POLICY_HELP.activeVersion}
-                />
-                <div className="mt-1 text-sm font-medium">
-                  v{draft.activeRevision?.version || draft.policy.version || 1}
-                </div>
-              </div>
-              <div>
-                <MetadataLabel label="Created" tooltip={REBALANCE_POLICY_HELP.created} />
-                <div className="mt-1 text-sm font-medium">
-                  {formatTimestamp(draft.activeRevision?.createdAt)}
-                </div>
-              </div>
-              <div>
-                <MetadataLabel label="Created By" tooltip={REBALANCE_POLICY_HELP.createdBy} />
-                <div className="mt-1 text-sm font-medium">
-                  {draft.activeRevision?.createdBy || 'Unknown'}
-                </div>
-              </div>
-              <div>
-                <MetadataLabel label="Config Hash" tooltip={REBALANCE_POLICY_HELP.configHash} />
-                <div className="mt-1 break-all font-mono text-xs">
-                  {draft.activeRevision?.configHash || 'Not provided'}
-                </div>
-              </div>
-            </div>
-
-            <div className="grid gap-2 border-t border-border/60 pt-4">
-              <Button type="button" variant="outline" onClick={createDraft}>
-                <Plus className="h-4 w-4" />
-                New Draft
-              </Button>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => selectedName && archiveMutation.mutate(selectedName)}
-                  disabled={!selectedName || archiveMutation.isPending}
-                >
-                  <Archive className="h-4 w-4" />
-                  {archiveMutation.isPending ? 'Archiving...' : 'Archive'}
-                </Button>
-                <HelpTooltip label="Archive">{REBALANCE_POLICY_HELP.archive}</HelpTooltip>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  onClick={() => saveMutation.mutate()}
-                  disabled={saveMutation.isPending}
-                >
-                  <Save className="h-4 w-4" />
-                  {saveMutation.isPending ? 'Saving...' : 'Save Rebalance Policy'}
-                </Button>
-                <HelpTooltip label="Save Rebalance Policy">
-                  {REBALANCE_POLICY_HELP.save}
-                </HelpTooltip>
-              </div>
-            </div>
-          </ConfigurationPanelCard>
-        </div>
+          }
+        />
       }
     />
   );
@@ -2702,11 +2679,66 @@ function PositionPolicyPanel() {
   const listError = formatSystemStatusText(listQuery.error);
   const detailError = formatSystemStatusText(detailQuery.error);
   const currentProfileLabel = selectedName || draft.name || 'New draft';
+  const positionPolicyColumns: ConfigurationLibraryTableColumn<StrategyRiskProfileSummary>[] = [
+    {
+      id: 'policy',
+      header: 'Policy',
+      cellClassName: 'whitespace-normal align-top',
+      render: (item, { selected }) => (
+        <div className="min-w-0 space-y-1">
+          <div className="font-mono text-sm font-semibold [overflow-wrap:anywhere]">
+            {item.name}
+          </div>
+          <p className="line-clamp-2 text-xs leading-4 text-muted-foreground">
+            {item.description || 'No desk note recorded.'}
+          </p>
+          <div className="flex flex-wrap gap-1">
+            <Badge variant={selected ? 'default' : 'outline'}>v{item.version}</Badge>
+            {item.isSystem ? <Badge variant="secondary">System</Badge> : null}
+          </div>
+        </div>
+      )
+    },
+    {
+      id: 'preset',
+      header: 'Preset',
+      render: (item) => <span>{formatConfigToken(item.presetClass)}</span>
+    },
+    {
+      id: 'volatility',
+      header: 'Volatility',
+      render: (_item, { selected }) => (
+        <span>{selected ? formatVolatilityTolerance(positionVolatilityTolerance) : 'Load'}</span>
+      )
+    },
+    {
+      id: 'assets',
+      header: 'Assets',
+      render: (_item, { selected }) => (
+        <span>{selected ? positionPolicy.allowedAssetClasses.length : 'Load'}</span>
+      )
+    },
+    {
+      id: 'confirmation',
+      header: 'Confirmation',
+      render: (_item, { selected }) => (
+        <Badge
+          variant={selected && positionPolicy.requireOrderConfirmation ? 'secondary' : 'outline'}
+        >
+          {selected ? (positionPolicy.requireOrderConfirmation ? 'Required' : 'Open') : 'Load'}
+        </Badge>
+      )
+    },
+    {
+      id: 'updated',
+      header: 'Updated',
+      cellClassName: 'font-mono text-xs text-muted-foreground',
+      render: (item) => formatTimestamp(item.updatedAt)
+    }
+  ];
 
   return (
     <ConfigurationWorkbench
-      libraryClassName="xl:sticky xl:top-20 self-start"
-      railClassName="xl:sticky xl:top-20 self-start"
       status={
         <ConfigurationStatusStrip
           items={[
@@ -2727,10 +2759,12 @@ function PositionPolicyPanel() {
         />
       }
       library={
-        <ConfigurationLibraryRail
+        <ConfigurationLibraryTable
           title="Position Policy Library"
           description="Reusable position policies that strategies pin by name and version."
           items={listQuery.data || []}
+          columns={positionPolicyColumns}
+          getItemName={(item) => item.name}
           selectedName={selectedName}
           isLoading={listQuery.isLoading}
           errorMessage={listError}
@@ -2739,450 +2773,463 @@ function PositionPolicyPanel() {
           createLabel="New Policy"
           onCreate={createDraft}
           onSelect={setSelectedName}
+          countLabel={`${listQuery.data?.length || 0} policies`}
+          tableAriaLabel="Position Policy Library"
         />
       }
       editor={
-        <div className="space-y-2">
-          {detailError ? (
-            <StatePanel tone="error" title="Position Policy Unavailable" message={detailError} />
-          ) : null}
+        <ConfigurationEditorWithContext
+          editor={
+            <div className="space-y-2">
+              {detailError ? (
+                <StatePanel
+                  tone="error"
+                  title="Position Policy Unavailable"
+                  message={detailError}
+                />
+              ) : null}
 
-          {detailQuery.isLoading && selectedName ? (
-            <PageLoader text="Loading position policy..." variant="panel" />
-          ) : (
-            <>
-              <ConfigurationPanelCard
-                title="Policy Identity"
-                kicker="1. Select Or Create"
-                description="Set the desk-facing identity for the position policy before locking in the sizing envelope."
-                actions={
-                  <Badge variant={draft.isSystem ? 'secondary' : 'outline'}>
-                    {draft.isSystem ? 'System' : `v${draft.version || 1}`}
-                  </Badge>
-                }
-              >
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="risk-profile-name"
-                      label="Policy Name"
-                      tooltip={RISK_PROFILE_HELP.profileName}
-                    />
-                    <Input
-                      id="risk-profile-name"
-                      readOnly={Boolean(selectedName)}
-                      value={draft.name}
-                      onChange={(event) => updateDraft({ name: event.target.value })}
-                      placeholder="e.g. balanced-sizing"
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="risk-profile-description"
-                      label="Description"
-                      tooltip={RISK_PROFILE_HELP.description}
-                    />
-                    <Input
-                      id="risk-profile-description"
-                      disabled={systemLocked}
-                      value={draft.description || ''}
-                      onChange={(event) => updateDraft({ description: event.target.value })}
-                      placeholder="Describe sizing intent and desk use."
-                    />
-                  </div>
-                </div>
-              </ConfigurationPanelCard>
+              {detailQuery.isLoading && selectedName ? (
+                <PageLoader text="Loading position policy..." variant="panel" />
+              ) : (
+                <>
+                  <ConfigurationPanelCard
+                    title="Policy Identity"
+                    kicker="1. Select Or Create"
+                    description="Set the desk-facing identity for the position policy before locking in the sizing envelope."
+                    actions={
+                      <Badge variant={draft.isSystem ? 'secondary' : 'outline'}>
+                        {draft.isSystem ? 'System' : `v${draft.version || 1}`}
+                      </Badge>
+                    }
+                  >
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="risk-profile-name"
+                          label="Policy Name"
+                          tooltip={RISK_PROFILE_HELP.profileName}
+                        />
+                        <Input
+                          id="risk-profile-name"
+                          readOnly={Boolean(selectedName)}
+                          value={draft.name}
+                          onChange={(event) => updateDraft({ name: event.target.value })}
+                          placeholder="e.g. balanced-sizing"
+                        />
+                      </div>
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="risk-profile-description"
+                          label="Description"
+                          tooltip={RISK_PROFILE_HELP.description}
+                        />
+                        <Input
+                          id="risk-profile-description"
+                          disabled={systemLocked}
+                          value={draft.description || ''}
+                          onChange={(event) => updateDraft({ description: event.target.value })}
+                          placeholder="Describe sizing intent and desk use."
+                        />
+                      </div>
+                    </div>
+                  </ConfigurationPanelCard>
 
-              <ConfigurationPanelCard
-                title="Sizing Envelope"
-                kicker="2. Size Controls"
-                description="Publish the reusable target size, hard max, and open-position envelope for this strategy sleeve."
-              >
-                <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 [grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]">
-                  <div className="grid min-w-0 gap-2">
-                    <FieldLabel
-                      htmlFor="risk-profile-preset"
-                      label="Preset Class"
-                      tooltip={RISK_PROFILE_HELP.presetClass}
-                    />
-                    <Select
-                      value={draft.config.presetClass}
-                      disabled={systemLocked}
-                      onValueChange={(value) =>
-                        setDraft((current) => ({
-                          ...current,
-                          presetClass: value as StrategyRiskPresetClass,
-                          config: {
-                            ...current.config,
-                            presetClass: value as StrategyRiskPresetClass
+                  <ConfigurationPanelCard
+                    title="Sizing Envelope"
+                    kicker="2. Size Controls"
+                    description="Publish the reusable target size, hard max, and open-position envelope for this strategy sleeve."
+                  >
+                    <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 [grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]">
+                      <div className="grid min-w-0 gap-2">
+                        <FieldLabel
+                          htmlFor="risk-profile-preset"
+                          label="Preset Class"
+                          tooltip={RISK_PROFILE_HELP.presetClass}
+                        />
+                        <Select
+                          value={draft.config.presetClass}
+                          disabled={systemLocked}
+                          onValueChange={(value) =>
+                            setDraft((current) => ({
+                              ...current,
+                              presetClass: value as StrategyRiskPresetClass,
+                              config: {
+                                ...current.config,
+                                presetClass: value as StrategyRiskPresetClass
+                              }
+                            }))
                           }
-                        }))
-                      }
-                    >
-                      <SelectTrigger id="risk-profile-preset">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {RISK_PROFILE_PRESET_OPTIONS.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid min-w-0 gap-2">
-                    <FieldLabel
-                      htmlFor="risk-profile-target-mode"
-                      label="Target Mode"
-                      tooltip={RISK_PROFILE_HELP.targetMode}
-                    />
-                    <Select
-                      value={targetPositionSize.mode}
-                      disabled={systemLocked}
-                      onValueChange={(value) =>
-                        updateSizeLimit('targetPositionSize', {
-                          mode: value as StrategyPositionSizeMode
-                        })
-                      }
-                    >
-                      <SelectTrigger id="risk-profile-target-mode">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {POSITION_SIZE_MODE_OPTIONS.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid min-w-0 gap-2">
-                    <FieldLabel
-                      htmlFor="risk-profile-target-value"
-                      label="Target Size"
-                      tooltip={RISK_PROFILE_HELP.targetSize}
-                    />
-                    <Input
-                      id="risk-profile-target-value"
-                      type="number"
-                      min={0}
-                      step="0.1"
-                      disabled={systemLocked}
-                      value={String(targetPositionSize.value)}
-                      onChange={(event) =>
-                        updateSizeLimit('targetPositionSize', {
-                          value: normalizeNumber(event.target.value) ?? 0
-                        })
-                      }
-                    />
-                  </div>
-                  <div className="grid min-w-0 gap-2">
-                    <FieldLabel
-                      htmlFor="risk-profile-max-mode"
-                      label="Max Mode"
-                      tooltip={RISK_PROFILE_HELP.maxMode}
-                    />
-                    <Select
-                      value={maxPositionSize.mode}
-                      disabled={systemLocked}
-                      onValueChange={(value) =>
-                        updateSizeLimit('maxPositionSize', {
-                          mode: value as StrategyPositionSizeMode
-                        })
-                      }
-                    >
-                      <SelectTrigger id="risk-profile-max-mode">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {POSITION_SIZE_MODE_OPTIONS.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid min-w-0 gap-2">
-                    <FieldLabel
-                      htmlFor="risk-profile-max-value"
-                      label="Max Size"
-                      tooltip={RISK_PROFILE_HELP.maxSize}
-                    />
-                    <Input
-                      id="risk-profile-max-value"
-                      type="number"
-                      min={0}
-                      step="0.1"
-                      disabled={systemLocked}
-                      value={String(maxPositionSize.value)}
-                      onChange={(event) =>
-                        updateSizeLimit('maxPositionSize', {
-                          value: normalizeNumber(event.target.value) ?? 0
-                        })
-                      }
-                    />
-                  </div>
-                  <div className="grid min-w-0 gap-2">
-                    <FieldLabel
-                      htmlFor="risk-profile-open-positions"
-                      label="Max Open Positions"
-                      tooltip={RISK_PROFILE_HELP.maxOpenPositions}
-                    />
-                    <Input
-                      id="risk-profile-open-positions"
-                      type="number"
-                      min={1}
-                      step={1}
-                      disabled={systemLocked}
-                      value={positionPolicy.maxOpenPositions ?? ''}
-                      onChange={(event) =>
-                        updatePositionPolicy({
-                          maxOpenPositions: normalizeNumber(event.target.value)
-                        })
-                      }
-                    />
-                  </div>
-                </div>
-              </ConfigurationPanelCard>
-
-              <ConfigurationPanelCard
-                title="Volatility Tolerance"
-                kicker="3. Volatility Gate"
-                description="Optionally block new entries and size increases when a position breaches the selected realized-vol or ATR threshold."
-              >
-                <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-[240px_minmax(0,1fr)]">
-                  <label className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
-                    <Checkbox
-                      checked={Boolean(positionVolatilityTolerance)}
-                      disabled={systemLocked}
-                      onCheckedChange={(checked) =>
-                        updatePositionVolatilityTolerance(
-                          checked ? buildDefaultPositionVolatilityTolerance() : null
-                        )
-                      }
-                    />
-                    <InlineFieldHelp
-                      label="Enable Position Volatility Tolerance"
-                      tooltip={RISK_PROFILE_HELP.positionVolatilityTolerance}
-                    />
-                  </label>
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div className="grid gap-2">
-                      <FieldLabel
-                        htmlFor="risk-profile-volatility-metric"
-                        label="Volatility Metric"
-                        tooltip={RISK_PROFILE_HELP.positionVolatilityMetric}
-                      />
-                      <Select
-                        value={
-                          positionVolatilityTolerance?.metric ||
-                          buildDefaultPositionVolatilityTolerance().metric
-                        }
-                        disabled={systemLocked || !positionVolatilityTolerance}
-                        onValueChange={(value) =>
-                          updatePositionVolatilityTolerance({
-                            metric: value as VolatilityTolerance['metric']
-                          })
-                        }
-                      >
-                        <SelectTrigger id="risk-profile-volatility-metric">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {POSITION_VOLATILITY_METRIC_OPTIONS.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        >
+                          <SelectTrigger id="risk-profile-preset">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {RISK_PROFILE_PRESET_OPTIONS.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid min-w-0 gap-2">
+                        <FieldLabel
+                          htmlFor="risk-profile-target-mode"
+                          label="Target Mode"
+                          tooltip={RISK_PROFILE_HELP.targetMode}
+                        />
+                        <Select
+                          value={targetPositionSize.mode}
+                          disabled={systemLocked}
+                          onValueChange={(value) =>
+                            updateSizeLimit('targetPositionSize', {
+                              mode: value as StrategyPositionSizeMode
+                            })
+                          }
+                        >
+                          <SelectTrigger id="risk-profile-target-mode">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {POSITION_SIZE_MODE_OPTIONS.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid min-w-0 gap-2">
+                        <FieldLabel
+                          htmlFor="risk-profile-target-value"
+                          label="Target Size"
+                          tooltip={RISK_PROFILE_HELP.targetSize}
+                        />
+                        <Input
+                          id="risk-profile-target-value"
+                          type="number"
+                          min={0}
+                          step="0.1"
+                          disabled={systemLocked}
+                          value={String(targetPositionSize.value)}
+                          onChange={(event) =>
+                            updateSizeLimit('targetPositionSize', {
+                              value: normalizeNumber(event.target.value) ?? 0
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="grid min-w-0 gap-2">
+                        <FieldLabel
+                          htmlFor="risk-profile-max-mode"
+                          label="Max Mode"
+                          tooltip={RISK_PROFILE_HELP.maxMode}
+                        />
+                        <Select
+                          value={maxPositionSize.mode}
+                          disabled={systemLocked}
+                          onValueChange={(value) =>
+                            updateSizeLimit('maxPositionSize', {
+                              mode: value as StrategyPositionSizeMode
+                            })
+                          }
+                        >
+                          <SelectTrigger id="risk-profile-max-mode">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {POSITION_SIZE_MODE_OPTIONS.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid min-w-0 gap-2">
+                        <FieldLabel
+                          htmlFor="risk-profile-max-value"
+                          label="Max Size"
+                          tooltip={RISK_PROFILE_HELP.maxSize}
+                        />
+                        <Input
+                          id="risk-profile-max-value"
+                          type="number"
+                          min={0}
+                          step="0.1"
+                          disabled={systemLocked}
+                          value={String(maxPositionSize.value)}
+                          onChange={(event) =>
+                            updateSizeLimit('maxPositionSize', {
+                              value: normalizeNumber(event.target.value) ?? 0
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="grid min-w-0 gap-2">
+                        <FieldLabel
+                          htmlFor="risk-profile-open-positions"
+                          label="Max Open Positions"
+                          tooltip={RISK_PROFILE_HELP.maxOpenPositions}
+                        />
+                        <Input
+                          id="risk-profile-open-positions"
+                          type="number"
+                          min={1}
+                          step={1}
+                          disabled={systemLocked}
+                          value={positionPolicy.maxOpenPositions ?? ''}
+                          onChange={(event) =>
+                            updatePositionPolicy({
+                              maxOpenPositions: normalizeNumber(event.target.value)
+                            })
+                          }
+                        />
+                      </div>
                     </div>
-                    <div className="grid gap-2">
-                      <FieldLabel
-                        htmlFor="risk-profile-volatility-max"
-                        label="Max Vol %"
-                        tooltip={RISK_PROFILE_HELP.positionVolatilityMaxPct}
-                      />
-                      <Input
-                        id="risk-profile-volatility-max"
-                        type="number"
-                        min={0}
-                        step="0.1"
-                        disabled={systemLocked || !positionVolatilityTolerance}
-                        value={positionVolatilityTolerance?.maxPct ?? ''}
-                        onChange={(event) =>
-                          updatePositionVolatilityTolerance({
-                            maxPct: normalizeNumber(event.target.value) ?? 0
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
-                </div>
-              </ConfigurationPanelCard>
+                  </ConfigurationPanelCard>
 
-              <ConfigurationPanelCard
-                title="Permissions"
-                kicker="4. Review And Publish"
-                description="Confirm which asset classes can use this position policy and whether order confirmation remains mandatory."
-              >
-                <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-[minmax(0,1fr)_280px]">
-                  <div className="space-y-2">
-                    <InlineFieldHelp
-                      label="Allowed Asset Classes"
-                      tooltip={RISK_PROFILE_HELP.allowedAssetClasses}
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      {RISK_ASSET_CLASS_OPTIONS.map((assetClass) => {
-                        const selected = positionPolicy.allowedAssetClasses.includes(assetClass);
-                        return (
-                          <Button
-                            key={assetClass}
-                            type="button"
-                            size="sm"
-                            disabled={systemLocked}
-                            variant={selected ? 'default' : 'outline'}
-                            aria-pressed={selected}
-                            onClick={() => {
-                              const nextAssetClasses = selected
-                                ? positionPolicy.allowedAssetClasses.filter(
-                                    (value) => value !== assetClass
-                                  )
-                                : [...positionPolicy.allowedAssetClasses, assetClass];
-                              updatePositionPolicy({
-                                allowedAssetClasses: Array.from(new Set(nextAssetClasses))
-                              });
-                            }}
+                  <ConfigurationPanelCard
+                    title="Volatility Tolerance"
+                    kicker="3. Volatility Gate"
+                    description="Optionally block new entries and size increases when a position breaches the selected realized-vol or ATR threshold."
+                  >
+                    <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-[240px_minmax(0,1fr)]">
+                      <label className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
+                        <Checkbox
+                          checked={Boolean(positionVolatilityTolerance)}
+                          disabled={systemLocked}
+                          onCheckedChange={(checked) =>
+                            updatePositionVolatilityTolerance(
+                              checked ? buildDefaultPositionVolatilityTolerance() : null
+                            )
+                          }
+                        />
+                        <InlineFieldHelp
+                          label="Enable Position Volatility Tolerance"
+                          tooltip={RISK_PROFILE_HELP.positionVolatilityTolerance}
+                        />
+                      </label>
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="risk-profile-volatility-metric"
+                            label="Volatility Metric"
+                            tooltip={RISK_PROFILE_HELP.positionVolatilityMetric}
+                          />
+                          <Select
+                            value={
+                              positionVolatilityTolerance?.metric ||
+                              buildDefaultPositionVolatilityTolerance().metric
+                            }
+                            disabled={systemLocked || !positionVolatilityTolerance}
+                            onValueChange={(value) =>
+                              updatePositionVolatilityTolerance({
+                                metric: value as VolatilityTolerance['metric']
+                              })
+                            }
                           >
-                            {assetClass}
-                          </Button>
-                        );
-                      })}
+                            <SelectTrigger id="risk-profile-volatility-metric">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {POSITION_VOLATILITY_METRIC_OPTIONS.map((option) => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="risk-profile-volatility-max"
+                            label="Max Vol %"
+                            tooltip={RISK_PROFILE_HELP.positionVolatilityMaxPct}
+                          />
+                          <Input
+                            id="risk-profile-volatility-max"
+                            type="number"
+                            min={0}
+                            step="0.1"
+                            disabled={systemLocked || !positionVolatilityTolerance}
+                            value={positionVolatilityTolerance?.maxPct ?? ''}
+                            onChange={(event) =>
+                              updatePositionVolatilityTolerance({
+                                maxPct: normalizeNumber(event.target.value) ?? 0
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <label className="flex items-center gap-3 self-end rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
-                    <Checkbox
-                      checked={positionPolicy.requireOrderConfirmation}
-                      disabled={systemLocked}
-                      onCheckedChange={(checked) =>
-                        updatePositionPolicy({ requireOrderConfirmation: Boolean(checked) })
-                      }
-                    />
-                    <InlineFieldHelp
-                      label="Require Order Confirmation"
-                      tooltip={RISK_PROFILE_HELP.requireOrderConfirmation}
-                    />
-                  </label>
+                  </ConfigurationPanelCard>
+
+                  <ConfigurationPanelCard
+                    title="Permissions"
+                    kicker="4. Review And Publish"
+                    description="Confirm which asset classes can use this position policy and whether order confirmation remains mandatory."
+                  >
+                    <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-[minmax(0,1fr)_280px]">
+                      <div className="space-y-2">
+                        <InlineFieldHelp
+                          label="Allowed Asset Classes"
+                          tooltip={RISK_PROFILE_HELP.allowedAssetClasses}
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          {RISK_ASSET_CLASS_OPTIONS.map((assetClass) => {
+                            const selected =
+                              positionPolicy.allowedAssetClasses.includes(assetClass);
+                            return (
+                              <Button
+                                key={assetClass}
+                                type="button"
+                                size="sm"
+                                disabled={systemLocked}
+                                variant={selected ? 'default' : 'outline'}
+                                aria-pressed={selected}
+                                onClick={() => {
+                                  const nextAssetClasses = selected
+                                    ? positionPolicy.allowedAssetClasses.filter(
+                                        (value) => value !== assetClass
+                                      )
+                                    : [...positionPolicy.allowedAssetClasses, assetClass];
+                                  updatePositionPolicy({
+                                    allowedAssetClasses: Array.from(new Set(nextAssetClasses))
+                                  });
+                                }}
+                              >
+                                {assetClass}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <label className="flex items-center gap-3 self-end rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
+                        <Checkbox
+                          checked={positionPolicy.requireOrderConfirmation}
+                          disabled={systemLocked}
+                          onCheckedChange={(checked) =>
+                            updatePositionPolicy({ requireOrderConfirmation: Boolean(checked) })
+                          }
+                        />
+                        <InlineFieldHelp
+                          label="Require Order Confirmation"
+                          tooltip={RISK_PROFILE_HELP.requireOrderConfirmation}
+                        />
+                      </label>
+                    </div>
+                  </ConfigurationPanelCard>
+                </>
+              )}
+            </div>
+          }
+          context={
+            <div className="space-y-2">
+              <ConfigurationPanelCard
+                title="Desk Context"
+                kicker="Context"
+                description="Quick read on the loaded position policy before it is pinned into a strategy revision."
+              >
+                <div className="dense-metric-grid xl:grid-cols-1">
+                  <ConfigurationMetricCard
+                    label="Preset"
+                    value={draft.config.presetClass}
+                    detail="High-level desk sizing posture."
+                  />
+                  <ConfigurationMetricCard
+                    label="Target"
+                    value={`${targetPositionSize.value} ${targetPositionSize.mode}`}
+                    detail="Normal per-position size before policy overlays."
+                  />
+                  <ConfigurationMetricCard
+                    label="Max"
+                    value={`${maxPositionSize.value} ${maxPositionSize.mode}`}
+                    detail="Hard cap for the same sleeve."
+                  />
+                  <ConfigurationMetricCard
+                    label="Open Positions"
+                    value={positionPolicy.maxOpenPositions ?? 'Unset'}
+                    detail="Maximum concurrent positions allowed by this position policy."
+                  />
+                  <ConfigurationMetricCard
+                    label="Volatility"
+                    value={formatVolatilityTolerance(positionVolatilityTolerance)}
+                    detail="Per-position gate for new entries and size increases."
+                  />
                 </div>
               </ConfigurationPanelCard>
-            </>
-          )}
-        </div>
-      }
-      rail={
-        <div className="space-y-2">
-          <ConfigurationPanelCard
-            title="Desk Context"
-            kicker="Context"
-            description="Quick read on the loaded position policy before it is pinned into a strategy revision."
-          >
-            <div className="dense-metric-grid xl:grid-cols-1">
-              <ConfigurationMetricCard
-                label="Preset"
-                value={draft.config.presetClass}
-                detail="High-level desk sizing posture."
-              />
-              <ConfigurationMetricCard
-                label="Target"
-                value={`${targetPositionSize.value} ${targetPositionSize.mode}`}
-                detail="Normal per-position size before policy overlays."
-              />
-              <ConfigurationMetricCard
-                label="Max"
-                value={`${maxPositionSize.value} ${maxPositionSize.mode}`}
-                detail="Hard cap for the same sleeve."
-              />
-              <ConfigurationMetricCard
-                label="Open Positions"
-                value={positionPolicy.maxOpenPositions ?? 'Unset'}
-                detail="Maximum concurrent positions allowed by this position policy."
-              />
-              <ConfigurationMetricCard
-                label="Volatility"
-                value={formatVolatilityTolerance(positionVolatilityTolerance)}
-                detail="Per-position gate for new entries and size increases."
-              />
-            </div>
-          </ConfigurationPanelCard>
 
-          <ConfigurationPanelCard
-            title="Lifecycle"
-            kicker="Publish"
-            description="Review policy metadata and save the current position policy snapshot for reuse."
-          >
-            <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4">
-              <div>
-                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Version
+              <ConfigurationPanelCard
+                title="Lifecycle"
+                kicker="Publish"
+                description="Review policy metadata and save the current position policy snapshot for reuse."
+              >
+                <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4">
+                  <div>
+                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                      Version
+                    </div>
+                    <div className="mt-1 text-sm font-medium">v{draft.version || 1}</div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                      Usage Count
+                    </div>
+                    <div className="mt-1 text-sm font-medium">{draft.usageCount ?? 0}</div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                      Updated
+                    </div>
+                    <div className="mt-1 text-sm font-medium">
+                      {formatTimestamp(draft.updatedAt)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                      Policy Class
+                    </div>
+                    <div className="mt-1 text-sm font-medium">
+                      {draft.isSystem ? 'System policy' : 'Custom policy'}
+                    </div>
+                  </div>
                 </div>
-                <div className="mt-1 text-sm font-medium">v{draft.version || 1}</div>
-              </div>
-              <div>
-                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Usage Count
-                </div>
-                <div className="mt-1 text-sm font-medium">{draft.usageCount ?? 0}</div>
-              </div>
-              <div>
-                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Updated
-                </div>
-                <div className="mt-1 text-sm font-medium">{formatTimestamp(draft.updatedAt)}</div>
-              </div>
-              <div>
-                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Policy Class
-                </div>
-                <div className="mt-1 text-sm font-medium">
-                  {draft.isSystem ? 'System policy' : 'Custom policy'}
-                </div>
-              </div>
-            </div>
 
-            <div className="grid gap-2 border-t border-border/60 pt-4">
-              <Button type="button" variant="outline" onClick={createDraft}>
-                <Plus className="h-4 w-4" />
-                New Draft
-              </Button>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => selectedName && deleteMutation.mutate(selectedName)}
-                  disabled={!selectedName || systemLocked || deleteMutation.isPending}
-                >
-                  <Trash2 className="h-4 w-4" />
-                  {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
-                </Button>
-                <HelpTooltip label="Delete">{RISK_PROFILE_HELP.delete}</HelpTooltip>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  onClick={() => saveMutation.mutate()}
-                  disabled={systemLocked || saveMutation.isPending}
-                >
-                  <Save className="h-4 w-4" />
-                  {saveMutation.isPending ? 'Saving...' : 'Save Position Policy'}
-                </Button>
-                <HelpTooltip label="Save Position Policy">{RISK_PROFILE_HELP.save}</HelpTooltip>
-              </div>
+                <div className="grid gap-2 border-t border-border/60 pt-4">
+                  <Button type="button" variant="outline" onClick={createDraft}>
+                    <Plus className="h-4 w-4" />
+                    New Draft
+                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => selectedName && deleteMutation.mutate(selectedName)}
+                      disabled={!selectedName || systemLocked || deleteMutation.isPending}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+                    </Button>
+                    <HelpTooltip label="Delete">{RISK_PROFILE_HELP.delete}</HelpTooltip>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      onClick={() => saveMutation.mutate()}
+                      disabled={systemLocked || saveMutation.isPending}
+                    >
+                      <Save className="h-4 w-4" />
+                      {saveMutation.isPending ? 'Saving...' : 'Save Position Policy'}
+                    </Button>
+                    <HelpTooltip label="Save Position Policy">{RISK_PROFILE_HELP.save}</HelpTooltip>
+                  </div>
+                </div>
+              </ConfigurationPanelCard>
             </div>
-          </ConfigurationPanelCard>
-        </div>
+          }
+        />
       }
     />
   );
@@ -3455,11 +3502,70 @@ function RiskPolicyLibraryPanel({
   const listError = formatSystemStatusText(listQuery.error);
   const detailError = formatSystemStatusText(detailQuery.error);
   const currentPolicyLabel = selectedName || draft.policy.name || 'New draft';
+  const riskPolicyColumns: ConfigurationLibraryTableColumn<RiskPolicyConfigSummary>[] = [
+    {
+      id: 'policy',
+      header: 'Policy',
+      cellClassName: 'whitespace-normal align-top',
+      render: (item, { selected }) => (
+        <div className="min-w-0 space-y-1">
+          <div className="font-mono text-sm font-semibold [overflow-wrap:anywhere]">
+            {item.name}
+          </div>
+          <p className="line-clamp-2 text-xs leading-4 text-muted-foreground">
+            {item.description || 'No desk note recorded.'}
+          </p>
+          <div className="flex flex-wrap gap-1">
+            <Badge variant={selected ? 'default' : 'outline'}>v{item.version}</Badge>
+            {item.archived ? <Badge variant="secondary">Archived</Badge> : null}
+          </div>
+        </div>
+      )
+    },
+    {
+      id: 'enabled',
+      header: 'Enabled',
+      render: (_item, { selected }) => (
+        <Badge variant={selected && policy.enabled ? 'secondary' : 'outline'}>
+          {selected ? (policy.enabled ? 'On' : 'Off') : 'Load'}
+        </Badge>
+      )
+    },
+    {
+      id: 'scope',
+      header: 'Scope',
+      render: (_item, { selected }) => (
+        <span>{selected ? formatConfigToken(policy.scope) : 'Load'}</span>
+      )
+    },
+    {
+      id: 'mode',
+      header: 'Mode',
+      render: (_item, { selected }) => (
+        <span>{selected ? formatConfigToken(policy.operatingMode) : 'Load'}</span>
+      )
+    },
+    {
+      id: 'regime',
+      header: 'Regime',
+      cellClassName: 'whitespace-normal align-top',
+      render: (item) => (
+        <div className="flex flex-wrap gap-1">
+          {gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)}
+          {renderBlockedRegimeMeta(item.regimeGate)}
+        </div>
+      )
+    },
+    {
+      id: 'updated',
+      header: 'Updated',
+      cellClassName: 'font-mono text-xs text-muted-foreground',
+      render: (item) => formatTimestamp(item.updatedAt)
+    }
+  ];
 
   return (
     <ConfigurationWorkbench
-      libraryClassName="xl:sticky xl:top-20 self-start"
-      railClassName="xl:sticky xl:top-20 self-start"
       status={
         <ConfigurationStatusStrip
           items={[
@@ -3483,10 +3589,12 @@ function RiskPolicyLibraryPanel({
         />
       }
       library={
-        <ConfigurationLibraryRail
+        <ConfigurationLibraryTable
           title="NAV Policy Library"
           description="Reusable circuit-breaker policies for exposure, drawdown, liquidity, and data-quality gates."
           items={listQuery.data || []}
+          columns={riskPolicyColumns}
+          getItemName={(item) => item.name}
           selectedName={selectedName}
           isLoading={listQuery.isLoading}
           errorMessage={listError}
@@ -3495,1135 +3603,1167 @@ function RiskPolicyLibraryPanel({
           createLabel="New Policy"
           onCreate={createDraft}
           onSelect={setSelectedName}
-          renderItemMeta={(item) => renderBlockedRegimeMeta(item.regimeGate)}
-          renderItemBadges={(item) =>
-            gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)
-          }
+          countLabel={`${listQuery.data?.length || 0} policies`}
+          tableAriaLabel="NAV Policy Library"
         />
       }
       editor={
-        <div className="space-y-2">
-          {detailError ? (
-            <StatePanel tone="error" title="Risk Policy Unavailable" message={detailError} />
-          ) : null}
-
-          {detailQuery.isLoading && selectedName ? (
-            <PageLoader text="Loading risk policy..." variant="panel" />
-          ) : (
-            <ConfigurationPanelCard
-              title="NAV Circuit Breaker Policy"
-              kicker="1. Select Or Create"
-              description="Publish reusable StrategyRiskPolicy tripwires that strategies pin by version."
-              actions={<Badge variant="outline">v{draft.policy.version || 1}</Badge>}
-              contentClassName="space-y-5"
-            >
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="grid gap-2">
-                  <FieldLabel
-                    htmlFor="risk-policy-name"
-                    label="Policy Name"
-                    tooltip={RISK_POLICY_HELP.policyName}
-                  />
-                  <Input
-                    id="risk-policy-name"
-                    readOnly={Boolean(selectedName)}
-                    value={draft.policy.name}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        policy: { ...current.policy, name: event.target.value }
-                      }))
-                    }
-                    placeholder="e.g. balanced-risk"
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <FieldLabel
-                    htmlFor="risk-policy-description"
-                    label="Description"
-                    tooltip={RISK_POLICY_HELP.description}
-                  />
-                  <Input
-                    id="risk-policy-description"
-                    value={draft.policy.description || ''}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        policy: { ...current.policy, description: event.target.value }
-                      }))
-                    }
-                    placeholder="Describe limit intent and desk use."
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-2 rounded-lg border border-border/60 bg-background p-4">
-                <FieldLabel
-                  htmlFor="risk-policy-archetype"
-                  label="Policy Archetype"
-                  tooltip={RISK_POLICY_HELP.policyArchetype}
-                />
-                <Select
-                  value={draftArchetype}
-                  onValueChange={(value) =>
-                    applyRiskPolicyArchetype(value as RiskPolicyArchetypeKey)
-                  }
-                >
-                  <SelectTrigger id="risk-policy-archetype">
-                    <SelectValue placeholder="Choose desk policy archetype" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {RISK_POLICY_ARCHETYPE_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {draftArchetype ? (
-                  <p className="text-xs text-muted-foreground">
-                    {
-                      RISK_POLICY_ARCHETYPE_OPTIONS.find(
-                        (option) => option.value === draftArchetype
-                      )?.description
-                    }
-                  </p>
-                ) : null}
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-3">
-                <label className="flex items-center gap-3 rounded-lg border border-border/60 bg-background px-3 py-2 text-sm">
-                  <Checkbox
-                    checked={policy.enabled}
-                    onCheckedChange={(checked) =>
-                      updatePolicy((current) => ({ ...current, enabled: Boolean(checked) }))
-                    }
-                  />
-                  <InlineFieldHelp label="Enabled" tooltip={RISK_POLICY_HELP.enabled} />
-                </label>
-                <div className="grid gap-2 md:col-span-2">
-                  <FieldLabel
-                    htmlFor="risk-policy-scope"
-                    label="Scope"
-                    tooltip={RISK_POLICY_HELP.scope}
-                  />
-                  <Select
-                    value={policy.scope}
-                    onValueChange={(value) =>
-                      updatePolicy((current) => ({
-                        ...current,
-                        scope: value as StrategyRiskPolicy['scope']
-                      }))
-                    }
-                  >
-                    <SelectTrigger id="risk-policy-scope">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="strategy">Strategy</SelectItem>
-                      <SelectItem value="sleeve">Sleeve</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-4">
-                <div className="grid gap-2 md:col-span-2">
-                  <FieldLabel
-                    htmlFor="risk-policy-operating-mode"
-                    label="Operating Mode"
-                    tooltip={RISK_POLICY_HELP.operatingMode}
-                  />
-                  <Select
-                    value={policy.operatingMode || 'core_diversified_long'}
-                    onValueChange={(value) =>
-                      updatePolicy((current) => ({
-                        ...current,
-                        operatingMode: value as RiskPolicyOperatingMode
-                      }))
-                    }
-                  >
-                    <SelectTrigger id="risk-policy-operating-mode">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {RISK_OPERATING_MODE_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                {(
-                  [
-                    ['maxGrossExposurePct', 'Gross %', RISK_POLICY_HELP.maxGrossExposurePct],
-                    ['maxNetExposurePct', 'Net %', RISK_POLICY_HELP.maxNetExposurePct],
-                    ['maxLongExposurePct', 'Long %', RISK_POLICY_HELP.maxLongExposurePct],
-                    ['maxShortExposurePct', 'Short %', RISK_POLICY_HELP.maxShortExposurePct],
-                    ['maxSingleNamePct', 'Single Name %', RISK_POLICY_HELP.maxSingleNamePct],
-                    ['maxSectorPct', 'Sector %', RISK_POLICY_HELP.maxSectorPct],
-                    ['maxThemePct', 'Theme %', RISK_POLICY_HELP.maxThemePct],
-                    [
-                      'maxCorrelatedClusterPct',
-                      'Cluster %',
-                      RISK_POLICY_HELP.maxCorrelatedClusterPct
-                    ],
-                    ['maxLeverageMultiple', 'Leverage x', RISK_POLICY_HELP.maxLeverageMultiple],
-                    ['maxFactorBetaAbs', 'Factor Beta Abs', RISK_POLICY_HELP.maxFactorBetaAbs],
-                    ['dailyLossLimitPct', 'Daily Loss %', RISK_POLICY_HELP.dailyLossLimitPct],
-                    ['weeklyLossLimitPct', 'Weekly Loss %', RISK_POLICY_HELP.weeklyLossLimitPct],
-                    ['drawdownReducePct', 'Drawdown Reduce %', RISK_POLICY_HELP.drawdownReducePct],
-                    [
-                      'drawdownBlockPct',
-                      'Max Drawdown / Block %',
-                      RISK_POLICY_HELP.drawdownBlockPct
-                    ]
-                  ] as const
-                ).map(([field, label, tooltip]) => (
-                  <div key={field} className="grid gap-2">
-                    <FieldLabel htmlFor={`risk-policy-${field}`} label={label} tooltip={tooltip} />
-                    <Input
-                      id={`risk-policy-${field}`}
-                      type="number"
-                      min={0}
-                      step="0.1"
-                      value={exposureLimits[field] ?? ''}
-                      onChange={(event) =>
-                        updateExposureLimit(field, normalizeNumber(event.target.value))
-                      }
-                    />
-                  </div>
-                ))}
-              </div>
-
-              <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-[240px_minmax(0,1fr)]">
-                <label className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
-                  <Checkbox
-                    checked={Boolean(strategyVolatilityTolerance)}
-                    onCheckedChange={(checked) =>
-                      updateStrategyVolatilityTolerance(
-                        checked ? buildDefaultStrategyVolatilityTolerance() : null
-                      )
-                    }
-                  />
-                  <InlineFieldHelp
-                    label="Enable Strategy Volatility Tolerance"
-                    tooltip={RISK_POLICY_HELP.strategyVolatilityTolerance}
-                  />
-                </label>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="risk-policy-strategy-volatility-metric"
-                      label="Strategy Volatility Metric"
-                      tooltip={RISK_POLICY_HELP.strategyVolatilityMetric}
-                    />
-                    <Select
-                      value={
-                        strategyVolatilityTolerance?.metric ||
-                        buildDefaultStrategyVolatilityTolerance().metric
-                      }
-                      disabled={!strategyVolatilityTolerance}
-                      onValueChange={(value) =>
-                        updateStrategyVolatilityTolerance({
-                          metric: value as VolatilityTolerance['metric']
-                        })
-                      }
-                    >
-                      <SelectTrigger id="risk-policy-strategy-volatility-metric">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {STRATEGY_VOLATILITY_METRIC_OPTIONS.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="risk-policy-strategy-volatility-max"
-                      label="Strategy Max Vol %"
-                      tooltip={RISK_POLICY_HELP.strategyVolatilityMaxPct}
-                    />
-                    <Input
-                      id="risk-policy-strategy-volatility-max"
-                      type="number"
-                      min={0}
-                      step="0.1"
-                      disabled={!strategyVolatilityTolerance}
-                      value={strategyVolatilityTolerance?.maxPct ?? ''}
-                      onChange={(event) =>
-                        updateStrategyVolatilityTolerance({
-                          maxPct: normalizeNumber(event.target.value) ?? 0
-                        })
-                      }
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {tradingPermissions ? (
-                <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 lg:grid-cols-2">
-                  <div className="space-y-2">
-                    <InlineFieldHelp
-                      label="Allowed Sides"
-                      tooltip={RISK_POLICY_HELP.allowedSides}
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      {RISK_SIDE_OPTIONS.map((side) => {
-                        const selected = tradingPermissions.allowedSides.includes(side);
-                        return (
-                          <Button
-                            key={side}
-                            type="button"
-                            size="sm"
-                            variant={selected ? 'default' : 'outline'}
-                            aria-pressed={selected}
-                            onClick={() =>
-                              updatePolicy((current) => {
-                                const currentPermissions =
-                                  current.tradingPermissions || tradingPermissions;
-                                const nextSides = selected
-                                  ? currentPermissions.allowedSides.filter(
-                                      (value) => value !== side
-                                    )
-                                  : [...currentPermissions.allowedSides, side];
-                                return {
-                                  ...current,
-                                  tradingPermissions: {
-                                    ...currentPermissions,
-                                    allowedSides: Array.from(new Set(nextSides))
-                                  }
-                                };
-                              })
-                            }
-                          >
-                            {side}
-                          </Button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <InlineFieldHelp
-                      label="Allowed Asset Classes"
-                      tooltip={RISK_POLICY_HELP.allowedAssetClasses}
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      {RISK_ASSET_CLASS_OPTIONS.map((assetClass) => {
-                        const selected =
-                          tradingPermissions.allowedAssetClasses.includes(assetClass);
-                        return (
-                          <Button
-                            key={assetClass}
-                            type="button"
-                            size="sm"
-                            variant={selected ? 'default' : 'outline'}
-                            aria-pressed={selected}
-                            onClick={() =>
-                              updatePolicy((current) => {
-                                const currentPermissions =
-                                  current.tradingPermissions || tradingPermissions;
-                                const nextAssetClasses = selected
-                                  ? currentPermissions.allowedAssetClasses.filter(
-                                      (value) => value !== assetClass
-                                    )
-                                  : [...currentPermissions.allowedAssetClasses, assetClass];
-                                return {
-                                  ...current,
-                                  tradingPermissions: {
-                                    ...currentPermissions,
-                                    allowedAssetClasses: Array.from(new Set(nextAssetClasses))
-                                  }
-                                };
-                              })
-                            }
-                          >
-                            {assetClass}
-                          </Button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="risk-policy-options-mode"
-                      label="Options Mode"
-                      tooltip={RISK_POLICY_HELP.optionsMode}
-                    />
-                    <Select
-                      value={tradingPermissions.optionsMode}
-                      onValueChange={(value) =>
-                        updatePolicy((current) => ({
-                          ...current,
-                          tradingPermissions: {
-                            ...(current.tradingPermissions || tradingPermissions),
-                            optionsMode: value as StrategyRiskOptionMode
-                          }
-                        }))
-                      }
-                    >
-                      <SelectTrigger id="risk-policy-options-mode">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {RISK_OPTION_MODE_OPTIONS.map((option) => (
-                          <SelectItem key={option.value} value={option.value}>
-                            {option.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="risk-policy-audit-retention"
-                      label="Audit Retention Days"
-                      tooltip={RISK_POLICY_HELP.auditRetentionDays}
-                    />
-                    <Input
-                      id="risk-policy-audit-retention"
-                      type="number"
-                      min={1}
-                      step={1}
-                      value={auditPolicy?.auditRetentionDays ?? 2555}
-                      onChange={(event) =>
-                        updateAuditPolicy(
-                          'auditRetentionDays',
-                          normalizeNumber(event.target.value) ?? 2555
-                        )
-                      }
-                    />
-                  </div>
-                  {(
-                    [
-                      [
-                        'requirePolicySnapshotHash',
-                        'Require Policy Snapshot Hash',
-                        RISK_POLICY_HELP.requirePolicySnapshotHash
-                      ],
-                      [
-                        'recordTriggeredOverlays',
-                        'Record Triggered Overlays',
-                        RISK_POLICY_HELP.recordTriggeredOverlays
-                      ]
-                    ] as const
-                  ).map(([field, label, tooltip]) => (
-                    <label
-                      key={field}
-                      className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm"
-                    >
-                      <Checkbox
-                        checked={Boolean(auditPolicy?.[field])}
-                        onCheckedChange={(checked) => updateAuditPolicy(field, Boolean(checked))}
-                      />
-                      <InlineFieldHelp label={label} tooltip={tooltip} />
-                    </label>
-                  ))}
-                  {(
-                    [
-                      ['allowLiveOrders', 'Allow Live Orders', RISK_POLICY_HELP.allowLiveOrders],
-                      [
-                        'requireOrderConfirmation',
-                        'Require Confirmation',
-                        RISK_POLICY_HELP.requireOrderConfirmation
-                      ],
-                      [
-                        'requireDifferentApprover',
-                        'Different Approver',
-                        RISK_POLICY_HELP.requireDifferentApprover
-                      ],
-                      [
-                        'requireBorrowLocate',
-                        'Borrow/Locate Required',
-                        RISK_POLICY_HELP.requireBorrowLocate
-                      ],
-                      ['reduceOnly', 'Reduce Only', RISK_POLICY_HELP.reduceOnly]
-                    ] as const
-                  ).map(([field, label, tooltip]) => (
-                    <label
-                      key={field}
-                      className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm"
-                    >
-                      <Checkbox
-                        checked={Boolean(tradingPermissions[field])}
-                        onCheckedChange={(checked) =>
-                          updatePolicy((current) => ({
-                            ...current,
-                            tradingPermissions: {
-                              ...(current.tradingPermissions || tradingPermissions),
-                              [field]: Boolean(checked)
-                            }
-                          }))
-                        }
-                      />
-                      <InlineFieldHelp label={label} tooltip={tooltip} />
-                    </label>
-                  ))}
-                </div>
+        <ConfigurationEditorWithContext
+          editor={
+            <div className="space-y-2">
+              {detailError ? (
+                <StatePanel tone="error" title="Risk Policy Unavailable" message={detailError} />
               ) : null}
 
-              <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-5">
-                {(
-                  [
-                    ['maxAdvParticipationPct', 'ADV %', RISK_POLICY_HELP.maxAdvParticipationPct],
-                    ['minLiquidityScore', 'Min Liquidity', RISK_POLICY_HELP.minLiquidityScore],
-                    ['maxExitHorizonDays', 'Exit Days', RISK_POLICY_HELP.maxExitHorizonDays],
-                    ['maxBidAskSpreadBps', 'Spread bps', RISK_POLICY_HELP.maxBidAskSpreadBps],
-                    ['maxSlippageBps', 'Slippage bps', RISK_POLICY_HELP.maxSlippageBps]
-                  ] as const
-                ).map(([field, label, tooltip]) => (
-                  <div key={field} className="grid gap-2">
-                    <FieldLabel htmlFor={`risk-policy-${field}`} label={label} tooltip={tooltip} />
-                    <Input
-                      id={`risk-policy-${field}`}
-                      type="number"
-                      min={0}
-                      step="0.1"
-                      value={liquidityLimits[field] ?? ''}
-                      onChange={(event) =>
-                        updateLiquidityLimit(field, normalizeNumber(event.target.value))
-                      }
-                    />
-                  </div>
-                ))}
-              </div>
-
-              {dataQualityGates ? (
-                <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-4">
-                  {(
-                    [
-                      [
-                        'maxQuoteAgeSeconds',
-                        'Quote Age Seconds',
-                        RISK_POLICY_HELP.maxQuoteAgeSeconds
-                      ],
-                      [
-                        'maxSecurityMasterAgeSeconds',
-                        'Security Master Age Seconds',
-                        RISK_POLICY_HELP.maxSecurityMasterAgeSeconds
-                      ],
-                      ['minVendorQuorum', 'Vendor Quorum', RISK_POLICY_HELP.minVendorQuorum],
-                      ['minCoveragePct', 'Coverage %', RISK_POLICY_HELP.minCoveragePct]
-                    ] as const
-                  ).map(([field, label, tooltip]) => (
-                    <div key={field} className="grid gap-2">
+              {detailQuery.isLoading && selectedName ? (
+                <PageLoader text="Loading risk policy..." variant="panel" />
+              ) : (
+                <ConfigurationPanelCard
+                  title="NAV Circuit Breaker Policy"
+                  kicker="1. Select Or Create"
+                  description="Publish reusable StrategyRiskPolicy tripwires that strategies pin by version."
+                  actions={<Badge variant="outline">v{draft.policy.version || 1}</Badge>}
+                  contentClassName="space-y-5"
+                >
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="grid gap-2">
                       <FieldLabel
-                        htmlFor={`risk-policy-${field}`}
-                        label={label}
-                        tooltip={tooltip}
+                        htmlFor="risk-policy-name"
+                        label="Policy Name"
+                        tooltip={RISK_POLICY_HELP.policyName}
                       />
                       <Input
-                        id={`risk-policy-${field}`}
+                        id="risk-policy-name"
+                        readOnly={Boolean(selectedName)}
+                        value={draft.policy.name}
+                        onChange={(event) =>
+                          setDraft((current) => ({
+                            ...current,
+                            policy: { ...current.policy, name: event.target.value }
+                          }))
+                        }
+                        placeholder="e.g. balanced-risk"
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <FieldLabel
+                        htmlFor="risk-policy-description"
+                        label="Description"
+                        tooltip={RISK_POLICY_HELP.description}
+                      />
+                      <Input
+                        id="risk-policy-description"
+                        value={draft.policy.description || ''}
+                        onChange={(event) =>
+                          setDraft((current) => ({
+                            ...current,
+                            policy: { ...current.policy, description: event.target.value }
+                          }))
+                        }
+                        placeholder="Describe limit intent and desk use."
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2 rounded-lg border border-border/60 bg-background p-4">
+                    <FieldLabel
+                      htmlFor="risk-policy-archetype"
+                      label="Policy Archetype"
+                      tooltip={RISK_POLICY_HELP.policyArchetype}
+                    />
+                    <Select
+                      value={draftArchetype}
+                      onValueChange={(value) =>
+                        applyRiskPolicyArchetype(value as RiskPolicyArchetypeKey)
+                      }
+                    >
+                      <SelectTrigger id="risk-policy-archetype">
+                        <SelectValue placeholder="Choose desk policy archetype" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {RISK_POLICY_ARCHETYPE_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {draftArchetype ? (
+                      <p className="text-xs text-muted-foreground">
+                        {
+                          RISK_POLICY_ARCHETYPE_OPTIONS.find(
+                            (option) => option.value === draftArchetype
+                          )?.description
+                        }
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <label className="flex items-center gap-3 rounded-lg border border-border/60 bg-background px-3 py-2 text-sm">
+                      <Checkbox
+                        checked={policy.enabled}
+                        onCheckedChange={(checked) =>
+                          updatePolicy((current) => ({ ...current, enabled: Boolean(checked) }))
+                        }
+                      />
+                      <InlineFieldHelp label="Enabled" tooltip={RISK_POLICY_HELP.enabled} />
+                    </label>
+                    <div className="grid gap-2 md:col-span-2">
+                      <FieldLabel
+                        htmlFor="risk-policy-scope"
+                        label="Scope"
+                        tooltip={RISK_POLICY_HELP.scope}
+                      />
+                      <Select
+                        value={policy.scope}
+                        onValueChange={(value) =>
+                          updatePolicy((current) => ({
+                            ...current,
+                            scope: value as StrategyRiskPolicy['scope']
+                          }))
+                        }
+                      >
+                        <SelectTrigger id="risk-policy-scope">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="strategy">Strategy</SelectItem>
+                          <SelectItem value="sleeve">Sleeve</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-4">
+                    <div className="grid gap-2 md:col-span-2">
+                      <FieldLabel
+                        htmlFor="risk-policy-operating-mode"
+                        label="Operating Mode"
+                        tooltip={RISK_POLICY_HELP.operatingMode}
+                      />
+                      <Select
+                        value={policy.operatingMode || 'core_diversified_long'}
+                        onValueChange={(value) =>
+                          updatePolicy((current) => ({
+                            ...current,
+                            operatingMode: value as RiskPolicyOperatingMode
+                          }))
+                        }
+                      >
+                        <SelectTrigger id="risk-policy-operating-mode">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {RISK_OPERATING_MODE_OPTIONS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {(
+                      [
+                        ['maxGrossExposurePct', 'Gross %', RISK_POLICY_HELP.maxGrossExposurePct],
+                        ['maxNetExposurePct', 'Net %', RISK_POLICY_HELP.maxNetExposurePct],
+                        ['maxLongExposurePct', 'Long %', RISK_POLICY_HELP.maxLongExposurePct],
+                        ['maxShortExposurePct', 'Short %', RISK_POLICY_HELP.maxShortExposurePct],
+                        ['maxSingleNamePct', 'Single Name %', RISK_POLICY_HELP.maxSingleNamePct],
+                        ['maxSectorPct', 'Sector %', RISK_POLICY_HELP.maxSectorPct],
+                        ['maxThemePct', 'Theme %', RISK_POLICY_HELP.maxThemePct],
+                        [
+                          'maxCorrelatedClusterPct',
+                          'Cluster %',
+                          RISK_POLICY_HELP.maxCorrelatedClusterPct
+                        ],
+                        ['maxLeverageMultiple', 'Leverage x', RISK_POLICY_HELP.maxLeverageMultiple],
+                        ['maxFactorBetaAbs', 'Factor Beta Abs', RISK_POLICY_HELP.maxFactorBetaAbs],
+                        ['dailyLossLimitPct', 'Daily Loss %', RISK_POLICY_HELP.dailyLossLimitPct],
+                        [
+                          'weeklyLossLimitPct',
+                          'Weekly Loss %',
+                          RISK_POLICY_HELP.weeklyLossLimitPct
+                        ],
+                        [
+                          'drawdownReducePct',
+                          'Drawdown Reduce %',
+                          RISK_POLICY_HELP.drawdownReducePct
+                        ],
+                        [
+                          'drawdownBlockPct',
+                          'Max Drawdown / Block %',
+                          RISK_POLICY_HELP.drawdownBlockPct
+                        ]
+                      ] as const
+                    ).map(([field, label, tooltip]) => (
+                      <div key={field} className="grid gap-2">
+                        <FieldLabel
+                          htmlFor={`risk-policy-${field}`}
+                          label={label}
+                          tooltip={tooltip}
+                        />
+                        <Input
+                          id={`risk-policy-${field}`}
+                          type="number"
+                          min={0}
+                          step="0.1"
+                          value={exposureLimits[field] ?? ''}
+                          onChange={(event) =>
+                            updateExposureLimit(field, normalizeNumber(event.target.value))
+                          }
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-[240px_minmax(0,1fr)]">
+                    <label className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
+                      <Checkbox
+                        checked={Boolean(strategyVolatilityTolerance)}
+                        onCheckedChange={(checked) =>
+                          updateStrategyVolatilityTolerance(
+                            checked ? buildDefaultStrategyVolatilityTolerance() : null
+                          )
+                        }
+                      />
+                      <InlineFieldHelp
+                        label="Enable Strategy Volatility Tolerance"
+                        tooltip={RISK_POLICY_HELP.strategyVolatilityTolerance}
+                      />
+                    </label>
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="risk-policy-strategy-volatility-metric"
+                          label="Strategy Volatility Metric"
+                          tooltip={RISK_POLICY_HELP.strategyVolatilityMetric}
+                        />
+                        <Select
+                          value={
+                            strategyVolatilityTolerance?.metric ||
+                            buildDefaultStrategyVolatilityTolerance().metric
+                          }
+                          disabled={!strategyVolatilityTolerance}
+                          onValueChange={(value) =>
+                            updateStrategyVolatilityTolerance({
+                              metric: value as VolatilityTolerance['metric']
+                            })
+                          }
+                        >
+                          <SelectTrigger id="risk-policy-strategy-volatility-metric">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {STRATEGY_VOLATILITY_METRIC_OPTIONS.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="risk-policy-strategy-volatility-max"
+                          label="Strategy Max Vol %"
+                          tooltip={RISK_POLICY_HELP.strategyVolatilityMaxPct}
+                        />
+                        <Input
+                          id="risk-policy-strategy-volatility-max"
+                          type="number"
+                          min={0}
+                          step="0.1"
+                          disabled={!strategyVolatilityTolerance}
+                          value={strategyVolatilityTolerance?.maxPct ?? ''}
+                          onChange={(event) =>
+                            updateStrategyVolatilityTolerance({
+                              maxPct: normalizeNumber(event.target.value) ?? 0
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {tradingPermissions ? (
+                    <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 lg:grid-cols-2">
+                      <div className="space-y-2">
+                        <InlineFieldHelp
+                          label="Allowed Sides"
+                          tooltip={RISK_POLICY_HELP.allowedSides}
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          {RISK_SIDE_OPTIONS.map((side) => {
+                            const selected = tradingPermissions.allowedSides.includes(side);
+                            return (
+                              <Button
+                                key={side}
+                                type="button"
+                                size="sm"
+                                variant={selected ? 'default' : 'outline'}
+                                aria-pressed={selected}
+                                onClick={() =>
+                                  updatePolicy((current) => {
+                                    const currentPermissions =
+                                      current.tradingPermissions || tradingPermissions;
+                                    const nextSides = selected
+                                      ? currentPermissions.allowedSides.filter(
+                                          (value) => value !== side
+                                        )
+                                      : [...currentPermissions.allowedSides, side];
+                                    return {
+                                      ...current,
+                                      tradingPermissions: {
+                                        ...currentPermissions,
+                                        allowedSides: Array.from(new Set(nextSides))
+                                      }
+                                    };
+                                  })
+                                }
+                              >
+                                {side}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <InlineFieldHelp
+                          label="Allowed Asset Classes"
+                          tooltip={RISK_POLICY_HELP.allowedAssetClasses}
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          {RISK_ASSET_CLASS_OPTIONS.map((assetClass) => {
+                            const selected =
+                              tradingPermissions.allowedAssetClasses.includes(assetClass);
+                            return (
+                              <Button
+                                key={assetClass}
+                                type="button"
+                                size="sm"
+                                variant={selected ? 'default' : 'outline'}
+                                aria-pressed={selected}
+                                onClick={() =>
+                                  updatePolicy((current) => {
+                                    const currentPermissions =
+                                      current.tradingPermissions || tradingPermissions;
+                                    const nextAssetClasses = selected
+                                      ? currentPermissions.allowedAssetClasses.filter(
+                                          (value) => value !== assetClass
+                                        )
+                                      : [...currentPermissions.allowedAssetClasses, assetClass];
+                                    return {
+                                      ...current,
+                                      tradingPermissions: {
+                                        ...currentPermissions,
+                                        allowedAssetClasses: Array.from(new Set(nextAssetClasses))
+                                      }
+                                    };
+                                  })
+                                }
+                              >
+                                {assetClass}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="risk-policy-options-mode"
+                          label="Options Mode"
+                          tooltip={RISK_POLICY_HELP.optionsMode}
+                        />
+                        <Select
+                          value={tradingPermissions.optionsMode}
+                          onValueChange={(value) =>
+                            updatePolicy((current) => ({
+                              ...current,
+                              tradingPermissions: {
+                                ...(current.tradingPermissions || tradingPermissions),
+                                optionsMode: value as StrategyRiskOptionMode
+                              }
+                            }))
+                          }
+                        >
+                          <SelectTrigger id="risk-policy-options-mode">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {RISK_OPTION_MODE_OPTIONS.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="risk-policy-audit-retention"
+                          label="Audit Retention Days"
+                          tooltip={RISK_POLICY_HELP.auditRetentionDays}
+                        />
+                        <Input
+                          id="risk-policy-audit-retention"
+                          type="number"
+                          min={1}
+                          step={1}
+                          value={auditPolicy?.auditRetentionDays ?? 2555}
+                          onChange={(event) =>
+                            updateAuditPolicy(
+                              'auditRetentionDays',
+                              normalizeNumber(event.target.value) ?? 2555
+                            )
+                          }
+                        />
+                      </div>
+                      {(
+                        [
+                          [
+                            'requirePolicySnapshotHash',
+                            'Require Policy Snapshot Hash',
+                            RISK_POLICY_HELP.requirePolicySnapshotHash
+                          ],
+                          [
+                            'recordTriggeredOverlays',
+                            'Record Triggered Overlays',
+                            RISK_POLICY_HELP.recordTriggeredOverlays
+                          ]
+                        ] as const
+                      ).map(([field, label, tooltip]) => (
+                        <label
+                          key={field}
+                          className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm"
+                        >
+                          <Checkbox
+                            checked={Boolean(auditPolicy?.[field])}
+                            onCheckedChange={(checked) =>
+                              updateAuditPolicy(field, Boolean(checked))
+                            }
+                          />
+                          <InlineFieldHelp label={label} tooltip={tooltip} />
+                        </label>
+                      ))}
+                      {(
+                        [
+                          [
+                            'allowLiveOrders',
+                            'Allow Live Orders',
+                            RISK_POLICY_HELP.allowLiveOrders
+                          ],
+                          [
+                            'requireOrderConfirmation',
+                            'Require Confirmation',
+                            RISK_POLICY_HELP.requireOrderConfirmation
+                          ],
+                          [
+                            'requireDifferentApprover',
+                            'Different Approver',
+                            RISK_POLICY_HELP.requireDifferentApprover
+                          ],
+                          [
+                            'requireBorrowLocate',
+                            'Borrow/Locate Required',
+                            RISK_POLICY_HELP.requireBorrowLocate
+                          ],
+                          ['reduceOnly', 'Reduce Only', RISK_POLICY_HELP.reduceOnly]
+                        ] as const
+                      ).map(([field, label, tooltip]) => (
+                        <label
+                          key={field}
+                          className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm"
+                        >
+                          <Checkbox
+                            checked={Boolean(tradingPermissions[field])}
+                            onCheckedChange={(checked) =>
+                              updatePolicy((current) => ({
+                                ...current,
+                                tradingPermissions: {
+                                  ...(current.tradingPermissions || tradingPermissions),
+                                  [field]: Boolean(checked)
+                                }
+                              }))
+                            }
+                          />
+                          <InlineFieldHelp label={label} tooltip={tooltip} />
+                        </label>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-5">
+                    {(
+                      [
+                        [
+                          'maxAdvParticipationPct',
+                          'ADV %',
+                          RISK_POLICY_HELP.maxAdvParticipationPct
+                        ],
+                        ['minLiquidityScore', 'Min Liquidity', RISK_POLICY_HELP.minLiquidityScore],
+                        ['maxExitHorizonDays', 'Exit Days', RISK_POLICY_HELP.maxExitHorizonDays],
+                        ['maxBidAskSpreadBps', 'Spread bps', RISK_POLICY_HELP.maxBidAskSpreadBps],
+                        ['maxSlippageBps', 'Slippage bps', RISK_POLICY_HELP.maxSlippageBps]
+                      ] as const
+                    ).map(([field, label, tooltip]) => (
+                      <div key={field} className="grid gap-2">
+                        <FieldLabel
+                          htmlFor={`risk-policy-${field}`}
+                          label={label}
+                          tooltip={tooltip}
+                        />
+                        <Input
+                          id={`risk-policy-${field}`}
+                          type="number"
+                          min={0}
+                          step="0.1"
+                          value={liquidityLimits[field] ?? ''}
+                          onChange={(event) =>
+                            updateLiquidityLimit(field, normalizeNumber(event.target.value))
+                          }
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  {dataQualityGates ? (
+                    <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-4">
+                      {(
+                        [
+                          [
+                            'maxQuoteAgeSeconds',
+                            'Quote Age Seconds',
+                            RISK_POLICY_HELP.maxQuoteAgeSeconds
+                          ],
+                          [
+                            'maxSecurityMasterAgeSeconds',
+                            'Security Master Age Seconds',
+                            RISK_POLICY_HELP.maxSecurityMasterAgeSeconds
+                          ],
+                          ['minVendorQuorum', 'Vendor Quorum', RISK_POLICY_HELP.minVendorQuorum],
+                          ['minCoveragePct', 'Coverage %', RISK_POLICY_HELP.minCoveragePct]
+                        ] as const
+                      ).map(([field, label, tooltip]) => (
+                        <div key={field} className="grid gap-2">
+                          <FieldLabel
+                            htmlFor={`risk-policy-${field}`}
+                            label={label}
+                            tooltip={tooltip}
+                          />
+                          <Input
+                            id={`risk-policy-${field}`}
+                            type="number"
+                            min={0}
+                            step={1}
+                            value={dataQualityGates[field] ?? ''}
+                            onChange={(event) =>
+                              updateDataQualityGate(field, normalizeNumber(event.target.value))
+                            }
+                          />
+                        </div>
+                      ))}
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="risk-policy-corporate-action"
+                          label="Corporate Action Policy"
+                          tooltip={RISK_POLICY_HELP.corporateActionPolicy}
+                        />
+                        <Select
+                          value={dataQualityGates.corporateActionPolicy}
+                          onValueChange={(value) =>
+                            updateDataQualityGate(
+                              'corporateActionPolicy',
+                              value as StrategyRiskCorporateActionPolicy
+                            )
+                          }
+                        >
+                          <SelectTrigger id="risk-policy-corporate-action">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="freeze">Freeze</SelectItem>
+                            <SelectItem value="warn">Warn</SelectItem>
+                            <SelectItem value="allow">Allow</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <label className="flex items-center gap-3 self-end rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
+                        <Checkbox
+                          checked={dataQualityGates.requireSymbolIdentityLock}
+                          onCheckedChange={(checked) =>
+                            updateDataQualityGate('requireSymbolIdentityLock', Boolean(checked))
+                          }
+                        />
+                        <InlineFieldHelp
+                          label="Require Symbol Identity Lock"
+                          tooltip={RISK_POLICY_HELP.requireSymbolIdentityLock}
+                        />
+                      </label>
+                      <div className="space-y-2 md:col-span-2 xl:col-span-4">
+                        <InlineFieldHelp
+                          label="Required Adjustment Statuses"
+                          tooltip={RISK_POLICY_HELP.requiredAdjustmentStatuses}
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          {RISK_ADJUSTMENT_STATUS_OPTIONS.map((status) => {
+                            const selected = dataQualityGates.requiredAdjustmentStatuses.includes(
+                              status.value
+                            );
+                            return (
+                              <Button
+                                key={status.value}
+                                type="button"
+                                size="sm"
+                                variant={selected ? 'default' : 'outline'}
+                                aria-pressed={selected}
+                                onClick={() => {
+                                  const currentStatuses =
+                                    dataQualityGates.requiredAdjustmentStatuses || [];
+                                  const nextStatuses = selected
+                                    ? currentStatuses.filter((value) => value !== status.value)
+                                    : [...currentStatuses, status.value];
+                                  updateDataQualityGate(
+                                    'requiredAdjustmentStatuses',
+                                    Array.from(new Set(nextStatuses))
+                                  );
+                                }}
+                              >
+                                {status.label}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {stopLoss ? (
+                    <div className="rounded-lg border border-border/60 bg-background p-4">
+                      <div className="mb-4 flex items-center justify-between gap-3">
+                        <div>
+                          <h3 className="text-sm font-semibold text-foreground">Stop Loss</h3>
+                          <p className="text-xs text-muted-foreground">
+                            Drawdown guardrail applied at the selected policy scope.
+                          </p>
+                        </div>
+                        <label className="flex items-center gap-2 text-sm">
+                          <Checkbox
+                            checked={stopLoss.enabled}
+                            onCheckedChange={(checked) =>
+                              updatePolicy((current) => ({
+                                ...current,
+                                stopLoss: {
+                                  ...(current.stopLoss || stopLoss),
+                                  enabled: Boolean(checked)
+                                }
+                              }))
+                            }
+                          />
+                          <InlineFieldHelp label="Enabled" tooltip={RISK_POLICY_HELP.stopEnabled} />
+                        </label>
+                      </div>
+                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+                        <div className="grid gap-2 xl:col-span-2">
+                          <FieldLabel
+                            htmlFor="risk-policy-stop-id"
+                            label="Rule Id"
+                            tooltip={RISK_POLICY_HELP.stopRuleId}
+                          />
+                          <Input
+                            id="risk-policy-stop-id"
+                            value={stopLoss.id}
+                            onChange={(event) =>
+                              updatePolicy((current) => ({
+                                ...current,
+                                stopLoss: {
+                                  ...(current.stopLoss || stopLoss),
+                                  id: event.target.value
+                                }
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="risk-policy-stop-basis"
+                            label="Basis"
+                            tooltip={RISK_POLICY_HELP.stopBasis}
+                          />
+                          <Select
+                            value={stopLoss.basis}
+                            onValueChange={(value) =>
+                              updatePolicy((current) => ({
+                                ...current,
+                                stopLoss: {
+                                  ...(current.stopLoss || stopLoss),
+                                  basis: value as StrategyRiskStopLossBasis
+                                },
+                                exposureLimits: isNavDrawdownStopBasis(
+                                  value as StrategyRiskStopLossBasis
+                                )
+                                  ? {
+                                      ...(current.exposureLimits || exposureLimits),
+                                      drawdownReducePct:
+                                        current.exposureLimits?.drawdownReducePct ??
+                                        (current.stopLoss || stopLoss)?.thresholdPct
+                                    }
+                                  : current.exposureLimits
+                              }))
+                            }
+                          >
+                            <SelectTrigger id="risk-policy-stop-basis">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {STOP_LOSS_BASIS_OPTIONS.map((option) => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="risk-policy-stop-threshold"
+                            label="Threshold %"
+                            tooltip={RISK_POLICY_HELP.stopThresholdPct}
+                          />
+                          <Input
+                            id="risk-policy-stop-threshold"
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="0.1"
+                            value={String(stopLoss.thresholdPct)}
+                            onChange={(event) =>
+                              updateStopLossThreshold(normalizeNumber(event.target.value))
+                            }
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="risk-policy-stop-action"
+                            label="Action"
+                            tooltip={RISK_POLICY_HELP.stopAction}
+                          />
+                          <Select
+                            value={stopLoss.action}
+                            onValueChange={(value) =>
+                              updatePolicy((current) => ({
+                                ...current,
+                                stopLoss: {
+                                  ...(current.stopLoss || stopLoss),
+                                  action: value as StrategyRiskStopLossAction
+                                }
+                              }))
+                            }
+                          >
+                            <SelectTrigger id="risk-policy-stop-action">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {STOP_LOSS_ACTION_OPTIONS.map((option) => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="risk-policy-stop-reduction"
+                            label="Reduction %"
+                            tooltip={RISK_POLICY_HELP.stopReductionPct}
+                          />
+                          <Input
+                            id="risk-policy-stop-reduction"
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="0.1"
+                            value={
+                              typeof stopLoss.reductionPct === 'number'
+                                ? String(stopLoss.reductionPct)
+                                : ''
+                            }
+                            onChange={(event) =>
+                              updatePolicy((current) => ({
+                                ...current,
+                                stopLoss: {
+                                  ...(current.stopLoss || stopLoss),
+                                  reductionPct: normalizeNumber(event.target.value)
+                                }
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {takeProfit ? (
+                    <div className="rounded-lg border border-border/60 bg-background p-4">
+                      <div className="mb-4 flex items-center justify-between gap-3">
+                        <div>
+                          <h3 className="text-sm font-semibold text-foreground">Take Profit</h3>
+                          <p className="text-xs text-muted-foreground">
+                            Gain guardrail applied at the selected policy scope.
+                          </p>
+                        </div>
+                        <label className="flex items-center gap-2 text-sm">
+                          <Checkbox
+                            checked={takeProfit.enabled}
+                            onCheckedChange={(checked) =>
+                              updatePolicy((current) => ({
+                                ...current,
+                                takeProfit: {
+                                  ...(current.takeProfit || takeProfit),
+                                  enabled: Boolean(checked)
+                                }
+                              }))
+                            }
+                          />
+                          <InlineFieldHelp
+                            label="Enabled"
+                            tooltip={RISK_POLICY_HELP.takeProfitEnabled}
+                          />
+                        </label>
+                      </div>
+                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+                        <div className="grid gap-2 xl:col-span-2">
+                          <FieldLabel
+                            htmlFor="risk-policy-profit-id"
+                            label="Rule Id"
+                            tooltip={RISK_POLICY_HELP.takeProfitRuleId}
+                          />
+                          <Input
+                            id="risk-policy-profit-id"
+                            value={takeProfit.id}
+                            onChange={(event) =>
+                              updatePolicy((current) => ({
+                                ...current,
+                                takeProfit: {
+                                  ...(current.takeProfit || takeProfit),
+                                  id: event.target.value
+                                }
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="risk-policy-profit-basis"
+                            label="Basis"
+                            tooltip={RISK_POLICY_HELP.takeProfitBasis}
+                          />
+                          <Select
+                            value={takeProfit.basis}
+                            onValueChange={(value) =>
+                              updatePolicy((current) => ({
+                                ...current,
+                                takeProfit: {
+                                  ...(current.takeProfit || takeProfit),
+                                  basis: value as StrategyRiskTakeProfitBasis
+                                }
+                              }))
+                            }
+                          >
+                            <SelectTrigger id="risk-policy-profit-basis">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {TAKE_PROFIT_BASIS_OPTIONS.map((option) => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="risk-policy-profit-threshold"
+                            label="Threshold %"
+                            tooltip={RISK_POLICY_HELP.takeProfitThresholdPct}
+                          />
+                          <Input
+                            id="risk-policy-profit-threshold"
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="0.1"
+                            value={String(takeProfit.thresholdPct)}
+                            onChange={(event) =>
+                              updatePolicy((current) => ({
+                                ...current,
+                                takeProfit: {
+                                  ...(current.takeProfit || takeProfit),
+                                  thresholdPct: normalizeNumber(event.target.value) ?? 0
+                                }
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="risk-policy-profit-action"
+                            label="Action"
+                            tooltip={RISK_POLICY_HELP.takeProfitAction}
+                          />
+                          <Select
+                            value={takeProfit.action}
+                            onValueChange={(value) =>
+                              updatePolicy((current) => ({
+                                ...current,
+                                takeProfit: {
+                                  ...(current.takeProfit || takeProfit),
+                                  action: value as StrategyRiskTakeProfitAction
+                                }
+                              }))
+                            }
+                          >
+                            <SelectTrigger id="risk-policy-profit-action">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {TAKE_PROFIT_ACTION_OPTIONS.map((option) => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="risk-policy-profit-reduction"
+                            label="Reduction %"
+                            tooltip={RISK_POLICY_HELP.takeProfitReductionPct}
+                          />
+                          <Input
+                            id="risk-policy-profit-reduction"
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="0.1"
+                            value={
+                              typeof takeProfit.reductionPct === 'number'
+                                ? String(takeProfit.reductionPct)
+                                : ''
+                            }
+                            onChange={(event) =>
+                              updatePolicy((current) => ({
+                                ...current,
+                                takeProfit: {
+                                  ...(current.takeProfit || takeProfit),
+                                  reductionPct: normalizeNumber(event.target.value)
+                                }
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2">
+                    <div className="grid gap-2">
+                      <FieldLabel
+                        htmlFor="risk-policy-cooldown"
+                        label="Reentry Cooldown Bars"
+                        tooltip={RISK_POLICY_HELP.reentryCooldownBars}
+                      />
+                      <Input
+                        id="risk-policy-cooldown"
                         type="number"
                         min={0}
                         step={1}
-                        value={dataQualityGates[field] ?? ''}
+                        value={String(policy.reentry.cooldownBars)}
                         onChange={(event) =>
-                          updateDataQualityGate(field, normalizeNumber(event.target.value))
+                          updatePolicy((current) => ({
+                            ...current,
+                            reentry: {
+                              ...current.reentry,
+                              cooldownBars: normalizeNumber(event.target.value) ?? 0
+                            }
+                          }))
                         }
                       />
                     </div>
-                  ))}
-                  <div className="grid gap-2">
-                    <FieldLabel
-                      htmlFor="risk-policy-corporate-action"
-                      label="Corporate Action Policy"
-                      tooltip={RISK_POLICY_HELP.corporateActionPolicy}
-                    />
-                    <Select
-                      value={dataQualityGates.corporateActionPolicy}
-                      onValueChange={(value) =>
-                        updateDataQualityGate(
-                          'corporateActionPolicy',
-                          value as StrategyRiskCorporateActionPolicy
-                        )
-                      }
-                    >
-                      <SelectTrigger id="risk-policy-corporate-action">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="freeze">Freeze</SelectItem>
-                        <SelectItem value="warn">Warn</SelectItem>
-                        <SelectItem value="allow">Allow</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <label className="flex items-center gap-3 self-end rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
-                    <Checkbox
-                      checked={dataQualityGates.requireSymbolIdentityLock}
-                      onCheckedChange={(checked) =>
-                        updateDataQualityGate('requireSymbolIdentityLock', Boolean(checked))
-                      }
-                    />
-                    <InlineFieldHelp
-                      label="Require Symbol Identity Lock"
-                      tooltip={RISK_POLICY_HELP.requireSymbolIdentityLock}
-                    />
-                  </label>
-                  <div className="space-y-2 md:col-span-2 xl:col-span-4">
-                    <InlineFieldHelp
-                      label="Required Adjustment Statuses"
-                      tooltip={RISK_POLICY_HELP.requiredAdjustmentStatuses}
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      {RISK_ADJUSTMENT_STATUS_OPTIONS.map((status) => {
-                        const selected = dataQualityGates.requiredAdjustmentStatuses.includes(
-                          status.value
-                        );
-                        return (
-                          <Button
-                            key={status.value}
-                            type="button"
-                            size="sm"
-                            variant={selected ? 'default' : 'outline'}
-                            aria-pressed={selected}
-                            onClick={() => {
-                              const currentStatuses =
-                                dataQualityGates.requiredAdjustmentStatuses || [];
-                              const nextStatuses = selected
-                                ? currentStatuses.filter((value) => value !== status.value)
-                                : [...currentStatuses, status.value];
-                              updateDataQualityGate(
-                                'requiredAdjustmentStatuses',
-                                Array.from(new Set(nextStatuses))
-                              );
-                            }}
-                          >
-                            {status.label}
-                          </Button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              ) : null}
-
-              {stopLoss ? (
-                <div className="rounded-lg border border-border/60 bg-background p-4">
-                  <div className="mb-4 flex items-center justify-between gap-3">
-                    <div>
-                      <h3 className="text-sm font-semibold text-foreground">Stop Loss</h3>
-                      <p className="text-xs text-muted-foreground">
-                        Drawdown guardrail applied at the selected policy scope.
-                      </p>
-                    </div>
-                    <label className="flex items-center gap-2 text-sm">
+                    <label className="flex items-center gap-3 self-end rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
                       <Checkbox
-                        checked={stopLoss.enabled}
+                        checked={policy.reentry.requireApproval}
                         onCheckedChange={(checked) =>
                           updatePolicy((current) => ({
                             ...current,
-                            stopLoss: {
-                              ...(current.stopLoss || stopLoss),
-                              enabled: Boolean(checked)
-                            }
-                          }))
-                        }
-                      />
-                      <InlineFieldHelp label="Enabled" tooltip={RISK_POLICY_HELP.stopEnabled} />
-                    </label>
-                  </div>
-                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-                    <div className="grid gap-2 xl:col-span-2">
-                      <FieldLabel
-                        htmlFor="risk-policy-stop-id"
-                        label="Rule Id"
-                        tooltip={RISK_POLICY_HELP.stopRuleId}
-                      />
-                      <Input
-                        id="risk-policy-stop-id"
-                        value={stopLoss.id}
-                        onChange={(event) =>
-                          updatePolicy((current) => ({
-                            ...current,
-                            stopLoss: {
-                              ...(current.stopLoss || stopLoss),
-                              id: event.target.value
-                            }
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className="grid gap-2">
-                      <FieldLabel
-                        htmlFor="risk-policy-stop-basis"
-                        label="Basis"
-                        tooltip={RISK_POLICY_HELP.stopBasis}
-                      />
-                      <Select
-                        value={stopLoss.basis}
-                        onValueChange={(value) =>
-                          updatePolicy((current) => ({
-                            ...current,
-                            stopLoss: {
-                              ...(current.stopLoss || stopLoss),
-                              basis: value as StrategyRiskStopLossBasis
-                            },
-                            exposureLimits: isNavDrawdownStopBasis(
-                              value as StrategyRiskStopLossBasis
-                            )
-                              ? {
-                                  ...(current.exposureLimits || exposureLimits),
-                                  drawdownReducePct:
-                                    current.exposureLimits?.drawdownReducePct ??
-                                    (current.stopLoss || stopLoss)?.thresholdPct
-                                }
-                              : current.exposureLimits
-                          }))
-                        }
-                      >
-                        <SelectTrigger id="risk-policy-stop-basis">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {STOP_LOSS_BASIS_OPTIONS.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="grid gap-2">
-                      <FieldLabel
-                        htmlFor="risk-policy-stop-threshold"
-                        label="Threshold %"
-                        tooltip={RISK_POLICY_HELP.stopThresholdPct}
-                      />
-                      <Input
-                        id="risk-policy-stop-threshold"
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="0.1"
-                        value={String(stopLoss.thresholdPct)}
-                        onChange={(event) =>
-                          updateStopLossThreshold(normalizeNumber(event.target.value))
-                        }
-                      />
-                    </div>
-                    <div className="grid gap-2">
-                      <FieldLabel
-                        htmlFor="risk-policy-stop-action"
-                        label="Action"
-                        tooltip={RISK_POLICY_HELP.stopAction}
-                      />
-                      <Select
-                        value={stopLoss.action}
-                        onValueChange={(value) =>
-                          updatePolicy((current) => ({
-                            ...current,
-                            stopLoss: {
-                              ...(current.stopLoss || stopLoss),
-                              action: value as StrategyRiskStopLossAction
-                            }
-                          }))
-                        }
-                      >
-                        <SelectTrigger id="risk-policy-stop-action">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {STOP_LOSS_ACTION_OPTIONS.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="grid gap-2">
-                      <FieldLabel
-                        htmlFor="risk-policy-stop-reduction"
-                        label="Reduction %"
-                        tooltip={RISK_POLICY_HELP.stopReductionPct}
-                      />
-                      <Input
-                        id="risk-policy-stop-reduction"
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="0.1"
-                        value={
-                          typeof stopLoss.reductionPct === 'number'
-                            ? String(stopLoss.reductionPct)
-                            : ''
-                        }
-                        onChange={(event) =>
-                          updatePolicy((current) => ({
-                            ...current,
-                            stopLoss: {
-                              ...(current.stopLoss || stopLoss),
-                              reductionPct: normalizeNumber(event.target.value)
-                            }
-                          }))
-                        }
-                      />
-                    </div>
-                  </div>
-                </div>
-              ) : null}
-
-              {takeProfit ? (
-                <div className="rounded-lg border border-border/60 bg-background p-4">
-                  <div className="mb-4 flex items-center justify-between gap-3">
-                    <div>
-                      <h3 className="text-sm font-semibold text-foreground">Take Profit</h3>
-                      <p className="text-xs text-muted-foreground">
-                        Gain guardrail applied at the selected policy scope.
-                      </p>
-                    </div>
-                    <label className="flex items-center gap-2 text-sm">
-                      <Checkbox
-                        checked={takeProfit.enabled}
-                        onCheckedChange={(checked) =>
-                          updatePolicy((current) => ({
-                            ...current,
-                            takeProfit: {
-                              ...(current.takeProfit || takeProfit),
-                              enabled: Boolean(checked)
+                            reentry: {
+                              ...current.reentry,
+                              requireApproval: Boolean(checked)
                             }
                           }))
                         }
                       />
                       <InlineFieldHelp
-                        label="Enabled"
-                        tooltip={RISK_POLICY_HELP.takeProfitEnabled}
+                        label="Require Approval For Reentry"
+                        tooltip={RISK_POLICY_HELP.requireApprovalForReentry}
                       />
                     </label>
                   </div>
-                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-                    <div className="grid gap-2 xl:col-span-2">
-                      <FieldLabel
-                        htmlFor="risk-policy-profit-id"
-                        label="Rule Id"
-                        tooltip={RISK_POLICY_HELP.takeProfitRuleId}
-                      />
-                      <Input
-                        id="risk-policy-profit-id"
-                        value={takeProfit.id}
-                        onChange={(event) =>
-                          updatePolicy((current) => ({
-                            ...current,
-                            takeProfit: {
-                              ...(current.takeProfit || takeProfit),
-                              id: event.target.value
-                            }
-                          }))
+
+                  <RegimeGateFieldset
+                    gate={draft.activeRevision?.config.regimeGate}
+                    onChange={(regimeGate) =>
+                      setDraft((current) => ({
+                        ...current,
+                        activeRevision: {
+                          ...(current.activeRevision || { name: current.policy.name, version: 1 }),
+                          config: {
+                            ...(current.activeRevision?.config || {
+                              policy: buildDefaultRiskPolicy()
+                            }),
+                            regimeGate
+                          }
                         }
-                      />
+                      }))
+                    }
+                  />
+                </ConfigurationPanelCard>
+              )}
+            </div>
+          }
+          context={
+            <div className="space-y-2">
+              <ConfigurationPanelCard
+                title="Desk Context"
+                kicker="Context"
+                description="Validate the current risk envelope before it is pinned to a strategy revision."
+              >
+                <div className="dense-metric-grid xl:grid-cols-1">
+                  <ConfigurationMetricCard
+                    label="Enabled"
+                    value={policy.enabled ? 'On' : 'Off'}
+                    tone={policy.enabled ? 'success' : 'warning'}
+                    detail="Controls whether the saved circuit-breaker is active."
+                  />
+                  <ConfigurationMetricCard
+                    label="Scope"
+                    value={policy.scope}
+                    detail="Capital base used for the tripwire set."
+                  />
+                  <ConfigurationMetricCard
+                    label="Mode"
+                    value={policy.operatingMode || 'Unset'}
+                    detail="Desk operating posture for the loaded policy."
+                  />
+                  <ConfigurationMetricCard
+                    label="Volatility"
+                    value={formatVolatilityTolerance(strategyVolatilityTolerance)}
+                    detail="Strategy-level realized-vol gate for freezing new buys."
+                  />
+                  <ConfigurationMetricCard
+                    label="Drawdown"
+                    value={formatDrawdownStages(exposureLimits)}
+                    detail="Soft reduce threshold followed by the hard block threshold."
+                  />
+                  <ConfigurationMetricCard
+                    label="Blocked"
+                    value={
+                      getBlockedRegimes(draft.activeRevision?.config.regimeGate).length || 'None'
+                    }
+                    detail={summarizeBlockedRegimes(draft.activeRevision?.config.regimeGate)}
+                  />
+                  <ConfigurationMetricCard
+                    label="Liquidity Guard"
+                    value={
+                      typeof liquidityLimits.maxBidAskSpreadBps === 'number'
+                        ? `${liquidityLimits.maxBidAskSpreadBps} bps`
+                        : 'Open'
+                    }
+                    detail="Current bid/ask spread tolerance."
+                  />
+                </div>
+              </ConfigurationPanelCard>
+
+              <ConfigurationPanelCard
+                title="Lifecycle"
+                kicker="2. Review And Publish"
+                description="Create, archive, or save the current NAV policy after desk review."
+              >
+                <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4">
+                  <div>
+                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                      Version
                     </div>
-                    <div className="grid gap-2">
-                      <FieldLabel
-                        htmlFor="risk-policy-profit-basis"
-                        label="Basis"
-                        tooltip={RISK_POLICY_HELP.takeProfitBasis}
-                      />
-                      <Select
-                        value={takeProfit.basis}
-                        onValueChange={(value) =>
-                          updatePolicy((current) => ({
-                            ...current,
-                            takeProfit: {
-                              ...(current.takeProfit || takeProfit),
-                              basis: value as StrategyRiskTakeProfitBasis
-                            }
-                          }))
-                        }
-                      >
-                        <SelectTrigger id="risk-policy-profit-basis">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {TAKE_PROFIT_BASIS_OPTIONS.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                    <div className="mt-1 text-sm font-medium">v{draft.policy.version || 1}</div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                      Stop Loss
                     </div>
-                    <div className="grid gap-2">
-                      <FieldLabel
-                        htmlFor="risk-policy-profit-threshold"
-                        label="Threshold %"
-                        tooltip={RISK_POLICY_HELP.takeProfitThresholdPct}
-                      />
-                      <Input
-                        id="risk-policy-profit-threshold"
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="0.1"
-                        value={String(takeProfit.thresholdPct)}
-                        onChange={(event) =>
-                          updatePolicy((current) => ({
-                            ...current,
-                            takeProfit: {
-                              ...(current.takeProfit || takeProfit),
-                              thresholdPct: normalizeNumber(event.target.value) ?? 0
-                            }
-                          }))
-                        }
-                      />
-                    </div>
-                    <div className="grid gap-2">
-                      <FieldLabel
-                        htmlFor="risk-policy-profit-action"
-                        label="Action"
-                        tooltip={RISK_POLICY_HELP.takeProfitAction}
-                      />
-                      <Select
-                        value={takeProfit.action}
-                        onValueChange={(value) =>
-                          updatePolicy((current) => ({
-                            ...current,
-                            takeProfit: {
-                              ...(current.takeProfit || takeProfit),
-                              action: value as StrategyRiskTakeProfitAction
-                            }
-                          }))
-                        }
-                      >
-                        <SelectTrigger id="risk-policy-profit-action">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {TAKE_PROFIT_ACTION_OPTIONS.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="grid gap-2">
-                      <FieldLabel
-                        htmlFor="risk-policy-profit-reduction"
-                        label="Reduction %"
-                        tooltip={RISK_POLICY_HELP.takeProfitReductionPct}
-                      />
-                      <Input
-                        id="risk-policy-profit-reduction"
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="0.1"
-                        value={
-                          typeof takeProfit.reductionPct === 'number'
-                            ? String(takeProfit.reductionPct)
-                            : ''
-                        }
-                        onChange={(event) =>
-                          updatePolicy((current) => ({
-                            ...current,
-                            takeProfit: {
-                              ...(current.takeProfit || takeProfit),
-                              reductionPct: normalizeNumber(event.target.value)
-                            }
-                          }))
-                        }
-                      />
+                    <div className="mt-1 text-sm font-medium">
+                      {stopLoss?.enabled ? 'Enabled' : 'Disabled'}
                     </div>
                   </div>
+                  <div>
+                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                      Drawdown
+                    </div>
+                    <div className="mt-1 text-sm font-medium">
+                      {formatDrawdownStages(exposureLimits)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                      Volatility
+                    </div>
+                    <div className="mt-1 text-sm font-medium">
+                      {formatVolatilityTolerance(strategyVolatilityTolerance)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                      Cooldown Bars
+                    </div>
+                    <div className="mt-1 text-sm font-medium">{policy.reentry.cooldownBars}</div>
+                  </div>
                 </div>
-              ) : null}
 
-              <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2">
-                <div className="grid gap-2">
-                  <FieldLabel
-                    htmlFor="risk-policy-cooldown"
-                    label="Reentry Cooldown Bars"
-                    tooltip={RISK_POLICY_HELP.reentryCooldownBars}
-                  />
-                  <Input
-                    id="risk-policy-cooldown"
-                    type="number"
-                    min={0}
-                    step={1}
-                    value={String(policy.reentry.cooldownBars)}
-                    onChange={(event) =>
-                      updatePolicy((current) => ({
-                        ...current,
-                        reentry: {
-                          ...current.reentry,
-                          cooldownBars: normalizeNumber(event.target.value) ?? 0
-                        }
-                      }))
-                    }
-                  />
+                <div className="grid gap-2 border-t border-border/60 pt-4">
+                  <Button type="button" variant="outline" onClick={createDraft}>
+                    <Plus className="h-4 w-4" />
+                    New Draft
+                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => selectedName && archiveMutation.mutate(selectedName)}
+                      disabled={!selectedName || archiveMutation.isPending}
+                    >
+                      <Archive className="h-4 w-4" />
+                      {archiveMutation.isPending ? 'Archiving...' : 'Archive'}
+                    </Button>
+                    <HelpTooltip label="Archive">{RISK_POLICY_HELP.archive}</HelpTooltip>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      onClick={() => saveMutation.mutate()}
+                      disabled={saveMutation.isPending}
+                    >
+                      <Save className="h-4 w-4" />
+                      {saveMutation.isPending ? 'Saving...' : 'Save NAV Policy'}
+                    </Button>
+                    <HelpTooltip label="Save NAV Policy">{RISK_POLICY_HELP.save}</HelpTooltip>
+                  </div>
                 </div>
-                <label className="flex items-center gap-3 self-end rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
-                  <Checkbox
-                    checked={policy.reentry.requireApproval}
-                    onCheckedChange={(checked) =>
-                      updatePolicy((current) => ({
-                        ...current,
-                        reentry: {
-                          ...current.reentry,
-                          requireApproval: Boolean(checked)
-                        }
-                      }))
-                    }
-                  />
-                  <InlineFieldHelp
-                    label="Require Approval For Reentry"
-                    tooltip={RISK_POLICY_HELP.requireApprovalForReentry}
-                  />
-                </label>
-              </div>
-
-              <RegimeGateFieldset
-                gate={draft.activeRevision?.config.regimeGate}
-                onChange={(regimeGate) =>
-                  setDraft((current) => ({
-                    ...current,
-                    activeRevision: {
-                      ...(current.activeRevision || { name: current.policy.name, version: 1 }),
-                      config: {
-                        ...(current.activeRevision?.config || { policy: buildDefaultRiskPolicy() }),
-                        regimeGate
-                      }
-                    }
-                  }))
-                }
-              />
-            </ConfigurationPanelCard>
-          )}
-        </div>
-      }
-      rail={
-        <div className="space-y-2">
-          <ConfigurationPanelCard
-            title="Desk Context"
-            kicker="Context"
-            description="Validate the current risk envelope before it is pinned to a strategy revision."
-          >
-            <div className="dense-metric-grid xl:grid-cols-1">
-              <ConfigurationMetricCard
-                label="Enabled"
-                value={policy.enabled ? 'On' : 'Off'}
-                tone={policy.enabled ? 'success' : 'warning'}
-                detail="Controls whether the saved circuit-breaker is active."
-              />
-              <ConfigurationMetricCard
-                label="Scope"
-                value={policy.scope}
-                detail="Capital base used for the tripwire set."
-              />
-              <ConfigurationMetricCard
-                label="Mode"
-                value={policy.operatingMode || 'Unset'}
-                detail="Desk operating posture for the loaded policy."
-              />
-              <ConfigurationMetricCard
-                label="Volatility"
-                value={formatVolatilityTolerance(strategyVolatilityTolerance)}
-                detail="Strategy-level realized-vol gate for freezing new buys."
-              />
-              <ConfigurationMetricCard
-                label="Drawdown"
-                value={formatDrawdownStages(exposureLimits)}
-                detail="Soft reduce threshold followed by the hard block threshold."
-              />
-              <ConfigurationMetricCard
-                label="Blocked"
-                value={getBlockedRegimes(draft.activeRevision?.config.regimeGate).length || 'None'}
-                detail={summarizeBlockedRegimes(draft.activeRevision?.config.regimeGate)}
-              />
-              <ConfigurationMetricCard
-                label="Liquidity Guard"
-                value={
-                  typeof liquidityLimits.maxBidAskSpreadBps === 'number'
-                    ? `${liquidityLimits.maxBidAskSpreadBps} bps`
-                    : 'Open'
-                }
-                detail="Current bid/ask spread tolerance."
-              />
+              </ConfigurationPanelCard>
             </div>
-          </ConfigurationPanelCard>
-
-          <ConfigurationPanelCard
-            title="Lifecycle"
-            kicker="2. Review And Publish"
-            description="Create, archive, or save the current NAV policy after desk review."
-          >
-            <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4">
-              <div>
-                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Version
-                </div>
-                <div className="mt-1 text-sm font-medium">v{draft.policy.version || 1}</div>
-              </div>
-              <div>
-                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Stop Loss
-                </div>
-                <div className="mt-1 text-sm font-medium">
-                  {stopLoss?.enabled ? 'Enabled' : 'Disabled'}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Drawdown
-                </div>
-                <div className="mt-1 text-sm font-medium">
-                  {formatDrawdownStages(exposureLimits)}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Volatility
-                </div>
-                <div className="mt-1 text-sm font-medium">
-                  {formatVolatilityTolerance(strategyVolatilityTolerance)}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                  Cooldown Bars
-                </div>
-                <div className="mt-1 text-sm font-medium">{policy.reentry.cooldownBars}</div>
-              </div>
-            </div>
-
-            <div className="grid gap-2 border-t border-border/60 pt-4">
-              <Button type="button" variant="outline" onClick={createDraft}>
-                <Plus className="h-4 w-4" />
-                New Draft
-              </Button>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => selectedName && archiveMutation.mutate(selectedName)}
-                  disabled={!selectedName || archiveMutation.isPending}
-                >
-                  <Archive className="h-4 w-4" />
-                  {archiveMutation.isPending ? 'Archiving...' : 'Archive'}
-                </Button>
-                <HelpTooltip label="Archive">{RISK_POLICY_HELP.archive}</HelpTooltip>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  onClick={() => saveMutation.mutate()}
-                  disabled={saveMutation.isPending}
-                >
-                  <Save className="h-4 w-4" />
-                  {saveMutation.isPending ? 'Saving...' : 'Save NAV Policy'}
-                </Button>
-                <HelpTooltip label="Save NAV Policy">{RISK_POLICY_HELP.save}</HelpTooltip>
-              </div>
-            </div>
-          </ConfigurationPanelCard>
-        </div>
+          }
+        />
       }
     />
   );
@@ -4826,11 +4966,61 @@ function ExitRuleSetPanel({ currentRegimeSnapshot, regimeSnapshotState }: Shared
   const listError = formatSystemStatusText(listQuery.error);
   const detailError = formatSystemStatusText(detailQuery.error);
   const currentRuleSetLabel = selectedName || draft.ruleSet.name || 'New draft';
+  const exitRuleSetColumns: ConfigurationLibraryTableColumn<ExitRuleSetSummary>[] = [
+    {
+      id: 'rule-set',
+      header: 'Rule Set',
+      cellClassName: 'whitespace-normal align-top',
+      render: (item, { selected }) => (
+        <div className="min-w-0 space-y-1">
+          <div className="font-mono text-sm font-semibold [overflow-wrap:anywhere]">
+            {item.name}
+          </div>
+          <p className="line-clamp-2 text-xs leading-4 text-muted-foreground">
+            {item.description || 'No desk note recorded.'}
+          </p>
+          <div className="flex flex-wrap gap-1">
+            <Badge variant={selected ? 'default' : 'outline'}>v{item.version}</Badge>
+            {item.archived ? <Badge variant="secondary">Archived</Badge> : null}
+          </div>
+        </div>
+      )
+    },
+    {
+      id: 'rules',
+      header: 'Rules',
+      render: (item, { selected }) => (
+        <span>{selected ? config.exits.length : (item.ruleCount ?? 0)}</span>
+      )
+    },
+    {
+      id: 'conflict',
+      header: 'Conflict',
+      render: (_item, { selected }) => (
+        <span>{selected ? formatConfigToken(config.intrabarConflictPolicy) : 'Load'}</span>
+      )
+    },
+    {
+      id: 'regime',
+      header: 'Regime',
+      cellClassName: 'whitespace-normal align-top',
+      render: (item) => (
+        <div className="flex flex-wrap gap-1">
+          {gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)}
+          {renderBlockedRegimeMeta(item.regimeGate)}
+        </div>
+      )
+    },
+    {
+      id: 'updated',
+      header: 'Updated',
+      cellClassName: 'font-mono text-xs text-muted-foreground',
+      render: (item) => formatTimestamp(item.updatedAt)
+    }
+  ];
 
   return (
     <ConfigurationWorkbench
-      libraryClassName="xl:sticky xl:top-20 self-start"
-      railClassName="xl:sticky xl:top-20 self-start"
       status={
         <ConfigurationStatusStrip
           items={[
@@ -4850,10 +5040,12 @@ function ExitRuleSetPanel({ currentRegimeSnapshot, regimeSnapshotState }: Shared
         />
       }
       library={
-        <ConfigurationLibraryRail
+        <ConfigurationLibraryTable
           title="Exit Library"
           description="Ordered exit stacks, visual review templates, and conflict policies for pinned strategies."
           items={listQuery.data || []}
+          columns={exitRuleSetColumns}
+          getItemName={(item) => item.name}
           selectedName={selectedName}
           isLoading={listQuery.isLoading}
           errorMessage={listError}
@@ -4862,506 +5054,513 @@ function ExitRuleSetPanel({ currentRegimeSnapshot, regimeSnapshotState }: Shared
           createLabel="New Rule Set"
           onCreate={createDraft}
           onSelect={setSelectedName}
-          renderItemMeta={(item) => renderBlockedRegimeMeta(item.regimeGate)}
-          renderItemBadges={(item) =>
-            gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)
-          }
+          countLabel={`${listQuery.data?.length || 0} rule sets`}
+          tableAriaLabel="Exit Library"
         />
       }
       editor={
-        <div className="space-y-2">
-          {detailError ? (
-            <StatePanel tone="error" title="Exit Rule Set Unavailable" message={detailError} />
-          ) : null}
+        <ConfigurationEditorWithContext
+          editor={
+            <div className="space-y-2">
+              {detailError ? (
+                <StatePanel tone="error" title="Exit Rule Set Unavailable" message={detailError} />
+              ) : null}
 
-          {detailQuery.isLoading && selectedName ? (
-            <PageLoader text="Loading exit rule set..." variant="panel" />
-          ) : (
-            <ConfigurationPanelCard
-              title="Exit Rule Set Editor"
-              kicker="1. Select Or Create"
-              description="Maintain ordered exit rules and their intrabar conflict policy as one pinned object."
-              actions={<Badge variant="outline">v{draft.ruleSet.version || 1}</Badge>}
-              contentClassName="space-y-5"
-            >
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="grid gap-2">
-                  <FieldLabel
-                    htmlFor="exit-rule-set-name"
-                    label="Rule Set Name"
-                    tooltip={EXIT_RULE_HELP.ruleSetName}
-                  />
-                  <Input
-                    id="exit-rule-set-name"
-                    readOnly={Boolean(selectedName)}
-                    value={draft.ruleSet.name}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        ruleSet: { ...current.ruleSet, name: event.target.value }
-                      }))
-                    }
-                    placeholder="e.g. standard-exits"
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <FieldLabel
-                    htmlFor="exit-rule-set-description"
-                    label="Description"
-                    tooltip={EXIT_RULE_HELP.description}
-                  />
-                  <Input
-                    id="exit-rule-set-description"
-                    value={draft.ruleSet.description || ''}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        ruleSet: { ...current.ruleSet, description: event.target.value }
-                      }))
-                    }
-                    placeholder="Describe rule ordering and intent."
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-[280px_minmax(0,1fr)]">
-                <div className="grid gap-2">
-                  <FieldLabel
-                    htmlFor="exit-rule-set-conflict"
-                    label="Intrabar Conflict Policy"
-                    tooltip={EXIT_RULE_HELP.intrabarConflictPolicy}
-                  />
-                  <Select
-                    value={config.intrabarConflictPolicy}
-                    onValueChange={(value) =>
-                      setConfig({
-                        ...config,
-                        intrabarConflictPolicy: value as IntrabarConflictPolicy
-                      })
-                    }
-                  >
-                    <SelectTrigger id="exit-rule-set-conflict">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {INTRABAR_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex items-end justify-end gap-2">
-                  <HelpTooltip label="New Rule Type">{EXIT_RULE_HELP.newRuleType}</HelpTooltip>
-                  <Select
-                    value={newRuleType}
-                    onValueChange={(value) => setNewRuleType(value as ExitRuleType)}
-                  >
-                    <SelectTrigger className="min-w-[220px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {EXIT_RULE_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button type="button" onClick={addRule}>
-                    <Plus className="h-4 w-4" />
-                    Add Rule
-                  </Button>
-                </div>
-              </div>
-
-              {config.exits.length === 0 ? (
-                <StatePanel
-                  tone="empty"
-                  title="No Exit Rules"
-                  message="Add a rule before attaching this set to a strategy."
-                />
+              {detailQuery.isLoading && selectedName ? (
+                <PageLoader text="Loading exit rule set..." variant="panel" />
               ) : (
-                <div className="space-y-4">
-                  {config.exits.map((rule, index) => {
-                    const editableRule = rule as ExitRuleEditorDraft;
-                    const ruleType = editableRule.type;
-                    const visualKey = getExitRuleVisualKey(editableRule);
-                    const ruleErrors = fieldErrors[index] || {};
-                    return (
-                      <div
-                        key={`${editableRule.id}-${index}`}
-                        className="space-y-4 rounded-xl border border-border/60 bg-background p-4"
+                <ConfigurationPanelCard
+                  title="Exit Rule Set Editor"
+                  kicker="1. Select Or Create"
+                  description="Maintain ordered exit rules and their intrabar conflict policy as one pinned object."
+                  actions={<Badge variant="outline">v{draft.ruleSet.version || 1}</Badge>}
+                  contentClassName="space-y-5"
+                >
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="grid gap-2">
+                      <FieldLabel
+                        htmlFor="exit-rule-set-name"
+                        label="Rule Set Name"
+                        tooltip={EXIT_RULE_HELP.ruleSetName}
+                      />
+                      <Input
+                        id="exit-rule-set-name"
+                        readOnly={Boolean(selectedName)}
+                        value={draft.ruleSet.name}
+                        onChange={(event) =>
+                          setDraft((current) => ({
+                            ...current,
+                            ruleSet: { ...current.ruleSet, name: event.target.value }
+                          }))
+                        }
+                        placeholder="e.g. standard-exits"
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <FieldLabel
+                        htmlFor="exit-rule-set-description"
+                        label="Description"
+                        tooltip={EXIT_RULE_HELP.description}
+                      />
+                      <Input
+                        id="exit-rule-set-description"
+                        value={draft.ruleSet.description || ''}
+                        onChange={(event) =>
+                          setDraft((current) => ({
+                            ...current,
+                            ruleSet: { ...current.ruleSet, description: event.target.value }
+                          }))
+                        }
+                        placeholder="Describe rule ordering and intent."
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-[280px_minmax(0,1fr)]">
+                    <div className="grid gap-2">
+                      <FieldLabel
+                        htmlFor="exit-rule-set-conflict"
+                        label="Intrabar Conflict Policy"
+                        tooltip={EXIT_RULE_HELP.intrabarConflictPolicy}
+                      />
+                      <Select
+                        value={config.intrabarConflictPolicy}
+                        onValueChange={(value) =>
+                          setConfig({
+                            ...config,
+                            intrabarConflictPolicy: value as IntrabarConflictPolicy
+                          })
+                        }
                       >
-                        <div className="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)_auto] md:items-end">
-                          <div className="grid gap-2">
-                            <FieldLabel
-                              htmlFor={`exit-rule-type-${index}`}
-                              label="Rule Type"
-                              tooltip={EXIT_RULE_HELP.ruleType}
-                            />
-                            <Select
-                              value={ruleType}
-                              onValueChange={(value) =>
-                                updateRule(
-                                  index,
-                                  buildExitRule(value as ExitRuleType, editableRule.id, {
-                                    priority: editableRule.priority,
-                                    minHoldBars: editableRule.minHoldBars
-                                  })
-                                )
-                              }
-                            >
-                              <SelectTrigger id={`exit-rule-type-${index}`}>
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {EXIT_RULE_OPTIONS.map((option) => (
-                                  <SelectItem key={option.value} value={option.value}>
-                                    {option.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          <div className="grid gap-2">
-                            <FieldLabel
-                              htmlFor={`exit-rule-id-${index}`}
-                              label="Rule ID"
-                              tooltip={EXIT_RULE_HELP.ruleId}
-                            />
-                            <Input
-                              id={`exit-rule-id-${index}`}
-                              value={editableRule.id}
-                              onChange={(event) =>
-                                updateRule(index, { ...editableRule, id: event.target.value })
-                              }
-                            />
-                            <FieldError message={ruleErrors.id} />
-                          </div>
-                          <div className="flex gap-2">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              onClick={() => moveRule(index, -1)}
-                              disabled={index === 0}
-                              aria-label={`Move exit rule ${index + 1} up`}
-                            >
-                              <ArrowUp className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              onClick={() => moveRule(index, 1)}
-                              disabled={index === config.exits.length - 1}
-                              aria-label={`Move exit rule ${index + 1} down`}
-                            >
-                              <ArrowDown className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              onClick={() =>
-                                setConfig({
-                                  ...config,
-                                  exits: config.exits.filter((_, ruleIndex) => ruleIndex !== index)
-                                })
-                              }
-                              aria-label={`Remove exit rule ${index + 1}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </div>
+                        <SelectTrigger id="exit-rule-set-conflict">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {INTRABAR_OPTIONS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="flex items-end justify-end gap-2">
+                      <HelpTooltip label="New Rule Type">{EXIT_RULE_HELP.newRuleType}</HelpTooltip>
+                      <Select
+                        value={newRuleType}
+                        onValueChange={(value) => setNewRuleType(value as ExitRuleType)}
+                      >
+                        <SelectTrigger className="min-w-[220px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {EXIT_RULE_OPTIONS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button type="button" onClick={addRule}>
+                        <Plus className="h-4 w-4" />
+                        Add Rule
+                      </Button>
+                    </div>
+                  </div>
 
-                        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
-                          <div className="grid gap-2">
-                            <FieldLabel
-                              htmlFor={`exit-rule-description-${index}`}
-                              label="Rule Description"
-                              tooltip={EXIT_RULE_HELP.ruleDescription}
-                            />
-                            <Textarea
-                              id={`exit-rule-description-${index}`}
-                              className="min-h-[124px] resize-y"
-                              value={
-                                editableRule.description ?? getDefaultExitRuleDescription(ruleType)
-                              }
-                              onChange={(event) =>
-                                updateRule(index, {
-                                  ...editableRule,
-                                  description: event.target.value
-                                })
-                              }
-                            />
-                          </div>
-                          <div className="grid gap-2">
-                            <FieldLabel
-                              htmlFor={`exit-rule-visual-${index}`}
-                              label="Visual Template"
-                              tooltip={EXIT_RULE_HELP.visualTemplate}
-                            />
-                            <Select
-                              value={visualKey}
-                              onValueChange={(value) =>
-                                updateRule(index, {
-                                  ...editableRule,
-                                  visualKey: value as ExitRuleVisualKey
-                                })
-                              }
-                            >
-                              <SelectTrigger id={`exit-rule-visual-${index}`}>
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {EXIT_RULE_VISUAL_OPTIONS.map((option) => (
-                                  <SelectItem key={option.value} value={option.value}>
-                                    {option.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <ExitRuleVisual rule={{ ...editableRule, visualKey } as ExitRule} />
-                          </div>
-                        </div>
+                  {config.exits.length === 0 ? (
+                    <StatePanel
+                      tone="empty"
+                      title="No Exit Rules"
+                      message="Add a rule before attaching this set to a strategy."
+                    />
+                  ) : (
+                    <div className="space-y-4">
+                      {config.exits.map((rule, index) => {
+                        const editableRule = rule as ExitRuleEditorDraft;
+                        const ruleType = editableRule.type;
+                        const visualKey = getExitRuleVisualKey(editableRule);
+                        const ruleErrors = fieldErrors[index] || {};
+                        return (
+                          <div
+                            key={`${editableRule.id}-${index}`}
+                            className="space-y-4 rounded-xl border border-border/60 bg-background p-4"
+                          >
+                            <div className="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)_auto] md:items-end">
+                              <div className="grid gap-2">
+                                <FieldLabel
+                                  htmlFor={`exit-rule-type-${index}`}
+                                  label="Rule Type"
+                                  tooltip={EXIT_RULE_HELP.ruleType}
+                                />
+                                <Select
+                                  value={ruleType}
+                                  onValueChange={(value) =>
+                                    updateRule(
+                                      index,
+                                      buildExitRule(value as ExitRuleType, editableRule.id, {
+                                        priority: editableRule.priority,
+                                        minHoldBars: editableRule.minHoldBars
+                                      })
+                                    )
+                                  }
+                                >
+                                  <SelectTrigger id={`exit-rule-type-${index}`}>
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {EXIT_RULE_OPTIONS.map((option) => (
+                                      <SelectItem key={option.value} value={option.value}>
+                                        {option.label}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                              <div className="grid gap-2">
+                                <FieldLabel
+                                  htmlFor={`exit-rule-id-${index}`}
+                                  label="Rule ID"
+                                  tooltip={EXIT_RULE_HELP.ruleId}
+                                />
+                                <Input
+                                  id={`exit-rule-id-${index}`}
+                                  value={editableRule.id}
+                                  onChange={(event) =>
+                                    updateRule(index, { ...editableRule, id: event.target.value })
+                                  }
+                                />
+                                <FieldError message={ruleErrors.id} />
+                              </div>
+                              <div className="flex gap-2">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="icon"
+                                  onClick={() => moveRule(index, -1)}
+                                  disabled={index === 0}
+                                  aria-label={`Move exit rule ${index + 1} up`}
+                                >
+                                  <ArrowUp className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="icon"
+                                  onClick={() => moveRule(index, 1)}
+                                  disabled={index === config.exits.length - 1}
+                                  aria-label={`Move exit rule ${index + 1} down`}
+                                >
+                                  <ArrowDown className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="icon"
+                                  onClick={() =>
+                                    setConfig({
+                                      ...config,
+                                      exits: config.exits.filter(
+                                        (_, ruleIndex) => ruleIndex !== index
+                                      )
+                                    })
+                                  }
+                                  aria-label={`Remove exit rule ${index + 1}`}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </div>
 
-                        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-                          <div className="grid gap-2">
-                            <FieldLabel
-                              htmlFor={`exit-rule-priority-${index}`}
-                              label="Priority"
-                              tooltip={EXIT_RULE_HELP.priority}
-                            />
-                            <Input
-                              id={`exit-rule-priority-${index}`}
-                              type="number"
-                              value={editableRule.priority ?? index}
-                              onChange={(event) =>
-                                updateRule(index, {
-                                  ...editableRule,
-                                  priority: normalizeNumber(event.target.value) ?? index
-                                })
-                              }
-                            />
-                            <FieldError message={ruleErrors.priority} />
+                            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px]">
+                              <div className="grid gap-2">
+                                <FieldLabel
+                                  htmlFor={`exit-rule-description-${index}`}
+                                  label="Rule Description"
+                                  tooltip={EXIT_RULE_HELP.ruleDescription}
+                                />
+                                <Textarea
+                                  id={`exit-rule-description-${index}`}
+                                  className="min-h-[124px] resize-y"
+                                  value={
+                                    editableRule.description ??
+                                    getDefaultExitRuleDescription(ruleType)
+                                  }
+                                  onChange={(event) =>
+                                    updateRule(index, {
+                                      ...editableRule,
+                                      description: event.target.value
+                                    })
+                                  }
+                                />
+                              </div>
+                              <div className="grid gap-2">
+                                <FieldLabel
+                                  htmlFor={`exit-rule-visual-${index}`}
+                                  label="Visual Template"
+                                  tooltip={EXIT_RULE_HELP.visualTemplate}
+                                />
+                                <Select
+                                  value={visualKey}
+                                  onValueChange={(value) =>
+                                    updateRule(index, {
+                                      ...editableRule,
+                                      visualKey: value as ExitRuleVisualKey
+                                    })
+                                  }
+                                >
+                                  <SelectTrigger id={`exit-rule-visual-${index}`}>
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {EXIT_RULE_VISUAL_OPTIONS.map((option) => (
+                                      <SelectItem key={option.value} value={option.value}>
+                                        {option.label}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                                <ExitRuleVisual rule={{ ...editableRule, visualKey } as ExitRule} />
+                              </div>
+                            </div>
+
+                            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+                              <div className="grid gap-2">
+                                <FieldLabel
+                                  htmlFor={`exit-rule-priority-${index}`}
+                                  label="Priority"
+                                  tooltip={EXIT_RULE_HELP.priority}
+                                />
+                                <Input
+                                  id={`exit-rule-priority-${index}`}
+                                  type="number"
+                                  value={editableRule.priority ?? index}
+                                  onChange={(event) =>
+                                    updateRule(index, {
+                                      ...editableRule,
+                                      priority: normalizeNumber(event.target.value) ?? index
+                                    })
+                                  }
+                                />
+                                <FieldError message={ruleErrors.priority} />
+                              </div>
+                              <div className="grid gap-2">
+                                <FieldLabel
+                                  htmlFor={`exit-rule-min-hold-${index}`}
+                                  label="Min Hold Bars"
+                                  tooltip={EXIT_RULE_HELP.minHoldBars}
+                                />
+                                <Input
+                                  id={`exit-rule-min-hold-${index}`}
+                                  type="number"
+                                  min={0}
+                                  value={editableRule.minHoldBars ?? 0}
+                                  onChange={(event) =>
+                                    updateRule(index, {
+                                      ...editableRule,
+                                      minHoldBars: normalizeNumber(event.target.value) ?? 0
+                                    })
+                                  }
+                                />
+                                <FieldError message={ruleErrors.minHoldBars} />
+                              </div>
+                              <div className="grid gap-2">
+                                <FieldLabel
+                                  htmlFor={`exit-rule-price-field-${index}`}
+                                  label="Price Field"
+                                  tooltip={EXIT_RULE_HELP.priceField}
+                                />
+                                <Select
+                                  value={editableRule.priceField || 'close'}
+                                  disabled={ruleType === 'rank_decay'}
+                                  onValueChange={(value) =>
+                                    updateRule(index, {
+                                      ...editableRule,
+                                      priceField: value as ExitRulePriceField
+                                    })
+                                  }
+                                >
+                                  <SelectTrigger id={`exit-rule-price-field-${index}`}>
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {PRICE_FIELD_OPTIONS.map((option) => (
+                                      <SelectItem key={option.value} value={option.value}>
+                                        {option.label}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                                <FieldError message={ruleErrors.priceField} />
+                              </div>
+                              <div className="grid gap-2">
+                                <FieldLabel
+                                  htmlFor={`exit-rule-value-${index}`}
+                                  label={getRuleValueLabel(ruleType)}
+                                  tooltip={EXIT_RULE_HELP.ruleValue}
+                                />
+                                <Input
+                                  id={`exit-rule-value-${index}`}
+                                  type="number"
+                                  step={
+                                    ruleType === 'time_stop' || ruleType === 'rank_decay' ? 1 : 0.01
+                                  }
+                                  value={
+                                    ruleType === 'rank_decay'
+                                      ? typeof editableRule.rankThreshold === 'number'
+                                        ? String(editableRule.rankThreshold)
+                                        : ''
+                                      : typeof editableRule.value === 'number'
+                                        ? String(editableRule.value)
+                                        : ''
+                                  }
+                                  onChange={(event) =>
+                                    updateRule(
+                                      index,
+                                      ruleType === 'rank_decay'
+                                        ? {
+                                            ...editableRule,
+                                            rankThreshold:
+                                              normalizeNumber(event.target.value) ?? undefined,
+                                            value: undefined
+                                          }
+                                        : {
+                                            ...editableRule,
+                                            value: normalizeNumber(event.target.value) ?? undefined
+                                          }
+                                    )
+                                  }
+                                />
+                                <FieldError
+                                  message={ruleErrors.value || ruleErrors.rankThreshold}
+                                />
+                              </div>
+                              <div className="grid gap-2">
+                                <FieldLabel
+                                  htmlFor={`exit-rule-atr-${index}`}
+                                  label="ATR Column"
+                                  tooltip={EXIT_RULE_HELP.atrColumn}
+                                />
+                                <Input
+                                  id={`exit-rule-atr-${index}`}
+                                  value={editableRule.atrColumn || ''}
+                                  onChange={(event) =>
+                                    updateRule(index, {
+                                      ...editableRule,
+                                      atrColumn: event.target.value || undefined
+                                    })
+                                  }
+                                  disabled={ruleType !== 'trailing_stop_atr'}
+                                />
+                                <FieldError message={ruleErrors.atrColumn} />
+                              </div>
+                            </div>
                           </div>
-                          <div className="grid gap-2">
-                            <FieldLabel
-                              htmlFor={`exit-rule-min-hold-${index}`}
-                              label="Min Hold Bars"
-                              tooltip={EXIT_RULE_HELP.minHoldBars}
-                            />
-                            <Input
-                              id={`exit-rule-min-hold-${index}`}
-                              type="number"
-                              min={0}
-                              value={editableRule.minHoldBars ?? 0}
-                              onChange={(event) =>
-                                updateRule(index, {
-                                  ...editableRule,
-                                  minHoldBars: normalizeNumber(event.target.value) ?? 0
-                                })
-                              }
-                            />
-                            <FieldError message={ruleErrors.minHoldBars} />
-                          </div>
-                          <div className="grid gap-2">
-                            <FieldLabel
-                              htmlFor={`exit-rule-price-field-${index}`}
-                              label="Price Field"
-                              tooltip={EXIT_RULE_HELP.priceField}
-                            />
-                            <Select
-                              value={editableRule.priceField || 'close'}
-                              disabled={ruleType === 'rank_decay'}
-                              onValueChange={(value) =>
-                                updateRule(index, {
-                                  ...editableRule,
-                                  priceField: value as ExitRulePriceField
-                                })
-                              }
-                            >
-                              <SelectTrigger id={`exit-rule-price-field-${index}`}>
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {PRICE_FIELD_OPTIONS.map((option) => (
-                                  <SelectItem key={option.value} value={option.value}>
-                                    {option.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <FieldError message={ruleErrors.priceField} />
-                          </div>
-                          <div className="grid gap-2">
-                            <FieldLabel
-                              htmlFor={`exit-rule-value-${index}`}
-                              label={getRuleValueLabel(ruleType)}
-                              tooltip={EXIT_RULE_HELP.ruleValue}
-                            />
-                            <Input
-                              id={`exit-rule-value-${index}`}
-                              type="number"
-                              step={
-                                ruleType === 'time_stop' || ruleType === 'rank_decay' ? 1 : 0.01
-                              }
-                              value={
-                                ruleType === 'rank_decay'
-                                  ? typeof editableRule.rankThreshold === 'number'
-                                    ? String(editableRule.rankThreshold)
-                                    : ''
-                                  : typeof editableRule.value === 'number'
-                                    ? String(editableRule.value)
-                                    : ''
-                              }
-                              onChange={(event) =>
-                                updateRule(
-                                  index,
-                                  ruleType === 'rank_decay'
-                                    ? {
-                                        ...editableRule,
-                                        rankThreshold:
-                                          normalizeNumber(event.target.value) ?? undefined,
-                                        value: undefined
-                                      }
-                                    : {
-                                        ...editableRule,
-                                        value: normalizeNumber(event.target.value) ?? undefined
-                                      }
-                                )
-                              }
-                            />
-                            <FieldError message={ruleErrors.value || ruleErrors.rankThreshold} />
-                          </div>
-                          <div className="grid gap-2">
-                            <FieldLabel
-                              htmlFor={`exit-rule-atr-${index}`}
-                              label="ATR Column"
-                              tooltip={EXIT_RULE_HELP.atrColumn}
-                            />
-                            <Input
-                              id={`exit-rule-atr-${index}`}
-                              value={editableRule.atrColumn || ''}
-                              onChange={(event) =>
-                                updateRule(index, {
-                                  ...editableRule,
-                                  atrColumn: event.target.value || undefined
-                                })
-                              }
-                              disabled={ruleType !== 'trailing_stop_atr'}
-                            />
-                            <FieldError message={ruleErrors.atrColumn} />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <RegimeGateFieldset
+                    gate={config.regimeGate}
+                    onChange={(regimeGate) => setConfig({ ...config, regimeGate })}
+                  />
+                </ConfigurationPanelCard>
               )}
-
-              <RegimeGateFieldset
-                gate={config.regimeGate}
-                onChange={(regimeGate) => setConfig({ ...config, regimeGate })}
-              />
-            </ConfigurationPanelCard>
-          )}
-        </div>
-      }
-      rail={
-        <div className="space-y-2">
-          <ConfigurationPanelCard
-            title="Diagnostics"
-            kicker="Context"
-            description="Preview how the current stack evaluates and what will change when this revision is published."
-          >
-            {blockingFieldError ? (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-                Save blocked: {blockingFieldError}
-              </div>
-            ) : null}
-            <ExitRuleDiagnosticsPreview
-              preview={previewQuery.data}
-              isLoading={previewQuery.isLoading}
-              error={previewQuery.error}
-            />
-            <ExitRulePinImpactPreview
-              impact={pinImpactQuery.data}
-              isLoading={pinImpactQuery.isLoading}
-              error={pinImpactQuery.error}
-            />
-          </ConfigurationPanelCard>
-
-          <ConfigurationPanelCard
-            title="Lifecycle"
-            kicker="2. Review And Publish"
-            description="Review rule-stack readiness, then create, archive, or save the reusable exit definition."
-          >
-            <div className="dense-metric-grid xl:grid-cols-1">
-              <ConfigurationMetricCard
-                label="Rule Count"
-                value={config.exits.length}
-                detail="Ordered rules currently in the working stack."
-              />
-              <ConfigurationMetricCard
-                label="Conflict Policy"
-                value={config.intrabarConflictPolicy}
-                detail="Tie-breaker when multiple rules trigger in one bar."
-              />
-              <ConfigurationMetricCard
-                label="Blocked"
-                value={getBlockedRegimes(config.regimeGate).length || 'None'}
-                detail={summarizeBlockedRegimes(config.regimeGate)}
-              />
-              <ConfigurationMetricCard
-                label="Preview Verdict"
-                value={previewQuery.data?.verdict || 'Idle'}
-                tone={
-                  previewQuery.data?.verdict === 'block'
-                    ? 'danger'
-                    : previewQuery.data?.verdict === 'pass'
-                      ? 'success'
-                      : 'default'
-                }
-                detail="Current preview engine verdict for this draft."
-              />
             </div>
+          }
+          context={
+            <div className="space-y-2">
+              <ConfigurationPanelCard
+                title="Diagnostics"
+                kicker="Context"
+                description="Preview how the current stack evaluates and what will change when this revision is published."
+              >
+                {blockingFieldError ? (
+                  <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+                    Save blocked: {blockingFieldError}
+                  </div>
+                ) : null}
+                <ExitRuleDiagnosticsPreview
+                  preview={previewQuery.data}
+                  isLoading={previewQuery.isLoading}
+                  error={previewQuery.error}
+                />
+                <ExitRulePinImpactPreview
+                  impact={pinImpactQuery.data}
+                  isLoading={pinImpactQuery.isLoading}
+                  error={pinImpactQuery.error}
+                />
+              </ConfigurationPanelCard>
 
-            <div className="grid gap-2 border-t border-border/60 pt-4">
-              <Button type="button" variant="outline" onClick={createDraft}>
-                <Plus className="h-4 w-4" />
-                New Draft
-              </Button>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => selectedName && archiveMutation.mutate(selectedName)}
-                  disabled={!selectedName || archiveMutation.isPending}
-                >
-                  <Archive className="h-4 w-4" />
-                  {archiveMutation.isPending ? 'Archiving...' : 'Archive'}
-                </Button>
-                <HelpTooltip label="Archive">{EXIT_RULE_HELP.archive}</HelpTooltip>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  onClick={() => saveMutation.mutate()}
-                  disabled={saveMutation.isPending}
-                >
-                  <Save className="h-4 w-4" />
-                  {saveMutation.isPending ? 'Saving...' : 'Save Exit Rule Set'}
-                </Button>
-                <HelpTooltip label="Save Exit Rule Set">{EXIT_RULE_HELP.save}</HelpTooltip>
-              </div>
+              <ConfigurationPanelCard
+                title="Lifecycle"
+                kicker="2. Review And Publish"
+                description="Review rule-stack readiness, then create, archive, or save the reusable exit definition."
+              >
+                <div className="dense-metric-grid xl:grid-cols-1">
+                  <ConfigurationMetricCard
+                    label="Rule Count"
+                    value={config.exits.length}
+                    detail="Ordered rules currently in the working stack."
+                  />
+                  <ConfigurationMetricCard
+                    label="Conflict Policy"
+                    value={config.intrabarConflictPolicy}
+                    detail="Tie-breaker when multiple rules trigger in one bar."
+                  />
+                  <ConfigurationMetricCard
+                    label="Blocked"
+                    value={getBlockedRegimes(config.regimeGate).length || 'None'}
+                    detail={summarizeBlockedRegimes(config.regimeGate)}
+                  />
+                  <ConfigurationMetricCard
+                    label="Preview Verdict"
+                    value={previewQuery.data?.verdict || 'Idle'}
+                    tone={
+                      previewQuery.data?.verdict === 'block'
+                        ? 'danger'
+                        : previewQuery.data?.verdict === 'pass'
+                          ? 'success'
+                          : 'default'
+                    }
+                    detail="Current preview engine verdict for this draft."
+                  />
+                </div>
+
+                <div className="grid gap-2 border-t border-border/60 pt-4">
+                  <Button type="button" variant="outline" onClick={createDraft}>
+                    <Plus className="h-4 w-4" />
+                    New Draft
+                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => selectedName && archiveMutation.mutate(selectedName)}
+                      disabled={!selectedName || archiveMutation.isPending}
+                    >
+                      <Archive className="h-4 w-4" />
+                      {archiveMutation.isPending ? 'Archiving...' : 'Archive'}
+                    </Button>
+                    <HelpTooltip label="Archive">{EXIT_RULE_HELP.archive}</HelpTooltip>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      onClick={() => saveMutation.mutate()}
+                      disabled={saveMutation.isPending}
+                    >
+                      <Save className="h-4 w-4" />
+                      {saveMutation.isPending ? 'Saving...' : 'Save Exit Rule Set'}
+                    </Button>
+                    <HelpTooltip label="Save Exit Rule Set">{EXIT_RULE_HELP.save}</HelpTooltip>
+                  </div>
+                </div>
+              </ConfigurationPanelCard>
             </div>
-          </ConfigurationPanelCard>
-        </div>
+          }
+        />
       }
     />
   );

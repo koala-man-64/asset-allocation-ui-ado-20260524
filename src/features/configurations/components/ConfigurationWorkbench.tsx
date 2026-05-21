@@ -10,22 +10,16 @@ import {
 } from '@/app/components/ui/card';
 import { cn } from '@/app/components/ui/utils';
 import {
-  DeskGrid,
   DenseMetricCell,
   StatusChip,
   StatusStrip
 } from '@/app/components/common/WorkspacePrimitives';
 
 type StatusTone = 'default' | 'success' | 'warning' | 'danger' | 'focus';
-type WorkbenchVariant = 'standard' | 'explorer' | 'portfolio';
-type ConfigurationLibraryViewportVariant = 'table' | 'rail';
 
 export const CONFIGURATION_LIBRARY_VISIBLE_ROWS = 4;
 
-const configurationLibraryViewportClasses: Record<ConfigurationLibraryViewportVariant, string> = {
-  table: 'max-h-[calc(2rem+(2.75rem*4))] overflow-auto',
-  rail: 'max-h-[calc((7.25rem*4)+(0.75rem*3)+2rem)] overflow-y-auto'
-};
+const configurationLibraryTableViewportClass = 'max-h-[calc(2rem+(5rem*4))] overflow-auto';
 
 export interface ConfigurationStatusItem {
   label: string;
@@ -37,12 +31,9 @@ interface ConfigurationWorkbenchProps {
   status?: ReactNode;
   library: ReactNode;
   editor: ReactNode;
-  rail?: ReactNode;
-  variant?: WorkbenchVariant;
   className?: string;
   libraryClassName?: string;
   editorClassName?: string;
-  railClassName?: string;
 }
 
 interface ConfigurationStatusStripProps extends ComponentPropsWithoutRef<'div'> {
@@ -67,35 +58,37 @@ interface ConfigurationMetricCardProps {
   tone?: StatusTone;
 }
 
-interface ConfigurationLibraryViewportProps extends ComponentPropsWithoutRef<'div'> {
-  variant: ConfigurationLibraryViewportVariant;
-}
-
 export function ConfigurationWorkbench({
   status,
   library,
   editor,
-  rail,
-  variant = 'explorer',
   className,
   libraryClassName,
-  editorClassName,
-  railClassName
+  editorClassName
 }: ConfigurationWorkbenchProps) {
-  const hasRail = Boolean(rail);
-
   return (
     <div className={cn('workstation-shell', className)}>
       {status}
 
-      <DeskGrid
-        variant={variant}
-        className={!hasRail ? 'xl:grid-cols-[18rem_minmax(0,1fr)]' : undefined}
-      >
-        <div className={cn('min-w-0', libraryClassName)}>{library}</div>
-        <div className={cn('min-w-0', editorClassName)}>{editor}</div>
-        {rail ? <div className={cn('min-w-0', railClassName)}>{rail}</div> : null}
-      </DeskGrid>
+      <div className={cn('min-w-0', libraryClassName)}>{library}</div>
+      <div className={cn('min-w-0', editorClassName)}>{editor}</div>
+    </div>
+  );
+}
+
+export function ConfigurationEditorWithContext({
+  editor,
+  context,
+  className
+}: {
+  editor: ReactNode;
+  context?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn('grid gap-2 xl:grid-cols-[minmax(0,1fr)_22rem]', className)}>
+      <div className="min-w-0">{editor}</div>
+      {context ? <div className="min-w-0">{context}</div> : null}
     </div>
   );
 }
@@ -153,24 +146,9 @@ export function ConfigurationPanelCard({
   );
 }
 
-export function ConfigurationLibraryViewport({
-  variant,
-  className,
-  ...props
-}: ConfigurationLibraryViewportProps) {
-  return (
-    <div
-      data-configuration-library-viewport={variant}
-      data-visible-rows={CONFIGURATION_LIBRARY_VISIBLE_ROWS}
-      className={cn('min-h-0', configurationLibraryViewportClasses[variant], className)}
-      {...props}
-    />
-  );
-}
-
 export function getConfigurationLibraryTableContainerProps() {
   return {
-    className: configurationLibraryViewportClasses.table,
+    className: configurationLibraryTableViewportClass,
     'data-configuration-library-viewport': 'table',
     'data-visible-rows': CONFIGURATION_LIBRARY_VISIBLE_ROWS
   } as const;

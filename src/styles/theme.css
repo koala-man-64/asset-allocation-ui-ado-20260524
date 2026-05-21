@@ -604,43 +604,6 @@
     @apply min-h-0 flex-1 overflow-auto p-2;
   }
 
-  .universe-shell-panel {
-    border-color: rgb(74 93 121 / 0.72);
-    background: linear-gradient(180deg, rgb(13 24 43 / 0.98) 0%, rgb(7 13 25 / 0.98) 100%);
-    box-shadow:
-      inset 0 1px 0 rgb(216 228 255 / 0.06),
-      0 0 0 1px rgb(24 212 255 / 0.04),
-      0 16px 36px rgb(0 0 0 / 0.28);
-  }
-
-  .universe-shell-panel--editor {
-    border-color: rgb(88 111 145 / 0.78);
-    background: linear-gradient(
-      180deg,
-      rgb(12 24 45 / 0.99) 0%,
-      rgb(6 12 23 / 0.99) 58%,
-      rgb(5 8 18 / 1) 100%
-    );
-  }
-
-  .universe-panel-header {
-    border-bottom-color: rgb(74 93 121 / 0.72);
-    background: linear-gradient(
-      90deg,
-      rgb(24 212 255 / 0.08) 0%,
-      rgb(17 28 49 / 0.96) 34%,
-      rgb(8 14 27 / 0.98) 100%
-    );
-  }
-
-  .universe-library-item {
-    background: rgb(5 8 18 / 0.86);
-  }
-
-  .universe-library-item--selected {
-    background: linear-gradient(90deg, rgb(0 224 96 / 0.15) 0%, rgb(12 42 85 / 0.36) 100%);
-  }
-
   .universe-summary-card {
     border-color: rgb(74 93 121 / 0.7);
     border-left: 3px solid rgb(24 212 255 / 0.78);
