@@ -128,9 +128,9 @@ export function stripEditableRankingDetail(
     archived: detail.archived,
     usageCount: detail.usageCount,
     updatedAt: detail.updatedAt,
+    legacyRegimeGate: detail.legacyRegimeGate,
     config: {
       universeConfigName: detail.config.universeConfigName,
-      regimeGate: detail.config.regimeGate,
       groups: detail.config.groups.map((group) => ({
         name: group.name,
         weight: group.weight,

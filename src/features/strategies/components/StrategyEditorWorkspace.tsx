@@ -37,6 +37,7 @@ import { strategyApi } from '@/services/strategyApi';
 import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
 import { strategyKeys } from '@/services/queryKeyFactories';
 import { universeApi } from '@/services/universeApi';
+import { RegimePlaybookTable } from '@/features/strategies/components/RegimePlaybookTable';
 import type { RegimeModelSummary } from '@/types/regime';
 import type {
   ExitRuleSetSummary,
@@ -125,6 +126,7 @@ const SECTION_LABELS: Record<(typeof SECTION_IDS)[number], string> = {
 const PROGRAMMATIC_FORM_FIELDS = [
   'type',
   'config.componentRefs',
+  'config.regimeGates',
   'config.universeConfigName',
   'config.universeConfigVersion',
   'config.rankingSchemaName',
@@ -448,6 +450,7 @@ export function StrategyEditorWorkspace({
   const watchedType = loadedDraft.type;
   const watchedRebalance = watchedConfig.rebalance;
   const watchedComponentRefs = watchedConfig.componentRefs;
+  const watchedRegimeGates = watchedConfig.regimeGates || {};
   const watchedLongOnly = watchedConfig.longOnly;
   const draftName = watchedDraft.name ?? loadedDraft.name;
 
@@ -938,6 +941,19 @@ export function StrategyEditorWorkspace({
                       });
                     }}
                   />
+
+                  <div className="xl:col-span-2">
+                    <RegimePlaybookTable
+                      gates={watchedRegimeGates}
+                      onChange={(regimeGates) => {
+                        setValue('config.regimeGates', regimeGates, {
+                          shouldDirty: true,
+                          shouldTouch: true
+                        });
+                        updateLoadedConfig({ regimeGates });
+                      }}
+                    />
+                  </div>
 
                   <VersionPinSelector
                     label="Rebalance Policy"

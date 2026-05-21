@@ -364,7 +364,7 @@ describe('RankingConfigPage', () => {
         description: 'Composite ranking',
         version: 2,
         updated_at: '2026-03-08T00:00:00Z',
-        regimeGate: {
+        legacyRegimeGate: {
           blockedRegimes: ['liquidity_stress']
         }
       }
@@ -390,7 +390,7 @@ describe('RankingConfigPage', () => {
         description: 'Composite ranking',
         version: 2,
         updated_at: '2026-03-08T00:00:00Z',
-        regimeGate: {
+        legacyRegimeGate: {
           blockedRegimes: ['liquidity_stress']
         }
       }
@@ -432,22 +432,65 @@ describe('RankingConfigPage', () => {
     expect(screen.getByText('mom-spy-res on 2026-03-08')).toBeInTheDocument();
   });
 
-  it('includes blocked regimes when saving the ranking schema draft', async () => {
+  it('shows legacy ranking regime gates as read-only and omits them from saves', async () => {
     const user = userEvent.setup();
+
+    (rankingApi.getRankingSchemaDetail as Mock).mockResolvedValueOnce({
+      rankingSchema: {
+        name: 'quality-momentum',
+        description: 'Composite ranking',
+        version: 2,
+        legacyRegimeGate: {
+          blockedRegimes: ['high_volatility']
+        }
+      },
+      activeRevision: {
+        name: 'quality-momentum',
+        description: 'Composite ranking',
+        version: 2,
+        config: {
+          universeConfigName: 'large-cap-quality',
+          groups: [
+            {
+              name: 'quality',
+              weight: 1,
+              transforms: [],
+              factors: [
+                {
+                  name: 'f1',
+                  table: 'market_data',
+                  column: 'return_20d',
+                  weight: 1,
+                  direction: 'desc',
+                  missingValuePolicy: 'exclude',
+                  transforms: []
+                }
+              ]
+            }
+          ],
+          overallTransforms: []
+        }
+      },
+      revisions: []
+    });
 
     renderPage();
     await waitForWorkbench();
 
-    await user.click(screen.getByText('High Volatility'));
+    expect(screen.getByText('Legacy Regime Gate')).toBeInTheDocument();
+    expect(screen.getByText('High Volatility')).toBeInTheDocument();
+    expect(screen.getByText('Read-only')).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /^save ranking schema$/i }));
 
     await waitFor(() => {
       expect(rankingApi.saveRankingSchema).toHaveBeenCalledWith(
         expect.objectContaining({
-          config: expect.objectContaining({
-            regimeGate: {
-              blockedRegimes: ['high_volatility']
-            }
+          legacyRegimeGate: {
+            blockedRegimes: ['high_volatility']
+          },
+          config: expect.not.objectContaining({
+            regimeGate: expect.anything()
           })
         })
       );

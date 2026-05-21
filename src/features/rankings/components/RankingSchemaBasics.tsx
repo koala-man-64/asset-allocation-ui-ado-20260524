@@ -17,7 +17,7 @@ import {
   SelectValue
 } from '@/app/components/ui/select';
 import { Textarea } from '@/app/components/ui/textarea';
-import { RegimeGateFieldset } from '@/features/configurations/components/RegimeGateFieldset';
+import { summarizeBlockedRegimes } from '@/features/configurations/lib/regimeGate';
 import type { RankingSchemaDetail, UniverseConfigSummary } from '@/types/strategy';
 import { countFactors } from './rankingEditorUtils';
 
@@ -33,8 +33,8 @@ const RANKING_BASICS_HELP = {
   factors:
     'Total factor definitions across all groups. Each factor maps to a numeric gold-table column.',
   universe: 'Ranking universe attached to this schema. Leave unset only while drafting locally.',
-  blockedRegimes:
-    'Block this ranking schema when the shared strategy regime source enters any of the selected regimes.'
+  legacyRegimeGate:
+    'Legacy ranking-level regime gate retained for read-only migration context. New weighted routing gates are authored on the strategy playbook.'
 } as const;
 
 interface RankingSchemaBasicsProps {
@@ -46,7 +46,6 @@ interface RankingSchemaBasicsProps {
   onNameChange: (value: string) => void;
   onDescriptionChange: (value: string) => void;
   onUniverseConfigChange: (value?: string) => void;
-  onRegimeGateChange: (blockedRegimes: RankingSchemaDetail['config']['regimeGate']) => void;
 }
 
 function BasicsMetric({ label, value, detail }: { label: string; value: string; detail: string }) {
@@ -66,8 +65,7 @@ export function RankingSchemaBasics({
   readOnly = false,
   onNameChange,
   onDescriptionChange,
-  onUniverseConfigChange,
-  onRegimeGateChange
+  onUniverseConfigChange
 }: RankingSchemaBasicsProps) {
   const factorCount = countFactors(draft.config.groups);
   const statusLabel = readOnly
@@ -168,14 +166,25 @@ export function RankingSchemaBasics({
           </div>
 
           <div className="space-y-3">
-            <RegimeGateFieldset
-              gate={draft.config.regimeGate}
-              disabled={readOnly}
-              tooltip={RANKING_BASICS_HELP.blockedRegimes}
-              className="p-3"
-              optionGridClassName="sm:grid-cols-2 xl:grid-cols-2"
-              onChange={onRegimeGateChange}
-            />
+            {draft.legacyRegimeGate ? (
+              <div className="rounded-lg border border-border/60 bg-background p-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <MetadataLabel
+                      label="Legacy Regime Gate"
+                      tooltip={RANKING_BASICS_HELP.legacyRegimeGate}
+                    />
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Read-only migration context. Save does not write ranking-level regime gates.
+                    </p>
+                  </div>
+                  <Badge variant="outline">Read-only</Badge>
+                </div>
+                <p className="mt-3 text-sm text-muted-foreground">
+                  {summarizeBlockedRegimes(draft.legacyRegimeGate)}
+                </p>
+              </div>
+            ) : null}
 
             <div className="grid gap-2 sm:grid-cols-3">
               <BasicsMetric

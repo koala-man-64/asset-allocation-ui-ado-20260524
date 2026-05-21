@@ -45,6 +45,10 @@ export const rankingApi = {
     payload: RankingSchemaDetail,
     signal?: AbortSignal
   ): Promise<{ status: string; message: string; version: number }> {
+    const { regimeGate: _legacyRegimeGate, ...config } = payload.config as RankingSchemaDetail['config'] & {
+      regimeGate?: unknown;
+    };
+
     return request<{ status: string; message: string; version: number }>('/rankings/', {
       method: 'POST',
       body: JSON.stringify({
@@ -54,7 +58,7 @@ export const rankingApi = {
         intendedUse: payload.intendedUse || 'research',
         thesis: payload.thesis || '',
         whatToMonitor: payload.whatToMonitor || [],
-        config: payload.config
+        config
       }),
       signal
     });

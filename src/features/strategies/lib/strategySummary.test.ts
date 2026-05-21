@@ -33,6 +33,7 @@ describe('strategySummary helpers', () => {
         holdingPeriod: 21,
         costModel: 'default',
         intrabarConflictPolicy: 'stop_first',
+        regimeGates: {},
         exits: [
           {
             id: 'stop-8',
@@ -67,6 +68,7 @@ describe('strategySummary helpers', () => {
         costModel: 'default',
         intrabarConflictPolicy: 'stop_first',
         exits: [],
+        regimeGates: {},
         regimeSource: {
           modelName: 'desk-regime',
           modelVersion: 3
@@ -91,6 +93,7 @@ describe('strategySummary helpers', () => {
         costModel: 'default',
         intrabarConflictPolicy: 'stop_first',
         exits: [],
+        regimeGates: {},
         rebalancePolicy: {
           frequency: 'every_bar',
           executionTiming: 'next_bar_open',

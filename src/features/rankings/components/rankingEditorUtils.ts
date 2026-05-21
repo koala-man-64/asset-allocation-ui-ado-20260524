@@ -96,7 +96,6 @@ export function buildEmptySchema(rankingCatalog?: RankingCatalogResponse | null)
     whatToMonitor: [],
     config: {
       universeConfigName: undefined,
-      regimeGate: { blockedRegimes: [] },
       groups: [buildEmptyGroup(0, rankingCatalog, true)],
       overallTransforms: []
     }

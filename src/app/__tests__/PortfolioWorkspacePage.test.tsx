@@ -479,6 +479,7 @@ describe('PortfolioWorkspacePage', () => {
           modelName: 'strategy-native',
           modelVersion: 1
         },
+        regimeGates: {},
         exits: []
       }
     }));

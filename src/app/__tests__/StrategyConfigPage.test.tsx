@@ -714,6 +714,73 @@ describe('StrategyConfigPage', () => {
     expect(await screen.findByRole('heading', { name: 'quality-trend' })).toBeInTheDocument();
   });
 
+  it('authors weighted regime playbook gates on the strategy editor save payload', async () => {
+    (strategyApi.listStrategies as Mock).mockResolvedValue([
+      {
+        name: 'quality-trend',
+        type: 'configured',
+        description: 'quality',
+        updated_at: '2026-04-15T12:00:00Z'
+      }
+    ]);
+    (strategyApi.getStrategyDetail as Mock).mockResolvedValue(buildStrategyDetail('quality-trend'));
+    (strategyApi.saveStrategy as Mock).mockImplementation((payload: ReturnType<typeof buildStrategyDetail>) =>
+      Promise.resolve(payload)
+    );
+
+    renderWithProviders(<StrategyConfigPage />);
+
+    expect(await screen.findByRole('heading', { name: 'quality-trend' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /edit pins/i }));
+    expect(await screen.findByRole('heading', { name: /edit strategy/i })).toBeInTheDocument();
+    expect(await screen.findByText('Regime Playbook')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /add gate/i }));
+    fireEvent.click(screen.getAllByLabelText('Trending Up')[0]);
+    fireEvent.click(screen.getAllByLabelText('Liquidity Stress')[1]);
+    fireEvent.click(screen.getByLabelText('Require all required'));
+    fireEvent.change(screen.getByLabelText('gate-1 allocation 1 strategy name'), {
+      target: { value: 'risk-on-sleeve' }
+    });
+    fireEvent.change(screen.getByLabelText('gate-1 allocation 1 strategy version'), {
+      target: { value: '3' }
+    });
+    fireEvent.change(screen.getByLabelText('gate-1 allocation 1 weight'), {
+      target: { value: '0.65' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /save strategy/i }));
+
+    await waitFor(() => {
+      expect(strategyApi.saveStrategy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          config: expect.objectContaining({
+            regimeGates: {
+              'gate-1': {
+                when: {
+                  requiredRegimes: ['trending_up'],
+                  blockedRegimes: ['liquidity_stress'],
+                  requireAllRequired: true,
+                  honorModelHalt: true,
+                  blockWhenUnclassified: true
+                },
+                allocations: [
+                  {
+                    strategyRef: {
+                      name: 'risk-on-sleeve',
+                      version: 3
+                    },
+                    weight: 0.65
+                  }
+                ]
+              }
+            }
+          })
+        })
+      );
+    });
+  });
+
   it('prompts before closing a dirty editor and honors a rejected discard', async () => {
     (strategyApi.listStrategies as Mock).mockResolvedValue([]);
 

@@ -539,15 +539,6 @@ export function RankingWorkbenchPage({
               }
             }))
           }
-          onRegimeGateChange={(regimeGate) =>
-            controller.draftEditor.updateDraft((draft) => ({
-              ...draft,
-              config: {
-                ...draft.config,
-                regimeGate
-              }
-            }))
-          }
         />
       ) : null}
 

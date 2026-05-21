@@ -99,9 +99,15 @@ export function RankingSchemaLibrary({
   const draftLabel = draftName.trim() || 'Untitled draft';
   const activeSchema = schemas.find((schema) => schema.name === selectedSchemaName) ?? null;
   const liveState = activeSchema
-    ? getRegimeGateLiveState(activeSchema.regimeGate, regimeSnapshotState, currentRegimeSnapshot)
+    ? getRegimeGateLiveState(
+        activeSchema.legacyRegimeGate ?? activeSchema.regimeGate,
+        regimeSnapshotState,
+        currentRegimeSnapshot
+      )
     : 'checking';
-  const blockedRegimes = getBlockedRegimes(activeSchema?.regimeGate);
+  const blockedRegimes = getBlockedRegimes(
+    activeSchema?.legacyRegimeGate ?? activeSchema?.regimeGate
+  );
   const activeSchemaUpdatedAt = activeSchema ? getSchemaUpdatedAt(activeSchema) : undefined;
 
   return (
@@ -187,11 +193,13 @@ export function RankingSchemaLibrary({
                 {schemas.map((schema) => {
                   const isLoaded = !isCreatingNew && schema.name === selectedSchemaName;
                   const schemaLiveState = getRegimeGateLiveState(
-                    schema.regimeGate,
+                    schema.legacyRegimeGate ?? schema.regimeGate,
                     regimeSnapshotState,
                     currentRegimeSnapshot
                   );
-                  const schemaBlockedRegimes = getBlockedRegimes(schema.regimeGate);
+                  const schemaBlockedRegimes = getBlockedRegimes(
+                    schema.legacyRegimeGate ?? schema.regimeGate
+                  );
 
                   return (
                     <TableRow

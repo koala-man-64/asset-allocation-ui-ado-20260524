@@ -5,7 +5,9 @@ import type {
   ExitRuleType,
   ExitRuleVisualKey,
   IntrabarConflictPolicy,
+  RegimeCode,
   RegimeSourceRef,
+  StrategyRegimeGatePlan,
   StrategyComponentRefs,
   StrategyRiskPolicy,
   StrategyDetail
@@ -165,6 +167,103 @@ const DEFAULT_RISK_POLICY: StrategyRiskPolicy = {
     recordTriggeredOverlays: true
   }
 };
+
+function normalizeRegimeCodeList(value: unknown): RegimeCode[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return Array.from(
+    new Set(value.filter((item): item is RegimeCode => typeof item === 'string'))
+  );
+}
+
+export function buildDefaultStrategyRegimeGatePlan(): StrategyRegimeGatePlan {
+  return {
+    when: {
+      requiredRegimes: [],
+      blockedRegimes: [],
+      requireAllRequired: false,
+      honorModelHalt: true,
+      blockWhenUnclassified: true
+    },
+    allocations: [
+      {
+        strategyRef: {
+          name: '',
+          version: 1
+        },
+        weight: 1
+      }
+    ]
+  };
+}
+
+function normalizeStrategyRegimeGatePlan(plan: unknown): StrategyRegimeGatePlan {
+  const defaults = buildDefaultStrategyRegimeGatePlan();
+  const candidate = (plan || {}) as Partial<StrategyRegimeGatePlan>;
+  const when = (candidate.when || {}) as Partial<StrategyRegimeGatePlan['when']>;
+  const allocations = Array.isArray(candidate.allocations) ? candidate.allocations : [];
+
+  return {
+    when: {
+      requiredRegimes: normalizeRegimeCodeList(when.requiredRegimes),
+      blockedRegimes: normalizeRegimeCodeList(when.blockedRegimes),
+      requireAllRequired: Boolean(when.requireAllRequired),
+      honorModelHalt:
+        typeof when.honorModelHalt === 'boolean'
+          ? when.honorModelHalt
+          : defaults.when.honorModelHalt,
+      blockWhenUnclassified:
+        typeof when.blockWhenUnclassified === 'boolean'
+          ? when.blockWhenUnclassified
+          : defaults.when.blockWhenUnclassified
+    },
+    allocations:
+      allocations.length > 0
+        ? allocations.map((allocation) => {
+            const allocationCandidate = allocation as Partial<
+              StrategyRegimeGatePlan['allocations'][number]
+            >;
+            const strategyRef = allocationCandidate.strategyRef || { name: '', version: 1 };
+            return {
+              strategyRef: {
+                name: String(strategyRef.name || ''),
+                version:
+                  typeof strategyRef.version === 'number' &&
+                  Number.isFinite(strategyRef.version) &&
+                  Number.isInteger(strategyRef.version) &&
+                  strategyRef.version > 0
+                    ? strategyRef.version
+                    : 1
+              },
+              weight:
+                typeof allocationCandidate.weight === 'number' &&
+                Number.isFinite(allocationCandidate.weight) &&
+                allocationCandidate.weight > 0
+                  ? allocationCandidate.weight
+                  : 1
+            };
+          })
+        : defaults.allocations
+  };
+}
+
+export function normalizeStrategyRegimeGates(
+  gates?: Record<string, StrategyRegimeGatePlan> | null
+): Record<string, StrategyRegimeGatePlan> {
+  return Object.entries(gates || {}).reduce<Record<string, StrategyRegimeGatePlan>>(
+    (normalized, [name, plan]) => {
+      const gateName = name.trim();
+      if (!gateName) {
+        return normalized;
+      }
+      normalized[gateName] = normalizeStrategyRegimeGatePlan(plan);
+      return normalized;
+    },
+    {}
+  );
+}
 
 type ComponentRefKey = keyof StrategyComponentRefs;
 
@@ -372,6 +471,7 @@ export function buildEmptyStrategy(): StrategyDetail {
     description: '',
     config: {
       componentRefs: {},
+      regimeGates: {},
       regimeSource: {
         modelName: 'default-regime',
         modelVersion: undefined
@@ -425,12 +525,14 @@ export function normalizeStrategyDetail(strategy: StrategyDetailDraftInput): Str
     ...strategy.config
   });
   const normalizedRiskPolicy = normalizeRiskPolicy(incomingRiskPolicy);
+  const regimeGates = normalizeStrategyRegimeGates(strategy.config.regimeGates);
 
   return {
     ...base,
     ...strategy,
     config: {
       ...normalizedRefsConfig,
+      regimeGates,
       regimeSource: { ...(incomingRegimeSource as RegimeSourceRef) },
       regimePolicy: undefined,
       riskPolicy: normalizedRiskPolicy,

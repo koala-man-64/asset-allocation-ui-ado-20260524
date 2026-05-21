@@ -8,10 +8,7 @@ import {
 import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useConfirmAction } from '@/app/components/common/ConfirmActionDialog';
-import {
-  coerceRegimeGate,
-  normalizeRegimeGate
-} from '@/features/configurations/lib/regimeGate';
+import { coerceRegimeGate, normalizeRegimeGate } from '@/features/configurations/lib/regimeGate';
 import {
   buildEmptySchema,
   serializeSchemaDetail
@@ -43,16 +40,25 @@ type PendingWorkspaceLoad =
 function normalizeRankingSchemaConfig(
   config?: RankingSchemaConfig | Partial<RankingSchemaDetail['config']> | null
 ): RankingSchemaDetail['config'] {
-  const candidate = (config ?? {}) as Partial<RankingSchemaDetail['config']> & {
-    regimeGate?: unknown;
-  };
+  const { regimeGate: _legacyRegimeGate, ...candidate } = (config ?? {}) as Partial<
+    RankingSchemaDetail['config']
+  > & { regimeGate?: unknown };
 
   return {
     ...candidate,
     groups: candidate.groups || [],
-    overallTransforms: candidate.overallTransforms || [],
-    regimeGate: normalizeRegimeGate(coerceRegimeGate(candidate.regimeGate))
+    overallTransforms: candidate.overallTransforms || []
   };
+}
+
+function coerceLegacyRegimeGate(source: {
+  legacyRegimeGate?: unknown;
+  regimeGate?: unknown;
+  config?: { regimeGate?: unknown } | null;
+}) {
+  const candidate = source.legacyRegimeGate ?? source.regimeGate ?? source.config?.regimeGate;
+  const normalized = normalizeRegimeGate(coerceRegimeGate(candidate));
+  return normalized.blockedRegimes.length ? normalized : undefined;
 }
 
 function buildGeneratedDraft(result: RankingSchemaDraftGenerationResponse): RankingSchemaDetail {
@@ -82,10 +88,14 @@ function toRankingDraft(source: RankingSchemaLibraryDetail | RankingSchemaRevisi
       archived: source.rankingSchema.archived,
       usageCount: source.rankingSchema.usageCount,
       updatedAt: source.rankingSchema.updatedAt ?? source.rankingSchema.updated_at,
+      legacyRegimeGate: coerceLegacyRegimeGate({
+        legacyRegimeGate: source.rankingSchema.legacyRegimeGate,
+        regimeGate: source.rankingSchema.regimeGate,
+        config: activeRevision?.config
+      }),
       config: normalizeRankingSchemaConfig(
         activeRevision?.config || {
           universeConfigName: undefined,
-          regimeGate: source.rankingSchema.regimeGate || { blockedRegimes: [] },
           groups: [],
           overallTransforms: []
         }
@@ -101,6 +111,7 @@ function toRankingDraft(source: RankingSchemaLibraryDetail | RankingSchemaRevisi
     intendedUse: source.intendedUse || 'research',
     thesis: source.thesis || '',
     whatToMonitor: source.whatToMonitor || [],
+    legacyRegimeGate: coerceLegacyRegimeGate(source),
     config: normalizeRankingSchemaConfig(source.config)
   };
 }

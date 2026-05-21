@@ -74,6 +74,24 @@ export interface RegimeGateConfig {
   blockedRegimes: RegimeCode[];
 }
 
+export interface StrategyRegimeGatePredicate {
+  requiredRegimes: RegimeCode[];
+  blockedRegimes: RegimeCode[];
+  requireAllRequired: boolean;
+  honorModelHalt: boolean;
+  blockWhenUnclassified: boolean;
+}
+
+export interface StrategyRegimeGateAllocation {
+  strategyRef: ConfigReference;
+  weight: number;
+}
+
+export interface StrategyRegimeGatePlan {
+  when: StrategyRegimeGatePredicate;
+  allocations: StrategyRegimeGateAllocation[];
+}
+
 export interface RegimeSourceRef {
   modelName: string;
   modelVersion?: number | null;
@@ -255,6 +273,7 @@ export interface StrategyRiskPolicy {
 export type UniverseGroupOperator = 'and' | 'or';
 export type StrategyConfigWithRiskPolicy = StrategyConfig & {
   componentRefs?: StrategyComponentRefs | null;
+  regimeGates?: Record<string, StrategyRegimeGatePlan> | null;
   regimeSource?: RegimeSourceRef | null;
   universeConfigVersion?: number | null;
   rankingSchemaVersion?: number | null;
@@ -637,6 +656,7 @@ export interface RankingSchemaSummary {
   usageCount?: number;
   updatedAt?: string | null;
   updated_at?: string | null;
+  legacyRegimeGate?: RegimeGateConfig | null;
   regimeGate?: RegimeGateConfig | null;
 }
 
@@ -657,6 +677,7 @@ export interface RankingSchemaDetail extends ReusableConfigMetadata {
   archived?: boolean;
   usageCount?: number;
   updatedAt?: string | null;
+  legacyRegimeGate?: RegimeGateConfig | null;
   config: RankingSchemaConfig & { regimeGate?: RegimeGateConfig | null };
 }
 

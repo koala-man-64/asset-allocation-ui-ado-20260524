@@ -21,9 +21,69 @@ describe('strategyDraft helpers', () => {
       modelName: 'default-regime',
       modelVersion: undefined
     });
+    expect(draft.config.regimeGates).toEqual({});
     expect(draft.config.rebalance).toBe('monthly');
     expect(draft.config.longOnly).toBe(true);
     expect(draft.config.exits).toEqual([]);
+  });
+
+  it('normalizes weighted strategy regime gates on incoming strategy detail', () => {
+    const strategy = normalizeStrategyDetail({
+      name: 'weighted-routing',
+      type: 'configured',
+      description: 'desk note',
+      config: {
+        rebalance: 'weekly',
+        longOnly: true,
+        topN: 15,
+        lookbackWindow: 63,
+        holdingPeriod: 21,
+        costModel: 'default',
+        intrabarConflictPolicy: 'stop_first',
+        exits: [],
+        regimeGates: {
+          'risk-on': {
+            when: {
+              requiredRegimes: ['trending_up', 'trending_up'],
+              blockedRegimes: ['liquidity_stress'],
+              requireAllRequired: true,
+              honorModelHalt: false,
+              blockWhenUnclassified: true
+            },
+            allocations: [
+              {
+                strategyRef: {
+                  name: 'quality-trend',
+                  version: 2
+                },
+                weight: 0.7
+              }
+            ]
+          }
+        }
+      }
+    });
+
+    expect(strategy.config.regimeGates).toEqual({
+      'risk-on': {
+        when: {
+          requiredRegimes: ['trending_up'],
+          blockedRegimes: ['liquidity_stress'],
+          requireAllRequired: true,
+          honorModelHalt: false,
+          blockWhenUnclassified: true
+        },
+        allocations: [
+          {
+            strategyRef: {
+              name: 'quality-trend',
+              version: 2
+            },
+            weight: 0.7
+          }
+        ]
+      }
+    });
   });
 
   it('normalizes incoming strategy detail and maps legacy regime policy fields to regime source', () => {
@@ -40,6 +100,7 @@ describe('strategyDraft helpers', () => {
         costModel: 'default',
         intrabarConflictPolicy: 'stop_first',
         exits: [],
+        regimeGates: {},
         regimePolicy: {
           modelName: 'desk-regime',
           mode: 'observe_only'
@@ -101,6 +162,7 @@ describe('strategyDraft helpers', () => {
       costModel: 'default',
       intrabarConflictPolicy: 'stop_first',
       exits: [],
+      regimeGates: {},
       componentRefs: {
         universe: { name: 'component-universe', version: 7 },
         regimePolicy: { name: 'legacy-regime', version: 3 },
@@ -167,6 +229,7 @@ describe('strategyDraft helpers', () => {
         holdingPeriod: 21,
         costModel: 'default',
         intrabarConflictPolicy: 'stop_first',
+        regimeGates: {},
         exits: [legacyRule]
       }
     });
@@ -191,6 +254,7 @@ describe('strategyDraft helpers', () => {
         holdingPeriod: 21,
         costModel: 'default',
         intrabarConflictPolicy: 'stop_first',
+        regimeGates: {},
         exits: []
       }
     });
