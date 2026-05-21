@@ -14,6 +14,7 @@ import {
 import { JobStatusDebugOverlay } from '@/features/system-status/components/JobStatusDebugOverlay';
 import { SystemStatusSummaryPanel } from '@/features/system-status/components/SystemStatusSummaryPanel';
 import type { OperationalJobTarget } from '@/features/system-status/lib/operationalJobs';
+import { normalizeAzureJobName } from '@/features/system-status/lib/SystemStatusHelpers';
 
 // Lazy load components to reduce initial bundle size of the page
 const DomainLayerComparisonPanel = lazy(() =>
@@ -95,6 +96,7 @@ export function SystemStatusPage() {
     domainManagedContainerJobs,
     operationalJobs,
     jobConsoleStreamJobs,
+    jobResourcesByKey,
     summary,
     handleMetadataSnapshotChange
   } = useSystemStatusViewModel({ autoRefresh: true });
@@ -105,10 +107,25 @@ export function SystemStatusPage() {
 
   const selectedJob = useMemo<OperationalJobTarget | null>(() => {
     if (!selectedJobTarget) return null;
-    return (
-      operationalJobs.find((job) => job.name === selectedJobTarget.jobName) ?? null
-    );
+    return operationalJobs.find((job) => job.name === selectedJobTarget.jobName) ?? null;
   }, [operationalJobs, selectedJobTarget]);
+
+  const selectedJobSignals = useMemo(() => {
+    if (!selectedJobTarget) return null;
+    // Look up by normalized name first, fall back to a case-insensitive scan
+    // so jobs whose Azure resource id casing differs from the display name
+    // still surface their CPU / memory signals.
+    const normalized = normalizeAzureJobName(selectedJobTarget.jobName);
+    const fromMap = normalized ? jobResourcesByKey.get(normalized) : null;
+    if (fromMap?.signals) return fromMap.signals;
+    const haystack = selectedJobTarget.jobName.trim().toLowerCase();
+    for (const resource of jobResourcesByKey.values()) {
+      if (resource.name.trim().toLowerCase() === haystack) {
+        return resource.signals ?? null;
+      }
+    }
+    return null;
+  }, [jobResourcesByKey, selectedJobTarget]);
 
   const errorMessage = error instanceof Error ? error.message : 'No telemetry available';
 
@@ -284,6 +301,7 @@ export function SystemStatusPage() {
         }}
         selectedJob={selectedJob}
         recentJobs={recentJobs}
+        signals={selectedJobSignals}
       />
       <JobStatusDebugOverlay />
     </div>

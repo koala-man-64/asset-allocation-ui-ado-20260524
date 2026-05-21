@@ -22,7 +22,20 @@ import {
   normalizeAzureJobName
 } from '@/features/system-status/lib/SystemStatusHelpers';
 import type { OperationalJobTarget } from '@/features/system-status/lib/operationalJobs';
-import type { JobRun } from '@/types/strategy';
+import {
+  CPU_USAGE_PERCENT_SIGNAL_NAMES,
+  CPU_USAGE_RAW_SIGNAL_NAMES,
+  MEMORY_USAGE_PERCENT_SIGNAL_NAMES,
+  MEMORY_USAGE_RAW_SIGNAL_NAMES,
+  REPLICA_COUNT_SIGNAL_NAMES,
+  findSignal,
+  formatCpuPercent,
+  formatCpuRaw,
+  formatMemoryBytes,
+  formatMemoryPercent,
+  pickReplicaSignal
+} from '@/features/system-status/lib/resourceSignals';
+import type { JobRun, ResourceSignal } from '@/types/strategy';
 
 export interface JobDetailSheetTarget {
   kind: 'operational' | 'ingestion';
@@ -46,6 +59,12 @@ export interface JobDetailSheetProps {
    * focused on the selected job.
    */
   recentJobs?: JobRun[];
+  /**
+   * Resource signals for the selected job (CPU / memory / replicas).
+   * `SystemStatusPage` resolves these from the live job-resource map keyed by
+   * normalized job name and passes them in so the Sheet stays stateless.
+   */
+  signals?: ResourceSignal[] | null;
   /**
    * Optional restore-focus ref. When the sheet closes Radix returns focus to
    * the element referenced here (defaults to whatever was focused on open).
@@ -71,9 +90,11 @@ const TAB_ORDER: readonly JobDetailTabKey[] = [
   'actions'
 ];
 
-const STUB_TAB_COPY: Record<Exclude<JobDetailTabKey, 'overview' | 'executions'>, string> = {
-  logs: 'Logs surface ships in Story C2.',
-  signals: 'Signals surface ships in Story C2.',
+const STUB_TAB_COPY: Record<
+  Exclude<JobDetailTabKey, 'overview' | 'executions' | 'signals'>,
+  string
+> = {
+  logs: 'Logs surface ships in Story C2 (follow-up).',
   actions: 'Actions surface ships in Story C3.'
 };
 
@@ -93,13 +114,7 @@ function isContainerAppHosted(job?: OperationalJobTarget | null): boolean {
   return job.controlKind === 'container-app';
 }
 
-function MetaRow({
-  label,
-  value
-}: {
-  label: string;
-  value: ReactNode;
-}) {
+function MetaRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-border/40 py-2 last:border-b-0">
       <span className="page-kicker text-[10px]">{label}</span>
@@ -117,8 +132,7 @@ function OverviewPanel({
   selectedJob?: OperationalJobTarget | null;
   latestRun?: JobRun | null;
 }) {
-  const status =
-    selectedJob?.recentStatus ?? latestRun?.status ?? null;
+  const status = selectedJob?.recentStatus ?? latestRun?.status ?? null;
   const runningState = selectedJob?.runningState ?? null;
   const effective = effectiveJobStatus(status, runningState);
   const tone = statusChipToneFor(effective);
@@ -246,19 +260,132 @@ function ExecutionsPanel({
   );
 }
 
-function StubPanel({
-  message,
-  testId
-}: {
-  message: string;
-  testId: string;
-}) {
+function StubPanel({ message, testId }: { message: string; testId: string }) {
   return (
     <div className="px-4 pb-4">
       <StatePanel tone="info" title="Coming soon" message={message} />
       <span className="sr-only" data-testid={testId}>
         {message}
       </span>
+    </div>
+  );
+}
+
+interface SignalRowSpec {
+  key: string;
+  label: string;
+  signal: ResourceSignal | null;
+  formatted: string;
+}
+
+function buildSignalRows(signals: ResourceSignal[] | null | undefined): SignalRowSpec[] {
+  const cpuPercent = findSignal(signals, CPU_USAGE_PERCENT_SIGNAL_NAMES);
+  const cpuRaw = findSignal(signals, CPU_USAGE_RAW_SIGNAL_NAMES);
+  const memPercent = findSignal(signals, MEMORY_USAGE_PERCENT_SIGNAL_NAMES);
+  const memRaw = findSignal(signals, MEMORY_USAGE_RAW_SIGNAL_NAMES);
+  const replicas = pickReplicaSignal(signals, REPLICA_COUNT_SIGNAL_NAMES);
+  return [
+    {
+      key: 'cpu',
+      label: 'CPU %',
+      signal: cpuPercent,
+      formatted: formatCpuPercent(cpuPercent?.value ?? null)
+    },
+    {
+      key: 'cpu-raw',
+      label: 'CPU (raw)',
+      signal: cpuRaw,
+      formatted: formatCpuRaw(cpuRaw?.value ?? null, cpuRaw?.unit ?? null)
+    },
+    {
+      key: 'memory-percent',
+      label: 'Memory %',
+      signal: memPercent,
+      formatted: formatMemoryPercent(memPercent?.value ?? null)
+    },
+    {
+      key: 'memory',
+      label: 'Memory',
+      signal: memRaw,
+      formatted: formatMemoryBytes(memRaw?.value ?? null, memRaw?.unit ?? null)
+    },
+    {
+      key: 'replicas',
+      label: 'Replicas',
+      signal: replicas,
+      formatted: replicas?.value != null ? String(replicas.value) : '-'
+    }
+  ];
+}
+
+function SignalsPanel({ signals }: { signals: ResourceSignal[] | null | undefined }) {
+  const rows = useMemo(() => buildSignalRows(signals), [signals]);
+  const hasAnyValue = rows.some((row) => row.signal !== null);
+
+  if (!hasAnyValue) {
+    return (
+      <div className="px-4 pb-4">
+        <StatePanel
+          tone="empty"
+          title="No signal data"
+          message="No CPU, memory, or replica signals are currently reported for this job."
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-4 pb-4">
+      <div
+        className="rounded-md border border-border bg-card"
+        data-testid="job-sheet-signals-table"
+      >
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border/60">
+              <th className="px-3 py-2 text-left label-caps text-[10px] uppercase text-muted-foreground">
+                Metric
+              </th>
+              <th className="px-3 py-2 text-right label-caps text-[10px] uppercase text-muted-foreground">
+                Current
+              </th>
+              <th className="px-3 py-2 text-left label-caps text-[10px] uppercase text-muted-foreground">
+                Status
+              </th>
+              <th className="px-3 py-2 text-left label-caps text-[10px] uppercase text-muted-foreground">
+                Updated
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr
+                key={row.key}
+                className="border-b border-border/40 last:border-b-0"
+                data-testid={`job-sheet-signals-row-${row.key}`}
+              >
+                <td className="px-3 py-2 text-foreground">{row.label}</td>
+                <td className="px-3 py-2 text-right font-mono num-cell text-foreground">
+                  {row.formatted}
+                </td>
+                <td className="px-3 py-2">
+                  {row.signal ? (
+                    <StatusChip
+                      tone={statusChipToneFor(row.signal.status)}
+                      label={String(row.signal.status || 'unknown').toUpperCase()}
+                    />
+                  ) : (
+                    <span className="text-xs text-muted-foreground">-</span>
+                  )}
+                </td>
+                <td className="px-3 py-2 text-xs text-muted-foreground">
+                  {row.signal?.timestamp ? formatTimestamp(row.signal.timestamp) : '-'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -278,6 +405,7 @@ export function JobDetailSheet({
   onOpenChange,
   selectedJob,
   recentJobs,
+  signals,
   restoreFocusRef
 }: JobDetailSheetProps) {
   const open = target !== null;
@@ -286,8 +414,7 @@ export function JobDetailSheet({
   // Latest run for the Overview pane — pick the most recent matching run.
   const latestRun = useMemo<JobRun | null>(() => {
     if (!target || !Array.isArray(recentJobs) || recentJobs.length === 0) return null;
-    const targetKey =
-      normalizeAzureJobName(target.jobName) || target.jobName.trim().toLowerCase();
+    const targetKey = normalizeAzureJobName(target.jobName) || target.jobName.trim().toLowerCase();
     let best: JobRun | null = null;
     let bestTs = Number.NEGATIVE_INFINITY;
     for (const run of recentJobs) {
@@ -353,11 +480,7 @@ export function JobDetailSheet({
                 data-testid="job-sheet-tablist"
               >
                 {TAB_ORDER.map((key) => (
-                  <TabsTrigger
-                    key={key}
-                    value={key}
-                    data-testid={`job-sheet-tab-trigger-${key}`}
-                  >
+                  <TabsTrigger key={key} value={key} data-testid={`job-sheet-tab-trigger-${key}`}>
                     {TAB_LABELS[key]}
                   </TabsTrigger>
                 ))}
@@ -367,11 +490,7 @@ export function JobDetailSheet({
             <div className="min-h-0 flex-1 overflow-y-auto pt-3">
               <TabsContent value="overview" data-testid="job-sheet-tab-overview" className="mt-0">
                 {activeTab === 'overview' ? (
-                  <OverviewPanel
-                    target={target}
-                    selectedJob={selectedJob}
-                    latestRun={latestRun}
-                  />
+                  <OverviewPanel target={target} selectedJob={selectedJob} latestRun={latestRun} />
                 ) : null}
               </TabsContent>
 
@@ -392,9 +511,7 @@ export function JobDetailSheet({
               </TabsContent>
 
               <TabsContent value="signals" data-testid="job-sheet-tab-signals" className="mt-0">
-                {activeTab === 'signals' ? (
-                  <StubPanel message={STUB_TAB_COPY.signals} testId="job-sheet-tab-signals-stub" />
-                ) : null}
+                {activeTab === 'signals' ? <SignalsPanel signals={signals} /> : null}
               </TabsContent>
 
               <TabsContent value="actions" data-testid="job-sheet-tab-actions" className="mt-0">

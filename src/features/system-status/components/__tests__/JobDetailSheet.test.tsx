@@ -89,9 +89,7 @@ describe('JobDetailSheet', () => {
   });
 
   it('renders nothing when target is null', () => {
-    renderWithProviders(
-      <JobDetailSheet target={null} onOpenChange={vi.fn()} />
-    );
+    renderWithProviders(<JobDetailSheet target={null} onOpenChange={vi.fn()} />);
 
     expect(screen.queryByTestId('job-sheet')).not.toBeInTheDocument();
   });
@@ -115,10 +113,7 @@ describe('JobDetailSheet', () => {
 
     const sheet = screen.getByTestId('job-sheet');
     expect(sheet).toHaveAttribute('role', 'dialog');
-    expect(sheet).toHaveAttribute(
-      'aria-label',
-      'Job details for aca-job-backtest-runner'
-    );
+    expect(sheet).toHaveAttribute('aria-label', 'Job details for aca-job-backtest-runner');
   });
 
   it('shows the job name and a status chip on the Overview tab', () => {
@@ -182,10 +177,7 @@ describe('JobDetailSheet', () => {
     const list = await screen.findByTestId('job-sheet-executions-list');
     const cells = list.querySelectorAll('td .font-medium');
     const names = Array.from(cells).map((node) => node.textContent?.trim());
-    expect(names).toEqual([
-      'aca-job-backtest-runner',
-      'aca-job-backtest-runner'
-    ]);
+    expect(names).toEqual(['aca-job-backtest-runner', 'aca-job-backtest-runner']);
     expect(names).not.toContain('aca-job-ranking-materialize');
   });
 
@@ -203,9 +195,7 @@ describe('JobDetailSheet', () => {
 
     await user.click(screen.getByTestId('job-sheet-tab-trigger-executions'));
 
-    expect(
-      await screen.findByText(/No executions recorded for this job/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/No executions recorded for this job/i)).toBeInTheDocument();
   });
 
   it('lazy-mounts inactive tab panels (executions panel is empty until activated)', () => {
@@ -222,15 +212,13 @@ describe('JobDetailSheet', () => {
     expect(executionsPanel).toBeInTheDocument();
     expect(executionsPanel.children.length).toBe(0);
 
-    expect(
-      screen.queryByTestId('job-sheet-executions-list')
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('job-sheet-executions-list')).not.toBeInTheDocument();
     expect(screen.queryByTestId('job-sheet-tab-logs-stub')).not.toBeInTheDocument();
     expect(screen.queryByTestId('job-sheet-tab-signals-stub')).not.toBeInTheDocument();
     expect(screen.queryByTestId('job-sheet-tab-actions-stub')).not.toBeInTheDocument();
   });
 
-  it('renders stub placeholders on Logs, Signals, and Actions tabs', async () => {
+  it('renders stub placeholders on Logs and Actions tabs', async () => {
     const user = userEvent.setup();
 
     renderWithProviders(
@@ -247,15 +235,68 @@ describe('JobDetailSheet', () => {
       /Logs surface ships in Story C2/i
     );
 
-    await user.click(screen.getByTestId('job-sheet-tab-trigger-signals'));
-    expect(await screen.findByTestId('job-sheet-tab-signals-stub')).toHaveTextContent(
-      /Signals surface ships in Story C2/i
-    );
-
     await user.click(screen.getByTestId('job-sheet-tab-trigger-actions'));
     expect(await screen.findByTestId('job-sheet-tab-actions-stub')).toHaveTextContent(
       /Actions surface ships in Story C3/i
     );
+  });
+
+  it('renders the Signals tab empty state when no signals are provided', async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <JobDetailSheet
+        target={TARGET}
+        onOpenChange={vi.fn()}
+        selectedJob={SELECTED_JOB}
+        recentJobs={RECENT_JOBS}
+      />
+    );
+
+    await user.click(screen.getByTestId('job-sheet-tab-trigger-signals'));
+    expect(await screen.findByText(/No CPU, memory, or replica signals/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('job-sheet-signals-table')).not.toBeInTheDocument();
+  });
+
+  it('renders the Signals tab table with formatted CPU and memory rows', async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <JobDetailSheet
+        target={TARGET}
+        onOpenChange={vi.fn()}
+        selectedJob={SELECTED_JOB}
+        recentJobs={RECENT_JOBS}
+        signals={[
+          {
+            name: 'cpuPercent',
+            value: 42.7,
+            unit: 'percent',
+            timestamp: '2026-05-18T15:30:00Z',
+            status: 'healthy'
+          },
+          {
+            name: 'usageBytes',
+            value: 524288000,
+            unit: 'bytes',
+            timestamp: '2026-05-18T15:30:00Z',
+            status: 'warning'
+          }
+        ]}
+      />
+    );
+
+    await user.click(screen.getByTestId('job-sheet-tab-trigger-signals'));
+    const table = await screen.findByTestId('job-sheet-signals-table');
+    expect(table).toBeInTheDocument();
+
+    const cpuRow = screen.getByTestId('job-sheet-signals-row-cpu');
+    expect(cpuRow).toHaveTextContent('43%');
+    expect(cpuRow).toHaveTextContent(/HEALTHY/i);
+
+    const memoryRow = screen.getByTestId('job-sheet-signals-row-memory');
+    expect(memoryRow).toHaveTextContent(/MiB/);
+    expect(memoryRow).toHaveTextContent(/WARNING/i);
   });
 
   it('moves focus between tab triggers with ArrowRight (Radix keyboard nav)', async () => {

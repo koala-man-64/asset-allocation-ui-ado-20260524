@@ -28,6 +28,14 @@ import {
 } from '@/features/system-status/lib/SystemStatusHelpers';
 import { formatMetadataTimestamp } from '@/features/system-status/lib/systemStatusClock';
 import { getCoverageJobHelpText } from '@/features/system-status/lib/jobHelpText';
+import {
+  CPU_USAGE_PERCENT_SIGNAL_NAMES,
+  CPU_USAGE_RAW_SIGNAL_NAMES,
+  MEMORY_USAGE_PERCENT_SIGNAL_NAMES,
+  MEMORY_USAGE_RAW_SIGNAL_NAMES,
+  findSignal,
+  normalizeSignalName as normalizeResourceSignalName
+} from '@/features/system-status/lib/resourceSignals';
 import type { ManagedContainerJob } from '@/features/system-status/types';
 
 export const LAYER_ORDER = ['bronze', 'silver', 'gold', 'platinum'] as const;
@@ -39,24 +47,12 @@ export const PURGE_POLL_TIMEOUT_MS = 5 * 60_000;
 export const STALE_METADATA_AUTO_REFRESH_MS = 5 * 60_000;
 export const METADATA_TIMESTAMP_SKEW_MS = 60_000;
 
-export const CPU_USAGE_PERCENT_SIGNAL_NAMES = [
-  'cpupercent',
-  'cpupercentage',
-  'cpuusagepercent',
-  'cpuusage'
-];
-export const CPU_USAGE_RAW_SIGNAL_NAMES = ['usagenanocores'];
-export const MEMORY_USAGE_PERCENT_SIGNAL_NAMES = [
-  'memorypercent',
-  'memoryusagepercent',
-  'memoryusage'
-];
-export const MEMORY_USAGE_RAW_SIGNAL_NAMES = [
-  'usagebytes',
-  'memoryworkingsetbytes',
-  'workingsetbytes',
-  'memorybytes'
-];
+export {
+  CPU_USAGE_PERCENT_SIGNAL_NAMES,
+  CPU_USAGE_RAW_SIGNAL_NAMES,
+  MEMORY_USAGE_PERCENT_SIGNAL_NAMES,
+  MEMORY_USAGE_RAW_SIGNAL_NAMES
+} from '@/features/system-status/lib/resourceSignals';
 
 export type LayerVisualConfig = {
   accent: string;
@@ -82,11 +78,7 @@ export const FINANCE_SUBFOLDER_ITEMS = [
   { key: 'valuation', label: 'Valuation' }
 ] as const;
 
-export const ROW_PRIMARY_METADATA_DOMAINS = new Set([
-  'economic-catalyst',
-  'quiver',
-  'quiver-data'
-]);
+export const ROW_PRIMARY_METADATA_DOMAINS = new Set(['economic-catalyst', 'quiver', 'quiver-data']);
 
 export function buildDataExplorerLink(layerKey: LayerKey, domainKey: string): string | null {
   const normalizedDomain = normalizeExplorerDomainQuery(normalizeDomainKey(domainKey));
@@ -381,10 +373,7 @@ export function formatStorageBytes(value: number | null | undefined): string {
 }
 
 export function normalizeSignalName(value?: string | null): string {
-  return String(value || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '');
+  return normalizeResourceSignalName(value);
 }
 
 export function formatMetricPercent(value: number): string {
@@ -450,36 +439,9 @@ export function formatUsageSignal(
 
 export function findPreferredSignal(
   signals: ResourceSignal[] | null | undefined,
-  preferredNames: string[]
+  preferredNames: readonly string[]
 ): ResourceSignal | null {
-  if (!Array.isArray(signals) || signals.length === 0) {
-    return null;
-  }
-
-  const normalizedSignals = signals.map((signal) => ({
-    signal,
-    name: normalizeSignalName(signal?.name)
-  }));
-
-  for (const preferredName of preferredNames) {
-    const normalizedPreferredName = normalizeSignalName(preferredName);
-    const exactMatch = normalizedSignals.find((entry) => entry.name === normalizedPreferredName);
-    if (exactMatch) {
-      return exactMatch.signal;
-    }
-
-    const broadMatch = normalizedSignals.find(
-      (entry) =>
-        entry.name &&
-        (entry.name.includes(normalizedPreferredName) ||
-          normalizedPreferredName.includes(entry.name))
-    );
-    if (broadMatch) {
-      return broadMatch.signal;
-    }
-  }
-
-  return null;
+  return findSignal(signals, preferredNames);
 }
 
 export type RunningUsageDisplay = {
@@ -665,9 +627,7 @@ export type LayerTriggerGroup = {
   jobNames: string[];
 };
 
-export function buildLayerView(
-  dataLayers: DataLayer[]
-): Map<LayerKey, DataLayer> {
+export function buildLayerView(dataLayers: DataLayer[]): Map<LayerKey, DataLayer> {
   const index = new Map<LayerKey, DataLayer>();
   for (const layer of dataLayers || []) {
     const key = toLayerKey(String(layer?.name || ''));
@@ -818,12 +778,8 @@ export function buildCoverageCellViewModel(input: CoverageCellInput) {
   const jobLinkSource = domainConfig?.jobUrl || managedJob?.azureId || '';
   const executionsUrl = getAzureJobExecutionsUrl(jobLinkSource);
   const jobPortalUrl = getAzureJobPortalUrl(jobLinkSource);
-  const updatedAgo = domainConfig?.lastUpdated
-    ? formatTimeAgo(domainConfig.lastUpdated)
-    : '--';
-  const updatedLabel = domainConfig?.lastUpdated
-    ? `${updatedAgo} ago`
-    : 'unknown';
+  const updatedAgo = domainConfig?.lastUpdated ? formatTimeAgo(domainConfig.lastUpdated) : '--';
+  const updatedLabel = domainConfig?.lastUpdated ? `${updatedAgo} ago` : 'unknown';
   const metadataUpdatedAt = metadata?.computedAt || null;
   const adlsModifiedAt = metadata?.folderLastModified || null;
   const adlsModifiedDisplay = adlsModifiedAt ? formatTimeAgo(adlsModifiedAt) : 'N/A';
