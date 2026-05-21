@@ -100,6 +100,7 @@ test('@smoke desktop smoke covers shell navigation, collapse state, and system-s
     name: operationalJobsHeading
   });
   await expect(operationalJobs.getByText('aca-job-backtest-runner').first()).toBeVisible();
+  await expect(operationalJobs.getByText('failed-job-recovery-job').first()).toBeVisible();
   await expect(operationalJobs.getByText('aca-job-market-bronze')).toHaveCount(0);
   const azureJobLink = operationalJobs.getByRole('link', {
     name: 'Open aca-job-backtest-runner in Azure'
@@ -117,6 +118,10 @@ test('@smoke desktop smoke covers shell navigation, collapse state, and system-s
       'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner/overview'
     );
   await azurePopup.close();
+  await page.getByRole('tab', { name: 'Logs' }).click();
+  await page.getByRole('combobox', { name: /monitored job/i }).click();
+  await expect(page.getByRole('option', { name: /failed-job-recovery-job/ })).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Coverage' }).click();
   await expect(page.getByRole('button', { name: 'Expand market details' })).toBeVisible();
 

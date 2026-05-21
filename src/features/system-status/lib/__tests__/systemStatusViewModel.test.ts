@@ -16,15 +16,9 @@ import {
 import type { ManagedContainerJob } from '@/features/system-status/types';
 import type { OperationalJobTarget } from '@/features/system-status/lib/operationalJobs';
 import type { JobStatusEntry } from '@/hooks/useJobStatuses';
-import type {
-  DataLayer,
-  JobRun,
-  ResourceHealth,
-  SystemHealth
-} from '@/types/strategy';
+import type { DataLayer, JobRun, ResourceHealth, SystemHealth } from '@/types/strategy';
 
-const SUBSCRIPTION_BASE =
-  '/subscriptions/sub-id/resourceGroups/rg/providers/Microsoft.App/jobs';
+const SUBSCRIPTION_BASE = '/subscriptions/sub-id/resourceGroups/rg/providers/Microsoft.App/jobs';
 
 function jobResource(overrides: Partial<ResourceHealth>): ResourceHealth {
   return {
@@ -274,10 +268,7 @@ describe('buildDomainManagedContainerJobs', () => {
 describe('buildLatestJobRunsIndex', () => {
   it('skips entries without a latest run', () => {
     const statuses = new Map<string, JobStatusEntry>([
-      [
-        'a',
-        statusEntry({ jobKey: 'a', latestRun: jobRun({ jobName: 'a' }) })
-      ],
+      ['a', statusEntry({ jobKey: 'a', latestRun: jobRun({ jobName: 'a' }) })],
       ['b', statusEntry({ jobKey: 'b', latestRun: null })]
     ]);
     const result = buildLatestJobRunsIndex(statuses);
@@ -445,6 +436,14 @@ describe('buildOperationalJobConsoleTargets', () => {
         runningState: 'Running'
       },
       {
+        name: 'failed-job-recovery-job',
+        label: 'Other Ops / failed-job-recovery-job',
+        category: 'other-operational',
+        categoryLabel: 'Other Ops',
+        controlKind: 'container-app-job',
+        recentStatus: 'success'
+      },
+      {
         name: 'broker-maintainer',
         label: 'Broker',
         category: 'broker-connectivity',
@@ -453,11 +452,20 @@ describe('buildOperationalJobConsoleTargets', () => {
       }
     ];
     const result = buildOperationalJobConsoleTargets(jobs);
-    expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({
-      name: 'gold-regime-job',
-      domainName: 'Regime',
-      runningState: 'Running'
-    });
+    expect(result).toHaveLength(2);
+    expect(result).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'gold-regime-job',
+          domainName: 'Regime',
+          runningState: 'Running'
+        }),
+        expect.objectContaining({
+          name: 'failed-job-recovery-job',
+          domainName: 'Other Ops',
+          recentStatus: 'success'
+        })
+      ])
+    );
   });
 });

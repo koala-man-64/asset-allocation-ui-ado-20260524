@@ -119,6 +119,11 @@ export const EXPECTED_OPERATIONAL_JOBS = [
     jobKey: 'results-reconcile'
   },
   {
+    name: 'failed-job-recovery-job',
+    category: 'other-operational',
+    jobKey: 'failed-job-recovery'
+  },
+  {
     name: 'symbol-cleanup-job',
     category: 'symbol-cleanup',
     jobKey: 'symbol-cleanup'
@@ -517,11 +522,7 @@ export function buildOperationalJobTargets({
     if (key) {
       targets.set(
         key,
-        buildConfiguredJobTarget(
-          job,
-          operationalJobUrlsByKey.get(key),
-          operationalResourceBases
-        )
+        buildConfiguredJobTarget(job, operationalJobUrlsByKey.get(key), operationalResourceBases)
       );
     }
   }

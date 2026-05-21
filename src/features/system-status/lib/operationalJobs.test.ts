@@ -197,6 +197,12 @@ describe('operational job classification', () => {
           category: 'results-reconciliation'
         }),
         expect.objectContaining({
+          name: 'failed-job-recovery-job',
+          category: 'other-operational',
+          controlKind: 'container-app-job',
+          recentStatus: null
+        }),
+        expect.objectContaining({
           name: 'symbol-cleanup-job',
           category: 'symbol-cleanup'
         })
@@ -216,6 +222,10 @@ describe('operational job classification', () => {
         expect.objectContaining({
           name: 'results-reconcile-job',
           jobUrl: `${DEFAULT_OPERATIONAL_JOB_RESOURCE_BASE}/results-reconcile-job`
+        }),
+        expect.objectContaining({
+          name: 'failed-job-recovery-job',
+          jobUrl: `${DEFAULT_OPERATIONAL_JOB_RESOURCE_BASE}/failed-job-recovery-job`
         }),
         expect.objectContaining({
           name: BROKER_CONNECTION_MAINTAINER_JOB_NAME,
@@ -779,6 +789,45 @@ describe('operational job classification', () => {
       expect.objectContaining({
         name: 'custom-symbol-cleanup-runner',
         category: 'symbol-cleanup',
+        recentStatus: 'success',
+        runningState: 'Succeeded'
+      })
+    );
+  });
+
+  it('merges failed job recovery telemetry onto the expected row by metadata key', () => {
+    const targets = buildOperationalJobTargets({
+      recentJobs: [
+        {
+          jobName: 'custom-failed-job-recovery-runner',
+          jobType: 'workflow',
+          jobKey: 'failed-job-recovery',
+          status: 'success',
+          startTime: '2026-04-18T14:25:00Z',
+          triggeredBy: 'schedule'
+        }
+      ],
+      managedContainerJobs: [
+        {
+          name: 'custom-failed-job-recovery-runner',
+          jobKey: 'failed-job-recovery',
+          runningState: 'Succeeded',
+          lastModifiedAt: '2026-04-18T14:30:00Z'
+        }
+      ]
+    });
+
+    const recoveryRows = targets.filter(
+      (job) =>
+        job.category === 'other-operational' &&
+        ['custom-failed-job-recovery-runner', 'failed-job-recovery-job'].includes(job.name)
+    );
+
+    expect(recoveryRows).toHaveLength(1);
+    expect(recoveryRows[0]).toEqual(
+      expect.objectContaining({
+        name: 'custom-failed-job-recovery-runner',
+        category: 'other-operational',
         recentStatus: 'success',
         runningState: 'Succeeded'
       })

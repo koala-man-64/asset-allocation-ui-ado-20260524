@@ -1555,6 +1555,20 @@ describe('SystemStatusPage', () => {
               lastChecked: MOCK_RUN_TIMESTAMPS.latest,
               runningState: 'Succeeded',
               lastModifiedAt: MOCK_RUN_TIMESTAMPS.latest
+            },
+            {
+              name: 'failed-job-recovery-job',
+              resourceType: 'Microsoft.App/jobs',
+              status: 'healthy',
+              jobCategory: 'operational-support',
+              jobKey: 'failed-job-recovery',
+              jobRole: 'recover',
+              triggerOwner: 'reconciler',
+              metadataSource: 'tags',
+              metadataStatus: 'valid',
+              lastChecked: MOCK_RUN_TIMESTAMPS.latest,
+              runningState: 'Succeeded',
+              lastModifiedAt: MOCK_RUN_TIMESTAMPS.latest
             }
           ]
         }
@@ -1590,6 +1604,11 @@ describe('SystemStatusPage', () => {
           name: 'results-reconcile-job',
           category: 'results-reconciliation',
           recentStatus: 'success'
+        }),
+        expect.objectContaining({
+          name: 'failed-job-recovery-job',
+          category: 'other-operational',
+          recentStatus: 'success'
         })
       ])
     );
@@ -1599,7 +1618,12 @@ describe('SystemStatusPage', () => {
     };
     const jobStreamNames = jobStreamProps.jobs.map((job) => job.name);
     expect(jobStreamNames).toEqual(
-      expect.arrayContaining(['gold-regime-job', 'platinum-rankings-job', 'results-reconcile-job'])
+      expect.arrayContaining([
+        'gold-regime-job',
+        'platinum-rankings-job',
+        'results-reconcile-job',
+        'failed-job-recovery-job'
+      ])
     );
   });
 

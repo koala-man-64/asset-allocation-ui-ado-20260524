@@ -184,14 +184,28 @@ describe('OperationalJobMonitorPanel', () => {
 
   it('shows explanatory help tooltips for workflow jobs', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<OperationalJobMonitorPanel jobs={JOBS} />);
+    const jobs: OperationalJobTarget[] = [
+      ...JOBS,
+      {
+        name: 'failed-job-recovery-job',
+        label: 'failed-job-recovery-job',
+        category: 'other-operational',
+        categoryLabel: 'Other Ops',
+        recentStatus: 'success'
+      }
+    ];
+    renderWithProviders(<OperationalJobMonitorPanel jobs={jobs} />);
 
-    for (const job of JOBS) {
+    for (const job of jobs) {
       expect(screen.getByRole('button', { name: `${job.name} help` })).toBeInTheDocument();
     }
 
     await user.hover(screen.getByRole('button', { name: 'aca-job-backtest-runner help' }));
     expect(await screen.findAllByText(/Executes strategy backtest workloads/i)).not.toHaveLength(0);
+    await user.hover(screen.getByRole('button', { name: 'failed-job-recovery-job help' }));
+    expect(
+      await screen.findAllByText(/Monitors failed Container Apps Job executions/i)
+    ).not.toHaveLength(0);
   });
 
   it('links Azure actions to the concrete Container App Job overview blade and exposes execution history', async () => {

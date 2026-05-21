@@ -109,6 +109,21 @@ const systemStatusViewPayload = {
         signals: []
       },
       {
+        name: 'failed-job-recovery-job',
+        resourceType: 'Microsoft.App/jobs',
+        status: 'healthy',
+        jobCategory: 'operational-support',
+        jobKey: 'failed-job-recovery',
+        jobRole: 'recover',
+        triggerOwner: 'reconciler',
+        metadataSource: 'tags',
+        metadataStatus: 'valid',
+        lastChecked: NOW,
+        runningState: 'Succeeded',
+        lastModifiedAt: NOW,
+        signals: []
+      },
+      {
         name: 'aca-job-backtest-runner',
         resourceType: 'Microsoft.App/jobs',
         status: 'healthy',
@@ -157,6 +172,20 @@ const systemStatusViewPayload = {
         startTime: NOW,
         duration: 120,
         triggeredBy: 'playwright'
+      },
+      {
+        jobName: 'failed-job-recovery-job',
+        jobType: 'workflow',
+        jobCategory: 'operational-support',
+        jobKey: 'failed-job-recovery',
+        jobRole: 'recover',
+        triggerOwner: 'reconciler',
+        metadataSource: 'tags',
+        metadataStatus: 'valid',
+        status: 'success',
+        startTime: NOW,
+        duration: 90,
+        triggeredBy: 'schedule'
       }
     ],
     dataLayers: [

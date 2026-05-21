@@ -18,6 +18,8 @@ const OPERATIONAL_JOB_HELP_BY_NAME: Record<string, string> = {
     'Materializes final ranking outputs into the serving layer used by strategy review and portfolio construction.',
   'results-reconcile-job':
     'Reconciles produced strategy or job results against expected outputs so stale or missing records are visible.',
+  'failed-job-recovery-job':
+    'Monitors failed Container Apps Job executions and reruns eligible jobs once per failed execution so transient runtime failures do not strand operational workflows.',
   'symbol-cleanup-job':
     'Reviews symbol identity and cleanup queues so invalid, duplicate, or retired symbols do not leak into trading data.'
 };
