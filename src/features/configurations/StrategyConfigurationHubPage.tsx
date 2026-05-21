@@ -114,6 +114,7 @@ import type {
   StrategyPositionPolicy,
   StrategyPositionSizeLimit,
   StrategyPositionSizeMode,
+  StrategyRiskAdjustmentStatus,
   StrategyRiskCorporateActionPolicy,
   StrategyRiskOptionMode,
   StrategyRiskPolicy,
@@ -263,6 +264,8 @@ const RISK_POLICY_HELP = {
     'Stable identifier for a reusable NAV circuit-breaker policy. Strategies pin this name and version for reproducible risk behavior.',
   description:
     'Desk-facing note describing the limit intent, target strategy family, and production or research use.',
+  policyArchetype:
+    'Applies a desk-reviewed NAV policy template using the existing StrategyRiskPolicy fields. Review every populated limit before saving.',
   enabled:
     'Turns this risk policy on for strategies that pin it. Disabled policies remain saved for review but should not enforce tripwires.',
   scope:
@@ -273,12 +276,22 @@ const RISK_POLICY_HELP = {
     'Maximum gross exposure as a 0-100 percent limit on the applicable strategy or sleeve capital base.',
   maxNetExposurePct:
     'Maximum directional net exposure as a 0-100 percent limit after long and short exposure offset.',
+  maxLongExposurePct:
+    'Maximum long-side exposure as a percent of the selected capital base. Use it to separate long book size from net exposure.',
+  maxShortExposurePct:
+    'Maximum short-side exposure as a percent of the selected capital base. Short-enabled policies still require borrow or locate evidence.',
   maxSingleNamePct:
     'Maximum exposure allowed in one symbol as a percent of the applicable capital base.',
   maxSectorPct:
     'Maximum exposure allowed in one sector as a percent of the applicable capital base.',
+  maxThemePct:
+    'Maximum exposure allowed to a shared theme or crowded thesis bucket when the runtime provides theme classification.',
   maxCorrelatedClusterPct:
     'Maximum exposure allowed across a correlated group of holdings as a percent of the applicable capital base.',
+  maxLeverageMultiple:
+    'Maximum gross leverage multiple allowed for the policy. Keep at 1.0 for unlevered books.',
+  maxFactorBetaAbs:
+    'Maximum absolute factor beta exposure allowed when factor-risk estimates are available.',
   dailyLossLimitPct:
     'Daily loss tripwire as a percent of the selected policy scope. Use it to stop new risk-taking after an intraday or session loss breach.',
   weeklyLossLimitPct:
@@ -328,10 +341,16 @@ const RISK_POLICY_HELP = {
     'Minimum number of vendors that must agree or provide coverage before the data-quality gate passes.',
   minCoveragePct:
     'Minimum required data coverage percentage before the policy trusts the input set.',
+  requiredAdjustmentStatuses:
+    'Price adjustment statuses required before the policy trusts NAV, drawdown, and performance inputs.',
   corporateActionPolicy:
     'Action to take when corporate-action data is incomplete or conflicted: freeze, warn, or allow.',
   requireSymbolIdentityLock:
     'Requires a stable symbol identity mapping before risk checks pass. This avoids trading through ambiguous ticker or corporate-action changes.',
+  requirePolicySnapshotHash:
+    'Requires the saved policy snapshot to carry a reproducible hash for strategy pins and post-trade reconstruction.',
+  recordTriggeredOverlays:
+    'Records triggered risk overlays and circuit-breaker actions for review, surveillance, and audit replay.',
   stopEnabled:
     'Enables the stop-loss leg of this policy. When disabled, the saved stop fields remain for review but do not drive action.',
   stopRuleId:
@@ -444,6 +463,78 @@ const RISK_OPTION_MODE_OPTIONS: Array<{ value: StrategyRiskOptionMode; label: st
   { value: 'defined_risk_only', label: 'Defined Risk Only' },
   { value: 'approval_required', label: 'Approval Required' }
 ];
+const RISK_ADJUSTMENT_STATUS_OPTIONS: Array<{
+  value: StrategyRiskAdjustmentStatus;
+  label: string;
+}> = [
+  { value: 'raw_allowed', label: 'Raw Allowed' },
+  { value: 'split_adjusted', label: 'Split Adjusted' },
+  { value: 'dividend_adjusted', label: 'Dividend Adjusted' },
+  { value: 'corporate_action_adjusted', label: 'Corporate Action Adjusted' }
+];
+
+type RiskPolicyArchetypeKey =
+  | 'research_observe_only'
+  | 'paper_controlled_pilot'
+  | 'core_diversified_long'
+  | 'balanced_long_short'
+  | 'liquidity_constrained_smid'
+  | 'catalyst_event_guarded'
+  | 'options_defined_risk_pilot'
+  | 'production_nav_freeze'
+  | 'stress_de_risk_mode';
+
+const RISK_POLICY_ARCHETYPE_OPTIONS: Array<{
+  value: RiskPolicyArchetypeKey;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: 'research_observe_only',
+    label: 'Research Observe Only',
+    description: 'Backtests, dry runs, and model observation with live order flow disabled.'
+  },
+  {
+    value: 'paper_controlled_pilot',
+    label: 'Paper Controlled Pilot',
+    description: 'Paper or tiny pilot posture with lower exposure and reentry approval.'
+  },
+  {
+    value: 'core_diversified_long',
+    label: 'Core Diversified Long',
+    description: 'Production-ready long-only equity book with normal diversification limits.'
+  },
+  {
+    value: 'balanced_long_short',
+    label: 'Balanced Long/Short',
+    description: 'Hedged long/short sleeve with borrow locate and tighter net exposure.'
+  },
+  {
+    value: 'liquidity_constrained_smid',
+    label: 'Liquidity Constrained SMID',
+    description: 'Thin-name posture with lower ADV, spread, slippage, and concentration limits.'
+  },
+  {
+    value: 'catalyst_event_guarded',
+    label: 'Catalyst Event Guarded',
+    description: 'Earnings, macro, and corporate-action-sensitive risk envelope.'
+  },
+  {
+    value: 'options_defined_risk_pilot',
+    label: 'Options Defined-Risk Pilot',
+    description: 'Options overlay policy limited to defined-risk structures and review.'
+  },
+  {
+    value: 'production_nav_freeze',
+    label: 'Production NAV Freeze',
+    description: 'Live data-integrity policy with strict NAV, symbol, and corporate-action gates.'
+  },
+  {
+    value: 'stress_de_risk_mode',
+    label: 'Stress De-risk Mode',
+    description: 'Crisis or recovery posture that allows only exposure-reducing activity.'
+  }
+];
 
 function isConfigTab(value: string | null): value is ConfigTab {
   return SUPPORTED_CONFIG_TABS.includes(value as ConfigTab);
@@ -539,6 +630,589 @@ function buildDefaultStrategyVolatilityTolerance(): VolatilityTolerance {
     metric: 'realized_vol_20d',
     maxPct: 18
   };
+}
+
+function riskGate(...blockedRegimes: RegimeGateConfig['blockedRegimes']): RegimeGateConfig {
+  return { blockedRegimes };
+}
+
+type RiskPolicyTemplateOverrides = Omit<
+  Partial<StrategyRiskPolicy>,
+  | 'stopLoss'
+  | 'takeProfit'
+  | 'reentry'
+  | 'exposureLimits'
+  | 'tradingPermissions'
+  | 'liquidityLimits'
+  | 'dataQualityGates'
+  | 'audit'
+> & {
+  stopLoss?: Partial<NonNullable<StrategyRiskPolicy['stopLoss']>> | null;
+  takeProfit?: Partial<NonNullable<StrategyRiskPolicy['takeProfit']>> | null;
+  reentry?: Partial<StrategyRiskPolicy['reentry']>;
+  exposureLimits?: Partial<NonNullable<StrategyRiskPolicy['exposureLimits']>>;
+  tradingPermissions?: Partial<NonNullable<StrategyRiskPolicy['tradingPermissions']>>;
+  liquidityLimits?: Partial<NonNullable<StrategyRiskPolicy['liquidityLimits']>>;
+  dataQualityGates?: Partial<NonNullable<StrategyRiskPolicy['dataQualityGates']>>;
+  audit?: Partial<NonNullable<StrategyRiskPolicy['audit']>>;
+};
+
+function withRiskPolicyDefaults(overrides: RiskPolicyTemplateOverrides = {}): StrategyRiskPolicy {
+  const defaults = buildDefaultRiskPolicy();
+
+  return {
+    ...defaults,
+    ...overrides,
+    stopLoss:
+      overrides.stopLoss === null
+        ? null
+        : {
+            ...(defaults.stopLoss || {
+              id: 'strategy-stop-loss',
+              enabled: false,
+              basis: 'strategy_nav_drawdown' as const,
+              thresholdPct: 8,
+              action: 'reduce_exposure' as const,
+              reductionPct: 50
+            }),
+            ...(overrides.stopLoss || {})
+          },
+    takeProfit:
+      overrides.takeProfit === null
+        ? null
+        : {
+            ...(defaults.takeProfit || {
+              id: 'strategy-take-profit',
+              enabled: false,
+              basis: 'strategy_nav_gain' as const,
+              thresholdPct: 15,
+              action: 'rebalance_to_target' as const,
+              reductionPct: null
+            }),
+            ...(overrides.takeProfit || {})
+          },
+    reentry: {
+      ...defaults.reentry,
+      ...(overrides.reentry || {})
+    },
+    exposureLimits: {
+      ...(defaults.exposureLimits || {}),
+      ...(overrides.exposureLimits || {})
+    },
+    tradingPermissions: {
+      ...(defaults.tradingPermissions || {
+        allowedSides: ['long'],
+        allowedAssetClasses: ['equity'],
+        optionsMode: 'blocked',
+        allowLiveOrders: false,
+        requireOrderConfirmation: true,
+        requireDifferentApprover: true,
+        requireBorrowLocate: true,
+        reduceOnly: false
+      }),
+      ...(overrides.tradingPermissions || {})
+    },
+    liquidityLimits: {
+      ...(defaults.liquidityLimits || {}),
+      ...(overrides.liquidityLimits || {})
+    },
+    dataQualityGates: {
+      ...(defaults.dataQualityGates || {
+        maxQuoteAgeSeconds: 900,
+        maxSecurityMasterAgeSeconds: 86400,
+        minVendorQuorum: 1,
+        requireSymbolIdentityLock: true,
+        corporateActionPolicy: 'freeze',
+        requiredAdjustmentStatuses: ['split_adjusted'],
+        minCoveragePct: 95
+      }),
+      ...(overrides.dataQualityGates || {})
+    },
+    audit: {
+      ...(defaults.audit || {
+        auditRetentionDays: 2555,
+        requirePolicySnapshotHash: true,
+        recordTriggeredOverlays: true
+      }),
+      ...(overrides.audit || {})
+    }
+  };
+}
+
+function buildRiskPolicyArchetype(value: RiskPolicyArchetypeKey): {
+  name: string;
+  description: string;
+  thesis: string;
+  whatToMonitor: string[];
+  regimeGate: RegimeGateConfig;
+  policy: StrategyRiskPolicy;
+} {
+  switch (value) {
+    case 'research_observe_only':
+      return {
+        name: 'research_observe_only',
+        description: 'Research-only NAV policy for backtests, dry runs, and model observation.',
+        thesis: 'Observe risk triggers without allowing live order flow or production reentry.',
+        whatToMonitor: ['Gate firing frequency', 'Data caveats', 'Ungated vs gated backtest drift'],
+        regimeGate: riskGate(),
+        policy: withRiskPolicyDefaults({
+          enabled: true,
+          operatingMode: 'research_observe_only',
+          scope: 'strategy',
+          exposureLimits: {
+            maxGrossExposurePct: 100,
+            maxNetExposurePct: 100,
+            maxSingleNamePct: 8,
+            maxSectorPct: 30,
+            maxCorrelatedClusterPct: 45,
+            dailyLossLimitPct: 3,
+            weeklyLossLimitPct: 6,
+            drawdownReducePct: 10,
+            drawdownBlockPct: 15
+          },
+          stopLoss: { enabled: false },
+          takeProfit: { enabled: false },
+          tradingPermissions: {
+            allowLiveOrders: false,
+            reduceOnly: false,
+            requireOrderConfirmation: true,
+            requireDifferentApprover: true,
+            optionsMode: 'blocked'
+          },
+          dataQualityGates: {
+            maxQuoteAgeSeconds: 86400,
+            maxSecurityMasterAgeSeconds: 604800,
+            minVendorQuorum: 1,
+            minCoveragePct: 95,
+            corporateActionPolicy: 'warn',
+            requireSymbolIdentityLock: true,
+            requiredAdjustmentStatuses: ['split_adjusted']
+          }
+        })
+      };
+    case 'paper_controlled_pilot':
+      return {
+        name: 'paper_controlled_pilot',
+        description: 'Controlled paper or tiny-pilot NAV policy with tighter loss limits.',
+        thesis: 'Prove risk gates, reentry controls, and execution assumptions before live use.',
+        whatToMonitor: [
+          'Gate replay evidence',
+          'Reentry approvals',
+          'Spread and slippage assumptions'
+        ],
+        regimeGate: riskGate('liquidity_stress', 'high_volatility', 'unclassified'),
+        policy: withRiskPolicyDefaults({
+          enabled: true,
+          operatingMode: 'paper_controlled_pilot',
+          scope: 'strategy',
+          strategyVolatilityTolerance: { metric: 'realized_vol_20d', maxPct: 20 },
+          exposureLimits: {
+            maxGrossExposurePct: 75,
+            maxNetExposurePct: 75,
+            maxSingleNamePct: 4,
+            maxSectorPct: 18,
+            maxCorrelatedClusterPct: 30,
+            dailyLossLimitPct: 1.5,
+            weeklyLossLimitPct: 3,
+            drawdownReducePct: 6,
+            drawdownBlockPct: 9
+          },
+          stopLoss: { enabled: true, thresholdPct: 6, action: 'reduce_exposure', reductionPct: 25 },
+          reentry: { cooldownBars: 2, requireApproval: true },
+          tradingPermissions: { allowLiveOrders: false, requireOrderConfirmation: true },
+          liquidityLimits: {
+            maxAdvParticipationPct: 3,
+            minLiquidityScore: 65,
+            maxExitHorizonDays: 3,
+            maxBidAskSpreadBps: 50,
+            maxSlippageBps: 35
+          },
+          dataQualityGates: {
+            maxQuoteAgeSeconds: 900,
+            maxSecurityMasterAgeSeconds: 86400,
+            minVendorQuorum: 1,
+            minCoveragePct: 97,
+            corporateActionPolicy: 'freeze',
+            requireSymbolIdentityLock: true,
+            requiredAdjustmentStatuses: ['split_adjusted']
+          }
+        })
+      };
+    case 'core_diversified_long':
+      return {
+        name: 'core_diversified_long',
+        description: 'Production-ready long-only equity NAV policy for diversified core books.',
+        thesis: 'Run normal long-only strategy risk with strict live-order and data-quality gates.',
+        whatToMonitor: ['Single-name concentration', 'Sector exposure', 'Drawdown stage changes'],
+        regimeGate: riskGate('liquidity_stress', 'unclassified'),
+        policy: withRiskPolicyDefaults({
+          enabled: true,
+          operatingMode: 'core_diversified_long',
+          scope: 'strategy',
+          strategyVolatilityTolerance: { metric: 'realized_vol_60d', maxPct: 24 },
+          exposureLimits: {
+            maxGrossExposurePct: 100,
+            maxNetExposurePct: 100,
+            maxLongExposurePct: 100,
+            maxShortExposurePct: 0,
+            maxSingleNamePct: 6,
+            maxSectorPct: 25,
+            maxThemePct: 35,
+            maxCorrelatedClusterPct: 40,
+            maxLeverageMultiple: 1,
+            maxFactorBetaAbs: 1,
+            dailyLossLimitPct: 2.5,
+            weeklyLossLimitPct: 5,
+            drawdownReducePct: 8,
+            drawdownBlockPct: 12
+          },
+          stopLoss: { enabled: true, thresholdPct: 8, action: 'reduce_exposure', reductionPct: 50 },
+          reentry: { cooldownBars: 1, requireApproval: true },
+          tradingPermissions: {
+            allowedSides: ['long'],
+            allowedAssetClasses: ['equity'],
+            optionsMode: 'blocked',
+            allowLiveOrders: true,
+            requireOrderConfirmation: true,
+            requireDifferentApprover: true,
+            requireBorrowLocate: true
+          },
+          dataQualityGates: {
+            maxQuoteAgeSeconds: 60,
+            maxSecurityMasterAgeSeconds: 3600,
+            minVendorQuorum: 2,
+            minCoveragePct: 99.5,
+            corporateActionPolicy: 'freeze',
+            requireSymbolIdentityLock: true,
+            requiredAdjustmentStatuses: ['corporate_action_adjusted']
+          }
+        })
+      };
+    case 'balanced_long_short':
+      return {
+        name: 'balanced_long_short',
+        description: 'Hedged long/short NAV policy with borrow locate and tighter net risk.',
+        thesis:
+          'Allow controlled hedge exposure while keeping net, factor, borrow, and liquidity risk bounded.',
+        whatToMonitor: [
+          'Borrow availability',
+          'Net exposure drift',
+          'Factor beta and cluster exposure'
+        ],
+        regimeGate: riskGate('liquidity_stress', 'unclassified'),
+        policy: withRiskPolicyDefaults({
+          enabled: true,
+          operatingMode: 'balanced_long_short',
+          scope: 'strategy',
+          strategyVolatilityTolerance: { metric: 'realized_vol_60d', maxPct: 22 },
+          exposureLimits: {
+            maxGrossExposurePct: 100,
+            maxNetExposurePct: 50,
+            maxLongExposurePct: 100,
+            maxShortExposurePct: 50,
+            maxSingleNamePct: 4,
+            maxSectorPct: 18,
+            maxThemePct: 25,
+            maxCorrelatedClusterPct: 30,
+            maxLeverageMultiple: 1.5,
+            maxFactorBetaAbs: 0.75,
+            dailyLossLimitPct: 2,
+            weeklyLossLimitPct: 4,
+            drawdownReducePct: 7,
+            drawdownBlockPct: 11
+          },
+          stopLoss: { enabled: true, thresholdPct: 7, action: 'reduce_exposure', reductionPct: 50 },
+          reentry: { cooldownBars: 2, requireApproval: true },
+          tradingPermissions: {
+            allowedSides: ['long', 'short'],
+            allowedAssetClasses: ['equity'],
+            optionsMode: 'blocked',
+            allowLiveOrders: true,
+            requireOrderConfirmation: true,
+            requireDifferentApprover: true,
+            requireBorrowLocate: true
+          },
+          liquidityLimits: {
+            maxAdvParticipationPct: 5,
+            minLiquidityScore: 65,
+            maxExitHorizonDays: 3,
+            maxBidAskSpreadBps: 60,
+            maxSlippageBps: 40
+          },
+          dataQualityGates: {
+            maxQuoteAgeSeconds: 60,
+            maxSecurityMasterAgeSeconds: 3600,
+            minVendorQuorum: 2,
+            minCoveragePct: 99.5,
+            corporateActionPolicy: 'freeze',
+            requireSymbolIdentityLock: true,
+            requiredAdjustmentStatuses: ['corporate_action_adjusted']
+          }
+        })
+      };
+    case 'liquidity_constrained_smid':
+      return {
+        name: 'liquidity_constrained_smid',
+        description: 'NAV policy for SMID and thinner-name books with tight execution gates.',
+        thesis: 'Keep capacity, exit horizon, spread, and slippage risk below expected edge.',
+        whatToMonitor: ['ADV usage', 'Exit horizon', 'Spread and slippage breach rate'],
+        regimeGate: riskGate(
+          'liquidity_stress',
+          'high_volatility',
+          'trending_down',
+          'unclassified'
+        ),
+        policy: withRiskPolicyDefaults({
+          enabled: true,
+          operatingMode: 'liquidity_constrained_smid',
+          scope: 'strategy',
+          strategyVolatilityTolerance: { metric: 'realized_vol_20d', maxPct: 18 },
+          exposureLimits: {
+            maxGrossExposurePct: 75,
+            maxNetExposurePct: 75,
+            maxSingleNamePct: 3,
+            maxSectorPct: 15,
+            maxThemePct: 20,
+            maxCorrelatedClusterPct: 25,
+            dailyLossLimitPct: 1.5,
+            weeklyLossLimitPct: 3,
+            drawdownReducePct: 6,
+            drawdownBlockPct: 9
+          },
+          stopLoss: { enabled: true, thresholdPct: 6, action: 'reduce_exposure', reductionPct: 35 },
+          reentry: { cooldownBars: 3, requireApproval: true },
+          tradingPermissions: { allowLiveOrders: false, requireOrderConfirmation: true },
+          liquidityLimits: {
+            maxAdvParticipationPct: 3,
+            minLiquidityScore: 70,
+            maxExitHorizonDays: 3,
+            maxBidAskSpreadBps: 60,
+            maxSlippageBps: 40
+          },
+          dataQualityGates: {
+            maxQuoteAgeSeconds: 300,
+            maxSecurityMasterAgeSeconds: 86400,
+            minVendorQuorum: 2,
+            minCoveragePct: 99,
+            corporateActionPolicy: 'freeze',
+            requireSymbolIdentityLock: true,
+            requiredAdjustmentStatuses: ['split_adjusted']
+          }
+        })
+      };
+    case 'catalyst_event_guarded':
+      return {
+        name: 'catalyst_event_guarded',
+        description:
+          'Event-sensitive NAV policy for earnings, macro, and corporate-action windows.',
+        thesis: 'Limit gap, data, and reentry risk around catalyst-heavy strategies.',
+        whatToMonitor: [
+          'Event calendar coverage',
+          'Corporate-action conflicts',
+          'Reentry approvals'
+        ],
+        regimeGate: riskGate('liquidity_stress', 'high_volatility', 'unclassified'),
+        policy: withRiskPolicyDefaults({
+          enabled: true,
+          operatingMode: 'catalyst_event_guarded',
+          scope: 'strategy',
+          strategyVolatilityTolerance: { metric: 'realized_vol_20d', maxPct: 18 },
+          exposureLimits: {
+            maxGrossExposurePct: 60,
+            maxNetExposurePct: 60,
+            maxSingleNamePct: 3,
+            maxSectorPct: 12,
+            maxThemePct: 18,
+            maxCorrelatedClusterPct: 25,
+            dailyLossLimitPct: 1,
+            weeklyLossLimitPct: 3,
+            drawdownReducePct: 5,
+            drawdownBlockPct: 8
+          },
+          stopLoss: { enabled: true, thresholdPct: 5, action: 'freeze_buys', reductionPct: null },
+          reentry: { cooldownBars: 3, requireApproval: true },
+          tradingPermissions: { allowLiveOrders: false, requireOrderConfirmation: true },
+          liquidityLimits: {
+            maxAdvParticipationPct: 2,
+            minLiquidityScore: 70,
+            maxExitHorizonDays: 2,
+            maxBidAskSpreadBps: 50,
+            maxSlippageBps: 35
+          },
+          dataQualityGates: {
+            maxQuoteAgeSeconds: 300,
+            maxSecurityMasterAgeSeconds: 3600,
+            minVendorQuorum: 2,
+            minCoveragePct: 99.5,
+            corporateActionPolicy: 'freeze',
+            requireSymbolIdentityLock: true,
+            requiredAdjustmentStatuses: ['corporate_action_adjusted']
+          }
+        })
+      };
+    case 'options_defined_risk_pilot':
+      return {
+        name: 'options_defined_risk_pilot',
+        description: 'Options overlay pilot limited to defined-risk structures and manual review.',
+        thesis:
+          'Allow options research without treating generic bps gates as complete options liquidity control.',
+        whatToMonitor: [
+          'Defined-risk structure evidence',
+          'Manual approvals',
+          'Option spread and assignment risk'
+        ],
+        regimeGate: riskGate('liquidity_stress', 'unclassified'),
+        policy: withRiskPolicyDefaults({
+          enabled: true,
+          operatingMode: 'paper_controlled_pilot',
+          scope: 'strategy',
+          exposureLimits: {
+            maxGrossExposurePct: 50,
+            maxNetExposurePct: 50,
+            maxSingleNamePct: 3,
+            maxSectorPct: 12,
+            maxCorrelatedClusterPct: 20,
+            dailyLossLimitPct: 1,
+            weeklyLossLimitPct: 2.5,
+            drawdownReducePct: 5,
+            drawdownBlockPct: 8
+          },
+          stopLoss: { enabled: true, thresholdPct: 5, action: 'reduce_exposure', reductionPct: 25 },
+          reentry: { cooldownBars: 3, requireApproval: true },
+          tradingPermissions: {
+            allowedSides: ['long'],
+            allowedAssetClasses: ['equity', 'option'],
+            optionsMode: 'defined_risk_only',
+            allowLiveOrders: false,
+            requireOrderConfirmation: true,
+            requireDifferentApprover: true
+          },
+          liquidityLimits: {
+            maxAdvParticipationPct: 2,
+            minLiquidityScore: 75,
+            maxExitHorizonDays: 2,
+            maxBidAskSpreadBps: 40,
+            maxSlippageBps: 30
+          },
+          dataQualityGates: {
+            maxQuoteAgeSeconds: 300,
+            maxSecurityMasterAgeSeconds: 3600,
+            minVendorQuorum: 2,
+            minCoveragePct: 99,
+            corporateActionPolicy: 'freeze',
+            requireSymbolIdentityLock: true,
+            requiredAdjustmentStatuses: ['corporate_action_adjusted']
+          }
+        })
+      };
+    case 'production_nav_freeze':
+      return {
+        name: 'production_nav_freeze',
+        description: 'Production live NAV freeze policy with strict data-integrity requirements.',
+        thesis:
+          'Fail closed on stale quotes, unresolved corporate actions, weak coverage, or unlocked symbols.',
+        whatToMonitor: ['Quote freshness', 'Vendor quorum', 'Corporate-action adjustment status'],
+        regimeGate: riskGate('unclassified'),
+        policy: withRiskPolicyDefaults({
+          enabled: true,
+          operatingMode: 'core_diversified_long',
+          scope: 'strategy',
+          exposureLimits: {
+            maxGrossExposurePct: 100,
+            maxNetExposurePct: 100,
+            maxSingleNamePct: 5,
+            maxSectorPct: 20,
+            maxCorrelatedClusterPct: 35,
+            dailyLossLimitPct: 2,
+            weeklyLossLimitPct: 4,
+            drawdownReducePct: 7,
+            drawdownBlockPct: 10
+          },
+          stopLoss: { enabled: true, thresholdPct: 7, action: 'freeze_buys', reductionPct: null },
+          reentry: { cooldownBars: 2, requireApproval: true },
+          tradingPermissions: {
+            allowLiveOrders: true,
+            requireOrderConfirmation: true,
+            requireDifferentApprover: true,
+            requireBorrowLocate: true
+          },
+          liquidityLimits: {
+            maxAdvParticipationPct: 5,
+            minLiquidityScore: 70,
+            maxExitHorizonDays: 3,
+            maxBidAskSpreadBps: 50,
+            maxSlippageBps: 35
+          },
+          dataQualityGates: {
+            maxQuoteAgeSeconds: 60,
+            maxSecurityMasterAgeSeconds: 3600,
+            minVendorQuorum: 2,
+            minCoveragePct: 99.5,
+            corporateActionPolicy: 'freeze',
+            requireSymbolIdentityLock: true,
+            requiredAdjustmentStatuses: ['corporate_action_adjusted', 'dividend_adjusted']
+          },
+          audit: {
+            auditRetentionDays: 2555,
+            requirePolicySnapshotHash: true,
+            recordTriggeredOverlays: true
+          }
+        })
+      };
+    case 'stress_de_risk_mode':
+      return {
+        name: 'stress_de_risk_mode',
+        description: 'Stress-mode NAV policy that permits only exposure-reducing activity.',
+        thesis:
+          'Keep risk-reducing order flow available while blocking new exposure and requiring reentry approval.',
+        whatToMonitor: ['Reduce-only order flow', 'Drawdown recovery', 'Reentry approval evidence'],
+        regimeGate: riskGate('trending_up', 'low_volatility'),
+        policy: withRiskPolicyDefaults({
+          enabled: true,
+          operatingMode: 'stress_de_risk_mode',
+          scope: 'strategy',
+          strategyVolatilityTolerance: { metric: 'realized_vol_20d', maxPct: 18 },
+          exposureLimits: {
+            maxGrossExposurePct: 50,
+            maxNetExposurePct: 25,
+            maxSingleNamePct: 2,
+            maxSectorPct: 10,
+            maxThemePct: 15,
+            maxCorrelatedClusterPct: 20,
+            dailyLossLimitPct: 1,
+            weeklyLossLimitPct: 2,
+            drawdownReducePct: 4,
+            drawdownBlockPct: 6
+          },
+          stopLoss: { enabled: true, thresholdPct: 4, action: 'reduce_exposure', reductionPct: 50 },
+          takeProfit: { enabled: false },
+          reentry: { cooldownBars: 5, requireApproval: true },
+          tradingPermissions: {
+            allowLiveOrders: true,
+            requireOrderConfirmation: true,
+            requireDifferentApprover: true,
+            requireBorrowLocate: true,
+            reduceOnly: true
+          },
+          liquidityLimits: {
+            maxAdvParticipationPct: 10,
+            minLiquidityScore: 70,
+            maxExitHorizonDays: 2,
+            maxBidAskSpreadBps: 75,
+            maxSlippageBps: 50
+          },
+          dataQualityGates: {
+            maxQuoteAgeSeconds: 60,
+            maxSecurityMasterAgeSeconds: 3600,
+            minVendorQuorum: 2,
+            minCoveragePct: 99.5,
+            corporateActionPolicy: 'freeze',
+            requireSymbolIdentityLock: true,
+            requiredAdjustmentStatuses: ['corporate_action_adjusted']
+          }
+        })
+      };
+  }
 }
 
 function validateName(name: string): string | null {
@@ -748,6 +1422,27 @@ function validateRiskPolicy(policy: StrategyRiskPolicy): string | null {
       return 'Drawdown block must be greater than or equal to drawdown reduce.';
     }
   }
+  if (
+    hasNumber(policy.exposureLimits?.maxGrossExposurePct) &&
+    hasNumber(policy.exposureLimits?.maxNetExposurePct) &&
+    policy.exposureLimits.maxNetExposurePct > policy.exposureLimits.maxGrossExposurePct
+  ) {
+    return 'Net exposure must be less than or equal to gross exposure.';
+  }
+  if (
+    hasNumber(policy.exposureLimits?.maxSingleNamePct) &&
+    hasNumber(policy.exposureLimits?.maxSectorPct) &&
+    policy.exposureLimits.maxSingleNamePct > policy.exposureLimits.maxSectorPct
+  ) {
+    return 'Single-name exposure must be less than or equal to sector exposure.';
+  }
+  if (
+    hasNumber(policy.exposureLimits?.maxSingleNamePct) &&
+    hasNumber(policy.exposureLimits?.maxCorrelatedClusterPct) &&
+    policy.exposureLimits.maxSingleNamePct > policy.exposureLimits.maxCorrelatedClusterPct
+  ) {
+    return 'Single-name exposure must be less than or equal to correlated cluster exposure.';
+  }
   if (policy.strategyVolatilityTolerance) {
     if (policy.strategyVolatilityTolerance.maxPct <= 0) {
       return 'Strategy volatility tolerance must be greater than 0.';
@@ -771,6 +1466,12 @@ function validateRiskPolicy(policy: StrategyRiskPolicy): string | null {
     return 'At least one allowed asset class is required.';
   }
   if (
+    policy.tradingPermissions?.allowedSides.includes('short') &&
+    !policy.tradingPermissions.requireBorrowLocate
+  ) {
+    return 'Short-enabled policies require borrow/locate evidence.';
+  }
+  if (
     policy.tradingPermissions?.optionsMode &&
     policy.tradingPermissions.optionsMode !== 'blocked' &&
     !policy.tradingPermissions.allowedAssetClasses.includes('option')
@@ -782,6 +1483,50 @@ function validateRiskPolicy(policy: StrategyRiskPolicy): string | null {
     !policy.tradingPermissions.requireOrderConfirmation
   ) {
     return 'Live orders require order confirmation.';
+  }
+  if (
+    policy.tradingPermissions?.allowLiveOrders &&
+    !policy.tradingPermissions.requireDifferentApprover
+  ) {
+    return 'Live orders require a different approver.';
+  }
+  if (policy.tradingPermissions?.allowLiveOrders) {
+    if (!policy.audit?.requirePolicySnapshotHash || !policy.audit.recordTriggeredOverlays) {
+      return 'Live orders require policy snapshot hash and triggered overlay records.';
+    }
+    if (!hasNumber(policy.audit?.auditRetentionDays) || policy.audit.auditRetentionDays < 2555) {
+      return 'Live orders require at least 2555 audit retention days.';
+    }
+    if (!policy.dataQualityGates?.requireSymbolIdentityLock) {
+      return 'Live orders require symbol identity lock.';
+    }
+    if (policy.dataQualityGates?.corporateActionPolicy !== 'freeze') {
+      return 'Live orders require corporate-action freeze policy.';
+    }
+    if (
+      !hasNumber(policy.dataQualityGates?.minVendorQuorum) ||
+      policy.dataQualityGates.minVendorQuorum < 2
+    ) {
+      return 'Live orders require vendor quorum of at least 2.';
+    }
+    if (
+      !hasNumber(policy.dataQualityGates?.minCoveragePct) ||
+      policy.dataQualityGates.minCoveragePct < 99.5
+    ) {
+      return 'Live orders require data coverage of at least 99.5%.';
+    }
+    if (
+      !hasNumber(policy.dataQualityGates?.maxQuoteAgeSeconds) ||
+      policy.dataQualityGates.maxQuoteAgeSeconds <= 0
+    ) {
+      return 'Live orders require a positive quote-age gate.';
+    }
+    if (
+      !hasNumber(policy.dataQualityGates?.maxSecurityMasterAgeSeconds) ||
+      policy.dataQualityGates.maxSecurityMasterAgeSeconds <= 0
+    ) {
+      return 'Live orders require a positive security-master age gate.';
+    }
   }
 
   return null;
@@ -2463,6 +3208,7 @@ function RiskPolicyLibraryPanel({
     },
     revisions: []
   });
+  const [draftArchetype, setDraftArchetype] = useState<RiskPolicyArchetypeKey | ''>('');
 
   const listQuery = useQuery({
     queryKey: ['risk-policies'],
@@ -2483,11 +3229,13 @@ function RiskPolicyLibraryPanel({
   useEffect(() => {
     if (detailQuery.data) {
       setDraft(detailQuery.data);
+      setDraftArchetype('');
     }
   }, [detailQuery.data]);
 
   const createDraft = () => {
     setSelectedName(null);
+    setDraftArchetype('');
     setDraft({
       policy: { name: '', description: '', version: 1, regimeGate: { blockedRegimes: [] } },
       activeRevision: {
@@ -2497,6 +3245,37 @@ function RiskPolicyLibraryPanel({
         config: { regimeGate: { blockedRegimes: [] }, policy: buildDefaultRiskPolicy() }
       },
       revisions: []
+    });
+  };
+
+  const applyRiskPolicyArchetype = (value: RiskPolicyArchetypeKey) => {
+    const archetype = buildRiskPolicyArchetype(value);
+    setDraftArchetype(value);
+    setDraft((current) => {
+      const nextName = selectedName ? current.policy.name : archetype.name;
+      return {
+        ...current,
+        policy: {
+          ...current.policy,
+          name: nextName,
+          description: archetype.description,
+          status: 'draft',
+          intendedUse: 'research',
+          thesis: archetype.thesis,
+          whatToMonitor: archetype.whatToMonitor,
+          regimeGate: archetype.regimeGate
+        },
+        activeRevision: {
+          ...(current.activeRevision || { name: nextName, version: 1 }),
+          name: nextName,
+          description: archetype.description,
+          config: {
+            regimeGate: archetype.regimeGate,
+            policy: archetype.policy
+          }
+        },
+        revisions: selectedName ? current.revisions : []
+      };
     });
   };
 
@@ -2517,6 +3296,7 @@ function RiskPolicyLibraryPanel({
       activeRevision: {
         ...(current.activeRevision || { name: current.policy.name, version: 1 }),
         config: {
+          ...(current.activeRevision?.config || { regimeGate: { blockedRegimes: [] } }),
           policy: updater(current.activeRevision?.config.policy || buildDefaultRiskPolicy())
         }
       }
@@ -2601,6 +3381,22 @@ function RiskPolicyLibraryPanel({
           }),
         [field]: value
       } as NonNullable<StrategyRiskPolicy['dataQualityGates']>
+    }));
+  const updateAuditPolicy = (
+    field: keyof NonNullable<StrategyRiskPolicy['audit']>,
+    value: number | boolean
+  ) =>
+    updatePolicy((current) => ({
+      ...current,
+      audit: {
+        ...(current.audit ||
+          auditPolicy || {
+            auditRetentionDays: 2555,
+            requirePolicySnapshotHash: true,
+            recordTriggeredOverlays: true
+          }),
+        [field]: value
+      } as NonNullable<StrategyRiskPolicy['audit']>
     }));
 
   const saveMutation = useMutation({
@@ -2761,6 +3557,40 @@ function RiskPolicyLibraryPanel({
                 </div>
               </div>
 
+              <div className="grid gap-2 rounded-lg border border-border/60 bg-background p-4">
+                <FieldLabel
+                  htmlFor="risk-policy-archetype"
+                  label="Policy Archetype"
+                  tooltip={RISK_POLICY_HELP.policyArchetype}
+                />
+                <Select
+                  value={draftArchetype}
+                  onValueChange={(value) =>
+                    applyRiskPolicyArchetype(value as RiskPolicyArchetypeKey)
+                  }
+                >
+                  <SelectTrigger id="risk-policy-archetype">
+                    <SelectValue placeholder="Choose desk policy archetype" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {RISK_POLICY_ARCHETYPE_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {draftArchetype ? (
+                  <p className="text-xs text-muted-foreground">
+                    {
+                      RISK_POLICY_ARCHETYPE_OPTIONS.find(
+                        (option) => option.value === draftArchetype
+                      )?.description
+                    }
+                  </p>
+                ) : null}
+              </div>
+
               <div className="grid gap-4 md:grid-cols-3">
                 <label className="flex items-center gap-3 rounded-lg border border-border/60 bg-background px-3 py-2 text-sm">
                   <Checkbox
@@ -2829,13 +3659,18 @@ function RiskPolicyLibraryPanel({
                   [
                     ['maxGrossExposurePct', 'Gross %', RISK_POLICY_HELP.maxGrossExposurePct],
                     ['maxNetExposurePct', 'Net %', RISK_POLICY_HELP.maxNetExposurePct],
+                    ['maxLongExposurePct', 'Long %', RISK_POLICY_HELP.maxLongExposurePct],
+                    ['maxShortExposurePct', 'Short %', RISK_POLICY_HELP.maxShortExposurePct],
                     ['maxSingleNamePct', 'Single Name %', RISK_POLICY_HELP.maxSingleNamePct],
                     ['maxSectorPct', 'Sector %', RISK_POLICY_HELP.maxSectorPct],
+                    ['maxThemePct', 'Theme %', RISK_POLICY_HELP.maxThemePct],
                     [
                       'maxCorrelatedClusterPct',
                       'Cluster %',
                       RISK_POLICY_HELP.maxCorrelatedClusterPct
                     ],
+                    ['maxLeverageMultiple', 'Leverage x', RISK_POLICY_HELP.maxLeverageMultiple],
+                    ['maxFactorBetaAbs', 'Factor Beta Abs', RISK_POLICY_HELP.maxFactorBetaAbs],
                     ['dailyLossLimitPct', 'Daily Loss %', RISK_POLICY_HELP.dailyLossLimitPct],
                     ['weeklyLossLimitPct', 'Weekly Loss %', RISK_POLICY_HELP.weeklyLossLimitPct],
                     ['drawdownReducePct', 'Drawdown Reduce %', RISK_POLICY_HELP.drawdownReducePct],
@@ -3057,20 +3892,38 @@ function RiskPolicyLibraryPanel({
                       step={1}
                       value={auditPolicy?.auditRetentionDays ?? 2555}
                       onChange={(event) =>
-                        updatePolicy((current) => ({
-                          ...current,
-                          audit: {
-                            ...(current.audit ||
-                              auditPolicy || {
-                                requirePolicySnapshotHash: true,
-                                recordTriggeredOverlays: true
-                              }),
-                            auditRetentionDays: normalizeNumber(event.target.value) ?? 2555
-                          }
-                        }))
+                        updateAuditPolicy(
+                          'auditRetentionDays',
+                          normalizeNumber(event.target.value) ?? 2555
+                        )
                       }
                     />
                   </div>
+                  {(
+                    [
+                      [
+                        'requirePolicySnapshotHash',
+                        'Require Policy Snapshot Hash',
+                        RISK_POLICY_HELP.requirePolicySnapshotHash
+                      ],
+                      [
+                        'recordTriggeredOverlays',
+                        'Record Triggered Overlays',
+                        RISK_POLICY_HELP.recordTriggeredOverlays
+                      ]
+                    ] as const
+                  ).map(([field, label, tooltip]) => (
+                    <label
+                      key={field}
+                      className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm"
+                    >
+                      <Checkbox
+                        checked={Boolean(auditPolicy?.[field])}
+                        onCheckedChange={(checked) => updateAuditPolicy(field, Boolean(checked))}
+                      />
+                      <InlineFieldHelp label={label} tooltip={tooltip} />
+                    </label>
+                  ))}
                   {(
                     [
                       ['allowLiveOrders', 'Allow Live Orders', RISK_POLICY_HELP.allowLiveOrders],
@@ -3213,6 +4066,41 @@ function RiskPolicyLibraryPanel({
                       tooltip={RISK_POLICY_HELP.requireSymbolIdentityLock}
                     />
                   </label>
+                  <div className="space-y-2 md:col-span-2 xl:col-span-4">
+                    <InlineFieldHelp
+                      label="Required Adjustment Statuses"
+                      tooltip={RISK_POLICY_HELP.requiredAdjustmentStatuses}
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      {RISK_ADJUSTMENT_STATUS_OPTIONS.map((status) => {
+                        const selected = dataQualityGates.requiredAdjustmentStatuses.includes(
+                          status.value
+                        );
+                        return (
+                          <Button
+                            key={status.value}
+                            type="button"
+                            size="sm"
+                            variant={selected ? 'default' : 'outline'}
+                            aria-pressed={selected}
+                            onClick={() => {
+                              const currentStatuses =
+                                dataQualityGates.requiredAdjustmentStatuses || [];
+                              const nextStatuses = selected
+                                ? currentStatuses.filter((value) => value !== status.value)
+                                : [...currentStatuses, status.value];
+                              updateDataQualityGate(
+                                'requiredAdjustmentStatuses',
+                                Array.from(new Set(nextStatuses))
+                              );
+                            }}
+                          >
+                            {status.label}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               ) : null}
 

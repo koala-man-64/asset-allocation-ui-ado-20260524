@@ -862,6 +862,59 @@ describe('StrategyConfigurationHubPage', () => {
     });
   });
 
+  it('applies the production NAV freeze archetype to the save payload', async () => {
+    const user = userEvent.setup();
+
+    renderHub('/strategy-configurations?tab=risk-policy');
+
+    expect(await screen.findByText('NAV Circuit Breaker Policy')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: /policy archetype/i }));
+    await user.click(await screen.findByRole('option', { name: 'Production NAV Freeze' }));
+    await user.click(screen.getByRole('button', { name: /^save nav policy$/i }));
+
+    await waitFor(() => {
+      expect(riskPolicyApi.saveRiskPolicy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'production_nav_freeze',
+          description: 'Production live NAV freeze policy with strict data-integrity requirements.',
+          status: 'draft',
+          intendedUse: 'research',
+          config: expect.objectContaining({
+            regimeGate: {
+              blockedRegimes: ['unclassified']
+            },
+            policy: expect.objectContaining({
+              tradingPermissions: expect.objectContaining({
+                allowLiveOrders: true,
+                requireOrderConfirmation: true,
+                requireDifferentApprover: true,
+                requireBorrowLocate: true
+              }),
+              dataQualityGates: expect.objectContaining({
+                maxQuoteAgeSeconds: 60,
+                maxSecurityMasterAgeSeconds: 3600,
+                minVendorQuorum: 2,
+                minCoveragePct: 99.5,
+                corporateActionPolicy: 'freeze',
+                requireSymbolIdentityLock: true,
+                requiredAdjustmentStatuses: expect.arrayContaining([
+                  'corporate_action_adjusted',
+                  'dividend_adjusted'
+                ])
+              }),
+              audit: {
+                auditRetentionDays: 2555,
+                requirePolicySnapshotHash: true,
+                recordTriggeredOverlays: true
+              }
+            })
+          })
+        })
+      );
+    });
+  });
+
   it('shows help tooltips for position policy and NAV circuit-breaker fields', async () => {
     const user = userEvent.setup();
 
@@ -895,17 +948,27 @@ describe('StrategyConfigurationHubPage', () => {
 
     const navHelpLabels = [
       'Policy Name',
+      'Policy Archetype',
       'Operating Mode',
       'Gross %',
+      'Long %',
+      'Short %',
+      'Theme %',
+      'Leverage x',
+      'Factor Beta Abs',
       'Drawdown Reduce %',
       'Max Drawdown / Block %',
       'Strategy Volatility Metric',
       'Strategy Max Vol %',
       'Options Mode',
+      'Audit Retention Days',
+      'Require Policy Snapshot Hash',
+      'Record Triggered Overlays',
       'Allow Live Orders',
       'ADV %',
       'Corporate Action Policy',
       'Require Symbol Identity Lock',
+      'Required Adjustment Statuses',
       'Reentry Cooldown Bars',
       'Save NAV Policy'
     ];
