@@ -36,7 +36,13 @@ export function RankingWorkbenchGroupNavigator({
             Keep the stack visible while editing one group at a time.
           </p>
         </div>
-        <Button type="button" size="sm" variant="secondary" onClick={onAddGroup} disabled={readOnly}>
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={onAddGroup}
+          disabled={readOnly}
+        >
           <Layers3 className="h-4 w-4" />
           Add Group
         </Button>
@@ -54,8 +60,10 @@ export function RankingWorkbenchGroupNavigator({
               <div
                 key={group.__clientId}
                 className={cn(
-                  'rounded-lg border border-border/60 bg-card/80 p-2.5 transition-colors',
-                  isActive && 'border-mcm-walnut/70 bg-mcm-cream/80'
+                  'rounded-lg border p-2.5 transition-[background-color,border-color,box-shadow]',
+                  isActive
+                    ? 'border-mcm-teal/75 bg-accent-strong/45 shadow-[inset_3px_0_0_var(--mcm-teal)] ring-1 ring-mcm-teal/20'
+                    : 'border-border/45 bg-[#050912]/85 hover:border-border/70 hover:bg-[#0b1323]/90'
                 )}
               >
                 <button
@@ -66,16 +74,49 @@ export function RankingWorkbenchGroupNavigator({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="truncate font-mono text-sm font-semibold text-foreground">
+                      <div
+                        className={cn(
+                          'truncate font-mono text-sm font-semibold',
+                          isActive ? 'text-foreground' : 'text-muted-foreground'
+                        )}
+                      >
                         {group.name || `Group ${index + 1}`}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                        <Badge variant="outline">W {group.weight}</Badge>
-                        <Badge variant="outline">{group.factors.length} factors</Badge>
-                        <Badge variant="outline">{group.transforms.length} transforms</Badge>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            isActive && 'border-mcm-teal/50 bg-mcm-teal/10 text-foreground'
+                          )}
+                        >
+                          W {group.weight}
+                        </Badge>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            isActive && 'border-mcm-teal/50 bg-mcm-teal/10 text-foreground'
+                          )}
+                        >
+                          {group.factors.length} factors
+                        </Badge>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            isActive && 'border-mcm-teal/50 bg-mcm-teal/10 text-foreground'
+                          )}
+                        >
+                          {group.transforms.length} transforms
+                        </Badge>
                       </div>
                     </div>
-                    {isActive ? <Badge variant="secondary">Active</Badge> : null}
+                    {isActive ? (
+                      <Badge
+                        variant="secondary"
+                        className="border border-mcm-teal/60 bg-mcm-teal/15 text-foreground"
+                      >
+                        Active
+                      </Badge>
+                    ) : null}
                   </div>
                 </button>
 
@@ -122,12 +163,29 @@ export function RankingWorkbenchGroupNavigator({
                   </Button>
                 </div>
 
-                <div className="mt-2 rounded-md border border-border/50 bg-background/60 px-2.5 py-2">
-                  <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+                <div
+                  className={cn(
+                    'mt-2 rounded-md border px-2.5 py-2',
+                    isActive
+                      ? 'border-mcm-teal/35 bg-[#061a2a]/70'
+                      : 'border-border/35 bg-background/45'
+                  )}
+                >
+                  <div
+                    className={cn(
+                      'flex items-center gap-2 text-[11px] uppercase tracking-[0.18em]',
+                      isActive ? 'text-mcm-teal' : 'text-muted-foreground'
+                    )}
+                  >
                     <Wrench className="h-3.5 w-3.5" />
                     Leading Signals
                   </div>
-                  <div className="mt-1 text-xs leading-4 text-muted-foreground">
+                  <div
+                    className={cn(
+                      'mt-1 text-xs leading-4',
+                      isActive ? 'text-foreground' : 'text-muted-foreground'
+                    )}
+                  >
                     {group.factors.length > 0
                       ? group.factors
                           .slice(0, 3)
