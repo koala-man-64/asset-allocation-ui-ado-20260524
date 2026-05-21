@@ -17,6 +17,7 @@ interface RegimeGateFieldsetProps {
   title?: string;
   tooltip?: string;
   className?: string;
+  optionGridClassName?: string;
 }
 
 export function RegimeGateFieldset({
@@ -25,7 +26,8 @@ export function RegimeGateFieldset({
   disabled = false,
   title = 'Blocked Regimes',
   tooltip = 'Block this configuration when the current shared regime snapshot matches any selected regime.',
-  className
+  className,
+  optionGridClassName
 }: RegimeGateFieldsetProps) {
   const normalizedGate = normalizeRegimeGate(gate);
   const blockedRegimes = getBlockedRegimes(normalizedGate);
@@ -38,7 +40,9 @@ export function RegimeGateFieldset({
   };
 
   return (
-    <div className={cn('space-y-3 rounded-lg border border-border/60 bg-background p-4', className)}>
+    <div
+      className={cn('space-y-3 rounded-lg border border-border/60 bg-background p-4', className)}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <InlineFieldHelp label={title} tooltip={tooltip} />
@@ -65,7 +69,7 @@ export function RegimeGateFieldset({
         )}
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div className={cn('grid gap-3 md:grid-cols-2 xl:grid-cols-4', optionGridClassName)}>
         {REGIME_CODE_OPTIONS.map((option) => {
           const selected = blockedRegimes.includes(option.value);
           return (
