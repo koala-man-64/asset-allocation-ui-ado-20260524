@@ -152,7 +152,11 @@ describe('PullRequestSyncPanel', () => {
       screen.getByRole('button', { name: 'No pull requests ready for approval' })
     ).toBeDisabled();
     expect(
-      screen.getByRole('button', { name: 'No failed validation runs to retry' })
+      screen.getByRole('button', { name: 'No failed validation jobs to requeue' })
+    ).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: 'Approve pull request #280' })[0]).toBeDisabled();
+    expect(
+      screen.getAllByRole('button', { name: 'Requeue failed job for pull request #280' })[0]
     ).toBeDisabled();
     expect(
       screen.getAllByText((content) => content.includes('source abcdef123456')).length
@@ -421,7 +425,7 @@ describe('PullRequestSyncPanel', () => {
       name: 'Approve 1 pull request'
     });
     const retryButton = screen.getByRole('button', {
-      name: 'Retry 1 failed pipeline run'
+      name: 'Requeue 1 failed job'
     });
 
     expect(approvalButton).not.toBeDisabled();
@@ -498,7 +502,7 @@ describe('PullRequestSyncPanel', () => {
 
     expect(screen.getAllByText('2 failed stages').length).toBeGreaterThan(0);
     fireEvent.click(
-      screen.getAllByRole('button', { name: 'Retry failed stage for pull request #280' })[0]
+      screen.getAllByRole('button', { name: 'Requeue failed job for pull request #280' })[0]
     );
     await waitFor(() => {
       expect(mockDataService.retryPullRequestValidation).toHaveBeenCalledWith('repo-ui', 280, {

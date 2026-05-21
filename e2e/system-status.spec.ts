@@ -77,7 +77,7 @@ test('@smoke desktop smoke covers shell navigation, collapse state, and system-s
     'https://dev.azure.com/example/_git/asset-allocation-ui/pullrequest/280'
   );
   await expect(
-    pullRequestDesktopList.getByRole('button', { name: 'Retry failed stage for pull request #282' })
+    pullRequestDesktopList.getByRole('button', { name: 'Requeue failed job for pull request #282' })
   ).toBeVisible();
   await expect(
     pullRequestDesktopList.getByRole('link', { name: 'Open commit abcdef123456' })

@@ -187,6 +187,12 @@ function retryTargetKey(stage: PullRequestPipelineStage): string {
   return `${stage.pipelineName || 'pipeline'}:${stage.name}:${stage.runId || 'run'}`;
 }
 
+function requeueJobLabel(value?: string | null): string {
+  const text = String(value || '').trim();
+  if (!text) return 'Requeue failed job';
+  return text.replace(/^retry\b/i, 'Requeue');
+}
+
 function failedStages(row: PullRequestSyncRow): PullRequestPipelineStage[] {
   const failedValues = new Set(['failed', 'canceled']);
   return (row.stages || []).filter(
@@ -217,8 +223,8 @@ function pluralizePullRequests(count: number): string {
   return `${count} pull request${count === 1 ? '' : 's'}`;
 }
 
-function pluralizeFailedRuns(count: number): string {
-  return `${count} failed pipeline run${count === 1 ? '' : 's'}`;
+function pluralizeFailedJobs(count: number): string {
+  return `${count} failed job${count === 1 ? '' : 's'}`;
 }
 
 function responseMessage(message: string | null | undefined, fallback: string): string {
@@ -391,7 +397,7 @@ function deriveRowView(row: PullRequestSyncRow): PullRequestRowView {
     ? stages
         .map((stage) => ({
           key: retryTargetKey(stage),
-          label: stage.action?.label || `Retry ${stage.name}`,
+          label: requeueJobLabel(stage.action?.label || `Requeue ${stage.name}`),
           href: actionHref(stage.action) || stageHref(stage) || href,
           runId: stage.runId || null,
           disabledReason:
@@ -402,7 +408,7 @@ function deriveRowView(row: PullRequestSyncRow): PullRequestRowView {
       ? [
           {
             key: 'failed-policy-stage',
-            label: 'Retry failed stage',
+            label: 'Requeue failed job',
             href,
             runId: null,
             disabledReason: 'Validation run id unavailable.'
@@ -434,7 +440,7 @@ function deriveRowView(row: PullRequestSyncRow): PullRequestRowView {
     sortRank = 20;
   } else if (failedStageCount) {
     blockerLabel = failedStageCount === 1 ? 'Failed stage' : `${failedStageCount} failed stages`;
-    nextAction = 'Retry failed stage';
+    nextAction = 'Requeue failed job';
     severity = 'blocked';
     sortRank = 30;
   } else if (row.approval?.requiresUserApproval) {
@@ -725,61 +731,68 @@ function PullRequestActions({
     !retryItem || Boolean(retryItem.disabledReason) || isMutating || !retryItem.runId;
   const approveTooltip = isApprovalBusy
     ? 'Approving pull request'
-    : approvalItem?.disabledReason || 'Approve pull request';
+    : approvalItem?.disabledReason ||
+      (approvalItem ? 'Approve pull request' : 'No approval required');
   const retryTooltip = isRetryBusy
-    ? 'Retrying validation run'
-    : retryItem?.disabledReason || retryItem?.label || 'Retry failed validation run';
+    ? 'Requeueing validation job'
+    : retryItem?.disabledReason || retryItem?.label || 'No failed validation job to requeue';
+  const approvalButtonClass = approvalItem
+    ? 'border-amber-400/35 bg-amber-500/10 text-amber-200 hover:bg-amber-500/15'
+    : 'border-mcm-walnut/15 text-mcm-walnut/45';
+  const retryButtonClass = retryItem
+    ? 'border-destructive/35 bg-destructive/10 text-destructive hover:bg-destructive/15'
+    : 'border-mcm-walnut/15 text-mcm-walnut/45';
 
   return (
     <div className="flex items-center justify-end gap-1">
-      {approvalItem ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="inline-flex">
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                className="h-8 w-8 border-amber-400/35 bg-amber-500/10 text-amber-200 hover:bg-amber-500/15"
-                onClick={() => onApprove(approvalItem)}
-                disabled={approveDisabled}
-                aria-label={`Approve pull request #${row.pullRequestId}`}
-              >
-                {isApprovalBusy ? (
-                  <RefreshCw className="h-4 w-4 animate-spin" />
-                ) : (
-                  <ShieldCheck className="h-4 w-4" />
-                )}
-              </Button>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>{approveTooltip}</TooltipContent>
-        </Tooltip>
-      ) : null}
-      {retryItem ? (
-        <Tooltip key={retryItem.key}>
-          <TooltipTrigger asChild>
-            <span className="inline-flex">
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                className="h-8 w-8 border-destructive/35 bg-destructive/10 text-destructive hover:bg-destructive/15"
-                onClick={() => onRetry(retryItem)}
-                disabled={retryDisabled}
-                aria-label={`Retry failed stage for pull request #${row.pullRequestId}`}
-              >
-                {isRetryBusy ? (
-                  <RefreshCw className="h-4 w-4 animate-spin" />
-                ) : (
-                  <RotateCcw className="h-4 w-4" />
-                )}
-              </Button>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>{retryTooltip}</TooltipContent>
-        </Tooltip>
-      ) : null}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex">
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              className={`h-8 w-8 ${approvalButtonClass}`}
+              onClick={() => {
+                if (approvalItem) onApprove(approvalItem);
+              }}
+              disabled={approveDisabled}
+              aria-label={`Approve pull request #${row.pullRequestId}`}
+            >
+              {isApprovalBusy ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : (
+                <ShieldCheck className="h-4 w-4" />
+              )}
+            </Button>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{approveTooltip}</TooltipContent>
+      </Tooltip>
+      <Tooltip key={retryItem?.key || `${view.rowKey}:requeue-job`}>
+        <TooltipTrigger asChild>
+          <span className="inline-flex">
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              className={`h-8 w-8 ${retryButtonClass}`}
+              onClick={() => {
+                if (retryItem) onRetry(retryItem);
+              }}
+              disabled={retryDisabled}
+              aria-label={`Requeue failed job for pull request #${row.pullRequestId}`}
+            >
+              {isRetryBusy ? (
+                <RefreshCw className="h-4 w-4 animate-spin" />
+              ) : (
+                <RotateCcw className="h-4 w-4" />
+              )}
+            </Button>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{retryTooltip}</TooltipContent>
+      </Tooltip>
       {href ? (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -1206,12 +1219,12 @@ export function PullRequestSyncPanel({
       toast.success(
         responseMessage(
           response.message,
-          `Retried validation for pull request #${item.pullRequestId}.`
+          `Requeued validation for pull request #${item.pullRequestId}.`
         )
       );
-      await refreshAfterMutation('Retry');
+      await refreshAfterMutation('Requeue');
     } catch (error) {
-      toast.error(`Failed to retry validation run: ${formatSystemStatusText(error)}`);
+      toast.error(`Failed to requeue validation job: ${formatSystemStatusText(error)}`);
     } finally {
       setActionBusy([item.key], false);
     }
@@ -1272,16 +1285,16 @@ export function PullRequestSyncPanel({
         const firstMessage = succeeded[0]?.status === 'fulfilled' ? succeeded[0].value.message : '';
         toast.success(
           succeeded.length === 1
-            ? responseMessage(firstMessage, 'Retried 1 failed pipeline run.')
-            : `Retried ${pluralizeFailedRuns(succeeded.length)}.`
+            ? responseMessage(firstMessage, 'Requeued 1 failed job.')
+            : `Requeued ${pluralizeFailedJobs(succeeded.length)}.`
         );
-        await refreshAfterMutation('Bulk retry');
+        await refreshAfterMutation('Bulk requeue');
       }
 
       if (failed.length) {
         const failure = failed[0];
         toast.error(
-          `Failed to retry ${pluralizeFailedRuns(failed.length)}: ${formatSystemStatusText(
+          `Failed to requeue ${pluralizeFailedJobs(failed.length)}: ${formatSystemStatusText(
             failure.status === 'rejected' ? failure.reason : ''
           )}`
         );
@@ -1359,12 +1372,12 @@ export function PullRequestSyncPanel({
             }}
             aria-label={
               actionableRetryTargets.length
-                ? `Retry ${pluralizeFailedRuns(actionableRetryTargets.length)}`
-                : 'No failed validation runs to retry'
+                ? `Requeue ${pluralizeFailedJobs(actionableRetryTargets.length)}`
+                : 'No failed validation jobs to requeue'
             }
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Retry Failed
+            Requeue Jobs
             {actionableRetryTargets.length ? (
               <span className={StatusTypos.MONO}>{actionableRetryTargets.length}</span>
             ) : null}
