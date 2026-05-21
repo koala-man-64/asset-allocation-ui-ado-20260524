@@ -131,6 +131,10 @@ describe('RankingPreviewRail', () => {
 
     expect(screen.getByText('Action Panel')).toBeInTheDocument();
     expect(screen.getByText('Preview + Actions: quality-momentum')).toBeInTheDocument();
+    expect(screen.getByText('State')).toBeInTheDocument();
+    expect(screen.getByText('Preview')).toBeInTheDocument();
+    expect(screen.getByText('Promote')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save Ranking Schema/i })).toBeEnabled();
     expect(screen.getByText('Preview needs refresh')).toBeInTheDocument();
     expect(screen.getByText('Refresh before review.')).toBeInTheDocument();
     expect(screen.getByText('AAPL')).toBeInTheDocument();

@@ -3,14 +3,12 @@ import { FieldLabel, MetadataLabel } from '@/app/components/common/FieldHelp';
 import { Alert, AlertDescription, AlertTitle } from '@/app/components/ui/alert';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle
-} from '@/app/components/ui/card';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/app/components/ui/collapsible';
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger
+} from '@/app/components/ui/collapsible';
 import { Input } from '@/app/components/ui/input';
 import { Progress } from '@/app/components/ui/progress';
 import {
@@ -138,14 +136,25 @@ export function RankingPreviewRail({
   const groupCount = draft.config.groups.length;
   const factorCount = countFactors(draft.config.groups);
   const readyCount = readinessItems.filter((item) => item.ready).length;
-  const readinessPercent = readinessItems.length > 0 ? (readyCount / readinessItems.length) * 100 : 0;
+  const readinessPercent =
+    readinessItems.length > 0 ? (readyCount / readinessItems.length) * 100 : 0;
   const isBlocked = validationIssues.length > 0 || Boolean(materializeBlockingReason);
   const attachedVersionLabel = attachedSchemaVersion ? ` v${attachedSchemaVersion}` : '';
   const attachmentMatchesActive =
-    Boolean(attachedSchemaName) && attachedSchemaName === draft.name && !hasUnsavedChanges && !isInspectingRevision;
+    Boolean(attachedSchemaName) &&
+    attachedSchemaName === draft.name &&
+    !hasUnsavedChanges &&
+    !isInspectingRevision;
   const attachmentHasVersionDrift =
     Boolean(attachedSchemaVersion && draft.version && attachedSchemaName === draft.name) &&
     attachedSchemaVersion !== draft.version;
+  const draftStateLabel = isInspectingRevision
+    ? 'Historical revision'
+    : isPersistedSelection && !hasUnsavedChanges
+      ? 'Saved schema'
+      : 'Unsaved draft';
+  const draftStateVariant =
+    isInspectingRevision || !isPersistedSelection || hasUnsavedChanges ? 'default' : 'secondary';
 
   return (
     <Card className={cn(className)}>
@@ -155,45 +164,21 @@ export function RankingPreviewRail({
             Action Panel
           </div>
           <CardTitle className="truncate text-sm">Preview + Actions: {schemaLabel}</CardTitle>
-          <CardDescription className="text-xs leading-4">
-            Run the draft save, preview, and strategy-backed promotion flow after the active
-            editor surface.
-          </CardDescription>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-4 p-3">
-        <div className="space-y-2 rounded-md border border-border/60 bg-background/45 p-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                Draft Control
-              </div>
-              <p className="text-xs leading-4 text-muted-foreground">
-                Save the active workbench before trusting attachment state or promotion controls.
-              </p>
-            </div>
-            <Badge
-              variant={
-                isInspectingRevision || !isPersistedSelection || hasUnsavedChanges
-                  ? 'default'
-                  : 'secondary'
-              }
-            >
-              {isInspectingRevision
-                ? 'Historical revision'
-                : isPersistedSelection && !hasUnsavedChanges
-                  ? 'Saved schema'
-                  : 'Unsaved draft'}
-            </Badge>
-          </div>
-          <Button type="button" className="w-full" onClick={onSave} disabled={saveDisabled}>
+        <CardAction className="flex max-w-full flex-wrap items-center justify-end gap-2">
+          <Badge variant={draftStateVariant}>{draftStateLabel}</Badge>
+          <Badge variant={isBlocked ? 'outline' : 'secondary'}>
+            {readyCount}/{readinessItems.length} checks
+          </Badge>
+          <Button type="button" size="sm" onClick={onSave} disabled={saveDisabled}>
             <Save className="h-4 w-4" />
             {savePending ? 'Saving draft...' : 'Save Ranking Schema'}
           </Button>
-        </div>
-
-        <div className="grid gap-2 md:grid-cols-3">
-          <div className="rounded-md border border-mcm-walnut/25 bg-mcm-paper/70 p-2">
+        </CardAction>
+      </CardHeader>
+      <CardContent className="space-y-3 p-3">
+        <div className="grid gap-2 xl:grid-cols-3">
+          <div className="rounded-md border border-mcm-walnut/25 bg-mcm-paper/70 px-2.5 py-2">
             <MetadataLabel
               label="Status"
               tooltip={RANKING_PREVIEW_HELP.status}
@@ -203,9 +188,10 @@ export function RankingPreviewRail({
               <Badge variant={isBlocked ? 'outline' : 'secondary'}>
                 {isBlocked ? 'Review required' : 'Ready'}
               </Badge>
+              <span className="truncate text-xs text-muted-foreground">{draftStateLabel}</span>
             </div>
           </div>
-          <div className="rounded-md border border-mcm-walnut/25 bg-mcm-paper/70 p-2">
+          <div className="rounded-md border border-mcm-walnut/25 bg-mcm-paper/70 px-2.5 py-2">
             <MetadataLabel
               label="Structure"
               tooltip={RANKING_PREVIEW_HELP.structure}
@@ -215,7 +201,7 @@ export function RankingPreviewRail({
               {groupCount} groups / {factorCount} factors
             </div>
           </div>
-          <div className="rounded-md border border-mcm-walnut/25 bg-mcm-paper/70 p-2">
+          <div className="rounded-md border border-mcm-walnut/25 bg-mcm-paper/70 px-2.5 py-2">
             <MetadataLabel
               label="Strategy Attachment"
               tooltip={RANKING_PREVIEW_HELP.attachment}
@@ -229,166 +215,174 @@ export function RankingPreviewRail({
                   : 'No ranking schema attached'}
             </div>
             {attachmentHasVersionDrift ? (
-              <p className="mt-1 text-xs leading-4 text-mcm-mustard">
-                Strategy pin differs from the workspace version in view.
+              <p className="mt-1 truncate text-xs text-mcm-mustard">
+                Strategy pin differs from workspace version.
               </p>
             ) : null}
           </div>
         </div>
 
-        <div className="space-y-2 rounded-md border border-border/60 bg-background/45 p-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-0.5">
+        <div className="grid gap-3 xl:grid-cols-[minmax(13rem,0.75fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <section
+            data-testid="ranking-action-state-zone"
+            className="space-y-2 rounded-md border border-border/60 bg-background/45 p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
               <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                Review Lane
+                State
               </div>
-              <p className="text-xs leading-4 text-muted-foreground">
-                Preview uses the current draft directly. Treat it as draft evidence, not promotion.
-              </p>
+              <Badge variant={previewIsStale ? 'outline' : 'secondary'}>
+                {previewIsStale ? 'Stale preview' : 'Current preview'}
+              </Badge>
             </div>
-            <Badge variant="outline">
-              {readyCount}/{readinessItems.length} checks
-            </Badge>
-          </div>
-          <Progress value={readinessPercent} />
-          <Collapsible>
-            <div className="flex items-center justify-between gap-3">
-              <div className="text-xs text-muted-foreground">
-                {previewIsStale
-                  ? 'Preview evidence is stale against the current draft.'
-                  : 'Preview evidence matches the current draft and controls.'}
-              </div>
-              <CollapsibleTrigger asChild>
-                <Button type="button" variant="outline" size="sm">
-                  Readiness Details
-                </Button>
-              </CollapsibleTrigger>
-            </div>
-            <CollapsibleContent className="mt-2 space-y-1">
-              {readinessItems.map((item) => (
-                <div
-                  key={item.label}
-                  className="flex items-start gap-2 rounded-md border border-mcm-walnut/15 bg-card/80 px-2 py-2"
-                >
-                  {item.ready ? (
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 text-mcm-teal" />
-                  ) : (
-                    <AlertTriangle className="mt-0.5 h-4 w-4 text-mcm-mustard" />
-                  )}
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="text-sm font-semibold text-foreground">{item.label}</div>
-                    <p className="text-xs leading-4 text-muted-foreground">{item.detail}</p>
-                  </div>
+            <Progress value={readinessPercent} />
+            <Collapsible>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0 text-xs leading-4 text-muted-foreground">
+                  {previewIsStale
+                    ? 'Preview evidence is stale.'
+                    : 'Preview evidence matches controls.'}
                 </div>
-              ))}
-            </CollapsibleContent>
-          </Collapsible>
-
-          <div className="grid gap-2 md:grid-cols-2">
-            <div className="grid gap-2">
-              <FieldLabel
-                htmlFor="preview-strategy"
-                label="Preview Strategy"
-                tooltip={RANKING_PREVIEW_HELP.previewStrategy}
-              />
-              <Select value={previewStrategyName} onValueChange={onPreviewStrategyNameChange}>
-                <SelectTrigger id="preview-strategy">
-                  <SelectValue placeholder="Select strategy" />
-                </SelectTrigger>
-                <SelectContent>
-                  {strategies.map((strategy) => (
-                    <SelectItem key={strategy.name} value={strategy.name}>
-                      {strategy.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid gap-2">
-              <FieldLabel
-                htmlFor="preview-date"
-                label="As Of Date"
-                tooltip={RANKING_PREVIEW_HELP.previewDate}
-              />
-              <Input
-                id="preview-date"
-                type="date"
-                value={previewDate}
-                onChange={(event) => onPreviewDateChange(event.target.value)}
-              />
-            </div>
-          </div>
-
-          <Button
-            type="button"
-            variant="secondary"
-            className="w-full"
-            onClick={onPreview}
-            disabled={previewDisabled}
-          >
-            <Eye className="h-4 w-4" />
-            {previewPending ? 'Previewing draft...' : 'Preview Current Draft'}
-          </Button>
-        </div>
-
-        <div className="space-y-2 rounded-md border border-border/60 bg-background/45 p-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                Promote Lane
+                <CollapsibleTrigger asChild>
+                  <Button type="button" variant="outline" size="sm" className="h-8 shrink-0">
+                    Readiness Details
+                  </Button>
+                </CollapsibleTrigger>
               </div>
-              <p className="text-xs leading-4 text-muted-foreground">
-                Materialization is strategy-driven and uses the schema attached to the selected strategy.
-              </p>
-            </div>
-            <Badge variant={attachmentMatchesActive ? 'secondary' : 'outline'}>
-              {attachmentMatchesActive ? 'Attached' : 'Blocked'}
-            </Badge>
-          </div>
-          <p className="text-xs leading-4 text-muted-foreground">
-            {materializeBlockingReason
-              ? `Blocked: ${materializeBlockingReason}`
-              : validationIssues[0] ||
-                'Promotion controls are clear for the selected strategy attachment.'}
-          </p>
-          <div className="grid gap-2 md:grid-cols-2">
-            <div className="grid gap-2">
-              <FieldLabel
-                htmlFor="materialize-start-date"
-                label="Materialize start date"
-                tooltip={RANKING_PREVIEW_HELP.materializeStart}
-              />
-              <Input
-                id="materialize-start-date"
-                type="date"
-                value={materializeStartDate}
-                onChange={(event) => onMaterializeStartDateChange(event.target.value)}
-              />
-            </div>
-            <div className="grid gap-2">
-              <FieldLabel
-                htmlFor="materialize-end-date"
-                label="Materialize end date"
-                tooltip={RANKING_PREVIEW_HELP.materializeEnd}
-              />
-              <Input
-                id="materialize-end-date"
-                type="date"
-                value={materializeEndDate}
-                onChange={(event) => onMaterializeEndDateChange(event.target.value)}
-              />
-            </div>
-          </div>
-          <Button
-            type="button"
-            className="w-full"
-            onClick={onMaterialize}
-            disabled={materializeDisabled}
+              <CollapsibleContent className="mt-2 space-y-1">
+                {readinessItems.map((item) => (
+                  <div
+                    key={item.label}
+                    className="flex items-start gap-2 rounded-md border border-mcm-walnut/15 bg-card/80 px-2 py-1.5"
+                  >
+                    {item.ready ? (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 text-mcm-teal" />
+                    ) : (
+                      <AlertTriangle className="mt-0.5 h-4 w-4 text-mcm-mustard" />
+                    )}
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-xs font-semibold text-foreground">{item.label}</div>
+                      <p className="text-xs leading-4 text-muted-foreground">{item.detail}</p>
+                    </div>
+                  </div>
+                ))}
+              </CollapsibleContent>
+            </Collapsible>
+          </section>
+
+          <section
+            data-testid="ranking-action-preview-zone"
+            className="space-y-2 rounded-md border border-border/60 bg-background/45 p-3"
           >
-            <RefreshCcw className="h-4 w-4" />
-            {materializePending ? 'Materializing...' : 'Materialize Attached Schema'}
-          </Button>
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                Preview
+              </div>
+              <Badge variant="outline">{previewStrategyName || 'No strategy'}</Badge>
+            </div>
+            <div className="grid gap-2 2xl:grid-cols-[minmax(0,1fr)_10rem]">
+              <div className="grid gap-1.5">
+                <FieldLabel
+                  htmlFor="preview-strategy"
+                  label="Preview Strategy"
+                  tooltip={RANKING_PREVIEW_HELP.previewStrategy}
+                />
+                <Select value={previewStrategyName} onValueChange={onPreviewStrategyNameChange}>
+                  <SelectTrigger id="preview-strategy">
+                    <SelectValue placeholder="Select strategy" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {strategies.map((strategy) => (
+                      <SelectItem key={strategy.name} value={strategy.name}>
+                        {strategy.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid gap-1.5">
+                <FieldLabel
+                  htmlFor="preview-date"
+                  label="As Of Date"
+                  tooltip={RANKING_PREVIEW_HELP.previewDate}
+                />
+                <Input
+                  id="preview-date"
+                  type="date"
+                  value={previewDate}
+                  onChange={(event) => onPreviewDateChange(event.target.value)}
+                />
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full"
+              onClick={onPreview}
+              disabled={previewDisabled}
+            >
+              <Eye className="h-4 w-4" />
+              {previewPending ? 'Previewing draft...' : 'Preview Current Draft'}
+            </Button>
+          </section>
+
+          <section
+            data-testid="ranking-action-promote-zone"
+            className="space-y-2 rounded-md border border-border/60 bg-background/45 p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                Promote
+              </div>
+              <Badge variant={attachmentMatchesActive ? 'secondary' : 'outline'}>
+                {attachmentMatchesActive ? 'Attached' : 'Blocked'}
+              </Badge>
+            </div>
+            <p className="truncate text-xs text-muted-foreground">
+              {materializeBlockingReason
+                ? `Blocked: ${materializeBlockingReason}`
+                : validationIssues[0] || 'Promotion controls clear.'}
+            </p>
+            <div className="grid gap-2 2xl:grid-cols-2">
+              <div className="grid gap-1.5">
+                <FieldLabel
+                  htmlFor="materialize-start-date"
+                  label="Materialize start date"
+                  tooltip={RANKING_PREVIEW_HELP.materializeStart}
+                />
+                <Input
+                  id="materialize-start-date"
+                  type="date"
+                  value={materializeStartDate}
+                  onChange={(event) => onMaterializeStartDateChange(event.target.value)}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <FieldLabel
+                  htmlFor="materialize-end-date"
+                  label="Materialize end date"
+                  tooltip={RANKING_PREVIEW_HELP.materializeEnd}
+                />
+                <Input
+                  id="materialize-end-date"
+                  type="date"
+                  value={materializeEndDate}
+                  onChange={(event) => onMaterializeEndDateChange(event.target.value)}
+                />
+              </div>
+            </div>
+            <Button
+              type="button"
+              className="w-full"
+              onClick={onMaterialize}
+              disabled={materializeDisabled}
+            >
+              <RefreshCcw className="h-4 w-4" />
+              {materializePending ? 'Materializing...' : 'Materialize Attached Schema'}
+            </Button>
+          </section>
         </div>
 
         {validationIssues.length > 0 ? (
