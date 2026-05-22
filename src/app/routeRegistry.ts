@@ -4,7 +4,6 @@ import {
   BarChart3,
   BadgeDollarSign,
   Briefcase,
-  Bug,
   Database,
   Folder,
   Globe,
@@ -13,7 +12,6 @@ import {
   Library,
   LogIn,
   Orbit,
-  SlidersHorizontal,
   Target
 } from 'lucide-react';
 
@@ -24,8 +22,7 @@ export type NavSubgroupKey =
   | 'data-access'
   | 'monitoring'
   | 'strategy-setup'
-  | 'portfolio-trading'
-  | 'ops-tools';
+  | 'portfolio-trading';
 
 export interface AppRouteNavigationMeta {
   path?: string;
@@ -62,8 +59,7 @@ export const NAV_SUBGROUP_TITLES: Record<NavSubgroupKey, string> = {
   'data-access': 'DATA ACCESS',
   monitoring: 'MONITORING',
   'strategy-setup': 'STRATEGY SETUP',
-  'portfolio-trading': 'PORTFOLIO & TRADING',
-  'ops-tools': 'OPS TOOLS'
+  'portfolio-trading': 'PORTFOLIO & TRADING'
 };
 
 export const NAV_SUBGROUP_ORDER_BY_SECTION: Partial<Record<NavSectionKey, NavSubgroupKey[]>> = {
@@ -71,8 +67,7 @@ export const NAV_SUBGROUP_ORDER_BY_SECTION: Partial<Record<NavSectionKey, NavSub
     'data-access',
     'monitoring',
     'strategy-setup',
-    'portfolio-trading',
-    'ops-tools'
+    'portfolio-trading'
   ]
 };
 
@@ -139,13 +134,7 @@ export const APP_ROUTE_REGISTRY: AppRouteDefinition[] = [
     load: () =>
       import('@/features/debug-symbols/DebugSymbolsPage').then((module) => ({
         default: module.DebugSymbolsPage
-      })),
-    nav: {
-      label: 'Debug Symbols',
-      icon: Bug,
-      sectionKey: 'live-operations',
-      subgroupKey: 'ops-tools'
-    }
+      }))
   },
   {
     key: 'runtime-config',
@@ -153,13 +142,7 @@ export const APP_ROUTE_REGISTRY: AppRouteDefinition[] = [
     load: () =>
       import('@/features/runtime-config/RuntimeConfigPage').then((module) => ({
         default: module.RuntimeConfigPage
-      })),
-    nav: {
-      label: 'Runtime Config',
-      icon: SlidersHorizontal,
-      sectionKey: 'live-operations',
-      subgroupKey: 'ops-tools'
-    }
+      }))
   },
   {
     key: 'stock-explorer',

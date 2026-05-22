@@ -100,8 +100,7 @@ describe('navigationModel', () => {
       'DATA ACCESS',
       'MONITORING',
       'STRATEGY SETUP',
-      'PORTFOLIO & TRADING',
-      'OPS TOOLS'
+      'PORTFOLIO & TRADING'
     ]);
   });
 });

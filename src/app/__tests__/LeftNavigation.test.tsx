@@ -144,7 +144,9 @@ describe('LeftNavigation', () => {
     expect(screen.queryByText('DATA HYGIENE')).not.toBeInTheDocument();
     expect(screen.getByText('STRATEGY SETUP')).toBeInTheDocument();
     expect(screen.getByText('PORTFOLIO & TRADING')).toBeInTheDocument();
-    expect(screen.getByText('OPS TOOLS')).toBeInTheDocument();
+    expect(screen.queryByText('OPS TOOLS')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Debug Symbols' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Runtime Config' })).not.toBeInTheDocument();
   });
 
   it('resizes the desktop navigation from the separator handle', async () => {
@@ -221,8 +223,6 @@ describe('LeftNavigation', () => {
         '/data-explorer',
         '/regimes',
         '/intraday-monitor',
-        '/debug-symbols',
-        '/runtime-config',
         '/backtests',
         '/accounts',
         '/portfolios',
