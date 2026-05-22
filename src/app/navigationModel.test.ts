@@ -23,7 +23,11 @@ describe('navigationModel', () => {
       (path) => !['/postgres-explorer', '/system-status'].includes(path)
     );
 
-    expect(normalizedOrder['market-intelligence']).toEqual(['/stock-detail', '/stock-explorer']);
+    expect(normalizedOrder['market-intelligence']).toEqual([
+      '/stock-detail',
+      '/stock-explorer',
+      '/quiver-gold'
+    ]);
     expect(normalizedOrder['live-operations'].slice(0, 4)).toEqual([
       '/postgres-explorer',
       '/system-status',
@@ -72,7 +76,9 @@ describe('navigationModel', () => {
     );
     expect(liveOperationsSection?.items.map((item) => item.path)).not.toContain('/rankings');
     expect(liveOperationsSection?.items.map((item) => item.path)).not.toContain('/universes');
-    expect(liveOperationsSection?.items.map((item) => item.path)).not.toContain('/strategy-exploration');
+    expect(liveOperationsSection?.items.map((item) => item.path)).not.toContain(
+      '/strategy-exploration'
+    );
     expect(liveOperationsSection?.items.map((item) => item.path)).not.toContain('/strategies');
     expect(liveOperationsSection?.items.map((item) => item.path)).toContain('/backtests');
     expect(liveOperationsSection?.items.map((item) => item.path)).toContain('/accounts');

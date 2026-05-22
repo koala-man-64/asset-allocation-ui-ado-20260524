@@ -175,6 +175,19 @@ export const APP_ROUTE_REGISTRY: AppRouteDefinition[] = [
     }
   },
   {
+    key: 'quiver-gold',
+    path: '/quiver-gold',
+    load: () =>
+      import('@/features/quiver-gold/QuiverGoldExplorerPage').then((module) => ({
+        default: module.QuiverGoldExplorerPage
+      })),
+    nav: {
+      label: 'Quiver Gold',
+      icon: Database,
+      sectionKey: 'market-intelligence'
+    }
+  },
+  {
     key: 'stock-detail',
     path: STOCK_DETAIL_ROUTE,
     load: () =>
