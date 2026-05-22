@@ -898,7 +898,14 @@ describe('SystemStatusPage', () => {
 
     const coverageOrder = getDomainOrderEntries(coverageProps.dataLayers).map((entry) => entry.key);
 
-    expect(coverageOrder).toEqual(['alpha', 'economic-catalyst', 'market', 'quiver-data', 'zeta']);
+    expect(coverageOrder).toEqual([
+      'alpha',
+      'currency-intraday',
+      'economic-catalyst',
+      'market',
+      'quiver-data',
+      'zeta'
+    ]);
   });
 
   it('routes non-domain jobs to the operational monitor without leaking domain jobs', async () => {
@@ -1095,9 +1102,12 @@ describe('SystemStatusPage', () => {
     ]);
   });
 
-  it('routes economic catalyst and quiver data jobs through domain coverage only', async () => {
+  it('routes currency intraday, economic catalyst, and quiver data jobs through domain coverage only', async () => {
     const payload = buildSystemStatusView();
     const domainJobNames = [
+      'bronze-currency-intraday-job',
+      'silver-currency-intraday-job',
+      'gold-currency-intraday-job',
       'bronze-economic-catalyst-job',
       'silver-economic-catalyst-job',
       'gold-economic-catalyst-job',
@@ -1265,7 +1275,7 @@ describe('SystemStatusPage', () => {
     const managedNames = coverageProps.managedContainerJobs.map((job) => job.name);
 
     expect(coverageDomainNames).toEqual(
-      expect.arrayContaining(['economic-catalyst', 'quiver-data'])
+      expect.arrayContaining(['currency-intraday', 'economic-catalyst', 'quiver-data'])
     );
     expect(coverageDomainNames).not.toContain('quiver');
     expect(managedNames).toEqual(domainJobNames);
@@ -1283,9 +1293,12 @@ describe('SystemStatusPage', () => {
     expect(operationalNames).not.toContain('bronze-quiver-backfill-job');
   });
 
-  it('injects observed economic catalyst and quiver jobs when data layer metadata omits them', async () => {
+  it('injects observed currency intraday, economic catalyst, and quiver jobs when data layer metadata omits them', async () => {
     const payload = buildSystemStatusView();
     const domainJobNames = [
+      'bronze-currency-intraday-job',
+      'silver-currency-intraday-job',
+      'gold-currency-intraday-job',
       'bronze-economic-catalyst-job',
       'silver-economic-catalyst-job',
       'gold-economic-catalyst-job',
@@ -1387,6 +1400,13 @@ describe('SystemStatusPage', () => {
     expect(bronzeDomains).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
+          name: 'currency-intraday',
+          jobName: 'bronze-currency-intraday-job',
+          status: 'stale',
+          lastUpdated: null,
+          jobUrl: jobAzureId('bronze-currency-intraday-job')
+        }),
+        expect.objectContaining({
           name: 'economic-catalyst',
           jobName: 'bronze-economic-catalyst-job',
           status: 'stale',
@@ -1428,9 +1448,12 @@ describe('SystemStatusPage', () => {
     );
   });
 
-  it('seeds cataloged economic catalyst and quiver jobs when telemetry omits them', async () => {
+  it('seeds cataloged currency intraday, economic catalyst, and quiver jobs when telemetry omits them', async () => {
     const payload = buildSystemStatusView();
     const domainJobNames = [
+      'bronze-currency-intraday-job',
+      'silver-currency-intraday-job',
+      'gold-currency-intraday-job',
       'bronze-economic-catalyst-job',
       'silver-economic-catalyst-job',
       'gold-economic-catalyst-job',
@@ -1493,14 +1516,17 @@ describe('SystemStatusPage', () => {
     );
 
     expect(seededJobsByLayer.get('Bronze')).toEqual([
+      'bronze-currency-intraday-job',
       'bronze-economic-catalyst-job',
       'bronze-quiver-job'
     ]);
     expect(seededJobsByLayer.get('Silver')).toEqual([
+      'silver-currency-intraday-job',
       'silver-economic-catalyst-job',
       'silver-quiver-data-job'
     ]);
     expect(seededJobsByLayer.get('Gold')).toEqual([
+      'gold-currency-intraday-job',
       'gold-economic-catalyst-job',
       'gold-quiver-data-job'
     ]);

@@ -236,6 +236,14 @@ function makeCatalogBackedDataLayers(): DataLayer[] {
       refreshFrequency: 'Multiple schedules',
       domains: [
         {
+          name: 'currency-intraday',
+          type: 'blob',
+          path: 'currency-intraday/runs',
+          lastUpdated: null,
+          status: 'stale',
+          jobName: 'bronze-currency-intraday-job'
+        },
+        {
           name: 'economic-catalyst',
           type: 'blob',
           path: 'economic-catalyst/runs',
@@ -342,6 +350,16 @@ function makeJobs(status: JobRun['status'] = 'success', statusCode?: string): Jo
 
 function makeCatalogBackedJobs(): JobRun[] {
   return [
+    {
+      jobName: 'bronze-currency-intraday-job',
+      jobType: 'data-ingest',
+      status: 'success',
+      statusCode: 'Succeeded',
+      executionName: 'bronze-currency-intraday-job-14t7d3k',
+      startTime: '2026-05-12T05:00:00Z',
+      duration: 31,
+      triggeredBy: 'azure'
+    },
     {
       jobName: 'bronze-economic-catalyst-job',
       jobType: 'data-ingest',
@@ -828,12 +846,13 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
     expect(screen.queryByText('RUN')).not.toBeInTheDocument();
   });
 
-  it('renders catalog-backed economic catalyst and quiver job telemetry from recent jobs', async () => {
+  it('renders catalog-backed currency intraday, economic catalyst, and quiver job telemetry from recent jobs', async () => {
     renderPanel({
       dataLayers: makeCatalogBackedDataLayers(),
       recentJobs: makeCatalogBackedJobs()
     });
 
+    expect((await screen.findAllByText('currency-intraday')).length).toBeGreaterThan(0);
     expect((await screen.findAllByText('economic-catalyst')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('quiver-data').length).toBeGreaterThan(0);
     expect(screen.getByText('FAIL')).toBeInTheDocument();
@@ -1329,7 +1348,7 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
     expect(screen.queryByRole('button', { name: 'Expand quiver details' })).not.toBeInTheDocument();
   });
 
-  it('queues bronze economic catalyst and quiver layer jobs without waiting on the first trigger', async () => {
+  it('queues bronze currency intraday, economic catalyst, and quiver layer jobs without waiting on the first trigger', async () => {
     const user = userEvent.setup();
     let resolveFirstTrigger: (() => void) | undefined;
     triggerJobMock.mockImplementationOnce(
@@ -1349,12 +1368,15 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
     await user.click(layerTriggerButton);
 
     await waitFor(() => {
-      expect(triggerJobMock).toHaveBeenCalledTimes(2);
+      expect(triggerJobMock).toHaveBeenCalledTimes(3);
     });
-    expect(triggerJobMock).toHaveBeenNthCalledWith(1, 'bronze-economic-catalyst-job', [
+    expect(triggerJobMock).toHaveBeenNthCalledWith(1, 'bronze-currency-intraday-job', [
       ['systemStatusView']
     ]);
-    expect(triggerJobMock).toHaveBeenNthCalledWith(2, 'bronze-quiver-job', [['systemStatusView']]);
+    expect(triggerJobMock).toHaveBeenNthCalledWith(2, 'bronze-economic-catalyst-job', [
+      ['systemStatusView']
+    ]);
+    expect(triggerJobMock).toHaveBeenNthCalledWith(3, 'bronze-quiver-job', [['systemStatusView']]);
 
     resolveFirstTrigger?.();
     await waitFor(() => {

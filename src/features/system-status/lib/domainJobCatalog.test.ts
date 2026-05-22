@@ -47,6 +47,15 @@ describe('system status domain job catalog', () => {
         jobUrl: prodJobResourceId('bronze-economic-catalyst-job')
       })
     );
+    expect(findDomain(result, 'Bronze', 'currency-intraday')).toEqual(
+      expect.objectContaining({
+        name: 'currency-intraday',
+        jobName: 'bronze-currency-intraday-job',
+        status: 'stale',
+        lastUpdated: null,
+        jobUrl: prodJobResourceId('bronze-currency-intraday-job')
+      })
+    );
     expect(findDomain(result, 'Bronze', 'quiver-data')).toEqual(
       expect.objectContaining({
         name: 'quiver-data',
@@ -62,6 +71,12 @@ describe('system status domain job catalog', () => {
         jobUrl: prodJobResourceId('silver-economic-catalyst-job')
       })
     );
+    expect(findDomain(result, 'Silver', 'currency-intraday')).toEqual(
+      expect.objectContaining({
+        jobName: 'silver-currency-intraday-job',
+        jobUrl: prodJobResourceId('silver-currency-intraday-job')
+      })
+    );
     expect(findDomain(result, 'Silver', 'quiver-data')).toEqual(
       expect.objectContaining({
         jobName: 'silver-quiver-data-job',
@@ -72,6 +87,12 @@ describe('system status domain job catalog', () => {
       expect.objectContaining({
         jobName: 'gold-economic-catalyst-job',
         jobUrl: prodJobResourceId('gold-economic-catalyst-job')
+      })
+    );
+    expect(findDomain(result, 'Gold', 'currency-intraday')).toEqual(
+      expect.objectContaining({
+        jobName: 'gold-currency-intraday-job',
+        jobUrl: prodJobResourceId('gold-currency-intraday-job')
       })
     );
     expect(findDomain(result, 'Gold', 'quiver-data')).toEqual(
@@ -116,6 +137,17 @@ describe('system status domain job catalog', () => {
           '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/bronze-economic-catalyst-job'
       })
     );
+    expect(findDomain(result, 'Bronze', 'currency-intraday')).toEqual(
+      expect.objectContaining({
+        name: 'currency-intraday',
+        jobName: 'bronze-currency-intraday-job',
+        path: 'currency-intraday/runs',
+        status: 'stale',
+        lastUpdated: null,
+        jobUrl:
+          '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/bronze-currency-intraday-job'
+      })
+    );
     expect(findDomain(result, 'Bronze', 'quiver-data')).toEqual(
       expect.objectContaining({
         name: 'quiver-data',
@@ -128,9 +160,18 @@ describe('system status domain job catalog', () => {
     expect(findDomain(result, 'Silver', 'economic-catalyst')?.jobName).toBe(
       'silver-economic-catalyst-job'
     );
+    expect(findDomain(result, 'Silver', 'currency-intraday')?.jobName).toBe(
+      'silver-currency-intraday-job'
+    );
     expect(findDomain(result, 'Silver', 'quiver-data')?.jobName).toBe('silver-quiver-data-job');
     expect(findDomain(result, 'Gold', 'economic-catalyst')?.jobName).toBe(
       'gold-economic-catalyst-job'
+    );
+    expect(findDomain(result, 'Gold', 'currency-intraday')).toEqual(
+      expect.objectContaining({
+        jobName: 'gold-currency-intraday-job',
+        path: 'currency-intraday/features'
+      })
     );
     expect(findDomain(result, 'Gold', 'quiver-data')).toEqual(
       expect.objectContaining({

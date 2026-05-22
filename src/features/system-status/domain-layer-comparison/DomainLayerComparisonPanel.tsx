@@ -154,7 +154,12 @@ const FINANCE_SUBFOLDER_ITEMS = [
   { key: 'cash_flow', label: 'Cash Flow' },
   { key: 'valuation', label: 'Valuation' }
 ] as const;
-const ROW_PRIMARY_METADATA_DOMAINS = new Set(['economic-catalyst', 'quiver', 'quiver-data']);
+const ROW_PRIMARY_METADATA_DOMAINS = new Set([
+  'currency-intraday',
+  'economic-catalyst',
+  'quiver',
+  'quiver-data'
+]);
 
 function buildDataExplorerLink(layerKey: LayerKey, domainKey: string): string | null {
   const normalizedDomain = normalizeExplorerDomainQuery(normalizeDomainKey(domainKey));

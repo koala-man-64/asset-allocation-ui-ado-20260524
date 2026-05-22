@@ -29,6 +29,7 @@ export type DomainKey =
   | 'earnings'
   | 'price-target'
   | 'regime'
+  | 'currency-intraday'
   | 'economic-catalyst'
   | 'quiver-data';
 
@@ -54,6 +55,7 @@ export const DOMAIN_OPTIONS_BY_LAYER: Record<
     { value: 'finance', label: 'Finance' },
     { value: 'earnings', label: 'Earnings' },
     { value: 'price-target', label: 'Targets' },
+    { value: 'currency-intraday', label: 'Currency Intraday' },
     { value: 'economic-catalyst', label: 'Economic Catalyst' },
     { value: 'quiver-data', label: 'Quiver' }
   ],
@@ -62,6 +64,7 @@ export const DOMAIN_OPTIONS_BY_LAYER: Record<
     { value: 'finance', label: 'Finance' },
     { value: 'earnings', label: 'Earnings' },
     { value: 'price-target', label: 'Targets' },
+    { value: 'currency-intraday', label: 'Currency Intraday' },
     { value: 'economic-catalyst', label: 'Economic Catalyst' },
     { value: 'quiver-data', label: 'Quiver' }
   ],
@@ -71,6 +74,7 @@ export const DOMAIN_OPTIONS_BY_LAYER: Record<
     { value: 'earnings', label: 'Earnings' },
     { value: 'price-target', label: 'Targets' },
     { value: 'regime', label: 'Regime' },
+    { value: 'currency-intraday', label: 'Currency Intraday' },
     { value: 'economic-catalyst', label: 'Economic Catalyst' },
     { value: 'quiver-data', label: 'Quiver' }
   ],
@@ -89,6 +93,7 @@ export const EXPLORER_ROOT_PATHS: Record<LayerKey, Record<DomainKey, string>> = 
     earnings: 'earnings-data/',
     'price-target': 'price-target-data/',
     regime: 'regime/',
+    'currency-intraday': 'currency-intraday/runs/',
     'economic-catalyst': 'economic-catalyst/runs/',
     'quiver-data': 'quiver-data/runs/'
   },
@@ -98,6 +103,7 @@ export const EXPLORER_ROOT_PATHS: Record<LayerKey, Record<DomainKey, string>> = 
     earnings: 'earnings-data/buckets/',
     'price-target': 'price-target-data/buckets/',
     regime: 'regime/',
+    'currency-intraday': 'currency-intraday/',
     'economic-catalyst': 'economic-catalyst/',
     'quiver-data': 'quiver-data/'
   },
@@ -107,6 +113,7 @@ export const EXPLORER_ROOT_PATHS: Record<LayerKey, Record<DomainKey, string>> = 
     earnings: 'earnings/buckets/',
     'price-target': 'targets/buckets/',
     regime: 'regime/',
+    'currency-intraday': 'currency-intraday/features/',
     'economic-catalyst': 'economic-catalyst/',
     'quiver-data': 'quiver/'
   },
@@ -116,12 +123,16 @@ export const EXPLORER_ROOT_PATHS: Record<LayerKey, Record<DomainKey, string>> = 
     earnings: 'earnings/buckets/',
     'price-target': 'targets/buckets/',
     regime: 'regime/',
+    'currency-intraday': 'currency-intraday/features/',
     'economic-catalyst': 'economic-catalyst/',
     'quiver-data': 'quiver/'
   }
 };
 
 const DOMAIN_QUERY_ALIASES: Record<string, DomainKey> = {
+  currency: 'currency-intraday',
+  currencies: 'currency-intraday',
+  'currency-bars': 'currency-intraday',
   quiver: 'quiver-data',
   economic: 'economic-catalyst',
   catalyst: 'economic-catalyst',

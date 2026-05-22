@@ -11,7 +11,7 @@ type CatalogLayerKey = 'bronze' | 'silver' | 'gold';
 
 type DomainJobCatalogEntry = {
   layerKey: CatalogLayerKey;
-  domainName: 'economic-catalyst' | 'quiver-data';
+  domainName: 'currency-intraday' | 'economic-catalyst' | 'quiver-data';
   description: string;
   type: DataDomain['type'];
   path: string;
@@ -29,6 +29,17 @@ function containerAppJobResourceId(jobName: string): string {
 }
 
 export const SYSTEM_STATUS_DOMAIN_JOB_CATALOG: readonly DomainJobCatalogEntry[] = [
+  {
+    layerKey: 'bronze',
+    domainName: 'currency-intraday',
+    description: 'Raw currency intraday bar payloads',
+    type: 'blob',
+    path: 'currency-intraday/runs',
+    jobName: 'bronze-currency-intraday-job',
+    jobUrl: containerAppJobResourceId('bronze-currency-intraday-job'),
+    frequency: 'Every 15 minutes, 24/7',
+    cron: '*/15 * * * *'
+  },
   {
     layerKey: 'bronze',
     domainName: 'economic-catalyst',
@@ -53,6 +64,17 @@ export const SYSTEM_STATUS_DOMAIN_JOB_CATALOG: readonly DomainJobCatalogEntry[] 
   },
   {
     layerKey: 'silver',
+    domainName: 'currency-intraday',
+    description: 'Standardized currency intraday bar tables',
+    type: 'blob',
+    path: 'currency-intraday',
+    jobName: 'silver-currency-intraday-job',
+    jobUrl: containerAppJobResourceId('silver-currency-intraday-job'),
+    frequency: 'Manual trigger',
+    cron: ''
+  },
+  {
+    layerKey: 'silver',
     domainName: 'economic-catalyst',
     description: 'Standardized economic catalyst event and headline tables',
     type: 'blob',
@@ -70,6 +92,17 @@ export const SYSTEM_STATUS_DOMAIN_JOB_CATALOG: readonly DomainJobCatalogEntry[] 
     path: 'quiver-data',
     jobName: 'silver-quiver-data-job',
     jobUrl: containerAppJobResourceId('silver-quiver-data-job'),
+    frequency: 'Manual trigger',
+    cron: ''
+  },
+  {
+    layerKey: 'gold',
+    domainName: 'currency-intraday',
+    description: 'Market-ready currency intraday feature tables',
+    type: 'blob',
+    path: 'currency-intraday/features',
+    jobName: 'gold-currency-intraday-job',
+    jobUrl: containerAppJobResourceId('gold-currency-intraday-job'),
     frequency: 'Manual trigger',
     cron: ''
   },

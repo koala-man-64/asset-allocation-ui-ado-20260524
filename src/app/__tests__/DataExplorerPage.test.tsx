@@ -170,19 +170,43 @@ describe('DataExplorerPage', () => {
     ['bronze', 'quiver-data/runs/'],
     ['silver', 'quiver-data/'],
     ['gold', 'quiver/']
-  ] as const)('routes %s quiver data scopes to the layer-specific ADLS root', async (layer, path) => {
-    window.history.pushState({}, 'Data Explorer', `/data-explorer?layer=${layer}&domain=quiver-data`);
+  ] as const)(
+    'routes %s quiver-data scopes to the layer-specific ADLS root',
+    async (layer, path) => {
+      window.history.pushState({}, 'Data Explorer', `/data-explorer?layer=${layer}&domain=quiver-data`);
 
-    renderWithProviders(<DataExplorerPage />);
+      renderWithProviders(<DataExplorerPage />);
 
-    await waitFor(() => {
-      expect(DataService.getAdlsTree).toHaveBeenCalledWith({
-        layer,
-        path,
-        maxEntries: 5000
+      await waitFor(() => {
+        expect(DataService.getAdlsTree).toHaveBeenCalledWith({
+          layer,
+          path,
+          maxEntries: 5000
+        });
       });
-    });
-  });
+    }
+  );
+
+  it.each([
+    ['bronze', 'currency-intraday/runs/'],
+    ['silver', 'currency-intraday/'],
+    ['gold', 'currency-intraday/features/']
+  ] as const)(
+    'routes %s currency-intraday scopes to the layer-specific ADLS root',
+    async (layer, path) => {
+      window.history.pushState({}, 'Data Explorer', `/data-explorer?layer=${layer}&domain=currency-intraday`);
+
+      renderWithProviders(<DataExplorerPage />);
+
+      await waitFor(() => {
+        expect(DataService.getAdlsTree).toHaveBeenCalledWith({
+          layer,
+          path,
+          maxEntries: 5000
+        });
+      });
+    }
+  );
 
   it('refreshes loaded metadata folders and the selected preview on demand', async () => {
     const user = userEvent.setup();

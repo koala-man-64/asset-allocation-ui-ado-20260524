@@ -87,6 +87,14 @@ const DATA_LAYERS_WITH_CATALYST_AND_QUIVER: DataLayer[] = [
     refreshFrequency: 'Multiple schedules',
     domains: [
       {
+        name: 'currency-intraday',
+        type: 'blob',
+        path: 'currency-intraday/runs',
+        lastUpdated: '2026-04-18T14:30:00Z',
+        status: 'healthy',
+        jobName: 'bronze-currency-intraday-job'
+      },
+      {
         name: 'economic-catalyst',
         type: 'blob',
         path: 'economic-catalyst/runs',
@@ -112,6 +120,14 @@ const DATA_LAYERS_WITH_CATALYST_AND_QUIVER: DataLayer[] = [
     refreshFrequency: 'Manual trigger',
     domains: [
       {
+        name: 'currency-intraday',
+        type: 'blob',
+        path: 'currency-intraday',
+        lastUpdated: '2026-04-18T14:30:00Z',
+        status: 'healthy',
+        jobName: 'silver-currency-intraday-job'
+      },
+      {
         name: 'economic-catalyst',
         type: 'blob',
         path: 'economic-catalyst',
@@ -136,6 +152,14 @@ const DATA_LAYERS_WITH_CATALYST_AND_QUIVER: DataLayer[] = [
     lastUpdated: '2026-04-18T14:30:00Z',
     refreshFrequency: 'Manual trigger',
     domains: [
+      {
+        name: 'currency-intraday',
+        type: 'blob',
+        path: 'currency-intraday/features',
+        lastUpdated: '2026-04-18T14:30:00Z',
+        status: 'healthy',
+        jobName: 'gold-currency-intraday-job'
+      },
       {
         name: 'economic-catalyst',
         type: 'blob',
@@ -282,15 +306,18 @@ describe('operational job classification', () => {
     expect(domainJobKeys.size).toBe(0);
   });
 
-  it('reserves economic catalyst and one quiver data job per layer for domain coverage', () => {
+  it('reserves currency intraday, economic catalyst, and one quiver data job per layer for domain coverage', () => {
     const domainJobKeys = buildDomainJobKeySet(DATA_LAYERS_WITH_CATALYST_AND_QUIVER);
 
     expect(domainJobKeys).toEqual(
       new Set([
+        'bronze-currency-intraday-job',
         'bronze-economic-catalyst-job',
         'bronze-quiver-job',
+        'silver-currency-intraday-job',
         'silver-economic-catalyst-job',
         'silver-quiver-data-job',
+        'gold-currency-intraday-job',
         'gold-economic-catalyst-job',
         'gold-quiver-data-job'
       ])
@@ -321,6 +348,12 @@ describe('operational job classification', () => {
     expect(classifyJobCategory({ jobName: 'intraday-on-demand-refresh-job', domainJobKeys })).toBe(
       'intraday-monitoring'
     );
+    expect(
+      classifyJobCategory({
+        jobName: 'bronze-currency-intraday-job',
+        domainJobKeys: buildDomainJobKeySet(DATA_LAYERS_WITH_CATALYST_AND_QUIVER)
+      })
+    ).toBe('domain-data');
     expect(classifyJobCategory({ jobName: 'aca-job-results-reconciliation', domainJobKeys })).toBe(
       'results-reconciliation'
     );
