@@ -189,7 +189,7 @@ test('@visual account operations desktop', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Account Board' })).toBeVisible();
   await expect(page.getByTestId('account-card-acct-paper')).toBeVisible();
   await expect(page.getByTestId('account-card-acct-live')).toBeVisible();
-  await expect(page.getByRole('complementary', { name: 'Desk verdict' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Desk verdict' })).toHaveCount(0);
   await expectScopeControlsToFit(page);
   await expectVisualSnapshot(page, 'account-operations-desktop');
 });

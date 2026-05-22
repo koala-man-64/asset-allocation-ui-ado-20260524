@@ -2283,18 +2283,12 @@ describe('AccountOperationsPage', () => {
     expect(screen.getByText(/detail failed/i)).toBeInTheDocument();
   });
 
-  it('renders adjacent workflow links in the desk verdict rail', async () => {
+  it('does not render the desk verdict rail on the account board', async () => {
     renderWithProviders(<AccountOperationsPage />);
 
-    expect(await screen.findByText(/exception brief/i)).toBeInTheDocument();
-
-    const adjacentSurfaceCard = screen.getByText('Adjacent Surfaces').parentElement;
-    expect(adjacentSurfaceCard).not.toBeNull();
-    expect(
-      within(adjacentSurfaceCard as HTMLElement).getByRole('link', { name: /portfolio workspace/i })
-    ).toHaveAttribute('href', '/portfolios');
-    expect(
-      within(adjacentSurfaceCard as HTMLElement).getByRole('link', { name: /runtime config/i })
-    ).toHaveAttribute('href', '/runtime-config');
+    expect(await screen.findByText(/account board/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/desk verdict/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/exception brief/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/adjacent surfaces/i)).not.toBeInTheDocument();
   });
 });

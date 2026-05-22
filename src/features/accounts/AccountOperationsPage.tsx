@@ -75,7 +75,6 @@ import {
   accountAssignmentDetail,
   accountAssignmentTitle,
   alertToneClass,
-  compactMetricToneClass,
   formatCurrency,
   formatNumber,
   formatTimestamp,
@@ -517,49 +516,6 @@ function pnlClassName(value?: number | null) {
     return 'text-foreground';
   }
   return value > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-destructive';
-}
-
-function buildVerdict(snapshots: readonly AccountMonitoringSnapshot[]): {
-  title: string;
-  summary: string;
-} {
-  const criticalCount = snapshots.filter(
-    ({ account, tradeAccount }) =>
-      account.overallStatus === 'critical' ||
-      account.tradeReadiness === 'blocked' ||
-      tradeAccount?.readiness === 'blocked' ||
-      tradeAccount?.killSwitchActive
-  ).length;
-  const needsActionCount = snapshots.filter(
-    ({ account, tradeAccount }) =>
-      account.overallStatus !== 'healthy' ||
-      account.tradeReadiness !== 'ready' ||
-      tradeAccount?.readiness !== 'ready' ||
-      Boolean(tradeAccount?.capabilities.readOnly) ||
-      (tradeAccount?.unresolvedAlertCount ?? 0) > 0
-  ).length;
-
-  if (criticalCount > 0) {
-    return {
-      title: 'Broker posture is offside.',
-      summary:
-        'At least one account is carrying a hard operational blocker. Reconnect or refresh the affected brokers before treating buying power as actionable.'
-    };
-  }
-
-  if (needsActionCount > 0) {
-    return {
-      title: 'Broker posture is tradable, but not clean.',
-      summary:
-        'The board is usable, but stale sync state, review flags, or muted permissions are already creating execution drag. Clean the exceptions before the next rebalance window.'
-    };
-  }
-
-  return {
-    title: 'Broker posture is orderly.',
-    summary:
-      'Connectivity, sync freshness, and trade readiness are aligned across the configured accounts. The page can stay in scan mode instead of triage mode.'
-  };
 }
 
 function freshnessLabel(state?: string | null): string {
@@ -2960,132 +2916,6 @@ function AccountDetailSheet({
   );
 }
 
-function DeskVerdictRail({
-  snapshots,
-  generatedAt
-}: {
-  snapshots: readonly AccountMonitoringSnapshot[];
-  generatedAt?: string | null;
-}) {
-  const verdict = buildVerdict(snapshots);
-  const immediateFocus = sortAccountsByPriority(snapshots.map((snapshot) => snapshot.account))
-    .filter((account) => account.overallStatus !== 'healthy' || account.tradeReadiness !== 'ready')
-    .slice(0, 4);
-
-  const accounts = snapshots.map((snapshot) => snapshot.account);
-  const connectedCount = accounts.filter(
-    (account) => account.connectionHealth.connectionState === 'connected'
-  ).length;
-  const disconnectedCount = accounts.filter(
-    (account) => account.connectionHealth.connectionState !== 'connected'
-  ).length;
-  const blockedCount = snapshots.filter(
-    ({ account, tradeAccount }) =>
-      account.tradeReadiness === 'blocked' ||
-      tradeAccount?.readiness === 'blocked' ||
-      tradeAccount?.killSwitchActive
-  ).length;
-
-  return (
-    <aside
-      aria-label="Desk verdict"
-      className="mcm-panel flex flex-col overflow-hidden xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)]"
-    >
-      <div className="border-b border-border/40 px-3 py-3">
-        <p className="text-[10px] font-black uppercase text-muted-foreground">Desk Verdict</p>
-        <h2 className="mt-1 font-display text-base text-foreground">Exception Brief</h2>
-      </div>
-
-      <div className="flex-1 space-y-3 overflow-y-auto p-3">
-        <div className="rounded-sm border border-mcm-walnut/20 bg-mcm-paper/85 p-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[10px] font-black uppercase text-muted-foreground">Verdict</p>
-              <p className="mt-1 font-display text-sm font-semibold text-foreground">
-                {verdict.title}
-              </p>
-            </div>
-            <Badge
-              variant={
-                blockedCount > 0 ? 'destructive' : disconnectedCount > 0 ? 'secondary' : 'default'
-              }
-            >
-              {blockedCount > 0 ? 'BLOCKED' : disconnectedCount > 0 ? 'WATCHLIST' : 'ORDERLY'}
-            </Badge>
-          </div>
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">{verdict.summary}</p>
-        </div>
-
-        <div className="space-y-2 rounded-sm border border-mcm-walnut/20 bg-mcm-paper/85 p-3">
-          <p className="text-[10px] font-black uppercase text-muted-foreground">Observed Facts</p>
-          {[
-            `${connectedCount} connected | ${disconnectedCount} degraded`,
-            `${blockedCount} blocked from clean trade readiness`,
-            generatedAt
-              ? `Snapshot ${formatTimestamp(generatedAt)}`
-              : 'Snapshot timestamp unavailable'
-          ].map((fact) => (
-            <div
-              key={fact}
-              className="rounded-sm border border-mcm-walnut/15 bg-mcm-cream/60 px-2 py-1.5 text-xs text-muted-foreground"
-            >
-              {fact}
-            </div>
-          ))}
-        </div>
-
-        <div className="space-y-2 rounded-sm border border-mcm-walnut/20 bg-mcm-paper/85 p-3">
-          <p className="text-[10px] font-black uppercase text-muted-foreground">Immediate Focus</p>
-          {immediateFocus.length ? (
-            immediateFocus.map((account) => (
-              <div
-                key={account.accountId}
-                className={`rounded-sm border px-2 py-1.5 text-xs ${compactMetricToneClass(account.overallStatus)}`}
-              >
-                <div className="font-semibold text-foreground">
-                  {account.name} | {brokerLabel(account.broker)}
-                </div>
-                <div
-                  className="mt-1 truncate text-muted-foreground"
-                  title={
-                    account.tradeReadinessReason ||
-                    account.connectionHealth.staleReason ||
-                    account.connectionHealth.failureMessage ||
-                    'Review the selected account before the next execution window.'
-                  }
-                >
-                  {account.tradeReadinessReason ||
-                    account.connectionHealth.staleReason ||
-                    account.connectionHealth.failureMessage ||
-                    'Review the selected account before the next execution window.'}
-                </div>
-              </div>
-            ))
-          ) : (
-            <StatePanel
-              tone="empty"
-              title="No immediate queue"
-              message="The board is clear enough to stay in scan mode."
-            />
-          )}
-        </div>
-
-        <div className="space-y-2 rounded-sm border border-mcm-walnut/20 bg-mcm-paper/85 p-3">
-          <p className="text-[10px] font-black uppercase text-muted-foreground">
-            Adjacent Surfaces
-          </p>
-          <Button asChild variant="ghost" className="w-full justify-between">
-            <Link to="/portfolios">Portfolio Workspace</Link>
-          </Button>
-          <Button asChild variant="ghost" className="w-full justify-between">
-            <Link to="/runtime-config">Runtime Config</Link>
-          </Button>
-        </div>
-      </div>
-    </aside>
-  );
-}
-
 export function AccountOperationsPage() {
   const queryClient = useQueryClient();
   const { confirmAction, confirmationDialog } = useConfirmAction();
@@ -3805,7 +3635,7 @@ export function AccountOperationsPage() {
         onCompleteETrade={completeETradeOAuth}
       />
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid gap-3">
         <section aria-label="Account board" className="mcm-panel min-h-[560px] overflow-hidden">
           <div className="border-b border-border/40 px-3 py-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -3945,7 +3775,6 @@ export function AccountOperationsPage() {
           </div>
         </section>
 
-        <DeskVerdictRail snapshots={sortedSnapshots} generatedAt={listQuery.data?.generatedAt} />
       </div>
 
       <AccountDetailSheet

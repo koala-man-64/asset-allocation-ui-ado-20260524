@@ -155,11 +155,10 @@ test('account operations loads broker accounts without unavailable fallback', as
   await expectAccountLedgerRowsToBeCompact(page);
 
   const boardBox = await page.getByRole('region', { name: 'Account board' }).boundingBox();
-  const verdictBox = await page.getByRole('complementary', { name: 'Desk verdict' }).boundingBox();
   expect(boardBox).not.toBeNull();
-  expect(verdictBox).not.toBeNull();
-  expect(verdictBox!.x).toBeGreaterThan(boardBox!.x + boardBox!.width - 4);
-  expect(Math.abs(verdictBox!.y - boardBox!.y)).toBeLessThan(96);
+  expect(boardBox!.width).toBeGreaterThan(900);
+  await expect(page.getByRole('complementary', { name: 'Desk verdict' })).toHaveCount(0);
+  await expect(page.getByText('Exception Brief')).toHaveCount(0);
 });
 
 test('account operations board filters and action dialog submit audited refresh reasons', async ({
