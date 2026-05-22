@@ -32,8 +32,9 @@ test('trade desk supports preview, warning acknowledgement, submit, and cancel w
   await expect(page.getByRole('combobox', { name: 'Trade account' })).toContainText('Core Paper');
   await expect(page.getByRole('link', { name: 'View in Trade Monitor' })).toHaveAttribute(
     'href',
-    '/trade-monitor?accountId=acct-paper'
+    '/trade-desk?tab=monitor&accountId=acct-paper'
   );
+  await expect(page.getByRole('tab', { name: 'Execute' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('options-review-panel')).toContainText('Research Ladder');
   await expect(page.getByRole('button', { name: 'Options Submit Blocked' })).toBeDisabled();
 
@@ -99,7 +100,9 @@ test('trade desk renders account, order, and position query failures instead of 
   ).toBeHidden();
 
   await page.getByRole('tab', { name: 'Positions' }).click();
-  await expect(page.getByText('Positions Unavailable')).toBeVisible();
+  await expect(
+    page.getByRole('tabpanel', { name: 'Positions' }).getByText('Positions Unavailable')
+  ).toBeVisible();
 });
 
 test('trade desk mobile layout stays accessible without document overflow', async ({ page }) => {

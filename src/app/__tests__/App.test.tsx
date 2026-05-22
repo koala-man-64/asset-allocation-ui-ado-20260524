@@ -100,8 +100,8 @@ vi.mock('@/features/accounts/AccountOperationsPage', () => ({
     <div data-testid="mock-account-operations">Mock Account Operations</div>
   )
 }));
-vi.mock('@/features/trade-desk/TradeMonitorPage', () => ({
-  TradeMonitorPage: () => <div data-testid="mock-trade-monitor">Mock Trade Monitor</div>
+vi.mock('@/features/trade-desk/TradeWorkspacePage', () => ({
+  TradeWorkspacePage: () => <div data-testid="mock-trade-workspace">Mock Trade Workspace</div>
 }));
 
 vi.mock('@/features/universes/UniverseConfigPage', () => ({
@@ -280,11 +280,15 @@ describe('App Smoke Test', () => {
     expect(await screen.findByTestId('mock-account-operations')).toBeInTheDocument();
   });
 
-  it('renders the trade monitor route through the application shell', async () => {
+  it('redirects the legacy trade monitor route to the trade workspace', async () => {
     window.history.pushState({}, 'Trade Monitor', '/trade-monitor');
     renderWithProviders(<App />);
 
-    expect(await screen.findByTestId('mock-trade-monitor')).toBeInTheDocument();
+    expect(await screen.findByTestId('mock-trade-workspace')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/trade-desk');
+      expect(window.location.search).toBe('?tab=monitor');
+    });
   });
 
   it('renders the regime monitor route through the application shell', async () => {

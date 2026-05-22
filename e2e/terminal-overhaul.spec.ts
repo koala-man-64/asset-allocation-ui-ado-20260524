@@ -25,7 +25,7 @@ const redirectRoutes = [
 
 const denseMobileRoutes = [
   '/trade-desk?accountId=acct-paper',
-  '/trade-monitor?accountId=acct-paper',
+  '/trade-desk?tab=monitor&accountId=acct-paper',
   '/portfolios',
   '/stock-explorer',
   '/system-status',

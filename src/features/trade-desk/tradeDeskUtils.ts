@@ -79,9 +79,9 @@ export function buildTradeDeskPath(accountId?: string | null): string {
 
 export function buildTradeMonitorPath(accountId?: string | null): string {
   if (!accountId) {
-    return '/trade-monitor';
+    return '/trade-desk?tab=monitor';
   }
-  return `/trade-monitor?accountId=${encodeURIComponent(accountId)}`;
+  return `/trade-desk?tab=monitor&accountId=${encodeURIComponent(accountId)}`;
 }
 
 export function extractTradeDeskErrorMessage(error: unknown, fallback: string): string {

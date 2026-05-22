@@ -1321,7 +1321,7 @@ describe('AccountOperationsPage', () => {
     );
     expect(screen.getByRole('link', { name: /open in trade monitor/i })).toHaveAttribute(
       'href',
-      '/trade-monitor?accountId=acct-schwab-1'
+      '/trade-desk?tab=monitor&accountId=acct-schwab-1'
     );
     expect(screen.getByText(/balances feed/i)).toBeInTheDocument();
     expect(screen.getByText(/trade risk controls/i)).toBeInTheDocument();
@@ -1679,7 +1679,9 @@ describe('AccountOperationsPage', () => {
       const submitButton = within(dialog).getByRole('button', { name: /^remove account$/i });
       expect(submitButton).not.toBeDisabled();
       expect(within(dialog).queryByLabelText(/operator reason/i)).not.toBeInTheDocument();
-      expect(within(dialog).queryByLabelText(/type schwab core to confirm/i)).not.toBeInTheDocument();
+      expect(
+        within(dialog).queryByLabelText(/type schwab core to confirm/i)
+      ).not.toBeInTheDocument();
       await user.click(submitButton);
 
       await waitFor(() => {

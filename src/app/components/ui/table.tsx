@@ -10,12 +10,17 @@ type TableProps = React.ComponentProps<'table'> & {
 };
 
 function Table({ className, containerClassName, containerProps, ...props }: TableProps) {
-  const { className: containerPropsClassName, ...resolvedContainerProps } = containerProps || {};
+  const {
+    className: containerPropsClassName,
+    tabIndex: containerPropsTabIndex,
+    ...resolvedContainerProps
+  } = containerProps || {};
 
   return (
     <div
       {...resolvedContainerProps}
       data-slot="table-container"
+      tabIndex={containerPropsTabIndex ?? 0}
       className={cn(
         'relative w-full overflow-x-auto border border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
         containerClassName,

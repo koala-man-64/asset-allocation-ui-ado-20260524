@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -58,12 +58,14 @@ import type {
 import type { TradeAccountDetailView, TradeAccountSummaryView } from '@/services/tradeDeskModels';
 import {
   ActivityTimeline,
+  BlotterTable,
   OrdersTable,
   PositionsTable,
   RiskCheckEvidence
 } from '@/features/trade-desk/tradeDeskComponents';
 import {
   brokerLabel,
+  buildTradeDeskPath,
   buildTradeMonitorPath,
   environmentVariant,
   extractTradeDeskErrorMessage,
@@ -109,6 +111,25 @@ const EMPTY_DRAFT: OrderDraft = {
   stopPrice: '',
   allowExtendedHours: false
 };
+
+const TRADE_WORKSPACE_TABS = [
+  'execute',
+  'monitor',
+  'orders',
+  'positions',
+  'blotter',
+  'activity'
+] as const;
+
+type TradeWorkspaceTab = (typeof TRADE_WORKSPACE_TABS)[number];
+
+const DEFAULT_TRADE_WORKSPACE_TAB: TradeWorkspaceTab = 'execute';
+
+function normalizeTradeWorkspaceTab(value: string | null): TradeWorkspaceTab {
+  return TRADE_WORKSPACE_TABS.includes(value as TradeWorkspaceTab)
+    ? (value as TradeWorkspaceTab)
+    : DEFAULT_TRADE_WORKSPACE_TAB;
+}
 
 const TIME_IN_FORCE_OPTIONS: Array<{ value: TradeTimeInForce; label: string }> = [
   { value: 'day', label: 'Day' },
@@ -312,6 +333,21 @@ function invalidateAccountQueries(
   void queryClient.invalidateQueries({ queryKey: tradeDeskKeys.blotter(accountId) });
 }
 
+function pnlClassName(value?: number | null) {
+  if (value === null || value === undefined || Number.isNaN(value) || value === 0) {
+    return 'text-foreground';
+  }
+  return value > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-destructive';
+}
+
+function activeAlertCount(
+  account: TradeAccountSummaryView,
+  detail?: TradeAccountDetailView | null
+) {
+  const detailCount = detail?.alerts.filter((alert) => alert.status !== 'resolved').length;
+  return detailCount ?? account.unresolvedAlertCount;
+}
+
 function RiskLimitsPanel({ detail }: { detail: TradeAccountDetailView | null }) {
   if (!detail) {
     return null;
@@ -505,6 +541,292 @@ function DeskControlsRail({
             Activity
           </h2>
           <ActivityTimeline events={detail?.recentAuditEvents ?? []} compact />
+        </section>
+      </div>
+    </aside>
+  );
+}
+
+function TradeWorkspaceTabPanel({
+  active,
+  children,
+  forceMount = false,
+  value
+}: {
+  active: boolean;
+  children: ReactNode;
+  forceMount?: boolean;
+  value: TradeWorkspaceTab;
+}) {
+  return (
+    <TabsContent
+      value={value}
+      forceMount={forceMount || undefined}
+      hidden={forceMount ? !active : undefined}
+      className={forceMount ? 'mt-0 data-[state=inactive]:hidden' : 'mt-0'}
+    >
+      {children}
+    </TabsContent>
+  );
+}
+
+function MonitorAccountCard({
+  account,
+  selected,
+  activeAlerts,
+  onSelect
+}: {
+  account: TradeAccountSummaryView;
+  selected: boolean;
+  activeAlerts: number;
+  onSelect: () => void;
+}) {
+  return (
+    <article
+      className={[
+        'mcm-panel flex h-full flex-col gap-4 p-5',
+        selected ? 'ring-2 ring-mcm-teal/40' : ''
+      ].join(' ')}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-semibold">{account.name}</h2>
+            <Badge variant={environmentVariant(account.environment)}>
+              {account.environment.toUpperCase()}
+            </Badge>
+            <Badge variant={readinessVariant(account.readiness)}>
+              {titleCase(account.readiness)}
+            </Badge>
+          </div>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {brokerLabel(account.provider)} {account.accountNumberMasked}
+          </p>
+        </div>
+        <div className="text-right text-xs text-muted-foreground">
+          <div>Last sync</div>
+          <div className="font-medium text-foreground">{formatTimestamp(account.lastSyncedAt)}</div>
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-sm border border-border/50 bg-background/50 p-3">
+          <div className="text-[10px] font-black uppercase tracking-[0.16em] text-muted-foreground">
+            Buying Power
+          </div>
+          <div className="mt-2 text-lg font-semibold">{formatCurrency(account.buyingPower)}</div>
+          <div className="text-sm text-muted-foreground">Cash {formatCurrency(account.cash)}</div>
+        </div>
+        <div className="rounded-sm border border-border/50 bg-background/50 p-3">
+          <div className="text-[10px] font-black uppercase tracking-[0.16em] text-muted-foreground">
+            Open Risk
+          </div>
+          <div className="mt-2 text-lg font-semibold">{account.openOrderCount} open orders</div>
+          <div className="text-sm text-muted-foreground">{account.positionCount} positions</div>
+        </div>
+        <div className="rounded-sm border border-border/50 bg-background/50 p-3">
+          <div className="text-[10px] font-black uppercase tracking-[0.16em] text-muted-foreground">
+            Day P&amp;L
+          </div>
+          <div className={`mt-2 text-lg font-semibold ${pnlClassName(account.pnl?.dayPnl)}`}>
+            {formatCurrency(account.pnl?.dayPnl)}
+          </div>
+          <div className={`text-sm ${pnlClassName(account.pnl?.unrealizedPnl)}`}>
+            Unrealized {formatCurrency(account.pnl?.unrealizedPnl)}
+          </div>
+        </div>
+        <div className="rounded-sm border border-border/50 bg-background/50 p-3">
+          <div className="text-[10px] font-black uppercase tracking-[0.16em] text-muted-foreground">
+            Alerts
+          </div>
+          <div className="mt-2 text-lg font-semibold">{activeAlerts}</div>
+          <div className="text-sm text-muted-foreground">
+            Last trade {formatTimestamp(account.lastTradeAt)}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-auto flex flex-wrap gap-3">
+        <Button type="button" variant={selected ? 'default' : 'outline'} onClick={onSelect}>
+          {selected ? 'Selected' : 'Monitor Account'}
+        </Button>
+        <Button asChild type="button" variant="secondary">
+          <Link
+            to={buildTradeDeskPath(account.accountId)}
+            aria-label={`Open ${account.name} in Trade Desk`}
+          >
+            Open in Trade Desk
+          </Link>
+        </Button>
+      </div>
+    </article>
+  );
+}
+
+function SelectedAccountRail({
+  account,
+  detail,
+  detailLoading
+}: {
+  account: TradeAccountSummaryView;
+  detail: TradeAccountDetailView | null;
+  detailLoading: boolean;
+}) {
+  if (detailLoading && !detail) {
+    return <PageLoader variant="panel" text="Loading account controls..." />;
+  }
+
+  const restrictions = [
+    account.killSwitchActive ? 'Account kill switch active.' : null,
+    account.capabilities.readOnly ? 'Account is read only.' : null,
+    account.capabilities.unsupportedReason ?? null,
+    ...(detail?.restrictions ?? []),
+    ...(detail?.unresolvedAlerts ?? [])
+  ].filter(Boolean);
+  const alerts = detail?.alerts.filter((alert) => alert.status !== 'resolved') ?? [];
+
+  return (
+    <aside className="mcm-panel flex min-h-[38rem] flex-col overflow-hidden">
+      <div className="border-b border-border/40 px-5 py-4">
+        <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+          Account Health
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Badge variant={environmentVariant(account.environment)}>
+            {account.environment.toUpperCase()}
+          </Badge>
+          <Badge variant={readinessVariant(account.readiness)}>
+            {titleCase(account.readiness)}
+          </Badge>
+        </div>
+      </div>
+
+      <div className="flex-1 space-y-5 overflow-y-auto p-5">
+        <section className="space-y-3">
+          <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
+            Summary
+          </h2>
+          <div className="space-y-2 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Broker</span>
+              <span className="font-semibold">{brokerLabel(account.provider)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Account</span>
+              <span className="font-semibold">{account.accountNumberMasked}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Cash</span>
+              <span className="font-semibold">{formatCurrency(account.cash)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Buying power</span>
+              <span className="font-semibold">{formatCurrency(account.buyingPower)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Realized P&amp;L</span>
+              <span className={`font-semibold ${pnlClassName(account.pnl?.realizedPnl)}`}>
+                {formatCurrency(account.pnl?.realizedPnl)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Unrealized P&amp;L</span>
+              <span className={`font-semibold ${pnlClassName(account.pnl?.unrealizedPnl)}`}>
+                {formatCurrency(account.pnl?.unrealizedPnl)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Gross exposure</span>
+              <span className="font-semibold">{formatCurrency(account.pnl?.grossExposure)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Net exposure</span>
+              <span className="font-semibold">{formatCurrency(account.pnl?.netExposure)}</span>
+            </div>
+          </div>
+          {account.readinessReason ? (
+            <p className="rounded-sm border border-mcm-walnut/20 bg-background/40 p-3 text-sm">
+              {account.readinessReason}
+            </p>
+          ) : null}
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
+            Restrictions
+          </h2>
+          {restrictions.length ? (
+            <div className="space-y-2">
+              {restrictions.map((restriction) => (
+                <div
+                  key={restriction}
+                  className="flex items-start gap-2 rounded-sm border border-destructive/25 bg-destructive/10 p-3 text-sm"
+                >
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                  <span>{restriction}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-sm border border-mcm-teal/25 bg-accent/35 p-3 text-sm">
+              No account-level restrictions are currently active.
+            </div>
+          )}
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
+            Alerts
+          </h2>
+          {alerts.length ? (
+            <div className="space-y-2">
+              {alerts.map((alert) => (
+                <div
+                  key={alert.alertId}
+                  className="rounded-sm border border-mcm-walnut/20 bg-background/35 p-3 text-sm"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={alert.blocking ? 'destructive' : 'secondary'}>
+                      {titleCase(alert.severity)}
+                    </Badge>
+                    <Badge variant="outline">{titleCase(alert.status)}</Badge>
+                    <span className="font-semibold">{alert.title}</span>
+                  </div>
+                  <p className="mt-2 text-muted-foreground">{alert.message}</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-sm border border-mcm-teal/25 bg-accent/35 p-3 text-sm">
+              No active trader alerts are open for this account.
+            </div>
+          )}
+        </section>
+
+        <RiskLimitsPanel detail={detail} />
+
+        <section className="space-y-3">
+          <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
+            Freshness
+          </h2>
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Balances</span>
+              <span>{formatTimestamp(account.freshness.balancesAsOf)}</span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Positions</span>
+              <span>{formatTimestamp(account.freshness.positionsAsOf)}</span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Orders</span>
+              <span>{formatTimestamp(account.freshness.ordersAsOf)}</span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Last trade</span>
+              <span>{formatTimestamp(account.lastTradeAt)}</span>
+            </div>
+          </div>
         </section>
       </div>
     </aside>
@@ -1069,10 +1391,11 @@ function OrderTicket({
   );
 }
 
-export function TradeDeskPage() {
+export function TradeWorkspacePage() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedAccountId = searchParams.get('accountId');
+  const activeTab = normalizeTradeWorkspaceTab(searchParams.get('tab'));
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(requestedAccountId);
   const [draft, setDraft] = useState<OrderDraft>(EMPTY_DRAFT);
   const [preview, setPreview] = useState<TradeOrderPreviewResponse | null>(null);
@@ -1109,6 +1432,20 @@ export function TradeDeskPage() {
     [accounts, selectedAccountId]
   );
   const activeAccountId = selectedAccount?.accountId ?? null;
+  const loadExecutionFeeds = activeTab === 'execute';
+  const loadOrdersFeed = loadExecutionFeeds || activeTab === 'orders';
+  const loadPositionsFeed = loadExecutionFeeds || activeTab === 'positions';
+  const loadHistoryFeed = activeTab === 'orders';
+  const loadBlotterFeed = activeTab === 'blotter';
+
+  const setActiveTab = (tab: TradeWorkspaceTab) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', tab);
+    if (activeAccountId) {
+      nextParams.set('accountId', activeAccountId);
+    }
+    setSearchParams(nextParams);
+  };
 
   useEffect(() => {
     if (!activeAccountId) {
@@ -1130,14 +1467,26 @@ export function TradeDeskPage() {
   const positionsQuery = useQuery({
     queryKey: tradeDeskKeys.positions(activeAccountId),
     queryFn: ({ signal }) => tradeDeskApi.listPositions(activeAccountId ?? '', signal),
-    enabled: Boolean(activeAccountId),
+    enabled: Boolean(activeAccountId) && loadPositionsFeed,
     refetchInterval: queryTiming.tradeDesk.positionsMs
   });
   const ordersQuery = useQuery({
     queryKey: tradeDeskKeys.orders(activeAccountId),
     queryFn: ({ signal }) => tradeDeskApi.listOrders(activeAccountId ?? '', signal),
-    enabled: Boolean(activeAccountId),
+    enabled: Boolean(activeAccountId) && loadOrdersFeed,
     refetchInterval: queryTiming.tradeDesk.ordersMs
+  });
+  const historyQuery = useQuery({
+    queryKey: tradeDeskKeys.history(activeAccountId),
+    queryFn: ({ signal }) => tradeDeskApi.listHistory(activeAccountId ?? '', signal),
+    enabled: Boolean(activeAccountId) && loadHistoryFeed,
+    refetchInterval: queryTiming.tradeDesk.historyMs
+  });
+  const blotterQuery = useQuery({
+    queryKey: tradeDeskKeys.blotter(activeAccountId),
+    queryFn: ({ signal }) => tradeDeskApi.listBlotter(activeAccountId ?? '', signal),
+    enabled: Boolean(activeAccountId) && loadBlotterFeed,
+    refetchInterval: queryTiming.tradeDesk.blotterMs
   });
   const optionLadderQuery = useQuery({
     queryKey: optionStrategyKeys.ladder(),
@@ -1146,6 +1495,29 @@ export function TradeDeskPage() {
   });
 
   const selectedDetail = detailQuery.data ?? null;
+  const accountTotals = useMemo(() => {
+    return accounts.reduce(
+      (acc, account) => {
+        acc.cash += account.cash ?? 0;
+        acc.buyingPower += account.buyingPower ?? 0;
+        acc.openOrders += account.openOrderCount ?? 0;
+        acc.positions += account.positionCount ?? 0;
+        acc.alerts += account.unresolvedAlertCount ?? 0;
+        acc.dayPnl += account.pnl?.dayPnl ?? 0;
+        acc.unrealizedPnl += account.pnl?.unrealizedPnl ?? 0;
+        return acc;
+      },
+      {
+        cash: 0,
+        buyingPower: 0,
+        openOrders: 0,
+        positions: 0,
+        alerts: 0,
+        dayPnl: 0,
+        unrealizedPnl: 0
+      }
+    );
+  }, [accounts]);
   const detailErrorMessage = detailQuery.error
     ? extractTradeDeskErrorMessage(
         detailQuery.error,
@@ -1330,6 +1702,8 @@ export function TradeDeskPage() {
 
   const positions = positionsQuery.data?.positions ?? [];
   const openOrders = ordersQuery.data?.orders ?? [];
+  const orderHistory = historyQuery.data?.orders ?? [];
+  const blotterRows = blotterQuery.data?.rows ?? [];
   const cancelUnavailableReason = !selectedAccount.capabilities.supportsEquities
     ? 'Equity order cancellation is not supported for this account.'
     : !selectedAccount.capabilities.canCancel
@@ -1421,57 +1795,260 @@ export function TradeDeskPage() {
         />
       ) : null}
 
-      <DeskGrid className="xl:grid-cols-[18rem_minmax(0,1fr)_24rem]">
-        <DeskControlsRail account={selectedAccount} detail={selectedDetail} />
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(normalizeTradeWorkspaceTab(value))}
+        className="gap-4"
+      >
+        <div className="overflow-x-auto pb-1">
+          <TabsList aria-label="Trade workspace sections" className="h-10 min-w-max">
+            <TabsTrigger value="execute">Execute</TabsTrigger>
+            <TabsTrigger value="monitor">Monitor</TabsTrigger>
+            <TabsTrigger value="orders">Orders</TabsTrigger>
+            <TabsTrigger value="positions">Positions</TabsTrigger>
+            <TabsTrigger value="blotter">Blotter</TabsTrigger>
+            <TabsTrigger value="activity">Activity</TabsTrigger>
+          </TabsList>
+        </div>
 
-        <div className="min-w-0 space-y-5">
-          {selectedAccount.environment === 'live' ? (
-            <PersistentStatusBanner
-              tone="error"
-              title="Live Execution"
-              message="Live submit remains disabled unless the account explicitly allows live trading and the live confirmation is checked."
-              icon={<XCircle className="size-4" />}
-              testId="trade-live-execution-banner"
-            />
-          ) : null}
+        <TradeWorkspaceTabPanel value="execute" active={activeTab === 'execute'} forceMount>
+          <DeskGrid className="xl:grid-cols-[18rem_minmax(0,1fr)_24rem]">
+            <DeskControlsRail account={selectedAccount} detail={selectedDetail} />
 
-          {detailErrorMessage ? (
-            <PersistentStatusBanner
-              tone="error"
-              title="Account Detail Unavailable"
-              message={detailErrorMessage}
-              action={
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    void detailQuery.refetch();
-                  }}
-                >
-                  Retry
-                </Button>
-              }
-              testId="trade-detail-error-banner"
-            />
-          ) : null}
+            <div className="min-w-0 space-y-5">
+              {selectedAccount.environment === 'live' ? (
+                <PersistentStatusBanner
+                  tone="error"
+                  title="Live Execution"
+                  message="Live submit remains disabled unless the account explicitly allows live trading and the live confirmation is checked."
+                  icon={<XCircle className="size-4" />}
+                  testId="trade-live-execution-banner"
+                />
+              ) : null}
 
-          <OptionStrategyReviewPanel
-            ladder={optionLadderQuery.data}
-            isLoading={optionLadderQuery.isLoading}
-            error={optionLadderQuery.error}
-            onRetry={() => {
-              void optionLadderQuery.refetch();
-            }}
-          />
+              {detailErrorMessage ? (
+                <PersistentStatusBanner
+                  tone="error"
+                  title="Account Detail Unavailable"
+                  message={detailErrorMessage}
+                  action={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        void detailQuery.refetch();
+                      }}
+                    >
+                      Retry
+                    </Button>
+                  }
+                  testId="trade-detail-error-banner"
+                />
+              ) : null}
 
-          <Tabs defaultValue="orders" className="mcm-panel p-5">
-            <div className="-mx-1 overflow-x-auto px-1">
-              <TabsList className="min-w-max">
-                <TabsTrigger value="orders">Open Orders</TabsTrigger>
-                <TabsTrigger value="positions">Positions</TabsTrigger>
-              </TabsList>
+              <OptionStrategyReviewPanel
+                ladder={optionLadderQuery.data}
+                isLoading={optionLadderQuery.isLoading}
+                error={optionLadderQuery.error}
+                onRetry={() => {
+                  void optionLadderQuery.refetch();
+                }}
+              />
+
+              <div className="grid gap-5 xl:grid-cols-2">
+                <section className="mcm-panel min-w-0 space-y-4 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
+                      Open Orders
+                    </h2>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setActiveTab('orders')}
+                    >
+                      View History
+                    </Button>
+                  </div>
+                  <QueryStateBoundary
+                    isLoading={ordersQuery.isLoading}
+                    loadingText="Loading open orders..."
+                    error={ordersQuery.error}
+                    errorTitle="Open Orders Unavailable"
+                    errorMessage={(error) =>
+                      extractTradeDeskErrorMessage(
+                        error,
+                        'Open orders could not be loaded for this account.'
+                      )
+                    }
+                    onRetry={() => {
+                      void ordersQuery.refetch();
+                    }}
+                  >
+                    <OrdersTable
+                      orders={openOrders}
+                      onCancel={(order) => cancelMutation.mutate(order)}
+                      cancellingOrderId={cancellingOrderId}
+                      cancelUnavailableReason={cancelUnavailableReason}
+                      emptyMessage="No open orders are currently staged for this account."
+                    />
+                  </QueryStateBoundary>
+                </section>
+
+                <section className="mcm-panel min-w-0 space-y-4 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
+                      Positions
+                    </h2>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setActiveTab('positions')}
+                    >
+                      Expand
+                    </Button>
+                  </div>
+                  <QueryStateBoundary
+                    isLoading={positionsQuery.isLoading}
+                    loadingText="Loading positions..."
+                    error={positionsQuery.error}
+                    errorTitle="Positions Unavailable"
+                    errorMessage={(error) =>
+                      extractTradeDeskErrorMessage(
+                        error,
+                        'Positions could not be loaded for this account.'
+                      )
+                    }
+                    onRetry={() => {
+                      void positionsQuery.refetch();
+                    }}
+                  >
+                    <PositionsTable positions={positions} variant="desk" />
+                  </QueryStateBoundary>
+                </section>
+              </div>
             </div>
-            <TabsContent value="orders" className="mt-5">
+
+            <OrderTicket
+              account={selectedAccount}
+              detail={selectedDetail}
+              draft={draft}
+              preview={preview}
+              acknowledgedRiskCheckIds={acknowledgedRiskCheckIds}
+              liveConfirmed={liveConfirmed}
+              onDraftChange={(nextDraft) => {
+                setDraft(nextDraft);
+                setPreview(null);
+                setAcknowledgedRiskCheckIds(new Set());
+              }}
+              onPreview={() => previewMutation.mutate()}
+              onSubmit={() => submitMutation.mutate()}
+              onLiveConfirmedChange={setLiveConfirmed}
+              onRiskAcknowledgementChange={(checkId, checked) => {
+                setAcknowledgedRiskCheckIds((current) => {
+                  const next = new Set(current);
+                  if (checked) {
+                    next.add(checkId);
+                  } else {
+                    next.delete(checkId);
+                  }
+                  return next;
+                });
+              }}
+              previewPending={previewMutation.isPending}
+              submitPending={submitMutation.isPending}
+              detailErrorMessage={detailErrorMessage}
+            />
+          </DeskGrid>
+        </TradeWorkspaceTabPanel>
+
+        <TradeWorkspaceTabPanel value="monitor" active={activeTab === 'monitor'}>
+          <div className="space-y-5">
+            <section className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold">All Accounts</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Cross-account readiness, P&amp;L, positions, order flow, and trader controls.
+                  </p>
+                </div>
+                <div className="text-sm text-muted-foreground">
+                  Total cash {formatCurrency(accountTotals.cash)}
+                </div>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {accounts.map((account) => (
+                  <MonitorAccountCard
+                    key={account.accountId}
+                    account={account}
+                    selected={account.accountId === activeAccountId}
+                    activeAlerts={activeAlertCount(
+                      account,
+                      account.accountId === activeAccountId ? selectedDetail : null
+                    )}
+                    onSelect={() => setSelectedAccountId(account.accountId)}
+                  />
+                ))}
+              </div>
+            </section>
+
+            <div className="grid gap-5 xl:grid-cols-[19rem_minmax(0,1fr)]">
+              <SelectedAccountRail
+                account={selectedAccount}
+                detail={selectedDetail}
+                detailLoading={detailQuery.isLoading}
+              />
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="mcm-panel p-5">
+                  <div className="text-[10px] font-black uppercase tracking-[0.16em] text-muted-foreground">
+                    Accounts
+                  </div>
+                  <div className="mt-2 text-2xl font-black">{accounts.length}</div>
+                  <div className="text-sm text-muted-foreground">
+                    {accounts.filter((account) => account.readiness === 'ready').length} ready
+                  </div>
+                </div>
+                <div className="mcm-panel p-5">
+                  <div className="text-[10px] font-black uppercase tracking-[0.16em] text-muted-foreground">
+                    Day P&amp;L
+                  </div>
+                  <div className={`mt-2 text-2xl font-black ${pnlClassName(accountTotals.dayPnl)}`}>
+                    {formatCurrency(accountTotals.dayPnl)}
+                  </div>
+                  <div className={pnlClassName(accountTotals.unrealizedPnl)}>
+                    Unrealized {formatCurrency(accountTotals.unrealizedPnl)}
+                  </div>
+                </div>
+                <div className="mcm-panel p-5">
+                  <div className="text-[10px] font-black uppercase tracking-[0.16em] text-muted-foreground">
+                    Open Risk
+                  </div>
+                  <div className="mt-2 text-2xl font-black">{accountTotals.openOrders} orders</div>
+                  <div className="text-sm text-muted-foreground">
+                    {accountTotals.positions} positions
+                  </div>
+                </div>
+                <div className="mcm-panel p-5">
+                  <div className="text-[10px] font-black uppercase tracking-[0.16em] text-muted-foreground">
+                    Trader Alerts
+                  </div>
+                  <div className="mt-2 text-2xl font-black">{accountTotals.alerts}</div>
+                  <div className="text-sm text-muted-foreground">
+                    Buying power {formatCurrency(accountTotals.buyingPower)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </TradeWorkspaceTabPanel>
+
+        <TradeWorkspaceTabPanel value="orders" active={activeTab === 'orders'}>
+          <div className="grid gap-5 xl:grid-cols-2">
+            <section className="mcm-panel min-w-0 space-y-4 p-5">
+              <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
+                Open Orders
+              </h2>
               <QueryStateBoundary
                 isLoading={ordersQuery.isLoading}
                 loadingText="Loading open orders..."
@@ -1495,60 +2072,116 @@ export function TradeDeskPage() {
                   emptyMessage="No open orders are currently staged for this account."
                 />
               </QueryStateBoundary>
-            </TabsContent>
-            <TabsContent value="positions" className="mt-5">
+            </section>
+
+            <section className="mcm-panel min-w-0 space-y-4 p-5">
+              <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
+                Order History
+              </h2>
               <QueryStateBoundary
-                isLoading={positionsQuery.isLoading}
-                loadingText="Loading positions..."
-                error={positionsQuery.error}
-                errorTitle="Positions Unavailable"
+                isLoading={historyQuery.isLoading}
+                loadingText="Loading order history..."
+                error={historyQuery.error}
+                errorTitle="History Unavailable"
                 errorMessage={(error) =>
                   extractTradeDeskErrorMessage(
                     error,
-                    'Positions could not be loaded for this account.'
+                    'Order history could not be loaded for this account.'
                   )
                 }
                 onRetry={() => {
-                  void positionsQuery.refetch();
+                  void historyQuery.refetch();
                 }}
               >
-                <PositionsTable positions={positions} variant="desk" />
+                <OrdersTable
+                  orders={orderHistory}
+                  emptyTitle="No History"
+                  emptyMessage="No historical orders were returned for this account."
+                />
               </QueryStateBoundary>
-            </TabsContent>
-          </Tabs>
-        </div>
+            </section>
+          </div>
+        </TradeWorkspaceTabPanel>
 
-        <OrderTicket
-          account={selectedAccount}
-          detail={selectedDetail}
-          draft={draft}
-          preview={preview}
-          acknowledgedRiskCheckIds={acknowledgedRiskCheckIds}
-          liveConfirmed={liveConfirmed}
-          onDraftChange={(nextDraft) => {
-            setDraft(nextDraft);
-            setPreview(null);
-            setAcknowledgedRiskCheckIds(new Set());
-          }}
-          onPreview={() => previewMutation.mutate()}
-          onSubmit={() => submitMutation.mutate()}
-          onLiveConfirmedChange={setLiveConfirmed}
-          onRiskAcknowledgementChange={(checkId, checked) => {
-            setAcknowledgedRiskCheckIds((current) => {
-              const next = new Set(current);
-              if (checked) {
-                next.add(checkId);
-              } else {
-                next.delete(checkId);
+        <TradeWorkspaceTabPanel value="positions" active={activeTab === 'positions'}>
+          <section className="mcm-panel min-w-0 space-y-4 p-5">
+            <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
+              Positions
+            </h2>
+            <QueryStateBoundary
+              isLoading={positionsQuery.isLoading}
+              loadingText="Loading positions..."
+              error={positionsQuery.error}
+              errorTitle="Positions Unavailable"
+              errorMessage={(error) =>
+                extractTradeDeskErrorMessage(
+                  error,
+                  'Positions could not be loaded for this account.'
+                )
               }
-              return next;
-            });
-          }}
-          previewPending={previewMutation.isPending}
-          submitPending={submitMutation.isPending}
-          detailErrorMessage={detailErrorMessage}
-        />
-      </DeskGrid>
+              onRetry={() => {
+                void positionsQuery.refetch();
+              }}
+            >
+              <PositionsTable positions={positions} />
+            </QueryStateBoundary>
+          </section>
+        </TradeWorkspaceTabPanel>
+
+        <TradeWorkspaceTabPanel value="blotter" active={activeTab === 'blotter'}>
+          <section className="mcm-panel min-w-0 space-y-4 p-5">
+            <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
+              Blotter
+            </h2>
+            <QueryStateBoundary
+              isLoading={blotterQuery.isLoading}
+              loadingText="Loading trader blotter..."
+              error={blotterQuery.error}
+              errorTitle="Blotter Unavailable"
+              errorMessage={(error) =>
+                extractTradeDeskErrorMessage(
+                  error,
+                  'Blotter rows could not be loaded for this account.'
+                )
+              }
+              onRetry={() => {
+                void blotterQuery.refetch();
+              }}
+            >
+              <BlotterTable rows={blotterRows} />
+            </QueryStateBoundary>
+          </section>
+        </TradeWorkspaceTabPanel>
+
+        <TradeWorkspaceTabPanel value="activity" active={activeTab === 'activity'}>
+          <section className="mcm-panel min-w-0 space-y-4 p-5">
+            <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
+              Activity
+            </h2>
+            <QueryStateBoundary
+              isLoading={detailQuery.isLoading && !selectedDetail}
+              loadingText="Loading activity..."
+              error={detailQuery.error}
+              errorTitle="Activity Unavailable"
+              errorMessage={(error) =>
+                extractTradeDeskErrorMessage(
+                  error,
+                  'Recent account activity could not be loaded for this account.'
+                )
+              }
+              onRetry={() => {
+                void detailQuery.refetch();
+              }}
+            >
+              <ActivityTimeline events={selectedDetail?.recentAuditEvents ?? []} />
+            </QueryStateBoundary>
+          </section>
+        </TradeWorkspaceTabPanel>
+      </Tabs>
     </div>
   );
+}
+
+export function TradeDeskPage() {
+  return <TradeWorkspacePage />;
 }

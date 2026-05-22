@@ -505,13 +505,38 @@ describe('TradeDeskPage', () => {
     expect(screen.getByRole('combobox', { name: 'Trade account' })).toHaveTextContent('Core Paper');
     expect(screen.getByRole('link', { name: 'View in Trade Monitor' })).toHaveAttribute(
       'href',
-      '/trade-monitor?accountId=acct-paper'
+      '/trade-desk?tab=monitor&accountId=acct-paper'
     );
     expect(await screen.findByTestId('options-review-panel')).toHaveTextContent('Research Ladder');
     expect(screen.getByText('Covered Call')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Options Submit Blocked' })).toBeDisabled();
     expect((await screen.findAllByText('MSFT')).length).toBeGreaterThan(0);
     expect(screen.getByText('Manual order preview generated.')).toBeInTheDocument();
+  });
+
+  it('syncs top-level tabs to the URL while preserving the order draft', async () => {
+    configureSuccessMocks();
+    const user = userEvent.setup();
+    window.history.pushState({}, '', '/trade-desk?accountId=acct-paper');
+
+    renderWithProviders(<TradeDeskPage />);
+
+    await user.type(await screen.findByLabelText('Symbol'), 'msft');
+    await user.click(screen.getByRole('tab', { name: 'Monitor' }));
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/trade-desk');
+      expect(window.location.search).toContain('tab=monitor');
+      expect(window.location.search).toContain('accountId=acct-paper');
+    });
+    expect(screen.getByText('All Accounts')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Execute' }));
+
+    await waitFor(() => {
+      expect(window.location.search).toContain('tab=execute');
+    });
+    expect(screen.getByLabelText('Symbol')).toHaveValue('msft');
   });
 
   it('renders Kalshi accounts and disables unsupported equity trade actions', async () => {

@@ -202,8 +202,7 @@ describe('LeftNavigation', () => {
             '/backtests',
             '/accounts',
             '/portfolios',
-            '/trade-desk',
-            '/trade-monitor'
+            '/trade-desk'
           ]
         }
       });
@@ -227,7 +226,6 @@ describe('LeftNavigation', () => {
         '/accounts',
         '/portfolios',
         '/trade-desk',
-        '/trade-monitor',
         '/strategy-configurations',
         '/login'
       ])

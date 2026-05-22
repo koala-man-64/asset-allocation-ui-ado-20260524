@@ -211,8 +211,9 @@ test('@visual trade desk passive desktop', async ({ page }) => {
 
   await expect(page.getByRole('heading', { name: 'Trade Desk' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Trade account' })).toContainText('Core Paper');
-  await expect(page.getByRole('tab', { name: 'Open Orders' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Execute' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Positions' })).toBeVisible();
+  await expect(page.getByText('Open Orders')).toBeVisible();
   await expect(page.getByText('Risk Limits')).toBeVisible();
   await expectVisualSnapshot(page, 'trade-desk-passive-desktop');
 });
@@ -221,11 +222,11 @@ test('@visual trade monitor passive desktop', async ({ page }) => {
   await prepareVisualPage(page, desktopViewport);
   await page.goto('/trade-monitor?accountId=acct-live', { waitUntil: 'domcontentloaded' });
 
-  await expect(page.getByRole('heading', { name: 'Trade Monitor' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Trade Desk' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Monitor' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByText('Core Paper')).toBeVisible();
   await expect(page.getByText('Live Alpha')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'All Accounts' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Positions' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Blotter' })).toBeVisible();
   await expectVisualSnapshot(page, 'trade-monitor-passive-desktop');
 });

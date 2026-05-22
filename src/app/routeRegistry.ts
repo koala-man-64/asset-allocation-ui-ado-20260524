@@ -1,7 +1,6 @@
 import type { ComponentType, ElementType } from 'react';
 import {
   Activity,
-  BarChart3,
   BadgeDollarSign,
   Briefcase,
   Database,
@@ -18,11 +17,7 @@ import {
 import { STOCK_DETAIL_BASE_PATH, STOCK_DETAIL_ROUTE } from '../features/stocks/stockRoutes';
 
 export type NavSectionKey = 'market-intelligence' | 'live-operations' | 'access';
-export type NavSubgroupKey =
-  | 'data-access'
-  | 'monitoring'
-  | 'strategy-setup'
-  | 'portfolio-trading';
+export type NavSubgroupKey = 'data-access' | 'monitoring' | 'strategy-setup' | 'portfolio-trading';
 
 export interface AppRouteNavigationMeta {
   path?: string;
@@ -63,12 +58,7 @@ export const NAV_SUBGROUP_TITLES: Record<NavSubgroupKey, string> = {
 };
 
 export const NAV_SUBGROUP_ORDER_BY_SECTION: Partial<Record<NavSectionKey, NavSubgroupKey[]>> = {
-  'live-operations': [
-    'data-access',
-    'monitoring',
-    'strategy-setup',
-    'portfolio-trading'
-  ]
+  'live-operations': ['data-access', 'monitoring', 'strategy-setup', 'portfolio-trading']
 };
 
 export const APP_ROUTE_REGISTRY: AppRouteDefinition[] = [
@@ -244,8 +234,8 @@ export const APP_ROUTE_REGISTRY: AppRouteDefinition[] = [
     key: 'trade-desk',
     path: '/trade-desk',
     load: () =>
-      import('@/features/trade-desk/TradeDeskPage').then((module) => ({
-        default: module.TradeDeskPage
+      import('@/features/trade-desk/TradeWorkspacePage').then((module) => ({
+        default: module.TradeWorkspacePage
       })),
     nav: {
       label: 'Trade Desk',
@@ -260,13 +250,7 @@ export const APP_ROUTE_REGISTRY: AppRouteDefinition[] = [
     load: () =>
       import('@/features/trade-desk/TradeMonitorPage').then((module) => ({
         default: module.TradeMonitorPage
-      })),
-    nav: {
-      label: 'Trade Monitor',
-      icon: BarChart3,
-      sectionKey: 'live-operations',
-      subgroupKey: 'portfolio-trading'
-    }
+      }))
   },
   {
     key: 'portfolios',
