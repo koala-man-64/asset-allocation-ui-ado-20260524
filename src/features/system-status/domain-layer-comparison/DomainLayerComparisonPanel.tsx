@@ -2598,14 +2598,25 @@ export function DomainLayerComparisonPanel({
                               className="bg-transparent px-2 py-0 align-top whitespace-normal border-y-0 first:border-l-0 last:border-r-0"
                             >
                               <div
-                                className="flex h-full min-h-[132px] flex-col rounded-[0.95rem] border px-3 py-3 transition-colors duration-150"
+                                className="relative flex h-full min-h-[132px] flex-col rounded-[0.95rem] border px-3 py-3 transition-colors duration-150"
                                 style={{
                                   background: `linear-gradient(180deg, ${model.layerVisual.cellBg} 0%, rgba(10, 16, 30, 0.96) 48%, ${model.layerVisual.softBg} 100%)`,
                                   borderColor: model.layerVisual.border,
                                   boxShadow: `inset 3px 0 0 ${model.layerVisual.accent}, 0 14px 32px rgba(0, 0, 0, 0.18)`
                                 }}
                               >
-                                <div className="flex items-start justify-between gap-3">
+                                {model.jobName ? (
+                                  <HelpTooltip
+                                    label={`${model.layerColumn.label} ${row.label} coverage job`}
+                                    side="left"
+                                    className="absolute right-3 top-3 z-10 text-mcm-walnut/64 hover:text-mcm-walnut"
+                                  >
+                                    {model.jobHelpText}
+                                  </HelpTooltip>
+                                ) : null}
+                                <div
+                                  className={`flex items-start justify-between gap-3 ${model.jobName ? 'pr-7' : ''}`}
+                                >
                                   <div className="min-w-0 space-y-2">
                                     <span
                                       className={`${StatusTypos.MONO} block tabular-nums text-base font-bold text-mcm-walnut`}
@@ -2675,15 +2686,6 @@ export function DomainLayerComparisonPanel({
                                         color={model.jobConfig.text}
                                         borderColor={model.jobConfig.border}
                                       />
-                                      {model.jobName ? (
-                                        <HelpTooltip
-                                          label={`${model.layerColumn.label} ${row.label} coverage job`}
-                                          side="left"
-                                          className="text-mcm-walnut/64 hover:text-mcm-walnut"
-                                        >
-                                          {model.jobHelpText}
-                                        </HelpTooltip>
-                                      ) : null}
                                     </div>
                                   </div>
                                 </div>

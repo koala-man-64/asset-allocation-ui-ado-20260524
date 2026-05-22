@@ -656,11 +656,23 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
 
   it('shows explanatory help tooltips for coverage jobs', async () => {
     const user = userEvent.setup();
-    renderPanel();
+    renderPanel({ dataLayers: makeLayerTriggerLayers() });
 
-    const helpButton = await screen.findByRole('button', {
-      name: /Bronze .* coverage job help/i
-    });
+    const helpButtons = await screen.findAllByRole('button', { name: /coverage job help/i });
+
+    expect(helpButtons).toHaveLength(3);
+    for (const helpButton of helpButtons) {
+      expect(helpButton).toHaveClass('absolute');
+      expect(helpButton).toHaveClass('right-3');
+      expect(helpButton).toHaveClass('top-3');
+    }
+
+    const helpButton = helpButtons.find((button) =>
+      /Bronze .* coverage job help/i.test(button.getAttribute('aria-label') || '')
+    );
+    if (!helpButton) {
+      throw new Error('Expected Bronze coverage job help button');
+    }
     await user.hover(helpButton);
 
     expect(
