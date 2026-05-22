@@ -499,17 +499,22 @@ describe('TradeDeskPage', () => {
   it('renders the selected account workspace and monitor handoff link', async () => {
     configureSuccessMocks();
 
+    const user = userEvent.setup();
     renderWithProviders(<TradeDeskPage />);
 
-    expect(await screen.findByText(/Core Paper is routed through Alpaca/)).toBeInTheDocument();
+    expect(await screen.findByText(/Core Paper routes through Alpaca/)).toBeInTheDocument();
+    expect(screen.getByTestId('trade-desk-workflow-stepper')).toHaveTextContent('Enter Order');
     expect(screen.getByRole('combobox', { name: 'Trade account' })).toHaveTextContent('Core Paper');
     expect(screen.getByRole('link', { name: 'View in Trade Monitor' })).toHaveAttribute(
       'href',
       '/trade-desk?tab=monitor&accountId=acct-paper'
     );
+
+    await user.click(screen.getByRole('tab', { name: 'Options Capability' }));
     expect(await screen.findByTestId('options-review-panel')).toHaveTextContent('Research Ladder');
     expect(screen.getByText('Covered Call')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Options Submit Blocked' })).toBeDisabled();
+    await user.click(screen.getByRole('tab', { name: 'Open Orders' }));
     expect((await screen.findAllByText('MSFT')).length).toBeGreaterThan(0);
     expect(screen.getByText('Manual order preview generated.')).toBeInTheDocument();
   });
@@ -557,9 +562,7 @@ describe('TradeDeskPage', () => {
 
     renderWithProviders(<TradeDeskPage />);
 
-    expect(
-      await screen.findByText(/Kalshi Forecasts is routed through Kalshi/)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Kalshi Forecasts routes through Kalshi/)).toBeInTheDocument();
     const previewButton = screen.getByRole('button', { name: 'Preview' });
     expect(previewButton).toBeDisabled();
     expect(previewButton).toHaveAttribute(
@@ -598,6 +601,7 @@ describe('TradeDeskPage', () => {
       submitted: true,
       replayed: false,
       reconciliationRequired: false,
+      confirmationRequired: false,
       auditEventId: 'audit-2',
       message: 'accepted'
     });
@@ -610,7 +614,8 @@ describe('TradeDeskPage', () => {
     await user.click(screen.getByRole('button', { name: 'Preview' }));
 
     await waitFor(() => expect(mocks.previewOrder).toHaveBeenCalledTimes(1));
-    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(screen.getByTestId('trade-ticket-preview-panel')).toHaveTextContent('Verify Order');
+    await user.click(screen.getByTestId('trade-ticket-submit'));
 
     await waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledTimes(1));
     expect(mocks.previewOrder.mock.calls[0][1]).toEqual(
@@ -630,6 +635,8 @@ describe('TradeDeskPage', () => {
       })
     );
     expect(await screen.findByText('The order was accepted for execution.')).toBeInTheDocument();
+    expect(await screen.findByTestId('trade-order-receipt-panel')).toHaveTextContent('order-1');
+    expect(screen.getByTestId('trade-desk-workflow-stepper')).toHaveTextContent('Order Received');
   });
 
   it('requires warning acknowledgement before submit', async () => {
@@ -670,6 +677,7 @@ describe('TradeDeskPage', () => {
       submitted: true,
       replayed: false,
       reconciliationRequired: false,
+      confirmationRequired: false,
       auditEventId: 'audit-3',
       message: 'accepted'
     });
@@ -683,10 +691,10 @@ describe('TradeDeskPage', () => {
 
     await waitFor(() => expect(mocks.previewOrder).toHaveBeenCalledTimes(1));
 
-    const submitButton = screen.getByRole('button', { name: 'Submit' });
+    const submitButton = screen.getByTestId('trade-ticket-submit');
     expect(submitButton).toBeDisabled();
 
-    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByTestId('trade-ticket-risk-ack-warning-1'));
     expect(submitButton).toBeEnabled();
 
     await user.click(submitButton);
@@ -696,5 +704,114 @@ describe('TradeDeskPage', () => {
         confirmedRiskCheckIds: ['warning-1']
       })
     );
+  });
+
+  it('requires live confirmation and resets it when the draft changes', async () => {
+    configureSuccessMocks();
+    window.history.pushState({}, '', '/trade-desk?accountId=acct-live');
+    const executableLiveDetail: TradeAccountDetailView = {
+      ...detailsByAccountId['acct-live'],
+      restrictions: [],
+      unresolvedAlerts: [],
+      alerts: []
+    };
+    mocks.getAccountDetail.mockImplementation(async (accountId: string) =>
+      accountId === 'acct-live' ? executableLiveDetail : detailsByAccountId[accountId]
+    );
+    const livePreview: TradeOrderPreviewResponse = {
+      previewId: 'preview-live-1',
+      accountId: 'acct-live',
+      provider: 'schwab',
+      environment: 'live',
+      order: {
+        ...paperOrder,
+        orderId: 'order-live-preview',
+        accountId: 'acct-live',
+        provider: 'schwab',
+        environment: 'live',
+        status: 'previewed',
+        providerOrderId: null
+      },
+      generatedAt: now,
+      expiresAt: '2026-04-24T15:05:00Z',
+      estimatedCost: 100,
+      estimatedFees: 0,
+      cashAfter: 249900,
+      buyingPowerAfter: 249900,
+      riskChecks: [],
+      warnings: [],
+      blocked: false,
+      blockReason: null,
+      freshness: liveAccount.freshness,
+      confirmationRequired: true
+    };
+    mocks.previewOrder.mockResolvedValue(livePreview);
+
+    const user = userEvent.setup();
+    renderWithProviders(<TradeDeskPage />);
+
+    expect(await screen.findByText(/Live Alpha routes through Schwab/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Symbol'), 'msft');
+    await user.type(screen.getByLabelText('Quantity'), '1');
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+
+    await waitFor(() => expect(mocks.previewOrder).toHaveBeenCalledTimes(1));
+    const liveCheckbox = screen.getByTestId('trade-ticket-live-confirmation');
+    const submitButton = screen.getByTestId('trade-ticket-submit');
+    expect(submitButton).toBeDisabled();
+
+    await user.click(liveCheckbox);
+    expect(submitButton).toBeEnabled();
+
+    await user.type(screen.getByLabelText('Symbol'), 'a');
+    expect(screen.getByText('Preview Required')).toBeInTheDocument();
+    expect(screen.queryByTestId('trade-ticket-live-confirmation')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    await waitFor(() => expect(mocks.previewOrder).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId('trade-ticket-live-confirmation')).not.toBeChecked();
+  });
+
+  it('requires explicit confirmation before cancelling a live order', async () => {
+    configureSuccessMocks();
+    window.history.pushState({}, '', '/trade-desk?accountId=acct-live');
+    const liveOrder: TradeOrder = {
+      ...paperOrder,
+      orderId: 'order-live-1',
+      accountId: 'acct-live',
+      provider: 'schwab',
+      environment: 'live',
+      symbol: 'TSLA',
+      side: 'sell',
+      providerOrderId: 'schwab-live-1'
+    };
+    mocks.listOrders.mockImplementation(async (accountId: string) => ({
+      accountId,
+      orders: accountId === 'acct-live' ? [liveOrder] : [paperOrder],
+      generatedAt: now,
+      ...responseNormalizationDefaults
+    }));
+    mocks.cancelOrder.mockResolvedValue({
+      order: { ...liveOrder, status: 'cancel_pending' },
+      cancelAccepted: true,
+      replayed: false,
+      reconciliationRequired: false,
+      auditEventId: 'audit-live-cancel',
+      message: 'cancel accepted'
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<TradeDeskPage />);
+
+    expect(await screen.findByText(/Live Alpha routes through Schwab/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    expect(await screen.findByText('Confirm Live Cancel')).toBeInTheDocument();
+    expect(mocks.cancelOrder).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Confirm Cancel' }));
+
+    await waitFor(() => expect(mocks.cancelOrder).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Cancel Requested')).toBeInTheDocument();
   });
 });

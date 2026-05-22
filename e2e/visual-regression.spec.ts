@@ -212,8 +212,10 @@ test('@visual trade desk passive desktop', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Trade Desk' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Trade account' })).toContainText('Core Paper');
   await expect(page.getByRole('tab', { name: 'Execute' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Positions' })).toBeVisible();
-  await expect(page.getByText('Open Orders')).toBeVisible();
+  await expect(
+    page.getByLabel('Trade workspace sections').getByRole('tab', { name: 'Positions' })
+  ).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Open Orders' })).toBeVisible();
   await expect(page.getByText('Risk Limits')).toBeVisible();
   await expectVisualSnapshot(page, 'trade-desk-passive-desktop');
 });

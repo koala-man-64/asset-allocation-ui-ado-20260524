@@ -35,8 +35,10 @@ test('trade desk supports preview, warning acknowledgement, submit, and cancel w
     '/trade-desk?tab=monitor&accountId=acct-paper'
   );
   await expect(page.getByRole('tab', { name: 'Execute' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Options Capability' }).click();
   await expect(page.getByTestId('options-review-panel')).toContainText('Research Ladder');
   await expect(page.getByRole('button', { name: 'Options Submit Blocked' })).toBeDisabled();
+  await page.getByRole('tab', { name: 'Open Orders' }).click();
 
   await page.locator('#trade-symbol').fill('msft');
   await page.locator('#trade-quantity').fill('1');
@@ -54,10 +56,26 @@ test('trade desk supports preview, warning acknowledgement, submit, and cancel w
 
   await expect(page.getByText('Order Submitted')).toBeVisible();
   await expect(page.getByText('The order was accepted for execution.')).toBeVisible();
+  await expect(page.getByTestId('trade-order-receipt-panel')).toContainText('Order Received');
 
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByText('Cancel Requested')).toBeVisible();
   await expect(page.getByText('The cancel request was accepted.')).toBeVisible();
+});
+
+test('trade desk requires live cancel confirmation', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/trade-desk?accountId=acct-live');
+
+  await expect(page.getByRole('heading', { name: 'Trade Desk' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Trade account' })).toContainText('Live Alpha');
+
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByText('Confirm Live Cancel')).toBeVisible();
+  await expect(page.getByText('Cancel Requested')).toBeHidden();
+
+  await page.getByRole('button', { name: 'Confirm Cancel' }).click();
+  await expect(page.getByText('Cancel Requested')).toBeVisible();
 });
 
 test('trade desk renders account, order, and position query failures instead of empty states', async ({
@@ -99,7 +117,7 @@ test('trade desk renders account, order, and position query failures instead of 
     page.getByText('No open orders are currently staged for this account.')
   ).toBeHidden();
 
-  await page.getByRole('tab', { name: 'Positions' }).click();
+  await page.getByLabel('Trade workspace sections').getByRole('tab', { name: 'Positions' }).click();
   await expect(
     page.getByRole('tabpanel', { name: 'Positions' }).getByText('Positions Unavailable')
   ).toBeVisible();

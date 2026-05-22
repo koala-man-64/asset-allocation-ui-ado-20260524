@@ -3,8 +3,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  ArrowRight,
   BadgeDollarSign,
   BarChart3,
+  CheckCircle2,
   FileClock,
   RefreshCw,
   ShieldCheck,
@@ -12,15 +14,25 @@ import {
   XCircle
 } from 'lucide-react';
 
-import { PageHero } from '@/app/components/common/PageHero';
 import { PageLoader } from '@/app/components/common/PageLoader';
 import { QueryStateBoundary } from '@/app/components/common/QueryStateBoundary';
 import { StatePanel } from '@/app/components/common/StatePanel';
 import {
+  CommandStrip,
   DeskGrid,
   DeskPane,
   PersistentStatusBanner
 } from '@/app/components/common/WorkspacePrimitives';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle
+} from '@/app/components/ui/alert-dialog';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { Checkbox } from '@/app/components/ui/checkbox';
@@ -34,6 +46,7 @@ import {
   SelectValue
 } from '@/app/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/app/components/ui/toggle-group';
 import {
   createTradeDeskIdempotencyKey,
   tradeDeskApi,
@@ -49,10 +62,12 @@ import { queryTiming } from '@/services/queryTiming';
 import type {
   TradeOrder,
   TradeOrderPlaceRequest,
+  TradeOrderPlaceResponse,
   TradeOrderPreviewRequest,
   TradeOrderPreviewResponse,
   TradeOrderSide,
   TradeOrderType,
+  TradePosition,
   TradeTimeInForce
 } from '@asset-allocation/contracts';
 import type { TradeAccountDetailView, TradeAccountSummaryView } from '@/services/tradeDeskModels';
@@ -92,6 +107,16 @@ type WorkflowMessage = {
   tone: 'info' | 'warning' | 'error';
   title: string;
   message: string;
+};
+
+type SizingMode = 'quantity' | 'notional';
+
+type WorkflowStep = 'enter' | 'verify' | 'received';
+
+type SubmitReceipt = {
+  response: TradeOrderPlaceResponse;
+  account: TradeAccountSummaryView;
+  receivedAt: string;
 };
 
 const EMPTY_ACCOUNTS: TradeAccountSummaryView[] = [];
@@ -346,6 +371,96 @@ function activeAlertCount(
 ) {
   const detailCount = detail?.alerts.filter((alert) => alert.status !== 'resolved').length;
   return detailCount ?? account.unresolvedAlertCount;
+}
+
+function getWorkflowStep(preview: TradeOrderPreviewResponse | null, receipt: SubmitReceipt | null) {
+  if (receipt) {
+    return 'received' satisfies WorkflowStep;
+  }
+  if (preview) {
+    return 'verify' satisfies WorkflowStep;
+  }
+  return 'enter' satisfies WorkflowStep;
+}
+
+function WorkflowStepper({ step }: { step: WorkflowStep }) {
+  const steps: Array<{ id: WorkflowStep; label: string }> = [
+    { id: 'enter', label: 'Enter Order' },
+    { id: 'verify', label: 'Verify Order' },
+    { id: 'received', label: 'Order Received' }
+  ];
+  const activeIndex = steps.findIndex((item) => item.id === step);
+
+  return (
+    <nav
+      aria-label="Trade desk workflow"
+      className="mcm-panel grid gap-1 p-2 sm:grid-cols-3"
+      data-testid="trade-desk-workflow-stepper"
+    >
+      {steps.map((item, index) => {
+        const isActive = item.id === step;
+        const isComplete = index < activeIndex;
+        return (
+          <div
+            key={item.id}
+            aria-current={isActive ? 'step' : undefined}
+            className={[
+              'flex min-h-10 items-center justify-between gap-2 border px-3 py-2 font-mono text-[11px] font-bold uppercase',
+              'border-border/55 bg-background/35',
+              isActive ? 'border-mcm-teal/60 bg-accent/45 text-foreground' : '',
+              isComplete ? 'text-mcm-teal' : 'text-muted-foreground'
+            ].join(' ')}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              {isComplete ? (
+                <CheckCircle2 className="size-4 shrink-0" />
+              ) : (
+                <span className="flex size-4 shrink-0 items-center justify-center rounded-full border border-current text-[10px]">
+                  {index + 1}
+                </span>
+              )}
+              <span className="truncate">{item.label}</span>
+            </span>
+            {index < steps.length - 1 ? <ArrowRight className="hidden size-4 sm:block" /> : null}
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+function findSymbolPosition(symbol: string, positions: readonly TradePosition[]) {
+  return positions.find((position) => position.symbol.toUpperCase() === symbol.toUpperCase());
+}
+
+function sameSymbolOpenOrders(symbol: string, orders: readonly TradeOrder[]): TradeOrder[] {
+  if (!symbol) {
+    return [];
+  }
+  return orders.filter((order) => order.symbol.toUpperCase() === symbol.toUpperCase());
+}
+
+function getEquityActionDisabledReason(
+  account: TradeAccountSummaryView,
+  detailErrorMessage?: string | null
+) {
+  return detailErrorMessage
+    ? 'Account risk detail is unavailable; refresh this account before previewing or submitting.'
+    : !account.capabilities.supportsEquities
+      ? 'Equity orders are not supported for this account.'
+      : account.capabilities.readOnly
+        ? account.capabilities.unsupportedReason || 'This account is read-only.'
+        : !account.capabilities.canPreview
+          ? 'Order preview is not supported for this account.'
+          : null;
+}
+
+function needsLimitPrice(orderType: TradeOrderType) {
+  return orderType === 'limit' || orderType === 'stop_limit';
+}
+
+function needsStopPrice(orderType: TradeOrderType) {
+  return orderType === 'stop' || orderType === 'stop_limit';
 }
 
 function RiskLimitsPanel({ detail }: { detail: TradeAccountDetailView | null }) {
@@ -1034,84 +1149,56 @@ function OrderTicket({
   account,
   detail,
   draft,
-  preview,
-  acknowledgedRiskCheckIds,
-  liveConfirmed,
+  sizingMode,
   onDraftChange,
+  onSizingModeChange,
   onPreview,
-  onSubmit,
-  onLiveConfirmedChange,
-  onRiskAcknowledgementChange,
   previewPending,
-  submitPending,
   detailErrorMessage
 }: {
   account: TradeAccountSummaryView;
   detail: TradeAccountDetailView | null;
   draft: OrderDraft;
-  preview: TradeOrderPreviewResponse | null;
-  acknowledgedRiskCheckIds: Set<string>;
-  liveConfirmed: boolean;
+  sizingMode: SizingMode;
   onDraftChange: (nextDraft: OrderDraft) => void;
+  onSizingModeChange: (mode: SizingMode) => void;
   onPreview: () => void;
-  onSubmit: () => void;
-  onLiveConfirmedChange: (checked: boolean) => void;
-  onRiskAcknowledgementChange: (checkId: string, checked: boolean) => void;
   previewPending: boolean;
-  submitPending: boolean;
   detailErrorMessage?: string | null;
 }) {
   const allowedOrderTypes = getAllowedOrderTypes(account, detail);
-  const warningChecks =
-    preview?.riskChecks.filter((check) => !check.blocking && check.status === 'warning') ?? [];
-  const missingAcknowledgements = warningChecks.some(
-    (check) => !acknowledgedRiskCheckIds.has(check.checkId)
-  );
-  const equityActionDisabledReason = detailErrorMessage
-    ? 'Account risk detail is unavailable; refresh this account before previewing or submitting.'
-    : !account.capabilities.supportsEquities
-      ? 'Equity orders are not supported for this account.'
-      : account.capabilities.readOnly
-        ? account.capabilities.unsupportedReason || 'This account is read-only.'
-        : !account.capabilities.canPreview
-          ? 'Order preview is not supported for this account.'
-          : null;
+  const equityActionDisabledReason = getEquityActionDisabledReason(account, detailErrorMessage);
   const quantityValue = parsePositiveNumber(draft.quantity);
   const notionalValue = parsePositiveNumber(draft.notional);
   const hasQuantity = draft.quantity.trim().length > 0;
   const hasNotional = draft.notional.trim().length > 0;
-  const quantityInvalid =
-    (hasQuantity && Number.isNaN(quantityValue)) || (hasQuantity && hasNotional);
-  const notionalInvalid =
-    (hasNotional && Number.isNaN(notionalValue)) || (hasQuantity && hasNotional);
+  const activeSizingValue = sizingMode === 'quantity' ? draft.quantity : draft.notional;
+  const activeSizingInvalid =
+    sizingMode === 'quantity'
+      ? (hasQuantity && Number.isNaN(quantityValue)) || hasNotional
+      : (hasNotional && Number.isNaN(notionalValue)) || hasQuantity;
   const previewDisabled = previewPending || Boolean(equityActionDisabledReason);
-  const submitDisabled =
-    !preview ||
-    preview.blocked ||
-    submitPending ||
-    Boolean(equityActionDisabledReason) ||
-    missingAcknowledgements ||
-    (account.environment === 'live' && !liveConfirmed) ||
-    (account.environment === 'live' && !account.capabilities.canSubmitLive);
+  const showLimit = needsLimitPrice(draft.orderType);
+  const showStop = needsStopPrice(draft.orderType);
 
   return (
-    <DeskPane as="aside" className="min-h-[42rem] overflow-hidden" data-testid="trade-ticket">
+    <DeskPane as="section" className="min-h-[32rem] overflow-hidden" data-testid="trade-ticket">
       <div className="border-b border-border/40 px-5 py-4">
         <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-          Manual Ticket
+          Enter Order
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Badge variant={environmentVariant(account.environment)}>
-            {account.environment.toUpperCase()}
-          </Badge>
+        <h2 className="mt-1 text-lg font-black">Equity Ticket</h2>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <Badge variant={environmentVariant(account.environment)}>{account.environment}</Badge>
           <Badge variant={account.capabilities.readOnly ? 'secondary' : 'outline'}>
-            {account.capabilities.readOnly ? 'Read Only' : 'Execution Capable'}
+            {account.capabilities.readOnly ? 'Read only' : 'Preview enabled'}
           </Badge>
+          <span>{brokerLabel(account.provider)}</span>
         </div>
       </div>
 
       <form
-        className="space-y-4 p-5"
+        className="space-y-4 p-4 sm:p-5"
         onSubmit={(event) => {
           event.preventDefault();
           if (!previewDisabled) {
@@ -1128,8 +1215,8 @@ function OrderTicket({
           />
         ) : null}
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="col-span-2 space-y-2">
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_15rem]">
+          <div className="space-y-2">
             <Label htmlFor="trade-symbol" className="text-foreground">
               Symbol
             </Label>
@@ -1148,21 +1235,36 @@ function OrderTicket({
             <Label htmlFor="trade-side" className="text-foreground">
               Side
             </Label>
-            <Select
+            <ToggleGroup
+              type="single"
               value={draft.side}
-              disabled={Boolean(equityActionDisabledReason)}
-              onValueChange={(value) => onDraftChange({ ...draft, side: value as TradeOrderSide })}
+              variant="outline"
+              className="grid w-full grid-cols-2"
+              onValueChange={(value) => {
+                if (value === 'buy' || value === 'sell') {
+                  onDraftChange({ ...draft, side: value as TradeOrderSide });
+                }
+              }}
             >
-              <SelectTrigger id="trade-side" aria-label="Trade side">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="buy">Buy</SelectItem>
-                <SelectItem value="sell">Sell</SelectItem>
-              </SelectContent>
-            </Select>
+              <ToggleGroupItem
+                value="buy"
+                aria-label="Buy"
+                disabled={Boolean(equityActionDisabledReason)}
+              >
+                Buy
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                value="sell"
+                aria-label="Sell"
+                disabled={Boolean(equityActionDisabledReason)}
+              >
+                Sell
+              </ToggleGroupItem>
+            </ToggleGroup>
           </div>
+        </div>
 
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_15rem]">
           <div className="space-y-2">
             <Label htmlFor="trade-order-type" className="text-foreground">
               Order Type
@@ -1170,9 +1272,15 @@ function OrderTicket({
             <Select
               value={draft.orderType}
               disabled={Boolean(equityActionDisabledReason)}
-              onValueChange={(value) =>
-                onDraftChange({ ...draft, orderType: value as TradeOrderType })
-              }
+              onValueChange={(value) => {
+                const nextOrderType = value as TradeOrderType;
+                onDraftChange({
+                  ...draft,
+                  orderType: nextOrderType,
+                  limitPrice: needsLimitPrice(nextOrderType) ? draft.limitPrice : '',
+                  stopPrice: needsStopPrice(nextOrderType) ? draft.stopPrice : ''
+                });
+              }}
             >
               <SelectTrigger id="trade-order-type" aria-label="Trade order type">
                 <SelectValue />
@@ -1188,64 +1296,6 @@ function OrderTicket({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="trade-quantity" className="text-foreground">
-              Quantity
-            </Label>
-            <Input
-              id="trade-quantity"
-              inputMode="decimal"
-              value={draft.quantity}
-              disabled={Boolean(equityActionDisabledReason)}
-              aria-invalid={quantityInvalid || undefined}
-              data-testid="trade-ticket-quantity"
-              onChange={(event) => onDraftChange({ ...draft, quantity: event.target.value })}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="trade-notional" className="text-foreground">
-              Notional
-            </Label>
-            <Input
-              id="trade-notional"
-              inputMode="decimal"
-              value={draft.notional}
-              disabled={Boolean(equityActionDisabledReason)}
-              aria-invalid={notionalInvalid || undefined}
-              data-testid="trade-ticket-notional"
-              onChange={(event) => onDraftChange({ ...draft, notional: event.target.value })}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="trade-limit-price" className="text-foreground">
-              Limit
-            </Label>
-            <Input
-              id="trade-limit-price"
-              inputMode="decimal"
-              value={draft.limitPrice}
-              disabled={Boolean(equityActionDisabledReason)}
-              data-testid="trade-ticket-limit-price"
-              onChange={(event) => onDraftChange({ ...draft, limitPrice: event.target.value })}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="trade-stop-price" className="text-foreground">
-              Stop
-            </Label>
-            <Input
-              id="trade-stop-price"
-              inputMode="decimal"
-              value={draft.stopPrice}
-              disabled={Boolean(equityActionDisabledReason)}
-              data-testid="trade-ticket-stop-price"
-              onChange={(event) => onDraftChange({ ...draft, stopPrice: event.target.value })}
-            />
-          </div>
-
-          <div className="col-span-2 space-y-2">
             <Label htmlFor="trade-time-in-force" className="text-foreground">
               Time In Force
             </Label>
@@ -1270,16 +1320,106 @@ function OrderTicket({
           </div>
         </div>
 
-        {account.environment === 'live' ? (
-          <label className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm">
-            <Checkbox
-              id="trade-live-confirmation"
-              data-testid="trade-ticket-live-confirmation"
-              checked={liveConfirmed}
-              onCheckedChange={(checked) => onLiveConfirmedChange(checked === true)}
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_15rem]">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label
+                htmlFor={sizingMode === 'quantity' ? 'trade-quantity' : 'trade-notional'}
+                className="text-foreground"
+              >
+                {sizingMode === 'quantity' ? 'Quantity' : 'Notional'}
+              </Label>
+              <ToggleGroup
+                type="single"
+                value={sizingMode}
+                variant="outline"
+                size="sm"
+                data-testid="trade-ticket-sizing-mode"
+                onValueChange={(value) => {
+                  if (value === 'quantity' || value === 'notional') {
+                    if (value === 'notional' && !account.capabilities.supportsNotionalOrders) {
+                      return;
+                    }
+                    onSizingModeChange(value);
+                    onDraftChange({
+                      ...draft,
+                      quantity: value === 'quantity' ? draft.quantity : '',
+                      notional: value === 'notional' ? draft.notional : ''
+                    });
+                  }
+                }}
+              >
+                <ToggleGroupItem value="quantity" aria-label="Shares sizing">
+                  Shares
+                </ToggleGroupItem>
+                <ToggleGroupItem
+                  value="notional"
+                  aria-label="Dollars sizing"
+                  disabled={!account.capabilities.supportsNotionalOrders}
+                >
+                  Dollars
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </div>
+            <Input
+              id={sizingMode === 'quantity' ? 'trade-quantity' : 'trade-notional'}
+              inputMode="decimal"
+              value={activeSizingValue}
+              disabled={Boolean(equityActionDisabledReason)}
+              aria-invalid={activeSizingInvalid || undefined}
+              data-testid={
+                sizingMode === 'quantity' ? 'trade-ticket-quantity' : 'trade-ticket-notional'
+              }
+              onChange={(event) =>
+                onDraftChange({
+                  ...draft,
+                  quantity: sizingMode === 'quantity' ? event.target.value : '',
+                  notional: sizingMode === 'notional' ? event.target.value : ''
+                })
+              }
             />
-            <span>I confirm this is a LIVE order for {account.name}.</span>
-          </label>
+          </div>
+
+          {showLimit ? (
+            <div className="space-y-2">
+              <Label htmlFor="trade-limit-price" className="text-foreground">
+                Limit
+              </Label>
+              <Input
+                id="trade-limit-price"
+                inputMode="decimal"
+                value={draft.limitPrice}
+                disabled={Boolean(equityActionDisabledReason)}
+                data-testid="trade-ticket-limit-price"
+                onChange={(event) => onDraftChange({ ...draft, limitPrice: event.target.value })}
+              />
+            </div>
+          ) : null}
+
+          {showStop ? (
+            <div className="space-y-2 lg:col-start-2">
+              <Label htmlFor="trade-stop-price" className="text-foreground">
+                Stop
+              </Label>
+              <Input
+                id="trade-stop-price"
+                inputMode="decimal"
+                value={draft.stopPrice}
+                disabled={Boolean(equityActionDisabledReason)}
+                data-testid="trade-ticket-stop-price"
+                onChange={(event) => onDraftChange({ ...draft, stopPrice: event.target.value })}
+              />
+            </div>
+          ) : null}
+        </div>
+
+        {equityActionDisabledReason ? (
+          <p
+            id="trade-preview-disabled-reason"
+            className="rounded-sm border border-destructive/25 bg-destructive/10 p-3 text-sm text-muted-foreground"
+          >
+            {equityActionDisabledReason}
+          </p>
         ) : null}
 
         <div className="flex flex-wrap gap-3">
@@ -1287,107 +1427,420 @@ function OrderTicket({
             type="submit"
             disabled={previewDisabled}
             title={equityActionDisabledReason ?? undefined}
+            aria-describedby={
+              equityActionDisabledReason ? 'trade-preview-disabled-reason' : undefined
+            }
             data-testid="trade-ticket-preview"
           >
             <Ticket className="size-4" />
             {previewPending ? 'Previewing...' : 'Preview'}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onSubmit}
-            disabled={submitDisabled}
-            title={equityActionDisabledReason ?? undefined}
-            data-testid="trade-ticket-submit"
-          >
-            <ShieldCheck className="size-4" />
-            {submitPending ? 'Submitting...' : 'Submit'}
-          </Button>
         </div>
+      </form>
+    </DeskPane>
+  );
+}
 
-        {preview ? (
-          <section className="space-y-3 rounded-xl border border-mcm-walnut/20 bg-background/35 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
-                Preview
-              </h2>
-              <Badge variant={preview.blocked ? 'destructive' : 'default'}>
-                {preview.blocked ? 'Blocked' : 'Clear'}
-              </Badge>
-            </div>
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <span className="text-muted-foreground">Symbol</span>
-              <span className="text-right font-mono">{preview.order.symbol}</span>
-              <span className="text-muted-foreground">Side</span>
-              <span className="text-right font-semibold">{preview.order.side.toUpperCase()}</span>
-              <span className="text-muted-foreground">Estimated cost</span>
-              <span className="text-right font-mono">{formatCurrency(preview.estimatedCost)}</span>
-              <span className="text-muted-foreground">Buying power after</span>
-              <span className="text-right font-mono">
-                {formatCurrency(preview.buyingPowerAfter)}
-              </span>
-            </div>
+function OrderVerificationPanel({
+  account,
+  preview,
+  positions,
+  openOrders,
+  acknowledgedRiskCheckIds,
+  liveConfirmed,
+  onSubmit,
+  onChangeOrder,
+  onLiveConfirmedChange,
+  onRiskAcknowledgementChange,
+  submitPending,
+  detailErrorMessage
+}: {
+  account: TradeAccountSummaryView;
+  preview: TradeOrderPreviewResponse | null;
+  positions: readonly TradePosition[];
+  openOrders: readonly TradeOrder[];
+  acknowledgedRiskCheckIds: Set<string>;
+  liveConfirmed: boolean;
+  onSubmit: () => void;
+  onChangeOrder: () => void;
+  onLiveConfirmedChange: (checked: boolean) => void;
+  onRiskAcknowledgementChange: (checkId: string, checked: boolean) => void;
+  submitPending: boolean;
+  detailErrorMessage?: string | null;
+}) {
+  const equityActionDisabledReason = getEquityActionDisabledReason(account, detailErrorMessage);
+  const warningChecks =
+    preview?.riskChecks.filter((check) => !check.blocking && check.status === 'warning') ?? [];
+  const missingAcknowledgements = warningChecks.some(
+    (check) => !acknowledgedRiskCheckIds.has(check.checkId)
+  );
+  const requiresConfirmation =
+    Boolean(preview?.confirmationRequired) || account.environment === 'live';
+  const confirmationMissing = requiresConfirmation && !liveConfirmed;
+  const liveCapabilityBlocked =
+    account.environment === 'live' && !account.capabilities.canSubmitLive;
+  const submitDisabled =
+    !preview ||
+    preview.blocked ||
+    submitPending ||
+    Boolean(equityActionDisabledReason) ||
+    missingAcknowledgements ||
+    confirmationMissing ||
+    liveCapabilityBlocked;
+  const symbol = preview?.order.symbol ?? '';
+  const symbolPosition = preview ? findSymbolPosition(symbol, positions) : undefined;
+  const symbolOrders = preview ? sameSymbolOpenOrders(symbol, openOrders) : [];
+  const orderSize =
+    preview?.order.quantity != null
+      ? formatNumber(preview.order.quantity)
+      : formatCurrency(preview?.order.notional);
+
+  return (
+    <DeskPane
+      as="section"
+      className="min-h-[32rem] overflow-hidden"
+      data-testid="trade-ticket-preview-panel"
+    >
+      <div className="border-b border-border/40 px-5 py-4">
+        <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+          Verify Order
+        </div>
+        <h2 className="mt-1 text-lg font-black">Risk & Submit</h2>
+      </div>
+
+      <div className="space-y-4 p-4 sm:p-5">
+        {!preview ? (
+          <StatePanel
+            tone="empty"
+            title="Preview Required"
+            message="Enter an order and run broker preview before the submit controls unlock."
+          />
+        ) : (
+          <>
+            <section className="rounded-sm border border-border/50 bg-background/35 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="font-mono text-[11px] uppercase text-muted-foreground">
+                    {preview.order.side.toUpperCase()} {preview.order.symbol}
+                  </div>
+                  <h3 className="mt-1 text-xl font-black">{orderSize}</h3>
+                </div>
+                <Badge variant={preview.blocked ? 'destructive' : 'default'}>
+                  {preview.blocked ? 'Blocked' : 'Preview Clear'}
+                </Badge>
+              </div>
+
+              <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                <span className="text-muted-foreground">Order type</span>
+                <span className="text-right font-semibold">
+                  {ORDER_TYPE_LABELS[preview.order.orderType]}
+                </span>
+                <span className="text-muted-foreground">Time in force</span>
+                <span className="text-right font-semibold">
+                  {preview.order.timeInForce.toUpperCase()}
+                </span>
+                <span className="text-muted-foreground">Estimated cost</span>
+                <span className="text-right font-mono">
+                  {formatCurrency(preview.estimatedCost)}
+                </span>
+                <span className="text-muted-foreground">Estimated fees</span>
+                <span className="text-right font-mono">
+                  {formatCurrency(preview.estimatedFees)}
+                </span>
+                <span className="text-muted-foreground">Cash after</span>
+                <span className="text-right font-mono">{formatCurrency(preview.cashAfter)}</span>
+                <span className="text-muted-foreground">Buying power after</span>
+                <span className="text-right font-mono">
+                  {formatCurrency(preview.buyingPowerAfter)}
+                </span>
+                <span className="text-muted-foreground">Preview generated</span>
+                <span className="text-right">{formatTimestamp(preview.generatedAt)}</span>
+                <span className="text-muted-foreground">Preview expires</span>
+                <span className="text-right">{formatTimestamp(preview.expiresAt)}</span>
+              </div>
+            </section>
+
+            <section className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-sm border border-border/50 bg-background/35 p-3 text-sm">
+                <div className="font-mono text-[11px] font-bold uppercase text-muted-foreground">
+                  Current Position
+                </div>
+                {symbolPosition ? (
+                  <div className="mt-2 space-y-1">
+                    <div className="flex justify-between gap-3">
+                      <span>Quantity</span>
+                      <span className="font-mono">{formatNumber(symbolPosition.quantity)}</span>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span>Market value</span>
+                      <span className="font-mono">
+                        {formatCurrency(symbolPosition.marketValue)}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-muted-foreground">
+                    No current {symbol} position in this account.
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-sm border border-border/50 bg-background/35 p-3 text-sm">
+                <div className="font-mono text-[11px] font-bold uppercase text-muted-foreground">
+                  Same-Symbol Orders
+                </div>
+                {symbolOrders.length ? (
+                  <div className="mt-2 space-y-1">
+                    {symbolOrders.slice(0, 3).map((order) => (
+                      <div key={order.orderId} className="flex justify-between gap-3">
+                        <span>
+                          {order.side.toUpperCase()} {ORDER_TYPE_LABELS[order.orderType]}
+                        </span>
+                        <span className="font-mono">{titleCase(order.status)}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-muted-foreground">No open {symbol} orders.</p>
+                )}
+              </div>
+            </section>
+
             {preview.blockReason ? (
-              <p className="rounded-xl border border-destructive/25 bg-destructive/10 p-3 text-sm">
+              <p className="rounded-sm border border-destructive/25 bg-destructive/10 p-3 text-sm">
                 {preview.blockReason}
               </p>
             ) : null}
+
             {preview.warnings.length ? (
-              <div className="rounded-xl border border-mcm-mustard/30 bg-mcm-cream/80 p-3 text-sm">
+              <div className="rounded-sm border border-mcm-mustard/35 bg-mcm-cream/80 p-3 text-sm text-foreground">
                 {preview.warnings.join(' ')}
               </div>
             ) : null}
-            <div className="space-y-3">
-              {preview.riskChecks.map((check) => {
-                const requiresAcknowledgement = !check.blocking && check.status === 'warning';
-                return (
-                  <div
-                    key={check.checkId}
-                    className="rounded-xl border border-mcm-walnut/15 bg-background/40 p-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <div className="font-semibold">{check.label}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {titleCase(check.status)}
+
+            <section className="space-y-3" data-testid="trade-ticket-risk-panel">
+              <div className="font-mono text-[11px] font-bold uppercase text-muted-foreground">
+                Risk Checks
+              </div>
+              {preview.riskChecks.length ? (
+                preview.riskChecks.map((check) => {
+                  const requiresAcknowledgement = !check.blocking && check.status === 'warning';
+                  return (
+                    <div
+                      key={check.checkId}
+                      className="rounded-sm border border-border/50 bg-background/35 p-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <div className="font-semibold">{check.label}</div>
+                          {'code' in check && check.code ? (
+                            <div className="font-mono text-xs text-muted-foreground">
+                              {String(check.code)}
+                            </div>
+                          ) : null}
                         </div>
-                      </div>
-                      <Badge
-                        variant={
-                          check.blocking
-                            ? 'destructive'
-                            : check.status === 'warning'
-                              ? 'secondary'
-                              : 'outline'
-                        }
-                      >
-                        {titleCase(check.status)}
-                      </Badge>
-                    </div>
-                    <div className="mt-2">
-                      <RiskCheckEvidence message={check.message} metadata={check.metadata} />
-                    </div>
-                    {requiresAcknowledgement ? (
-                      <label className="mt-3 flex items-start gap-3 rounded-xl border border-mcm-walnut/20 bg-background/40 p-3 text-sm">
-                        <Checkbox
-                          id={`trade-risk-ack-${check.checkId}`}
-                          data-testid={`trade-ticket-risk-ack-${check.checkId}`}
-                          checked={acknowledgedRiskCheckIds.has(check.checkId)}
-                          onCheckedChange={(checked) =>
-                            onRiskAcknowledgementChange(check.checkId, checked === true)
+                        <Badge
+                          variant={
+                            check.blocking
+                              ? 'destructive'
+                              : check.status === 'warning'
+                                ? 'secondary'
+                                : 'outline'
                           }
-                        />
-                        <span>I acknowledge this warning and want to proceed with submission.</span>
-                      </label>
-                    ) : null}
-                  </div>
-                );
-              })}
+                        >
+                          {titleCase(check.status)}
+                        </Badge>
+                      </div>
+                      <div className="mt-2">
+                        <RiskCheckEvidence message={check.message} metadata={check.metadata} />
+                      </div>
+                      {requiresAcknowledgement ? (
+                        <label className="mt-3 flex items-start gap-3 rounded-sm border border-mcm-walnut/20 bg-background/45 p-3 text-sm">
+                          <Checkbox
+                            id={`trade-risk-ack-${check.checkId}`}
+                            data-testid={`trade-ticket-risk-ack-${check.checkId}`}
+                            checked={acknowledgedRiskCheckIds.has(check.checkId)}
+                            onCheckedChange={(checked) =>
+                              onRiskAcknowledgementChange(check.checkId, checked === true)
+                            }
+                          />
+                          <span>
+                            I acknowledge this warning and want to proceed with submission.
+                          </span>
+                        </label>
+                      ) : null}
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="rounded-sm border border-mcm-teal/25 bg-accent/35 p-3 text-sm">
+                  Broker preview returned no risk warnings.
+                </div>
+              )}
+            </section>
+
+            {requiresConfirmation ? (
+              <label className="flex items-start gap-3 rounded-sm border border-destructive/30 bg-destructive/10 p-3 text-sm">
+                <Checkbox
+                  id="trade-live-confirmation"
+                  data-testid="trade-ticket-live-confirmation"
+                  checked={liveConfirmed}
+                  onCheckedChange={(checked) => onLiveConfirmedChange(checked === true)}
+                />
+                <span>
+                  I confirm this is a {account.environment.toUpperCase()} order for {account.name}.
+                </span>
+              </label>
+            ) : null}
+
+            <div className="flex flex-wrap gap-3">
+              <Button
+                type="button"
+                onClick={onSubmit}
+                disabled={submitDisabled}
+                title={equityActionDisabledReason ?? undefined}
+                data-testid="trade-ticket-submit"
+              >
+                <ShieldCheck className="size-4" />
+                {submitPending
+                  ? 'Submitting...'
+                  : account.environment === 'live'
+                    ? 'Place Live Order'
+                    : 'Place Order'}
+              </Button>
+              <Button type="button" variant="outline" onClick={onChangeOrder}>
+                Change
+              </Button>
             </div>
-          </section>
-        ) : null}
-      </form>
+          </>
+        )}
+      </div>
     </DeskPane>
+  );
+}
+
+function OrderReceiptPanel({
+  receipt,
+  onNewOrder
+}: {
+  receipt: SubmitReceipt;
+  onNewOrder: () => void;
+}) {
+  const { response, account, receivedAt } = receipt;
+
+  return (
+    <section className="mcm-panel space-y-4 p-5" data-testid="trade-order-receipt-panel">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+            Order Received
+          </div>
+          <h2 className="mt-1 text-xl font-black">{response.order.symbol}</h2>
+        </div>
+        <Badge variant={response.submitted ? 'default' : 'destructive'}>
+          {response.submitted ? 'Accepted' : 'Blocked'}
+        </Badge>
+      </div>
+
+      <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-sm border border-border/50 bg-background/35 p-3">
+          <div className="text-muted-foreground">Order ID</div>
+          <div className="mt-1 truncate font-mono">{response.order.orderId}</div>
+        </div>
+        <div className="rounded-sm border border-border/50 bg-background/35 p-3">
+          <div className="text-muted-foreground">Provider order</div>
+          <div className="mt-1 truncate font-mono">{response.order.providerOrderId ?? 'n/a'}</div>
+        </div>
+        <div className="rounded-sm border border-border/50 bg-background/35 p-3">
+          <div className="text-muted-foreground">Status</div>
+          <div className="mt-1 font-semibold">{titleCase(response.order.status)}</div>
+        </div>
+        <div className="rounded-sm border border-border/50 bg-background/35 p-3">
+          <div className="text-muted-foreground">Audit event</div>
+          <div className="mt-1 truncate font-mono">{response.auditEventId ?? 'n/a'}</div>
+        </div>
+      </div>
+
+      <div className="grid gap-3 text-sm sm:grid-cols-3">
+        <div className="flex justify-between gap-3 rounded-sm border border-border/50 bg-background/35 p-3">
+          <span className="text-muted-foreground">Replay</span>
+          <span className="font-semibold">{response.replayed ? 'Yes' : 'No'}</span>
+        </div>
+        <div className="flex justify-between gap-3 rounded-sm border border-border/50 bg-background/35 p-3">
+          <span className="text-muted-foreground">Reconcile</span>
+          <span className="font-semibold">
+            {response.reconciliationRequired ? 'Required' : 'Clear'}
+          </span>
+        </div>
+        <div className="flex justify-between gap-3 rounded-sm border border-border/50 bg-background/35 p-3">
+          <span className="text-muted-foreground">Received</span>
+          <span>{formatTimestamp(receivedAt)}</span>
+        </div>
+      </div>
+
+      {response.message ? (
+        <p className="text-sm text-muted-foreground">{response.message}</p>
+      ) : null}
+
+      <div className="flex flex-wrap gap-3">
+        <Button asChild type="button" variant="secondary">
+          <Link to={buildTradeMonitorPath(account.accountId)}>View in Trade Monitor</Link>
+        </Button>
+        <Button type="button" variant="outline" onClick={onNewOrder}>
+          New Order
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function LiveCancelConfirmDialog({
+  order,
+  open,
+  onOpenChange,
+  onConfirm
+}: {
+  order: TradeOrder | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Confirm Live Cancel</AlertDialogTitle>
+          <AlertDialogDescription>
+            Review the live order before sending a cancel request. This action is routed to the
+            broker for the selected account.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {order ? (
+          <div className="grid gap-2 rounded-sm border border-border/50 bg-background/35 p-3 text-sm">
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Symbol</span>
+              <span className="font-mono">{order.symbol}</span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Side</span>
+              <span>{order.side.toUpperCase()}</span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Quantity</span>
+              <span className="font-mono">{formatNumber(order.quantity)}</span>
+            </div>
+            <div className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Status</span>
+              <span>{titleCase(order.status)}</span>
+            </div>
+          </div>
+        ) : null}
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep Order</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm}>Confirm Cancel</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -1398,9 +1851,12 @@ export function TradeWorkspacePage() {
   const activeTab = normalizeTradeWorkspaceTab(searchParams.get('tab'));
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(requestedAccountId);
   const [draft, setDraft] = useState<OrderDraft>(EMPTY_DRAFT);
+  const [sizingMode, setSizingMode] = useState<SizingMode>('quantity');
   const [preview, setPreview] = useState<TradeOrderPreviewResponse | null>(null);
+  const [submitReceipt, setSubmitReceipt] = useState<SubmitReceipt | null>(null);
   const [liveConfirmed, setLiveConfirmed] = useState(false);
   const [cancellingOrderId, setCancellingOrderId] = useState<string | null>(null);
+  const [pendingLiveCancelOrder, setPendingLiveCancelOrder] = useState<TradeOrder | null>(null);
   const [workflowMessage, setWorkflowMessage] = useState<WorkflowMessage | null>(null);
   const [acknowledgedRiskCheckIds, setAcknowledgedRiskCheckIds] = useState<Set<string>>(new Set());
 
@@ -1536,6 +1992,14 @@ export function TradeWorkspacePage() {
     }
   }, [draft.orderType, selectedAccount, selectedDetail]);
 
+  useEffect(() => {
+    if (selectedAccount?.capabilities.supportsNotionalOrders || sizingMode === 'quantity') {
+      return;
+    }
+    setSizingMode('quantity');
+    setDraft((current) => ({ ...current, notional: '' }));
+  }, [selectedAccount, sizingMode]);
+
   const previewMutation = useMutation({
     mutationFn: async () => {
       if (!selectedAccount) {
@@ -1549,6 +2013,8 @@ export function TradeWorkspacePage() {
     },
     onSuccess: (result) => {
       setPreview(result);
+      setSubmitReceipt(null);
+      setLiveConfirmed(false);
       setAcknowledgedRiskCheckIds(new Set());
       setWorkflowMessage({
         tone: result.blocked ? 'warning' : 'info',
@@ -1559,6 +2025,7 @@ export function TradeWorkspacePage() {
       });
     },
     onError: (error) => {
+      setSubmitReceipt(null);
       setWorkflowMessage({
         tone: 'error',
         title: 'Preview Failed',
@@ -1599,8 +2066,14 @@ export function TradeWorkspacePage() {
     onSuccess: (result) => {
       if (selectedAccount) {
         invalidateAccountQueries(queryClient, selectedAccount.accountId);
+        setSubmitReceipt({
+          response: result,
+          account: selectedAccount,
+          receivedAt: new Date().toISOString()
+        });
       }
       setPreview(null);
+      setLiveConfirmed(false);
       setAcknowledgedRiskCheckIds(new Set());
       setWorkflowMessage({
         tone: result.submitted ? 'info' : 'warning',
@@ -1662,7 +2135,7 @@ export function TradeWorkspacePage() {
   if (accountsQuery.error && !accounts.length) {
     return (
       <div className="space-y-6">
-        <PageHero
+        <CommandStrip
           kicker="Trade Desk"
           title="Trade Desk"
           subtitle="Execution entry is unavailable until the trade account snapshot can be loaded."
@@ -1686,7 +2159,7 @@ export function TradeWorkspacePage() {
   if (!selectedAccount) {
     return (
       <div className="space-y-6">
-        <PageHero
+        <CommandStrip
           kicker="Trade Desk"
           title="Trade Desk"
           subtitle="No configured trade accounts are available."
@@ -1711,26 +2184,64 @@ export function TradeWorkspacePage() {
       : selectedAccount.capabilities.readOnly
         ? selectedAccount.capabilities.unsupportedReason || 'This account is read-only.'
         : null;
+  const workflowStep = getWorkflowStep(preview, submitReceipt);
+
+  const resetVerificationState = () => {
+    setPreview(null);
+    setLiveConfirmed(false);
+    setAcknowledgedRiskCheckIds(new Set());
+  };
+
+  const handleDraftChange = (nextDraft: OrderDraft) => {
+    setDraft(nextDraft);
+    setSubmitReceipt(null);
+    setWorkflowMessage(null);
+    resetVerificationState();
+  };
+
+  const handleAccountChange = (accountId: string) => {
+    setSelectedAccountId(accountId);
+    setSubmitReceipt(null);
+    setWorkflowMessage(null);
+    resetVerificationState();
+  };
+
+  const handleNewOrder = () => {
+    setDraft(EMPTY_DRAFT);
+    setSizingMode('quantity');
+    setSubmitReceipt(null);
+    setWorkflowMessage(null);
+    resetVerificationState();
+  };
+
+  const requestCancel = (order: TradeOrder) => {
+    if (selectedAccount.environment === 'live') {
+      setPendingLiveCancelOrder(order);
+      return;
+    }
+    cancelMutation.mutate(order);
+  };
+
+  const confirmLiveCancel = () => {
+    if (!pendingLiveCancelOrder) {
+      return;
+    }
+    const order = pendingLiveCancelOrder;
+    setPendingLiveCancelOrder(null);
+    cancelMutation.mutate(order);
+  };
 
   return (
     <div className="space-y-6">
-      <PageHero
+      <CommandStrip
+        data-testid="trade-desk-command-strip"
         kicker="Trade Desk"
         title="Trade Desk"
-        subtitle={`${selectedAccount.name} is routed through ${brokerLabel(selectedAccount.provider)} with ${selectedAccount.environment.toUpperCase()} execution labeling.`}
+        subtitle={`${selectedAccount.name} routes through ${brokerLabel(selectedAccount.provider)} with ${selectedAccount.environment.toUpperCase()} execution labeling.`}
         actions={
           <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-0 flex-1 sm:min-w-[16rem]">
-              <Select
-                value={selectedAccount.accountId}
-                onValueChange={(value) => {
-                  setSelectedAccountId(value);
-                  setPreview(null);
-                  setLiveConfirmed(false);
-                  setWorkflowMessage(null);
-                  setAcknowledgedRiskCheckIds(new Set());
-                }}
-              >
+              <Select value={selectedAccount.accountId} onValueChange={handleAccountChange}>
                 <SelectTrigger aria-label="Trade account">
                   <SelectValue />
                 </SelectTrigger>
@@ -1785,6 +2296,8 @@ export function TradeWorkspacePage() {
           }
         ]}
       />
+
+      <WorkflowStepper step={workflowStep} />
 
       {workflowMessage ? (
         <PersistentStatusBanner
@@ -1846,30 +2359,58 @@ export function TradeWorkspacePage() {
                 />
               ) : null}
 
-              <OptionStrategyReviewPanel
-                ladder={optionLadderQuery.data}
-                isLoading={optionLadderQuery.isLoading}
-                error={optionLadderQuery.error}
-                onRetry={() => {
-                  void optionLadderQuery.refetch();
-                }}
-              />
+              {submitReceipt ? (
+                <OrderReceiptPanel receipt={submitReceipt} onNewOrder={handleNewOrder} />
+              ) : (
+                <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,0.95fr)]">
+                  <OrderTicket
+                    account={selectedAccount}
+                    detail={selectedDetail}
+                    draft={draft}
+                    sizingMode={sizingMode}
+                    onDraftChange={handleDraftChange}
+                    onSizingModeChange={setSizingMode}
+                    onPreview={() => previewMutation.mutate()}
+                    previewPending={previewMutation.isPending}
+                    detailErrorMessage={detailErrorMessage}
+                  />
 
-              <div className="grid gap-5 xl:grid-cols-2">
-                <section className="mcm-panel min-w-0 space-y-4 p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
-                      Open Orders
-                    </h2>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setActiveTab('orders')}
-                    >
-                      View History
-                    </Button>
-                  </div>
+                  <OrderVerificationPanel
+                    account={selectedAccount}
+                    preview={preview}
+                    positions={positions}
+                    openOrders={openOrders}
+                    acknowledgedRiskCheckIds={acknowledgedRiskCheckIds}
+                    liveConfirmed={liveConfirmed}
+                    onSubmit={() => submitMutation.mutate()}
+                    onChangeOrder={resetVerificationState}
+                    onLiveConfirmedChange={setLiveConfirmed}
+                    onRiskAcknowledgementChange={(checkId, checked) => {
+                      setAcknowledgedRiskCheckIds((current) => {
+                        const next = new Set(current);
+                        if (checked) {
+                          next.add(checkId);
+                        } else {
+                          next.delete(checkId);
+                        }
+                        return next;
+                      });
+                    }}
+                    submitPending={submitMutation.isPending}
+                    detailErrorMessage={detailErrorMessage}
+                  />
+                </div>
+              )}
+
+              <Tabs defaultValue="orders" className="mcm-panel p-5">
+                <div className="-mx-1 overflow-x-auto px-1">
+                  <TabsList className="min-w-max">
+                    <TabsTrigger value="orders">Open Orders</TabsTrigger>
+                    <TabsTrigger value="positions">Positions</TabsTrigger>
+                    <TabsTrigger value="options">Options Capability</TabsTrigger>
+                  </TabsList>
+                </div>
+                <TabsContent value="orders" className="mt-5">
                   <QueryStateBoundary
                     isLoading={ordersQuery.isLoading}
                     loadingText="Loading open orders..."
@@ -1887,28 +2428,14 @@ export function TradeWorkspacePage() {
                   >
                     <OrdersTable
                       orders={openOrders}
-                      onCancel={(order) => cancelMutation.mutate(order)}
+                      onCancel={requestCancel}
                       cancellingOrderId={cancellingOrderId}
                       cancelUnavailableReason={cancelUnavailableReason}
                       emptyMessage="No open orders are currently staged for this account."
                     />
                   </QueryStateBoundary>
-                </section>
-
-                <section className="mcm-panel min-w-0 space-y-4 p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
-                      Positions
-                    </h2>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setActiveTab('positions')}
-                    >
-                      Expand
-                    </Button>
-                  </div>
+                </TabsContent>
+                <TabsContent value="positions" className="mt-5">
                   <QueryStateBoundary
                     isLoading={positionsQuery.isLoading}
                     loadingText="Loading positions..."
@@ -1926,40 +2453,19 @@ export function TradeWorkspacePage() {
                   >
                     <PositionsTable positions={positions} variant="desk" />
                   </QueryStateBoundary>
-                </section>
-              </div>
+                </TabsContent>
+                <TabsContent value="options" className="mt-5">
+                  <OptionStrategyReviewPanel
+                    ladder={optionLadderQuery.data}
+                    isLoading={optionLadderQuery.isLoading}
+                    error={optionLadderQuery.error}
+                    onRetry={() => {
+                      void optionLadderQuery.refetch();
+                    }}
+                  />
+                </TabsContent>
+              </Tabs>
             </div>
-
-            <OrderTicket
-              account={selectedAccount}
-              detail={selectedDetail}
-              draft={draft}
-              preview={preview}
-              acknowledgedRiskCheckIds={acknowledgedRiskCheckIds}
-              liveConfirmed={liveConfirmed}
-              onDraftChange={(nextDraft) => {
-                setDraft(nextDraft);
-                setPreview(null);
-                setAcknowledgedRiskCheckIds(new Set());
-              }}
-              onPreview={() => previewMutation.mutate()}
-              onSubmit={() => submitMutation.mutate()}
-              onLiveConfirmedChange={setLiveConfirmed}
-              onRiskAcknowledgementChange={(checkId, checked) => {
-                setAcknowledgedRiskCheckIds((current) => {
-                  const next = new Set(current);
-                  if (checked) {
-                    next.add(checkId);
-                  } else {
-                    next.delete(checkId);
-                  }
-                  return next;
-                });
-              }}
-              previewPending={previewMutation.isPending}
-              submitPending={submitMutation.isPending}
-              detailErrorMessage={detailErrorMessage}
-            />
           </DeskGrid>
         </TradeWorkspaceTabPanel>
 
@@ -2066,7 +2572,7 @@ export function TradeWorkspacePage() {
               >
                 <OrdersTable
                   orders={openOrders}
-                  onCancel={(order) => cancelMutation.mutate(order)}
+                  onCancel={requestCancel}
                   cancellingOrderId={cancellingOrderId}
                   cancelUnavailableReason={cancelUnavailableReason}
                   emptyMessage="No open orders are currently staged for this account."
@@ -2178,6 +2684,17 @@ export function TradeWorkspacePage() {
           </section>
         </TradeWorkspaceTabPanel>
       </Tabs>
+
+      <LiveCancelConfirmDialog
+        order={pendingLiveCancelOrder}
+        open={Boolean(pendingLiveCancelOrder)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPendingLiveCancelOrder(null);
+          }
+        }}
+        onConfirm={confirmLiveCancel}
+      />
     </div>
   );
 }
