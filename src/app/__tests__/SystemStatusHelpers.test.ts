@@ -23,6 +23,7 @@ describe('SystemStatusHelpers', () => {
   it('reports execution status when live resource state is terminal or absent', () => {
     expect(effectiveJobStatus('success', 'Succeeded')).toBe('success');
     expect(effectiveJobStatus('failed', 'Failed')).toBe('failed');
+    expect(effectiveJobStatus('stopped', 'Stopped')).toBe('stopped');
     expect(effectiveJobStatus('failed', null)).toBe('failed');
     expect(effectiveJobStatus('success', undefined)).toBe('success');
   });
@@ -50,6 +51,7 @@ describe('SystemStatusHelpers', () => {
   it('normalizes spaced and hyphenated Azure status variants', () => {
     expect(hasActiveJobRunningState('In Progress')).toBe(true);
     expect(normalizeJobStatus('Succeeded With Warnings')).toBe('warning');
+    expect(normalizeJobStatus('Cancellation Requested')).toBe('stopped');
     expect(effectiveJobStatus('In-Progress', null)).toBe('running');
   });
 

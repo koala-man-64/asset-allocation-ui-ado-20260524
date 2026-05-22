@@ -148,7 +148,7 @@ describe('OperationalJobMonitorPanel', () => {
     expect(screen.getByRole('row', { name: /aca-job-ranking-materialize/i })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /aca-job-regime-refresh/i })).toBeInTheDocument();
     expect(screen.getByText('1 failed / 0 warning')).toBeInTheDocument();
-    expect(screen.getByText('3 pending states')).toBeInTheDocument();
+    expect(screen.getByText('3 pending / 0 stopped')).toBeInTheDocument();
     expect(screen.queryByText('Backtest Run Queue')).not.toBeInTheDocument();
     expect(screen.queryByText('Operational Console Stream')).not.toBeInTheDocument();
   });

@@ -71,6 +71,7 @@ export function JobMonitor({ recentJobs, jobLinks = {}, resources = [] }: JobMon
   const successJobs = recentJobs.filter((j) => computeStatus(j) === 'success').length;
   const warningJobs = recentJobs.filter((j) => computeStatus(j) === 'warning').length;
   const runningJobs = recentJobs.filter((j) => computeStatus(j) === 'running').length;
+  const stoppedJobs = recentJobs.filter((j) => computeStatus(j) === 'stopped').length;
   const failedJobs = recentJobs.filter((j) => computeStatus(j) === 'failed').length;
 
   const getJobPortalLink = (jobName: string) => {
@@ -101,6 +102,10 @@ export function JobMonitor({ recentJobs, jobLinks = {}, resources = [] }: JobMon
             <span className="flex items-center gap-1">
               <div className="h-2 w-2 rounded-full bg-blue-500" />
               {runningJobs}
+            </span>
+            <span className="flex items-center gap-1">
+              <div className="h-2 w-2 rounded-full bg-zinc-500" />
+              {stoppedJobs}
             </span>
             <span className="flex items-center gap-1">
               <div className="h-2 w-2 rounded-full bg-red-500" />

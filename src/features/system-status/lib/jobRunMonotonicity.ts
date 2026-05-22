@@ -5,7 +5,7 @@ import {
   normalizeJobStatus
 } from '@/features/system-status/lib/SystemStatusHelpers';
 
-const TERMINAL_STATUSES = new Set<JobRun['status']>(['success', 'warning', 'failed']);
+const TERMINAL_STATUSES = new Set<JobRun['status']>(['success', 'warning', 'failed', 'stopped']);
 
 const epoch = (raw?: string | null): number => {
   const value = raw ? Date.parse(raw) : NaN;
@@ -26,7 +26,12 @@ const isTerminal = (status: JobRun['status'] | undefined | null): boolean =>
 
 const isTerminalResourceState = (state?: string | null): boolean => {
   const normalized = normalizeJobStatus(state);
-  return normalized === 'success' || normalized === 'warning' || normalized === 'failed';
+  return (
+    normalized === 'success' ||
+    normalized === 'warning' ||
+    normalized === 'failed' ||
+    normalized === 'stopped'
+  );
 };
 
 function reconcileJobRun(incoming: JobRun, previous: JobRun | undefined): JobRun {

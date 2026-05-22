@@ -23,7 +23,13 @@ interface StatusConfig {
   animation?: 'spin' | 'pulse';
 }
 
-export type NormalizedJobStatus = 'success' | 'warning' | 'failed' | 'running' | 'pending';
+export type NormalizedJobStatus =
+  | 'success'
+  | 'warning'
+  | 'failed'
+  | 'stopped'
+  | 'running'
+  | 'pending';
 type AnchoredJobRunLike = {
   status?: string | null;
   startTime?: string | null;
@@ -70,6 +76,10 @@ export const getStatusConfig = (status: string): StatusConfig => {
     case 'failed':
     case 'failure':
       return { ...StatusColors.CRITICAL, icon: AlertOctagon };
+    case 'stopped':
+    case 'canceled':
+    case 'cancelled':
+      return { ...StatusColors.NEUTRAL, icon: Power };
     case 'running':
       // Use Loader2 + Spin for active running states
       return { ...StatusColors.ACTIVE, icon: Loader2, animation: 'spin' };
@@ -116,6 +126,7 @@ export const getStatusBadge = (status: string) => {
     critical: 'bg-red-200 text-red-950 hover:bg-red-200 border-red-500',
     error: 'bg-red-200 text-red-950 hover:bg-red-200 border-red-500',
     failed: 'bg-red-200 text-red-950 hover:bg-red-200 border-red-500',
+    stopped: 'bg-zinc-200 text-zinc-950 hover:bg-zinc-200 border-zinc-500',
     running: 'bg-sky-200 text-sky-950 hover:bg-sky-200 border-sky-500',
     pending: 'bg-slate-200 text-slate-950 hover:bg-slate-200 border-slate-500'
   };
@@ -451,6 +462,15 @@ export const normalizeJobStatus = (value?: string | null): NormalizedJobStatus =
     return 'failed';
   }
   if (
+    status === 'stopped' ||
+    status === 'canceled' ||
+    status === 'cancelled' ||
+    status === 'canceling' ||
+    status === 'cancellationrequested'
+  ) {
+    return 'stopped';
+  }
+  if (
     status === 'running' ||
     status === 'processing' ||
     status === 'inprogress' ||
@@ -493,6 +513,7 @@ export const toJobStatusLabel = (status: string): string => {
   if (key === 'success') return 'OK';
   if (key === 'warning') return 'WARN';
   if (key === 'failed') return 'FAIL';
+  if (key === 'stopped') return 'STOP';
   if (key === 'running') return 'RUN';
   if (key === 'pending') return 'PENDING';
   return 'PENDING';

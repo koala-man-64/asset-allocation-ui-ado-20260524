@@ -879,7 +879,7 @@ export interface JobRun {
   metadataSource?: JobMetadataSource;
   metadataStatus?: JobMetadataStatus;
   metadataErrors?: string[];
-  status: 'success' | 'warning' | 'failed' | 'running' | 'pending';
+  status: 'success' | 'warning' | 'failed' | 'stopped' | 'running' | 'pending';
   statusCode?: string;
   startTime: string;
   duration?: number; // seconds

@@ -268,8 +268,9 @@ function jobDisplayRank(job: JobLogStreamTarget): number {
   if (status === 'running') return 0;
   if (status === 'failed') return 1;
   if (status === 'warning') return 2;
-  if (status === 'pending') return 3;
-  return 4;
+  if (status === 'stopped') return 3;
+  if (status === 'pending') return 4;
+  return 5;
 }
 
 function jobStartEpoch(job: JobLogStreamTarget): number {

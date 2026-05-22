@@ -254,6 +254,9 @@ function formatPrimaryStatusDetail(
   if (status === 'failed') {
     return 'Latest execution failed';
   }
+  if (status === 'stopped') {
+    return 'Latest execution stopped before completion';
+  }
   if (status === 'warning') {
     return 'Latest execution finished with warnings';
   }
@@ -346,6 +349,7 @@ export function OperationalJobMonitorPanel({
     let successCount = 0;
     let warningCount = 0;
     let failedCount = 0;
+    let stoppedCount = 0;
     let pendingCount = 0;
     let noRunCount = 0;
     let liveUsageCount = 0;
@@ -356,6 +360,7 @@ export function OperationalJobMonitorPanel({
       if (status === 'success') successCount += 1;
       if (status === 'warning') warningCount += 1;
       if (status === 'failed') failedCount += 1;
+      if (status === 'stopped') stoppedCount += 1;
       if (status === 'pending') pendingCount += 1;
       if (!job.startTime) noRunCount += 1;
       if (buildRunningUsageDisplay(job.signals)?.compactText) liveUsageCount += 1;
@@ -366,6 +371,7 @@ export function OperationalJobMonitorPanel({
       successCount,
       warningCount,
       failedCount,
+      stoppedCount,
       pendingCount,
       noRunCount,
       attentionCount: failedCount + warningCount,
@@ -410,7 +416,7 @@ export function OperationalJobMonitorPanel({
     {
       label: 'No Recent Run',
       value: String(summary.noRunCount),
-      detail: `${summary.pendingCount} pending states`,
+      detail: `${summary.pendingCount} pending / ${summary.stoppedCount} stopped`,
       tone:
         summary.noRunCount > 0 || summary.pendingCount > 0
           ? ('warning' as const)

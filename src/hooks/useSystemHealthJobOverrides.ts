@@ -36,7 +36,12 @@ const SERVER_OBSERVED_STATUSES = new Set([
   'error',
   'failure',
   'terminated',
-  'terminatedwitherror'
+  'terminatedwitherror',
+  'stopped',
+  'canceled',
+  'cancelled',
+  'canceling',
+  'cancellationrequested'
 ]);
 
 export interface SystemHealthJobOverride {
