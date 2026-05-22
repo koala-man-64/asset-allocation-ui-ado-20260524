@@ -3,7 +3,6 @@ import {
   buildAttachmentSummary,
   buildReadinessItems,
   buildWeightSummaries,
-  buildWorkbenchSummaries,
   getMaterializeBlockingReason
 } from './rankingWorkbenchSelectors';
 import { hydrateEditableRankingDetail } from '../hooks/useRankingDraftEditor';
@@ -117,30 +116,13 @@ describe('rankingWorkbenchSelectors', () => {
     ).toContain('defensive-value');
   });
 
-  it('derives workbench summaries and effective factor concentration locally', () => {
+  it('derives effective factor concentration locally', () => {
     const editable = hydrateEditableRankingDetail(createDraft());
     const weightSummaries = buildWeightSummaries(editable.config.groups);
-    const strip = buildWorkbenchSummaries({
-      stateLabel: 'Saved',
-      readyCount: 6,
-      readinessTotal: 6,
-      universeName: 'large-cap-quality',
-      attachmentSummary: buildAttachmentSummary({
-        attachedSchemaName: 'quality-momentum',
-        attachedSchemaVersion: 2,
-        activeSchemaName: 'quality-momentum',
-        activeSchemaVersion: 2
-      }),
-      previewIsStale: false
-    });
 
     expect(weightSummaries[0].effectiveFactors[0]).toMatchObject({
       factorName: 'gross-margin',
       effectiveWeight: 6
-    });
-    expect(strip.find((item) => item.label === 'State')).toMatchObject({
-      value: 'Saved',
-      tone: 'success'
     });
   });
 });

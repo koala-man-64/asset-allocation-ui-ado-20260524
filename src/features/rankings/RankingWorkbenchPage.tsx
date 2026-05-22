@@ -13,7 +13,6 @@ import { RankingSchemaBasics } from '@/features/rankings/components/RankingSchem
 import { RankingSchemaLibrary } from '@/features/rankings/components/RankingSchemaLibrary';
 import { RankingSchemaPreviewPanel } from '@/features/rankings/components/RankingSchemaPreviewPanel';
 import { RankingTransformSequenceEditor } from '@/features/rankings/components/RankingTransformSequenceEditor';
-import { RankingWorkbenchSummaryStrip } from '@/features/rankings/components/RankingWorkbenchSummaryStrip';
 import { RankingWorkbenchUtilitiesSheet } from '@/features/rankings/components/RankingWorkbenchUtilitiesSheet';
 import { RankingGroupWorkspace } from '@/features/rankings/components/RankingGroupWorkspace';
 import { validateRankingDraft } from '@/features/rankings/components/rankingEditorUtils';
@@ -22,10 +21,8 @@ import {
   buildAttachmentSummary,
   buildReadinessItems,
   buildWeightSummaries,
-  buildWorkbenchSummaries,
   getMaterializeBlockingReason
 } from '@/features/rankings/lib/rankingWorkbenchSelectors';
-import { cn } from '@/app/components/ui/utils';
 import type { RegimeSnapshot } from '@/types/regime';
 import type { RegimeGateSnapshotState } from '@/features/configurations/lib/regimeGate';
 
@@ -396,7 +393,6 @@ export function RankingWorkbenchPage({
       controller.previewStrategyName
     ]
   );
-  const readyCount = readinessItems.filter((item) => item.ready).length;
   const stateLabel = controller.isInspectingRevision
     ? 'Revision'
     : controller.isPersistedSelection && !controller.draftEditor.hasUnsavedChanges
@@ -427,25 +423,6 @@ export function RankingWorkbenchPage({
   );
   const materializeDisabled =
     controller.materializeMutation.isPending || Boolean(materializeBlockingReason);
-  const workbenchSummaries = useMemo(
-    () =>
-      buildWorkbenchSummaries({
-        stateLabel,
-        readyCount,
-        readinessTotal: readinessItems.length,
-        universeName: controller.draftEditor.persistedDraft.config.universeConfigName,
-        attachmentSummary,
-        previewIsStale: controller.previewIsStale
-      }),
-    [
-      attachmentSummary,
-      controller.draftEditor.persistedDraft.config.universeConfigName,
-      controller.previewIsStale,
-      readyCount,
-      readinessItems.length,
-      stateLabel
-    ]
-  );
   const weightSummaries = useMemo(
     () => buildWeightSummaries(controller.draftEditor.draft.config.groups),
     [controller.draftEditor.draft.config.groups]
@@ -720,11 +697,6 @@ export function RankingWorkbenchPage({
           }
         />
       ) : null}
-
-      <RankingWorkbenchSummaryStrip
-        schemaLabel={controller.selectedSchemaLabel}
-        summaries={workbenchSummaries}
-      />
 
       <RankingSchemaLibrary
         schemas={controller.schemas}

@@ -33,13 +33,6 @@ export interface RankingWeightSummary {
   }>;
 }
 
-export interface RankingWorkbenchSummary {
-  label: string;
-  value: string;
-  detail: string;
-  tone?: 'default' | 'warning' | 'success';
-}
-
 export function buildAttachmentSummary(args: {
   attachedSchemaName?: string | null;
   attachedSchemaVersion?: number | null;
@@ -217,55 +210,6 @@ export function getMaterializeBlockingReason(args: {
   }
 
   return null;
-}
-
-export function buildWorkbenchSummaries(args: {
-  stateLabel: string;
-  readyCount: number;
-  readinessTotal: number;
-  universeName?: string | null;
-  attachmentSummary: RankingAttachmentSummary;
-  previewIsStale: boolean;
-}): RankingWorkbenchSummary[] {
-  const { stateLabel, readyCount, readinessTotal, universeName, attachmentSummary, previewIsStale } =
-    args;
-
-  return [
-    {
-      label: 'State',
-      value: stateLabel,
-      detail: stateLabel === 'Saved' ? 'Workspace matches the saved baseline.' : 'Workspace requires review before promotion.',
-      tone: stateLabel === 'Saved' ? 'success' : 'warning'
-    },
-    {
-      label: 'Readiness',
-      value: `${readyCount}/${readinessTotal}`,
-      detail: 'Readiness checks grounded in local validation and strategy attachment state.',
-      tone: readyCount === readinessTotal ? 'success' : 'warning'
-    },
-    {
-      label: 'Universe',
-      value: universeName || 'Unset',
-      detail: universeName
-        ? 'Ranking universe currently bound to the active draft.'
-        : 'Attach a ranking universe config before saving or previewing.',
-      tone: universeName ? 'default' : 'warning'
-    },
-    {
-      label: 'Strategy Attachment',
-      value: attachmentSummary.label,
-      detail: attachmentSummary.detail,
-      tone: attachmentSummary.matchesName && !attachmentSummary.hasVersionDrift ? 'success' : 'warning'
-    },
-    {
-      label: 'Preview',
-      value: previewIsStale ? 'Stale' : 'Current',
-      detail: previewIsStale
-        ? 'The draft or preview controls changed after the last preview.'
-        : 'Preview evidence matches the current draft and controls.',
-      tone: previewIsStale ? 'warning' : 'success'
-    }
-  ];
 }
 
 export function buildWeightSummaries(groups: EditableRankingGroup[]): RankingWeightSummary[] {

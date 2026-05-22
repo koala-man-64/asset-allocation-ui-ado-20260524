@@ -341,7 +341,7 @@ describe('RankingConfigPage', () => {
 
     await waitForWorkbench();
 
-    expect(screen.getByText('Active Workspace')).toBeInTheDocument();
+    expect(screen.queryByText('Active Workspace')).not.toBeInTheDocument();
     expect(screen.getByText('Saved ranking schemas')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Schema' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Live Regime' })).toBeInTheDocument();
