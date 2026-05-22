@@ -201,6 +201,20 @@ describe('backtestApi', () => {
       expect(url.pathname).toBe('/api/backtests/run-1/detail');
     });
 
+    it('fetches run status for polling fallback', async () => {
+      await invokeWithWarmup(
+        jsonResponse({
+          run_id: 'run-1',
+          status: 'running',
+          submitted_at: '2026-03-03T14:30:00Z'
+        }),
+        (api) => api.getStatus('run-1')
+      );
+
+      const url = new URL(fetchMock.mock.calls[1]?.[0] as string, 'http://localhost');
+      expect(url.pathname).toBe('/api/backtests/run-1/status');
+    });
+
     it('fetches summary without a source query parameter', async () => {
       await invokeWithWarmup(jsonResponse({ run_id: 'run-1', sharpe_ratio: 1.2 }), (api) =>
         api.getSummary('run-1')

@@ -8,6 +8,7 @@ export const backtestKeys = {
   runs: () => [...backtestKeys.all, 'runs'] as const,
   runList: (params: ListRunsParams) => [...backtestKeys.runs(), params] as const,
   run: (runId: string) => [...backtestKeys.runs(), runId] as const,
+  status: (runId: string) => [...backtestKeys.run(runId), 'status'] as const,
   detail: (runId: string) => [...backtestKeys.run(runId), 'detail'] as const,
   summary: (runId: string) => [...backtestKeys.run(runId), 'summary'] as const,
   timeseries: (runId: string, maxPoints: number) =>
@@ -77,6 +78,30 @@ export function useRunDetail(runId: string | undefined, opts: { enabled?: boolea
     queryKey: backtestKeys.detail(runId!),
     queryFn: ({ signal }) => backtestApi.getRunDetail(runId!, signal),
     enabled,
+    retry: (failureCount, error: unknown) => {
+      if (isNotFoundError(error)) return false;
+      return failureCount < 3;
+    }
+  });
+
+  return {
+    data,
+    loading: isLoading,
+    error: error ? formatSystemStatusText(error) : undefined
+  };
+}
+
+export function useRunStatus(
+  runId: string | undefined,
+  opts: { enabled?: boolean; refetchInterval?: number | false } = {}
+) {
+  const enabled = (opts.enabled ?? true) && !!runId;
+
+  const { data, error, isLoading } = useQuery({
+    queryKey: backtestKeys.status(runId!),
+    queryFn: ({ signal }) => backtestApi.getStatus(runId!, signal),
+    enabled,
+    refetchInterval: opts.refetchInterval,
     retry: (failureCount, error: unknown) => {
       if (isNotFoundError(error)) return false;
       return failureCount < 3;

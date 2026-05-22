@@ -5,8 +5,66 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BacktestWorkspacePage } from '@/features/backtests/BacktestWorkspacePage';
 import { renderWithProviders } from '@/test/utils';
 
+const strategyDetail = vi.hoisted(() => ({
+  name: 'quality-trend',
+  type: 'configured',
+  description: 'Quality trend preset',
+  config: {
+    componentRefs: {
+      universe: { name: 'liquid-large-cap', version: 3 },
+      ranking: { name: 'quality-rank', version: 7 },
+      riskPolicy: { name: 'balanced-risk', version: 2 },
+      rebalance: { name: 'monthly-last', version: 4 },
+      exitPolicy: { name: 'standard-exits', version: 3 }
+    },
+    regimeGates: {},
+    regimeSource: { modelName: 'macro-regime', modelVersion: 1 },
+    universeConfigName: 'liquid-large-cap',
+    universeConfigVersion: 3,
+    rankingSchemaName: 'quality-rank',
+    rankingSchemaVersion: 7,
+    riskPolicyName: 'balanced-risk',
+    riskPolicyVersion: 2,
+    riskProfileName: 'balanced-profile',
+    riskProfileVersion: 2,
+    exitRuleSetName: 'standard-exits',
+    exitRuleSetVersion: 3,
+    rebalance: 'monthly',
+    longOnly: true,
+    topN: 25,
+    lookbackWindow: 63,
+    holdingPeriod: 21,
+    costModel: 'default',
+    intrabarConflictPolicy: 'stop_first',
+    positionPolicy: {
+      targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 0.05 },
+      maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 0.1 },
+      maxOpenPositions: 20,
+      allowedAssetClasses: ['equity'],
+      requireOrderConfirmation: true
+    },
+    strategyRiskPolicy: {
+      enabled: true,
+      scope: 'strategy',
+      reentry: { cooldownBars: 1, requireApproval: true },
+      exposureLimits: {
+        maxGrossExposurePct: 1,
+        drawdownBlockPct: 0.18
+      }
+    },
+    exits: [
+      {
+        id: 'lifecycle-stop',
+        type: 'stop_loss_fixed',
+        priority: 1,
+        minHoldBars: 3,
+        thresholdPct: 0.08
+      }
+    ]
+  }
+}));
+
 const mocks = vi.hoisted(() => ({
-  refreshRuns: vi.fn(),
   validateRun: vi.fn(),
   runBacktest: vi.fn(),
   compareRuns: vi.fn(),
@@ -111,6 +169,7 @@ const mocks = vi.hoisted(() => ({
     error: undefined
   },
   emptyQuery: { data: undefined, loading: false, error: undefined },
+  liveStatus: { data: undefined, loading: false, error: undefined },
   replay: {
     data: {
       runId: 'run-1',
@@ -188,9 +247,13 @@ vi.mock('@/services/backtestApi', () => ({
 }));
 
 vi.mock('@/services/backtestHooks', () => ({
-  backtestKeys: { all: ['backtest'] },
+  backtestKeys: {
+    all: ['backtest'],
+    status: (runId: string) => ['backtest', 'runs', runId, 'status']
+  },
   useRunList: () => mocks.runList,
   useRunDetail: () => mocks.detail,
+  useRunStatus: () => mocks.liveStatus,
   useRunSummary: () => mocks.summary,
   useTimeseries: () => mocks.emptyQuery,
   useRolling: () => mocks.emptyQuery,
@@ -201,38 +264,223 @@ vi.mock('@/services/backtestHooks', () => ({
   useExitRuleAttribution: () => mocks.exitRuleAttribution
 }));
 
+vi.mock('@/services/strategyApi', () => ({
+  strategyApi: {
+    listStrategies: vi.fn(async () => [
+      { name: 'quality-trend', type: 'configured', description: 'Quality trend preset' }
+    ]),
+    getStrategyDetail: vi.fn(async () => strategyDetail)
+  }
+}));
+
+vi.mock('@/services/universeApi', () => ({
+  universeApi: {
+    getUniverseConfigDetail: vi.fn(async () => ({
+      name: 'liquid-large-cap',
+      version: 3,
+      config: {
+        source: 'gold_symbols',
+        root: {
+          kind: 'group',
+          operator: 'and',
+          clauses: [{ kind: 'condition', field: 'market_cap', operator: 'gte', value: 1000000000 }]
+        }
+      }
+    })),
+    getUniverseConfigRevision: vi.fn(async () => ({
+      name: 'liquid-large-cap',
+      version: 3,
+      config: {
+        source: 'gold_symbols',
+        root: { kind: 'group', operator: 'and', clauses: [] }
+      }
+    }))
+  }
+}));
+
+vi.mock('@/services/rankingApi', () => ({
+  rankingApi: {
+    listRankingSchemas: vi.fn(async () => [
+      { name: 'quality-rank', version: 7, description: 'Quality score' }
+    ]),
+    getRankingSchemaDetail: vi.fn(async () => ({
+      rankingSchema: { name: 'quality-rank', version: 7 },
+      activeRevision: {
+        name: 'quality-rank',
+        version: 7,
+        config: {
+          groups: [
+            {
+              name: 'quality',
+              weight: 1,
+              factors: [{ name: 'roe', weight: 0.6, direction: 'desc' }]
+            }
+          ]
+        }
+      },
+      revisions: []
+    })),
+    getRankingSchemaRevision: vi.fn(async () => ({
+      name: 'quality-rank',
+      version: 7,
+      config: {
+        groups: [
+          {
+            name: 'quality',
+            weight: 1,
+            factors: [{ name: 'roe', weight: 0.6, direction: 'desc' }]
+          }
+        ]
+      }
+    }))
+  }
+}));
+
+vi.mock('@/services/riskPolicyApi', () => ({
+  riskPolicyApi: {
+    getRiskPolicyDetail: vi.fn(async () => ({
+      policy: { name: 'balanced-risk', version: 2 },
+      activeRevision: { config: { policy: { enabled: true, scope: 'strategy' } } },
+      revisions: []
+    })),
+    getRiskPolicyRevision: vi.fn(async () => ({
+      name: 'balanced-risk',
+      version: 2,
+      config: { policy: { enabled: true, scope: 'strategy' } }
+    }))
+  }
+}));
+
+vi.mock('@/services/strategyRiskProfileApi', () => ({
+  strategyRiskProfileApi: {
+    getStrategyRiskProfileDetail: vi.fn(async () => ({
+      name: 'balanced-profile',
+      version: 2,
+      presetClass: 'balanced',
+      config: strategyDetail.config
+    }))
+  }
+}));
+
+vi.mock('@/services/rebalancePolicyApi', () => ({
+  rebalancePolicyApi: {
+    getRebalancePolicyDetail: vi.fn(async () => ({
+      policy: { name: 'monthly-last', version: 4 },
+      activeRevision: { config: { frequency: 'monthly', anchor: 'close' } },
+      revisions: []
+    })),
+    getRebalancePolicyRevision: vi.fn(async () => ({
+      name: 'monthly-last',
+      version: 4,
+      config: { frequency: 'monthly', anchor: 'close' }
+    }))
+  }
+}));
+
+vi.mock('@/services/exitRuleSetApi', () => ({
+  exitRuleSetApi: {
+    getExitRuleSetDetail: vi.fn(async () => ({
+      ruleSet: { name: 'standard-exits', version: 3 },
+      activeRevision: { config: { rules: strategyDetail.config.exits } },
+      revisions: []
+    })),
+    getExitRuleSetRevision: vi.fn(async () => ({
+      name: 'standard-exits',
+      version: 3,
+      config: { rules: strategyDetail.config.exits }
+    }))
+  }
+}));
+
 describe('BacktestWorkspacePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.validateRun.mockResolvedValue({
+      verdict: 'pass',
+      checks: [],
+      blockedReasons: [],
+      warnings: []
+    });
+    mocks.runBacktest.mockResolvedValue({
+      run: {
+        run_id: 'run-2',
+        run_name: 'New Run',
+        status: 'queued',
+        submitted_at: '2026-03-03T14:30:00Z',
+        strategy_name: 'quality-trend',
+        bar_size: '5m'
+      },
+      created: true,
+      reusedInflight: false,
+      streamUrl: '/api/backtests/run-2/events'
+    });
     window.history.pushState({}, 'Backtests', '/backtests?strategy=quality-trend');
   });
 
-  it('defaults to run review with selected run evidence visible', async () => {
+  it('defaults to strategy configuration with preset context visible', async () => {
     renderWithProviders(<BacktestWorkspacePage />);
 
     expect(await screen.findByText('Backtesting Workspace')).toBeInTheDocument();
+    expect(await screen.findByText('Strategy execution shape')).toBeInTheDocument();
+    expect(screen.getAllByText(/Preset/).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText('Top N')).toHaveValue('25');
+  });
+
+  it('tracks strategy config edits and can reset to preset', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<BacktestWorkspacePage />);
+
+    const topN = await screen.findByLabelText('Top N');
+    await user.clear(topN);
+    await user.type(topN, '15');
+
+    expect(screen.getAllByText(/Modified/).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: /Reset/ }));
+    await waitFor(() => expect(screen.getByLabelText('Top N')).toHaveValue('25'));
+  });
+
+  it('opens historical backtests and shows selected run evidence', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<BacktestWorkspacePage />);
+
+    await user.click(await screen.findByRole('tab', { name: /Historical Backtests/ }));
+
     expect(screen.getAllByText('Desk Run').length).toBeGreaterThan(0);
     expect(screen.getByText('12.0%')).toBeInTheDocument();
     expect(screen.getByText('provenance complete')).toBeInTheDocument();
     expect(screen.getByText('standard-exits')).toBeInTheDocument();
   });
 
-  it('opens the replay tab and shows simulated replay evidence', async () => {
-    renderWithProviders(<BacktestWorkspacePage />);
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Replay' }));
-
-    await waitFor(() => {
-      expect(screen.getByText('Buy 10 MSFT @ 100')).toBeInTheDocument();
-      expect(screen.getAllByText('simulated').length).toBeGreaterThan(0);
-    });
-  });
-
-  it('opens diagnostics and shows exit-rule attribution', async () => {
+  it('submits a pristine preset run by strategy reference and switches to live tab', async () => {
     const user = userEvent.setup();
     renderWithProviders(<BacktestWorkspacePage />);
 
-    expect((await screen.findAllByText('Desk Run')).length).toBeGreaterThan(0);
+    await screen.findByLabelText('Top N');
+    fireEvent.change(screen.getByLabelText('Start'), {
+      target: { value: '2026-03-03T14:30' }
+    });
+    fireEvent.change(screen.getByLabelText('End'), {
+      target: { value: '2026-03-03T14:35' }
+    });
+
+    await user.click(screen.getAllByRole('button', { name: /Run/ }).at(-1)!);
+
+    await waitFor(() => expect(mocks.runBacktest).toHaveBeenCalledTimes(1));
+    expect(mocks.runBacktest.mock.calls[0][0]).toMatchObject({
+      strategyRef: { strategyName: 'quality-trend' },
+      barSize: '5m',
+      executionSettings: { executionModel: 'simple_bps' }
+    });
+    expect(mocks.runBacktest.mock.calls[0][0].strategyConfig).toBeUndefined();
+    expect(await screen.findByText('Run event stream')).toBeInTheDocument();
+  });
+
+  it('opens diagnostics in historical detail and shows exit-rule attribution', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<BacktestWorkspacePage />);
+
+    await user.click(await screen.findByRole('tab', { name: /Historical Backtests/ }));
     await user.click(screen.getByRole('tab', { name: 'Diagnostics' }));
 
     await waitFor(() => {

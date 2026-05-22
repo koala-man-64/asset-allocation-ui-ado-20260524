@@ -14,6 +14,7 @@ import type { ExitRuleAttributionResponse, RunPinsResponse } from '@asset-alloca
 export type { ExitRuleAttributionResponse, RunPinsResponse } from '@asset-allocation/contracts';
 
 export type RunStatus = 'queued' | 'running' | 'completed' | 'failed';
+export type BacktestStreamEventType = 'accepted' | 'status' | 'heartbeat' | 'completed' | 'failed';
 export type DataDomain = 'market' | 'earnings' | 'price-target';
 
 export interface RunRecordResponse {
@@ -215,6 +216,24 @@ export interface BacktestRunResponse {
   created: boolean;
   reusedInflight: boolean;
   streamUrl: string;
+}
+
+export interface BacktestResultLinks {
+  summaryUrl: string;
+  metricsTimeseriesUrl: string;
+  metricsRollingUrl: string;
+  tradesUrl: string;
+  closedPositionsUrl: string;
+  policyEventsUrl?: string | null;
+  dataQualityEventsUrl?: string | null;
+}
+
+export interface BacktestStreamEvent {
+  event: BacktestStreamEventType;
+  run: RunRecordResponse;
+  summary?: BacktestSummary | null;
+  metadata?: BacktestResultMetadata | null;
+  links?: BacktestResultLinks | null;
 }
 
 export type BacktestValidationVerdict = 'pass' | 'warn' | 'block';
@@ -538,6 +557,12 @@ export const backtestApi = {
 
   async getRunDetail(runId: string, signal?: AbortSignal): Promise<BacktestRunDetailResponse> {
     return apiRequest<BacktestRunDetailResponse>(`/backtests/${encodeURIComponent(runId)}/detail`, {
+      signal
+    });
+  },
+
+  async getStatus(runId: string, signal?: AbortSignal): Promise<RunRecordResponse> {
+    return apiRequest<RunRecordResponse>(`/backtests/${encodeURIComponent(runId)}/status`, {
       signal
     });
   },
