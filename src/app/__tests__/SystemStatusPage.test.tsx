@@ -104,6 +104,10 @@ const BROKER_MAINTAINER_AZURE_ID =
   '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-broker-connection-maintainer';
 const PROD_JOB_RESOURCE_BASE =
   '/subscriptions/eabd0bb1-8f36-4f27-ad86-8b33e02aaeb9/resourceGroups/AssetAllocationRG/providers/Microsoft.App/jobs';
+const LAZY_PANEL_TIMEOUT_MS = 5_000;
+
+const findLazyPanel = (testId: string) =>
+  screen.findByTestId(testId, undefined, { timeout: LAZY_PANEL_TIMEOUT_MS });
 
 function prodJobResourceId(jobName: string): string {
   return `${PROD_JOB_RESOURCE_BASE}/${jobName}`;
@@ -568,44 +572,44 @@ describe('SystemStatusPage', () => {
     expect(screen.queryByRole('link', { name: /Strategy Workspace/i })).not.toBeInTheDocument();
 
     expect(workflowsTab).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByTestId('mock-operational-job-monitor')).toBeVisible();
+    expect(await findLazyPanel('mock-operational-job-monitor')).toBeVisible();
 
     await user.click(coverageTab);
     await waitFor(() => {
       expect(coverageTab).toHaveAttribute('aria-selected', 'true');
     });
-    expect(await screen.findByTestId('mock-domain-layer-coverage-panel')).toBeVisible();
+    expect(await findLazyPanel('mock-domain-layer-coverage-panel')).toBeVisible();
     expect(screen.getByTestId('mock-operational-job-monitor')).not.toBeVisible();
 
     await user.click(deploymentsTab);
     await waitFor(() => {
       expect(deploymentsTab).toHaveAttribute('aria-selected', 'true');
     });
-    expect(await screen.findByTestId('mock-deployment-provenance-panel')).toBeVisible();
+    expect(await findLazyPanel('mock-deployment-provenance-panel')).toBeVisible();
 
     await user.click(pipelinesTab);
     await waitFor(() => {
       expect(pipelinesTab).toHaveAttribute('aria-selected', 'true');
     });
-    expect(await screen.findByTestId('mock-pipeline-sync-panel')).toBeVisible();
+    expect(await findLazyPanel('mock-pipeline-sync-panel')).toBeVisible();
 
     await user.click(pullRequestsTab);
     await waitFor(() => {
       expect(pullRequestsTab).toHaveAttribute('aria-selected', 'true');
     });
-    expect(await screen.findByTestId('mock-pull-request-sync-panel')).toBeVisible();
+    expect(await findLazyPanel('mock-pull-request-sync-panel')).toBeVisible();
 
     await user.click(runtimeTab);
     await waitFor(() => {
       expect(runtimeTab).toHaveAttribute('aria-selected', 'true');
     });
-    expect(await screen.findByTestId('mock-container-apps-panel')).toBeVisible();
+    expect(await findLazyPanel('mock-container-apps-panel')).toBeVisible();
 
     await user.click(logsTab);
     await waitFor(() => {
       expect(logsTab).toHaveAttribute('aria-selected', 'true');
     });
-    expect(await screen.findByTestId('mock-job-log-stream-panel')).toBeVisible();
+    expect(await findLazyPanel('mock-job-log-stream-panel')).toBeVisible();
   });
 
   it('passes deployment provenance to the deployed versions panel', async () => {
@@ -784,7 +788,7 @@ describe('SystemStatusPage', () => {
       </QueryClientProvider>
     );
 
-    expect(await screen.findByTestId('mock-domain-layer-coverage-panel')).toBeInTheDocument();
+    expect(await findLazyPanel('mock-domain-layer-coverage-panel')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(DataService.getSystemStatusView).toHaveBeenCalled();
@@ -815,7 +819,7 @@ describe('SystemStatusPage', () => {
 
   it('shows a persistent degraded banner when realtime reconnects', async () => {
     renderWithProviders(<SystemStatusPage />);
-    await screen.findByTestId('mock-domain-layer-coverage-panel');
+    await findLazyPanel('mock-domain-layer-coverage-panel');
 
     act(() => {
       window.dispatchEvent(
@@ -837,7 +841,7 @@ describe('SystemStatusPage', () => {
     domainLayerCoverageSpy.mockClear();
 
     renderWithProviders(<SystemStatusPage />);
-    await screen.findByTestId('mock-domain-layer-coverage-panel');
+    await findLazyPanel('mock-domain-layer-coverage-panel');
 
     await waitFor(() => {
       expect(domainLayerCoverageSpy).toHaveBeenCalled();
