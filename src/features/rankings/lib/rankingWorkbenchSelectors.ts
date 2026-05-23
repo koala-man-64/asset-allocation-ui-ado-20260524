@@ -109,11 +109,10 @@ export function buildReadinessItems(args: {
       ready: validation.hasSchemaName
     },
     {
-      label: 'Ranking universe',
-      detail: validation.hasUniverseConfig
-        ? 'A ranking universe config is attached.'
-        : 'Attach a saved ranking universe before saving or previewing.',
-      ready: validation.hasUniverseConfig
+      label: 'Universe ownership',
+      detail:
+        'Ranking schemas are score-only. Preview and materialization use the universe pinned on the selected strategy.',
+      ready: true
     },
     {
       label: 'Structure integrity',
@@ -149,9 +148,7 @@ export function buildReadinessItems(args: {
         attachmentSummary.matchesName && !hasUnsavedChanges && !isInspectingRevision
           ? attachmentSummary.detail
           : 'Promotion stays blocked until the selected strategy is attached to this saved schema and the workspace is clean.',
-      ready: Boolean(
-        attachmentSummary.matchesName && !hasUnsavedChanges && !isInspectingRevision
-      )
+      ready: Boolean(attachmentSummary.matchesName && !hasUnsavedChanges && !isInspectingRevision)
     }
   ];
 }
@@ -213,10 +210,7 @@ export function getMaterializeBlockingReason(args: {
 }
 
 export function buildWeightSummaries(groups: EditableRankingGroup[]): RankingWeightSummary[] {
-  const totalGroupWeight = groups.reduce(
-    (sum, group) => sum + Math.max(group.weight, 0),
-    0
-  );
+  const totalGroupWeight = groups.reduce((sum, group) => sum + Math.max(group.weight, 0), 0);
   const totalEffectiveFactorWeight = groups.reduce(
     (sum, group) =>
       sum +

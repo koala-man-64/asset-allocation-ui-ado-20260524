@@ -59,7 +59,7 @@ const RANKING_DRAFT_HELP = {
   descriptionHint:
     'Optional desk-note hint that helps the generator describe strategy intent and review caveats.',
   universeHint:
-    'Optional universe-config name hint. If omitted, generation may use the current ranking universe when available.',
+    'Deprecated optional legacy universe-config hint. Current ranking execution uses strategy-owned universes instead.',
   previewStrategy:
     'Optional strategy used by generation preview rows. Preview does not save or materialize a schema.',
   previewDate: 'As-of date for draft preview rows returned by the generator.',
@@ -104,7 +104,7 @@ export function RankingDraftGeneratorPanel({
   onGenerate
 }: RankingDraftGeneratorPanelProps) {
   const canGenerate = plaintext.trim().length > 0 && !pending;
-  const universePlaceholder = currentUniverseConfigName || 'Optional universe config';
+  const universePlaceholder = currentUniverseConfigName || 'Deprecated legacy universe hint';
 
   return (
     <Card>
@@ -173,7 +173,7 @@ export function RankingDraftGeneratorPanel({
           <div className="grid gap-2">
             <FieldLabel
               htmlFor="ranking-draft-universe-hint"
-              label="Universe hint"
+              label="Legacy universe hint"
               tooltip={RANKING_DRAFT_HELP.universeHint}
             />
             <Input

@@ -146,7 +146,7 @@ function UniverseLibraryTable({
   return (
     <ConfigurationLibraryTable
       title="Universe Library"
-      description="Saved eligibility definitions available for ranking schemas and strategy pins."
+      description="Saved eligibility definitions available for strategy pins and research workflows."
       items={items}
       columns={columns}
       getItemName={(item) => item.name}
@@ -321,7 +321,7 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
         <PageHero
           kicker="Universe Control Plane"
           title="Universe Configurations"
-          subtitle="Define reusable symbol eligibility logic from Postgres gold data, validate the current matching set, and publish versioned definitions used by run configurations and ranking schemas."
+          subtitle="Define reusable symbol eligibility logic from Postgres gold data, validate the current matching set, and publish versioned definitions used by run configurations, strategy pins, and ranked research workflows."
           metrics={[
             {
               label: 'Saved Definitions',
@@ -471,7 +471,8 @@ export function UniverseConfigPage({ embedded = false }: UniverseConfigPageProps
               />
               <div className="mt-2 text-sm font-medium text-foreground">{draftSummary}</div>
               <div className="mt-1 text-sm text-muted-foreground">
-                Saved universes are reused by run configurations and ranking schemas after publish.
+                Saved universes are reused by run configurations, strategy pins, and ranked research
+                workflows after publish.
               </div>
             </div>
           </ConfigurationPanelCard>

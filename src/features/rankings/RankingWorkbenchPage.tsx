@@ -128,7 +128,9 @@ function ReviewBoard({
               </div>
             ) : (
               <div className="rounded-lg border border-mcm-teal/35 bg-mcm-teal/10 px-3 py-2.5">
-                <div className="text-sm font-semibold text-foreground">No local validation issues</div>
+                <div className="text-sm font-semibold text-foreground">
+                  No local validation issues
+                </div>
                 <p className="mt-1 text-xs leading-4 text-muted-foreground">
                   Remaining gating is driven by attachment state and strategy-backed promotion.
                 </p>
@@ -145,18 +147,24 @@ function ReviewBoard({
           </div>
           <h3 className="text-base font-semibold text-foreground">Signal concentration</h3>
           <p className="text-sm text-muted-foreground">
-            This is a local weight view only. It shows concentration and ordering, not realized alpha.
+            This is a local weight view only. It shows concentration and ordering, not realized
+            alpha.
           </p>
         </div>
         <div className="mt-4 grid gap-3 xl:grid-cols-2">
           {weightSummaries.map((group) => (
-            <div key={group.groupName} className="rounded-lg border border-border/50 bg-card/75 p-3">
+            <div
+              key={group.groupName}
+              className="rounded-lg border border-border/50 bg-card/75 p-3"
+            >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="font-mono text-sm font-semibold text-foreground">{group.groupName}</div>
+                  <div className="font-mono text-sm font-semibold text-foreground">
+                    {group.groupName}
+                  </div>
                   <div className="mt-1 text-xs text-muted-foreground">
-                    Weight {group.groupWeight} · {group.groupSharePercent}% of positive group weight ·{' '}
-                    {group.factorCount} factors
+                    Weight {group.groupWeight} · {group.groupSharePercent}% of positive group weight
+                    · {group.factorCount} factors
                   </div>
                 </div>
                 <Badge variant="outline">{group.factorCount}F</Badge>
@@ -168,7 +176,9 @@ function ReviewBoard({
                     className="flex items-center justify-between gap-3 rounded-md border border-border/40 bg-background/60 px-2.5 py-2"
                   >
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-foreground">{factor.factorName}</div>
+                      <div className="truncate text-sm font-medium text-foreground">
+                        {factor.factorName}
+                      </div>
                       <div className="text-[11px] text-muted-foreground">
                         Effective weight {factor.effectiveWeight.toFixed(2)}
                       </div>
@@ -193,14 +203,19 @@ function ReviewBoard({
               : 'No preview evidence yet'}
           </h3>
           <p className="text-sm text-muted-foreground">
-            Preview remains a draft-only check. Promotion still runs through the selected strategy attachment.
+            Preview remains a draft-only check. Promotion still runs through the selected strategy
+            attachment.
           </p>
         </div>
         {previewResult ? (
           <div className="mt-4 space-y-3">
             <div className="flex items-center gap-2">
               <Badge variant="secondary">{previewResult.rowCount} rows</Badge>
-              {previewIsStale ? <Badge variant="outline">Stale</Badge> : <Badge variant="outline">Current</Badge>}
+              {previewIsStale ? (
+                <Badge variant="outline">Stale</Badge>
+              ) : (
+                <Badge variant="outline">Current</Badge>
+              )}
             </div>
             <div className="grid gap-2 sm:grid-cols-3">
               {previewResult.rows.slice(0, 6).map((row) => (
@@ -211,8 +226,12 @@ function ReviewBoard({
                   <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                     Rank {row.rank}
                   </div>
-                  <div className="mt-1 font-mono text-sm font-semibold text-foreground">{row.symbol}</div>
-                  <div className="mt-1 text-xs text-muted-foreground">Score {row.score.toFixed(4)}</div>
+                  <div className="mt-1 font-mono text-sm font-semibold text-foreground">
+                    {row.symbol}
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    Score {row.score.toFixed(4)}
+                  </div>
                 </div>
               ))}
             </div>
@@ -250,7 +269,8 @@ function PromoteBoard({
               {materializeBlockingReason ? 'Blocked / Review' : 'Ready to run'}
             </h3>
             <p className="text-sm text-muted-foreground">
-              Promotion is strategy-driven. The materialize call uses the schema attached to the selected strategy.
+              Promotion is strategy-driven. The materialize call uses the schema attached to the
+              selected strategy.
             </p>
           </div>
           <div className="mt-4 rounded-lg border border-border/50 bg-card/75 px-3 py-2.5">
@@ -280,7 +300,8 @@ function PromoteBoard({
               Promotion Rule
             </div>
             <p className="mt-1 text-xs leading-4 text-muted-foreground">
-              Preview ignores the saved attachment and uses the draft directly. Materialization does not.
+              Preview ignores the saved attachment and uses the draft directly. Materialization does
+              not.
             </p>
           </div>
         </div>
@@ -323,13 +344,15 @@ function PromoteBoard({
                 Date Window
               </div>
               <div className="mt-1 text-sm font-semibold text-foreground">
-                {materializeResult.startDate || 'Earliest'} to {materializeResult.endDate || 'Latest'}
+                {materializeResult.startDate || 'Earliest'} to{' '}
+                {materializeResult.endDate || 'Latest'}
               </div>
             </div>
           </div>
         ) : (
           <div className="mt-4 rounded-lg border border-dashed border-mcm-walnut/35 bg-mcm-paper/70 p-3 text-sm text-muted-foreground">
-            Run materialization from the promotion console when the selected strategy attachment is correct.
+            Run materialization from the promotion console when the selected strategy attachment is
+            correct.
           </div>
         )}
       </div>
@@ -364,8 +387,10 @@ export function RankingWorkbenchPage({
       buildAttachmentSummary({
         attachedSchemaName: controller.attachedSchemaName,
         attachedSchemaVersion: controller.attachedSchemaVersion,
-        activeSchemaName: controller.draftEditor.persistedDraft.name || controller.selectedSchemaName,
-        activeSchemaVersion: controller.draftEditor.persistedDraft.version || controller.latestSchemaVersion
+        activeSchemaName:
+          controller.draftEditor.persistedDraft.name || controller.selectedSchemaName,
+        activeSchemaVersion:
+          controller.draftEditor.persistedDraft.version || controller.latestSchemaVersion
       }),
     [
       controller.attachedSchemaName,
@@ -429,157 +454,187 @@ export function RankingWorkbenchPage({
   );
   const fieldReferences = controller.draftGenerationResult?.fieldsUsed;
 
-  const buildCanvas = controller.detailQuery.isLoading &&
+  const buildCanvas =
+    controller.detailQuery.isLoading &&
     controller.selectedSchemaName &&
     !controller.isCreatingNew &&
     !controller.isInspectingRevision ? (
-    <PageLoader text="Loading ranking schema..." variant="panel" className="min-h-[20rem]" />
-  ) : controller.detailError ? (
-    <StatePanel tone="error" title="Ranking Schema Unavailable" message={controller.detailError} />
-  ) : (
-    <div className="space-y-3">
-      <div className="rounded-xl border border-border/60 bg-background/45 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-              Build Mode
+      <PageLoader text="Loading ranking schema..." variant="panel" className="min-h-[20rem]" />
+    ) : controller.detailError ? (
+      <StatePanel
+        tone="error"
+        title="Ranking Schema Unavailable"
+        message={controller.detailError}
+      />
+    ) : (
+      <div className="space-y-3">
+        <div className="rounded-xl border border-border/60 bg-background/45 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                Build Mode
+              </div>
+              <div className="text-sm text-muted-foreground">
+                Edit one primary surface at a time instead of scrolling through the full workflow.
+              </div>
             </div>
-            <div className="text-sm text-muted-foreground">
-              Edit one primary surface at a time instead of scrolling through the full workflow.
+            <div className="flex flex-wrap gap-2">
+              {BUILD_SECTION_LABELS.map((section) => (
+                <Button
+                  key={section.value}
+                  type="button"
+                  size="sm"
+                  variant={buildSection === section.value ? 'secondary' : 'outline'}
+                  onClick={() => setBuildSection(section.value)}
+                >
+                  {section.label}
+                </Button>
+              ))}
             </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {BUILD_SECTION_LABELS.map((section) => (
-              <Button
-                key={section.value}
-                type="button"
-                size="sm"
-                variant={buildSection === section.value ? 'secondary' : 'outline'}
-                onClick={() => setBuildSection(section.value)}
-              >
-                {section.label}
-              </Button>
-            ))}
           </div>
         </div>
-      </div>
 
-      {buildSection === 'foundation' ? (
-        <RankingSchemaBasics
-          draft={controller.draftEditor.persistedDraft}
-          selectedSchemaName={controller.selectedSchemaName}
-          hasUnsavedChanges={controller.draftEditor.hasUnsavedChanges}
-          universeConfigs={controller.universeConfigs}
-          readOnly={controller.isInspectingRevision}
-          onNameChange={(value) =>
-            controller.draftEditor.updateDraft((draft) => ({
-              ...draft,
-              name: value
-            }))
-          }
-          onDescriptionChange={(value) =>
-            controller.draftEditor.updateDraft((draft) => ({
-              ...draft,
-              description: value
-            }))
-          }
-          onUniverseConfigChange={(value) =>
-            controller.draftEditor.updateDraft((draft) => ({
-              ...draft,
-              config: {
-                ...draft.config,
-                universeConfigName: value
-              }
-            }))
-          }
-        />
-      ) : null}
-
-      {buildSection === 'group' ? (
-        controller.catalogError ? (
-          <StatePanel tone="error" title="Ranking Catalog Unavailable" message={controller.catalogError} />
-        ) : controller.rankingCatalog && controller.draftEditor.activeGroup ? (
-          <RankingGroupWorkspace
-            group={controller.draftEditor.activeGroup}
-            groupIndex={controller.draftEditor.activeGroupIndex}
-            activeFactorIndex={controller.draftEditor.activeFactorIndex}
-            catalogByTable={controller.catalogByTable}
-            tableNames={controller.tableNames}
-            fieldReferences={fieldReferences}
+        {buildSection === 'foundation' ? (
+          <RankingSchemaBasics
+            draft={controller.draftEditor.persistedDraft}
+            selectedSchemaName={controller.selectedSchemaName}
+            hasUnsavedChanges={controller.draftEditor.hasUnsavedChanges}
             readOnly={controller.isInspectingRevision}
-            onChangeGroup={(nextGroup) => {
-              if (!controller.draftEditor.activeGroupId) return;
-              controller.draftEditor.replaceGroup(controller.draftEditor.activeGroupId, nextGroup);
-            }}
-            onChangeGroupTransforms={(nextTransforms) => {
-              if (!controller.draftEditor.activeGroup || !controller.draftEditor.activeGroupId) return;
-              controller.draftEditor.replaceGroup(controller.draftEditor.activeGroupId, {
-                ...controller.draftEditor.activeGroup,
-                transforms: nextTransforms
-              });
-            }}
-            onAddFactor={() => {
-              if (!controller.draftEditor.activeGroupId) return;
-              controller.draftEditor.addFactor(controller.draftEditor.activeGroupId, controller.rankingCatalog);
-            }}
-            onSelectFactor={(index) => {
-              const nextFactorId = controller.draftEditor.activeGroup?.factors[index]?.__clientId ?? null;
-              controller.draftEditor.selectFactor(nextFactorId);
-            }}
-            onDuplicateFactor={(index) => {
-              const nextFactorId = controller.draftEditor.activeGroup?.factors[index]?.__clientId;
-              if (!controller.draftEditor.activeGroupId || !nextFactorId) return;
-              controller.draftEditor.duplicateFactor(controller.draftEditor.activeGroupId, nextFactorId);
-            }}
-            onMoveFactor={(index, direction) => {
-              const nextFactorId = controller.draftEditor.activeGroup?.factors[index]?.__clientId;
-              if (!controller.draftEditor.activeGroupId || !nextFactorId) return;
-              controller.draftEditor.moveFactor(controller.draftEditor.activeGroupId, nextFactorId, direction);
-            }}
-            onRemoveFactor={(index) => {
-              const nextFactorId = controller.draftEditor.activeGroup?.factors[index]?.__clientId;
-              if (!controller.draftEditor.activeGroupId || !nextFactorId) return;
-              controller.draftEditor.removeFactor(controller.draftEditor.activeGroupId, nextFactorId);
-            }}
-            onChangeFactor={(factorIndex, nextFactor) => {
-              const nextFactorId = controller.draftEditor.activeGroup?.factors[factorIndex]?.__clientId;
-              if (!controller.draftEditor.activeGroupId || !nextFactorId) return;
-              controller.draftEditor.replaceFactor(controller.draftEditor.activeGroupId, nextFactorId, nextFactor);
-            }}
-            onChangeFactorTransforms={(factorIndex, nextTransforms) => {
-              const nextFactor = controller.draftEditor.activeGroup?.factors[factorIndex];
-              if (!controller.draftEditor.activeGroupId || !nextFactor) return;
-              controller.draftEditor.replaceFactor(controller.draftEditor.activeGroupId, nextFactor.__clientId, {
-                ...nextFactor,
-                transforms: nextTransforms
-              });
-            }}
+            onNameChange={(value) =>
+              controller.draftEditor.updateDraft((draft) => ({
+                ...draft,
+                name: value
+              }))
+            }
+            onDescriptionChange={(value) =>
+              controller.draftEditor.updateDraft((draft) => ({
+                ...draft,
+                description: value
+              }))
+            }
           />
-        ) : (
-          <PageLoader text="Loading ranking catalog..." variant="panel" className="min-h-[12rem]" />
-        )
-      ) : null}
+        ) : null}
 
-      {buildSection === 'transforms' ? (
-        <RankingTransformSequenceEditor
-          title="Overall Transforms"
-          description="Apply final transforms after the group scores have been combined into the overall ranking."
-          transforms={controller.draftEditor.draft.config.overallTransforms}
-          onChange={(nextTransforms) =>
-            controller.draftEditor.updateDraft((draft) => ({
-              ...draft,
-              config: {
-                ...draft.config,
-                overallTransforms: nextTransforms
-              }
-            }))
-          }
-          addLabel="Add Overall Transform"
-          readOnly={controller.isInspectingRevision}
-        />
-      ) : null}
-    </div>
-  );
+        {buildSection === 'group' ? (
+          controller.catalogError ? (
+            <StatePanel
+              tone="error"
+              title="Ranking Catalog Unavailable"
+              message={controller.catalogError}
+            />
+          ) : controller.rankingCatalog && controller.draftEditor.activeGroup ? (
+            <RankingGroupWorkspace
+              group={controller.draftEditor.activeGroup}
+              groupIndex={controller.draftEditor.activeGroupIndex}
+              activeFactorIndex={controller.draftEditor.activeFactorIndex}
+              catalogByTable={controller.catalogByTable}
+              tableNames={controller.tableNames}
+              fieldReferences={fieldReferences}
+              readOnly={controller.isInspectingRevision}
+              onChangeGroup={(nextGroup) => {
+                if (!controller.draftEditor.activeGroupId) return;
+                controller.draftEditor.replaceGroup(
+                  controller.draftEditor.activeGroupId,
+                  nextGroup
+                );
+              }}
+              onChangeGroupTransforms={(nextTransforms) => {
+                if (!controller.draftEditor.activeGroup || !controller.draftEditor.activeGroupId)
+                  return;
+                controller.draftEditor.replaceGroup(controller.draftEditor.activeGroupId, {
+                  ...controller.draftEditor.activeGroup,
+                  transforms: nextTransforms
+                });
+              }}
+              onAddFactor={() => {
+                if (!controller.draftEditor.activeGroupId) return;
+                controller.draftEditor.addFactor(
+                  controller.draftEditor.activeGroupId,
+                  controller.rankingCatalog
+                );
+              }}
+              onSelectFactor={(index) => {
+                const nextFactorId =
+                  controller.draftEditor.activeGroup?.factors[index]?.__clientId ?? null;
+                controller.draftEditor.selectFactor(nextFactorId);
+              }}
+              onDuplicateFactor={(index) => {
+                const nextFactorId = controller.draftEditor.activeGroup?.factors[index]?.__clientId;
+                if (!controller.draftEditor.activeGroupId || !nextFactorId) return;
+                controller.draftEditor.duplicateFactor(
+                  controller.draftEditor.activeGroupId,
+                  nextFactorId
+                );
+              }}
+              onMoveFactor={(index, direction) => {
+                const nextFactorId = controller.draftEditor.activeGroup?.factors[index]?.__clientId;
+                if (!controller.draftEditor.activeGroupId || !nextFactorId) return;
+                controller.draftEditor.moveFactor(
+                  controller.draftEditor.activeGroupId,
+                  nextFactorId,
+                  direction
+                );
+              }}
+              onRemoveFactor={(index) => {
+                const nextFactorId = controller.draftEditor.activeGroup?.factors[index]?.__clientId;
+                if (!controller.draftEditor.activeGroupId || !nextFactorId) return;
+                controller.draftEditor.removeFactor(
+                  controller.draftEditor.activeGroupId,
+                  nextFactorId
+                );
+              }}
+              onChangeFactor={(factorIndex, nextFactor) => {
+                const nextFactorId =
+                  controller.draftEditor.activeGroup?.factors[factorIndex]?.__clientId;
+                if (!controller.draftEditor.activeGroupId || !nextFactorId) return;
+                controller.draftEditor.replaceFactor(
+                  controller.draftEditor.activeGroupId,
+                  nextFactorId,
+                  nextFactor
+                );
+              }}
+              onChangeFactorTransforms={(factorIndex, nextTransforms) => {
+                const nextFactor = controller.draftEditor.activeGroup?.factors[factorIndex];
+                if (!controller.draftEditor.activeGroupId || !nextFactor) return;
+                controller.draftEditor.replaceFactor(
+                  controller.draftEditor.activeGroupId,
+                  nextFactor.__clientId,
+                  {
+                    ...nextFactor,
+                    transforms: nextTransforms
+                  }
+                );
+              }}
+            />
+          ) : (
+            <PageLoader
+              text="Loading ranking catalog..."
+              variant="panel"
+              className="min-h-[12rem]"
+            />
+          )
+        ) : null}
+
+        {buildSection === 'transforms' ? (
+          <RankingTransformSequenceEditor
+            title="Overall Transforms"
+            description="Apply final transforms after the group scores have been combined into the overall ranking."
+            transforms={controller.draftEditor.draft.config.overallTransforms}
+            onChange={(nextTransforms) =>
+              controller.draftEditor.updateDraft((draft) => ({
+                ...draft,
+                config: {
+                  ...draft.config,
+                  overallTransforms: nextTransforms
+                }
+              }))
+            }
+            addLabel="Add Overall Transform"
+            readOnly={controller.isInspectingRevision}
+          />
+        ) : null}
+      </div>
+    );
 
   const reviewBoard = (
     <div className="space-y-3">
@@ -665,7 +720,11 @@ export function RankingWorkbenchPage({
           actions={
             <div className="flex flex-wrap gap-2">
               {utilitiesButton}
-              <Button type="button" variant="secondary" onClick={() => void controller.openNewDraft()}>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void controller.openNewDraft()}
+              >
                 <Sparkles className="h-4 w-4" />
                 New Draft
               </Button>
@@ -692,7 +751,11 @@ export function RankingWorkbenchPage({
         regimeSnapshotState={regimeSnapshotState}
       />
 
-      <Tabs value={mode} onValueChange={(value) => setMode(value as WorkbenchMode)} className="gap-3">
+      <Tabs
+        value={mode}
+        onValueChange={(value) => setMode(value as WorkbenchMode)}
+        className="gap-3"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList className="h-10">
             {Object.entries(MODE_LABELS).map(([value, label]) => (
@@ -743,13 +806,29 @@ export function RankingWorkbenchPage({
       {!embedded && isMobile ? (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-[#07101d]/95 p-3 backdrop-blur">
           <div className="mx-auto flex max-w-5xl items-center gap-2">
-            <Button type="button" className="flex-1" onClick={controller.handleSave} disabled={saveDisabled}>
+            <Button
+              type="button"
+              className="flex-1"
+              onClick={controller.handleSave}
+              disabled={saveDisabled}
+            >
               Save
             </Button>
-            <Button type="button" variant="secondary" className="flex-1" onClick={controller.handlePreview} disabled={previewDisabled}>
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1"
+              onClick={controller.handlePreview}
+              disabled={previewDisabled}
+            >
               Preview
             </Button>
-            <Button type="button" variant="outline" onClick={controller.handleMaterialize} disabled={materializeDisabled}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={controller.handleMaterialize}
+              disabled={materializeDisabled}
+            >
               Promote
             </Button>
           </div>
@@ -763,7 +842,9 @@ export function RankingWorkbenchPage({
         onOpenChange={setUtilitiesOpen}
         selectedSchemaName={controller.selectedSchemaName}
         latestVersion={controller.latestSchemaVersion}
-        activeVersion={controller.draftEditor.persistedDraft.version || controller.latestSchemaVersion}
+        activeVersion={
+          controller.draftEditor.persistedDraft.version || controller.latestSchemaVersion
+        }
         revisionVersionInput={controller.revisionVersionInput}
         revisionLoading={controller.revisionQuery.isLoading}
         revisionError={controller.revisionError}
@@ -784,7 +865,6 @@ export function RankingWorkbenchPage({
           previewStrategyName: controller.draftGenerationPreviewStrategyName,
           previewAsOfDate: controller.draftGenerationPreviewDate,
           previewSampleLimit: controller.draftGenerationPreviewSampleLimit,
-          currentUniverseConfigName: controller.draftEditor.persistedDraft.config.universeConfigName,
           universeConfigs: controller.universeConfigs,
           strategies: controller.strategies,
           result: controller.draftGenerationResult,

@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import {
-  useMutation,
-  useQuery,
-  useQueryClient
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useConfirmAction } from '@/app/components/common/ConfirmActionDialog';
@@ -74,7 +70,9 @@ function buildGeneratedDraft(result: RankingSchemaDraftGenerationResponse): Rank
   };
 }
 
-function toRankingDraft(source: RankingSchemaLibraryDetail | RankingSchemaRevision): RankingSchemaDetail {
+function toRankingDraft(
+  source: RankingSchemaLibraryDetail | RankingSchemaRevision
+): RankingSchemaDetail {
   if ('rankingSchema' in source) {
     const activeRevision = source.activeRevision;
     return {
@@ -94,11 +92,7 @@ function toRankingDraft(source: RankingSchemaLibraryDetail | RankingSchemaRevisi
         config: activeRevision?.config
       }),
       config: normalizeRankingSchemaConfig(
-        activeRevision?.config || {
-          universeConfigName: undefined,
-          groups: [],
-          overallTransforms: []
-        }
+        activeRevision?.config || { groups: [], overallTransforms: [] }
       )
     };
   }
@@ -165,16 +159,8 @@ export interface RankingWorkbenchController {
     Error,
     void
   >;
-  materializeMutation: UseMutationResult<
-    RankingMaterializationSummary,
-    Error,
-    void
-  >;
-  generateDraftMutation: UseMutationResult<
-    RankingSchemaDraftGenerationResponse,
-    Error,
-    void
-  >;
+  materializeMutation: UseMutationResult<RankingMaterializationSummary, Error, void>;
+  generateDraftMutation: UseMutationResult<RankingSchemaDraftGenerationResponse, Error, void>;
   listError: string;
   detailError: string;
   revisionError: string;
@@ -547,8 +533,7 @@ export function useRankingWorkbenchController(): RankingWorkbenchController {
         plaintext: draftGenerationPlaintext.trim(),
         nameHint: draftGenerationNameHint.trim() || null,
         descriptionHint: draftGenerationDescriptionHint.trim() || null,
-        universeConfigNameHint:
-          trimmedUniverseHint || draftEditor.persistedDraft.config.universeConfigName || null,
+        universeConfigNameHint: trimmedUniverseHint || null,
         intendedUse: 'research',
         previewStrategyName: draftGenerationPreviewStrategyName.trim() || null,
         previewAsOfDate: draftGenerationPreviewDate || null,
@@ -612,8 +597,7 @@ export function useRankingWorkbenchController(): RankingWorkbenchController {
     selectedStrategyDetailQuery.data?.config.componentRefs?.ranking?.version ??
     selectedStrategyDetailQuery.data?.config.rankingSchemaVersion ??
     null;
-  const previewIsStale =
-    Boolean(previewMutation.data) && lastPreviewSignature !== previewSignature;
+  const previewIsStale = Boolean(previewMutation.data) && lastPreviewSignature !== previewSignature;
 
   const handleLoadRevision = async () => {
     if (!selectedSchemaName) return;

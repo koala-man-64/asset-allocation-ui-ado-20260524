@@ -33,7 +33,9 @@ export const MISSING_POLICY_OPTIONS = [
 const FALLBACK_TABLE = 'market_data';
 const FALLBACK_COLUMN = 'return_20d';
 
-export function buildEmptyTransform(type: RankingTransformType = 'percentile_rank'): RankingTransform {
+export function buildEmptyTransform(
+  type: RankingTransformType = 'percentile_rank'
+): RankingTransform {
   return { type, params: {} };
 }
 
@@ -85,15 +87,13 @@ export function buildEmptyGroup(
   };
 }
 
-export function buildEmptySchema(rankingCatalog?: RankingCatalogResponse | null): RankingSchemaDetail {
+export function buildEmptySchema(
+  rankingCatalog?: RankingCatalogResponse | null
+): RankingSchemaDetail {
   return {
     name: '',
     description: '',
     version: 1,
-    status: 'draft',
-    intendedUse: 'research',
-    thesis: '',
-    whatToMonitor: [],
     config: {
       universeConfigName: undefined,
       groups: [buildEmptyGroup(0, rankingCatalog, true)],
@@ -158,12 +158,8 @@ export function moveItem<T>(items: T[], fromIndex: number, toIndex: number): T[]
 }
 
 function cloneTransform(transform: RankingTransform): RankingTransform {
-  const { __clientId: _clientId, ...transformWithoutClientId } = transform as RankingTransform & {
-    __clientId?: string;
-  };
-
   return {
-    ...transformWithoutClientId,
+    ...transform,
     params: { ...transform.params }
   };
 }
@@ -175,24 +171,16 @@ function appendCopySuffix(value: string, fallback: string): string {
 }
 
 export function cloneFactor(factor: RankingFactor): RankingFactor {
-  const { __clientId: _clientId, ...factorWithoutClientId } = factor as RankingFactor & {
-    __clientId?: string;
-  };
-
   return {
-    ...factorWithoutClientId,
+    ...factor,
     name: appendCopySuffix(factor.name, 'factor-copy'),
     transforms: factor.transforms.map(cloneTransform)
   };
 }
 
 export function cloneGroup(group: RankingGroup): RankingGroup {
-  const { __clientId: _clientId, ...groupWithoutClientId } = group as RankingGroup & {
-    __clientId?: string;
-  };
-
   return {
-    ...groupWithoutClientId,
+    ...group,
     name: appendCopySuffix(group.name, 'group-copy'),
     transforms: group.transforms.map(cloneTransform),
     factors: group.factors.map(cloneFactor)
@@ -320,9 +308,6 @@ export function validateRankingDraft(detail: RankingSchemaDetail): RankingDraftV
   const duplicateGroupNames = uniqueNames(Array.from(duplicateGroupNameSet));
 
   const issues: string[] = [];
-  if (!hasUniverseConfig) {
-    issues.push('Attach a ranking universe config before saving or previewing.');
-  }
   if (!hasGroups) {
     issues.push('Add at least one scoring group before saving or previewing.');
   }
@@ -330,16 +315,24 @@ export function validateRankingDraft(detail: RankingSchemaDetail): RankingDraftV
     issues.push(`Group names must be unique. Duplicate groups: ${duplicateGroupNames.join(', ')}.`);
   }
   if (groupsWithoutFactors.length > 0) {
-    issues.push(`Every group must include at least one factor. Empty groups: ${groupsWithoutFactors.join(', ')}.`);
+    issues.push(
+      `Every group must include at least one factor. Empty groups: ${groupsWithoutFactors.join(', ')}.`
+    );
   }
   if (nonPositiveGroupWeights.length > 0) {
-    issues.push(`Group weights must be positive. Invalid groups: ${nonPositiveGroupWeights.join(', ')}.`);
+    issues.push(
+      `Group weights must be positive. Invalid groups: ${nonPositiveGroupWeights.join(', ')}.`
+    );
   }
   duplicateFactorNamesByGroup.forEach(({ groupName, factorNames }) => {
-    issues.push(`Factor names must be unique within ${groupName}. Duplicates: ${factorNames.join(', ')}.`);
+    issues.push(
+      `Factor names must be unique within ${groupName}. Duplicates: ${factorNames.join(', ')}.`
+    );
   });
   nonPositiveFactorWeights.forEach(({ groupName, factorNames }) => {
-    issues.push(`Factor weights in ${groupName} must be positive. Invalid factors: ${factorNames.join(', ')}.`);
+    issues.push(
+      `Factor weights in ${groupName} must be positive. Invalid factors: ${factorNames.join(', ')}.`
+    );
   });
 
   return {

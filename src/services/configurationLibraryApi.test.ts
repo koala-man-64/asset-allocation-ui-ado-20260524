@@ -289,7 +289,6 @@ describe('configuration library APIs', () => {
           status: 'draft'
         },
         config: {
-          universeConfigName: 'large-cap-quality',
           groups: [],
           overallTransforms: []
         }

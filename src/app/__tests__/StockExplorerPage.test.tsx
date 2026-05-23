@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { StockExplorerPage } from '@/features/stocks/StockExplorerPage';
 import { DataService } from '@/services/DataService';
 import { rankingApi } from '@/services/rankingApi';
+import { strategyApi } from '@/services/strategyApi';
 import { renderWithProviders } from '@/test/utils';
 
 const navigateMock = vi.fn();
@@ -26,6 +27,12 @@ vi.mock('@/services/DataService', () => ({
 vi.mock('@/services/rankingApi', () => ({
   rankingApi: {
     listRankingSchemas: vi.fn()
+  }
+}));
+
+vi.mock('@/services/strategyApi', () => ({
+  strategyApi: {
+    listStrategies: vi.fn()
   }
 }));
 
@@ -139,6 +146,14 @@ describe('StockExplorerPage', () => {
         updated_at: '2026-04-18T14:30:00Z'
       }
     ]);
+    vi.mocked(strategyApi.listStrategies).mockResolvedValue([
+      {
+        name: 'quality-trend',
+        type: 'configured',
+        description: 'Quality trend strategy',
+        updated_at: '2026-04-18T14:30:00Z'
+      }
+    ]);
     vi.mocked(DataService.getStockScreener).mockImplementation(async (params = {}) => {
       const offset = params.offset ?? 0;
       const rankedRows = offset === 0 ? firstPageRows : secondPageRows;
@@ -189,6 +204,9 @@ describe('StockExplorerPage', () => {
     expect(
       await screen.findByRole('combobox', { name: /ranking schema selector/i })
     ).toHaveTextContent('quality_momentum v2');
+    expect(screen.getByRole('combobox', { name: /ranking strategy selector/i })).toHaveTextContent(
+      'quality-trend'
+    );
     await waitFor(() => {
       expect(vi.mocked(DataService.getStockScreener).mock.calls.at(-1)?.[0]).toMatchObject({
         q: undefined,
@@ -197,6 +215,7 @@ describe('StockExplorerPage', () => {
         asOf: undefined,
         sort: 'ranking_score',
         direction: 'desc',
+        strategy_name: 'quality-trend',
         ranking_schema_name: 'quality_momentum',
         ranking_schema_version: 2
       });
@@ -261,6 +280,7 @@ describe('StockExplorerPage', () => {
       expect(vi.mocked(DataService.getStockScreener).mock.calls.at(-1)?.[0]).toMatchObject({
         sort: 'ranking_score',
         direction: 'desc',
+        strategy_name: 'quality-trend',
         ranking_schema_name: 'defensive_value',
         ranking_schema_version: 4
       });
@@ -370,6 +390,7 @@ describe('StockExplorerPage', () => {
         asOf: undefined,
         sort: 'ranking_score',
         direction: 'desc',
+        strategy_name: 'quality-trend',
         ranking_schema_name: 'quality_momentum',
         ranking_schema_version: 2
       });

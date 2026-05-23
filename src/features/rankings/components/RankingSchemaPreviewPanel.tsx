@@ -8,11 +8,7 @@ import {
   CardTitle
 } from '@/app/components/ui/card';
 import { ScrollArea } from '@/app/components/ui/scroll-area';
-import type {
-  RankingCatalogColumn,
-  RankingSchemaDetail,
-  RankingTransform
-} from '@/types/strategy';
+import type { RankingCatalogColumn, RankingSchemaDetail, RankingTransform } from '@/types/strategy';
 import {
   countFactors,
   formatDirectionLabel,
@@ -102,11 +98,9 @@ export function RankingSchemaPreviewPanel({
         <div className="grid gap-2 md:grid-cols-3">
           <div className="rounded-md border border-mcm-walnut/20 bg-mcm-paper/60 p-2">
             <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-              Universe
+              Universe Ownership
             </div>
-            <div className="mt-1 font-mono text-sm text-foreground">
-              {draft.config.universeConfigName || 'Unset'}
-            </div>
+            <div className="mt-1 font-mono text-sm text-foreground">Strategy pinned</div>
           </div>
           <div className="rounded-md border border-mcm-walnut/20 bg-mcm-paper/60 p-2">
             <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
@@ -163,7 +157,8 @@ export function RankingSchemaPreviewPanel({
                     <div className="flex flex-wrap items-center gap-1">
                       <Badge variant="outline">#{groupIndex + 1}</Badge>
                       <Badge variant="secondary">
-                        {group.transforms.length} transform{group.transforms.length === 1 ? '' : 's'}
+                        {group.transforms.length} transform
+                        {group.transforms.length === 1 ? '' : 's'}
                       </Badge>
                     </div>
                   </div>

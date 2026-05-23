@@ -14,7 +14,6 @@ function createDraft(overrides?: Partial<RankingSchemaDetail>): RankingSchemaDet
     description: 'Composite ranking',
     version: 2,
     config: {
-      universeConfigName: 'large-cap-quality',
       groups: [
         {
           name: 'quality',

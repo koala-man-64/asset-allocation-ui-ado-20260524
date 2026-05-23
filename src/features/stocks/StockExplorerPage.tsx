@@ -69,8 +69,9 @@ import type {
 } from '@/services/apiService';
 import { DataService } from '@/services/DataService';
 import { rankingApi } from '@/services/rankingApi';
-import { rankingKeys } from '@/services/queryKeyFactories';
-import type { RankingSchemaSummary } from '@/types/strategy';
+import { rankingKeys, strategyKeys } from '@/services/queryKeyFactories';
+import { strategyApi } from '@/services/strategyApi';
+import type { RankingSchemaSummary, StrategySummary } from '@/types/strategy';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 
 const PAGE_SIZE = 250;
@@ -78,6 +79,7 @@ const DEFAULT_SORT: ExtendedStockScreenerSortKey = 'return_5d';
 const DEFAULT_DIRECTION: StockScreenerSortDirection = 'desc';
 const RANKING_COMPONENT_COLUMN_WIDTH = 112;
 const EMPTY_RANKING_SCHEMAS: RankingSchemaSummary[] = [];
+const EMPTY_STRATEGIES: StrategySummary[] = [];
 
 interface RankingComponentScore {
   name: string;
@@ -323,6 +325,7 @@ export function StockExplorerPage() {
   const [sort, setSort] = useState<ExtendedStockScreenerSortKey>(DEFAULT_SORT);
   const [direction, setDirection] = useState<StockScreenerSortDirection>(DEFAULT_DIRECTION);
   const [selectedRankingSchemaName, setSelectedRankingSchemaName] = useState('');
+  const [selectedStrategyName, setSelectedStrategyName] = useState('');
   const [filters, setFilters] = useState<StockScreenerFilterState>(
     DEFAULT_STOCK_SCREENER_FILTER_STATE
   );
@@ -440,16 +443,58 @@ export function StockExplorerPage() {
   });
 
   const rankingSchemas = rankingSchemasQuery.data ?? EMPTY_RANKING_SCHEMAS;
+  const shouldLoadStrategies = rankingSchemas.length > 0;
+  const strategiesQuery = useQuery({
+    queryKey: strategyKeys.all(),
+    queryFn: ({ signal }) => strategyApi.listStrategies(signal),
+    staleTime: 60_000,
+    retry: false,
+    enabled: shouldLoadStrategies
+  });
+
+  const strategies = strategiesQuery.data ?? EMPTY_STRATEGIES;
   const selectedRankingSchema = useMemo(
     () => rankingSchemas.find((schema) => schema.name === selectedRankingSchemaName) ?? null,
     [rankingSchemas, selectedRankingSchemaName]
   );
+  const selectedStrategy = useMemo(
+    () => strategies.find((strategy) => strategy.name === selectedStrategyName) ?? null,
+    [selectedStrategyName, strategies]
+  );
+  const rankingAvailable = rankingSchemas.length > 0 && strategies.length > 0;
 
   useEffect(() => {
-    if (rankingSchemasQuery.isLoading) {
+    if (!shouldLoadStrategies) {
+      if (selectedStrategyName) {
+        setSelectedStrategyName('');
+      }
       return;
     }
-    if (rankingSchemas.length === 0) {
+    if (strategiesQuery.isLoading) {
+      return;
+    }
+    if (strategies.length === 0) {
+      if (selectedStrategyName) {
+        setSelectedStrategyName('');
+      }
+      return;
+    }
+    if (!selectedStrategy) {
+      setSelectedStrategyName(strategies[0]?.name ?? '');
+    }
+  }, [
+    selectedStrategy,
+    selectedStrategyName,
+    shouldLoadStrategies,
+    strategies,
+    strategiesQuery.isLoading
+  ]);
+
+  useEffect(() => {
+    if (rankingSchemasQuery.isLoading || (shouldLoadStrategies && strategiesQuery.isLoading)) {
+      return;
+    }
+    if (!rankingAvailable) {
       if (selectedRankingSchemaName) {
         setSelectedRankingSchemaName('');
       }
@@ -466,10 +511,13 @@ export function StockExplorerPage() {
       setDirection('desc');
     }
   }, [
+    rankingAvailable,
     rankingSchemas,
     rankingSchemasQuery.isLoading,
     selectedRankingSchema,
     selectedRankingSchemaName,
+    shouldLoadStrategies,
+    strategiesQuery.isLoading,
     sort
   ]);
 
@@ -487,13 +535,14 @@ export function StockExplorerPage() {
 
   const rankingRequestParams = useMemo(
     () =>
-      selectedRankingSchema
+      selectedRankingSchema && selectedStrategyName
         ? {
+            strategy_name: selectedStrategyName,
             ranking_schema_name: selectedRankingSchema.name,
             ranking_schema_version: selectedRankingSchema.version
           }
         : {},
-    [selectedRankingSchema]
+    [selectedRankingSchema, selectedStrategyName]
   );
 
   const queryKey = useMemo(
@@ -504,11 +553,12 @@ export function StockExplorerPage() {
         sort,
         direction,
         asOf || '-',
+        selectedStrategyName || '-',
         selectedRankingSchema?.name ?? '-',
         selectedRankingSchema?.version ?? '-',
         filterParams
       ] as const,
-    [asOf, direction, filterParams, query, selectedRankingSchema, sort]
+    [asOf, direction, filterParams, query, selectedRankingSchema, selectedStrategyName, sort]
   );
 
   const screenerQuery = useInfiniteQuery({
@@ -538,7 +588,8 @@ export function StockExplorerPage() {
     },
     enabled:
       !rankingSchemasQuery.isLoading &&
-      (rankingSchemas.length === 0 || Boolean(selectedRankingSchema)),
+      (!shouldLoadStrategies || !strategiesQuery.isLoading) &&
+      (!rankingAvailable || Boolean(selectedRankingSchema && selectedStrategyName)),
     staleTime: 15_000,
     retry: false
   });
@@ -613,14 +664,13 @@ export function StockExplorerPage() {
     activeScreenerColumns.length + (hasRankingColumns ? rankingComponentNames.length : 0);
   const registryFilterCount = countActiveStockScreenerFilters(filters);
   const activeFilterCount =
-    registryFilterCount +
-    (query ? 1 : 0) +
-    (asOf ? 1 : 0) +
-    (selectedRankingSchema ? 1 : 0);
+    registryFilterCount + (query ? 1 : 0) + (asOf ? 1 : 0) + (selectedRankingSchema ? 1 : 0);
   const selectedFinvizUrl = selectedTicker ? buildFinvizQuoteUrl(selectedTicker) : '';
   const activeFilterChips = useMemo(
     () => [
-      ...(query ? [{ id: 'query', label: 'Search', value: query, placement: 'quick' as const }] : []),
+      ...(query
+        ? [{ id: 'query', label: 'Search', value: query, placement: 'quick' as const }]
+        : []),
       ...(asOf ? [{ id: 'as-of', label: 'As-of', value: asOf, placement: 'quick' as const }] : []),
       ...(selectedRankingSchema
         ? [
@@ -658,8 +708,18 @@ export function StockExplorerPage() {
 
   const applyRankingSchema = (schemaName: string) => {
     setSelectedRankingSchemaName(schemaName);
-    setSort('ranking_score');
-    setDirection('desc');
+    if (selectedStrategyName) {
+      setSort('ranking_score');
+      setDirection('desc');
+    }
+  };
+
+  const applyRankingStrategy = (strategyName: string) => {
+    setSelectedStrategyName(strategyName);
+    if (selectedRankingSchema) {
+      setSort('ranking_score');
+      setDirection('desc');
+    }
   };
 
   const resetFilters = () => {
@@ -668,12 +728,14 @@ export function StockExplorerPage() {
     setAsOf('');
     setFilters(DEFAULT_STOCK_SCREENER_FILTER_STATE);
     setAdvancedFiltersOpen(false);
-    if (rankingSchemas.length > 0) {
+    if (rankingAvailable) {
       setSelectedRankingSchemaName(rankingSchemas[0]?.name ?? '');
+      setSelectedStrategyName(strategies[0]?.name ?? '');
       setSort('ranking_score');
       setDirection('desc');
     } else {
       setSelectedRankingSchemaName('');
+      setSelectedStrategyName(strategies[0]?.name ?? '');
       setSort(DEFAULT_SORT);
       setDirection(DEFAULT_DIRECTION);
     }
@@ -745,7 +807,7 @@ export function StockExplorerPage() {
         </div>
 
         <div className="border-b border-border/40 px-4 py-3">
-          <div className="grid gap-2 xl:grid-cols-[minmax(0,1.2fr)_16rem_11rem_auto_auto]">
+          <div className="grid gap-2 xl:grid-cols-[minmax(0,1.2fr)_14rem_14rem_11rem_auto_auto]">
             <div className="relative min-w-0">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
@@ -756,9 +818,12 @@ export function StockExplorerPage() {
                 aria-label="Search symbol or name"
               />
             </div>
-            {rankingSchemas.length > 0 ? (
+            {rankingAvailable ? (
               <Select value={selectedRankingSchemaName} onValueChange={applyRankingSchema}>
-                <SelectTrigger aria-label="Ranking schema selector" className="h-9 font-mono text-xs">
+                <SelectTrigger
+                  aria-label="Ranking schema selector"
+                  className="h-9 font-mono text-xs"
+                >
                   <SelectValue placeholder="Ranking schema" />
                 </SelectTrigger>
                 <SelectContent>
@@ -771,11 +836,38 @@ export function StockExplorerPage() {
               </Select>
             ) : (
               <div className="flex h-9 items-center rounded-md border border-border bg-muted/15 px-3 font-mono text-xs text-muted-foreground">
-                {rankingSchemasQuery.isLoading
+                {rankingSchemasQuery.isLoading || strategiesQuery.isLoading
                   ? 'Loading ranking schemas'
-                  : rankingSchemasQuery.isError
+                  : rankingSchemasQuery.isError || strategiesQuery.isError
                     ? 'Ranking schemas unavailable'
-                    : 'No ranking schemas'}
+                    : rankingSchemas.length === 0
+                      ? 'No ranking schemas'
+                      : 'No ranking strategies'}
+              </div>
+            )}
+            {rankingAvailable ? (
+              <Select value={selectedStrategyName} onValueChange={applyRankingStrategy}>
+                <SelectTrigger
+                  aria-label="Ranking strategy selector"
+                  className="h-9 font-mono text-xs"
+                >
+                  <SelectValue placeholder="Strategy context" />
+                </SelectTrigger>
+                <SelectContent>
+                  {strategies.map((strategy) => (
+                    <SelectItem key={strategy.name} value={strategy.name}>
+                      {strategy.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <div className="flex h-9 items-center rounded-md border border-border bg-muted/15 px-3 font-mono text-xs text-muted-foreground">
+                {strategiesQuery.isLoading
+                  ? 'Loading strategies'
+                  : strategiesQuery.isError
+                    ? 'Strategies unavailable'
+                    : 'No strategies'}
               </div>
             )}
             <Input
@@ -842,7 +934,8 @@ export function StockExplorerPage() {
               <div className="flex items-center gap-2">
                 {activeFilterChips.some((chip) => chip.placement === 'advanced') ? (
                   <Badge variant="secondary" className="font-mono text-[11px] uppercase">
-                    {activeFilterChips.filter((chip) => chip.placement === 'advanced').length} advanced
+                    {activeFilterChips.filter((chip) => chip.placement === 'advanced').length}{' '}
+                    advanced
                   </Badge>
                 ) : null}
                 <CollapsibleTrigger asChild>
@@ -1343,9 +1436,11 @@ export function StockExplorerPage() {
                 <DossierMetric
                   label="SMA50"
                   value={asBoolean(selectedRow.aboveSma50) ? 'Above' : 'Below'}
-                  valueClassName={asBoolean(selectedRow.aboveSma50)
-                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-muted/15 text-muted-foreground'}
+                  valueClassName={
+                    asBoolean(selectedRow.aboveSma50)
+                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-muted/15 text-muted-foreground'
+                  }
                 />
                 <DossierMetric label="Vol20" value={formatPercent(selectedRow.vol20d, 1)} />
                 <DossierMetric
@@ -1603,7 +1698,10 @@ function DeskFilterControl({ definition, values, onValueChange }: DeskFilterCont
           value={values.coverageMode}
           onValueChange={(value) => onValueChange('coverageMode', value as CoverageMode)}
         >
-          <SelectTrigger aria-label="Coverage filter" className="h-8 border-0 bg-background/80 font-mono text-xs">
+          <SelectTrigger
+            aria-label="Coverage filter"
+            className="h-8 border-0 bg-background/80 font-mono text-xs"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -1627,7 +1725,10 @@ function DeskFilterControl({ definition, values, onValueChange }: DeskFilterCont
           value={values.aboveSma50Mode}
           onValueChange={(value) => onValueChange('aboveSma50Mode', value)}
         >
-          <SelectTrigger aria-label="Above SMA50 filter" className="h-8 border-0 bg-background/80 font-mono text-xs">
+          <SelectTrigger
+            aria-label="Above SMA50 filter"
+            className="h-8 border-0 bg-background/80 font-mono text-xs"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

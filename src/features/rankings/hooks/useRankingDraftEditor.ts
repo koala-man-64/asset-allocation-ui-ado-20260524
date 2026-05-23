@@ -3,7 +3,6 @@ import type {
   RankingCatalogResponse,
   RankingFactor,
   RankingGroup,
-  RankingSchemaConfig,
   RankingSchemaDetail,
   RankingTransform
 } from '@/types/strategy';
@@ -33,8 +32,10 @@ export interface EditableRankingGroup extends Omit<RankingGroup, 'factors' | 'tr
   transforms: EditableRankingTransform[];
 }
 
-export interface EditableRankingSchemaConfig
-  extends Omit<RankingSchemaDetail['config'], 'groups' | 'overallTransforms'> {
+export interface EditableRankingSchemaConfig extends Omit<
+  RankingSchemaDetail['config'],
+  'groups' | 'overallTransforms'
+> {
   groups: EditableRankingGroup[];
   overallTransforms: EditableRankingTransform[];
 }
@@ -101,6 +102,34 @@ function ensureEditableGroup(group: RankingGroup): EditableRankingGroup {
   };
 }
 
+function stripEditableTransform(transform: EditableRankingTransform): RankingTransform {
+  return {
+    type: transform.type,
+    params: { ...transform.params }
+  };
+}
+
+function stripEditableFactor(factor: EditableRankingFactor): RankingFactor {
+  return {
+    name: factor.name,
+    table: factor.table,
+    column: factor.column,
+    weight: factor.weight,
+    direction: factor.direction,
+    missingValuePolicy: factor.missingValuePolicy,
+    transforms: factor.transforms.map(stripEditableTransform)
+  };
+}
+
+function stripEditableGroup(group: EditableRankingGroup): RankingGroup {
+  return {
+    name: group.name,
+    weight: group.weight,
+    transforms: group.transforms.map(stripEditableTransform),
+    factors: group.factors.map(stripEditableFactor)
+  };
+}
+
 export function hydrateEditableRankingDetail(
   detail: RankingSchemaDetail
 ): EditableRankingSchemaDetail {
@@ -130,31 +159,8 @@ export function stripEditableRankingDetail(
     updatedAt: detail.updatedAt,
     legacyRegimeGate: detail.legacyRegimeGate,
     config: {
-      universeConfigName: detail.config.universeConfigName,
-      groups: detail.config.groups.map((group) => ({
-        name: group.name,
-        weight: group.weight,
-        transforms: group.transforms.map((transform) => ({
-          type: transform.type,
-          params: { ...transform.params }
-        })),
-        factors: group.factors.map((factor) => ({
-          name: factor.name,
-          table: factor.table,
-          column: factor.column,
-          weight: factor.weight,
-          direction: factor.direction,
-          missingValuePolicy: factor.missingValuePolicy,
-          transforms: factor.transforms.map((transform) => ({
-            type: transform.type,
-            params: { ...transform.params }
-          }))
-        }))
-      })),
-      overallTransforms: detail.config.overallTransforms.map((transform) => ({
-        type: transform.type,
-        params: { ...transform.params }
-      }))
+      groups: detail.config.groups.map(stripEditableGroup),
+      overallTransforms: detail.config.overallTransforms.map(stripEditableTransform)
     }
   };
 }
@@ -193,10 +199,7 @@ function createStateFromDraft(detail: RankingSchemaDetail): DraftEditorState {
   };
 }
 
-function draftEditorReducer(
-  state: DraftEditorState,
-  action: DraftEditorAction
-): DraftEditorState {
+function draftEditorReducer(state: DraftEditorState, action: DraftEditorAction): DraftEditorState {
   switch (action.type) {
     case 'hydrate':
       return createStateFromDraft(action.draft);
@@ -286,7 +289,8 @@ export function useRankingDraftEditor(initialDraft: RankingSchemaDetail): Rankin
       activeGroup?.factors.findIndex((factor) => factor.__clientId === state.activeFactorId) ?? -1,
     [activeGroup, state.activeFactorId]
   );
-  const activeFactor = activeFactorIndex >= 0 ? activeGroup?.factors[activeFactorIndex] ?? null : null;
+  const activeFactor =
+    activeFactorIndex >= 0 ? (activeGroup?.factors[activeFactorIndex] ?? null) : null;
 
   const updateDraft = (
     updater: (draft: EditableRankingSchemaDetail) => EditableRankingSchemaDetail,
@@ -350,40 +354,46 @@ export function useRankingDraftEditor(initialDraft: RankingSchemaDetail): Rankin
       const nextGroup = ensureEditableGroup(
         buildEmptyGroup(state.draft.config.groups.length, rankingCatalog)
       );
-      updateDraft((draft) => ({
-        ...draft,
-        config: {
-          ...draft.config,
-          groups: [...draft.config.groups, nextGroup]
+      updateDraft(
+        (draft) => ({
+          ...draft,
+          config: {
+            ...draft.config,
+            groups: [...draft.config.groups, nextGroup]
+          }
+        }),
+        {
+          preferredGroupId: nextGroup.__clientId,
+          preferredFactorId: nextGroup.factors[0]?.__clientId ?? null
         }
-      }), {
-        preferredGroupId: nextGroup.__clientId,
-        preferredFactorId: nextGroup.factors[0]?.__clientId ?? null
-      });
+      );
     },
     duplicateGroup: (groupId) => {
       const targetGroup = state.draft.config.groups.find((group) => group.__clientId === groupId);
       if (!targetGroup) return;
 
-      const duplicatedGroup = ensureEditableGroup(cloneGroup(targetGroup));
-      updateDraft((draft) => {
-        const groupIndex = draft.config.groups.findIndex((group) => group.__clientId === groupId);
-        if (groupIndex < 0) {
-          return draft;
-        }
-        const nextGroups = draft.config.groups.slice();
-        nextGroups.splice(groupIndex + 1, 0, duplicatedGroup);
-        return {
-          ...draft,
-          config: {
-            ...draft.config,
-            groups: nextGroups
+      const duplicatedGroup = ensureEditableGroup(cloneGroup(stripEditableGroup(targetGroup)));
+      updateDraft(
+        (draft) => {
+          const groupIndex = draft.config.groups.findIndex((group) => group.__clientId === groupId);
+          if (groupIndex < 0) {
+            return draft;
           }
-        };
-      }, {
-        preferredGroupId: duplicatedGroup.__clientId,
-        preferredFactorId: duplicatedGroup.factors[0]?.__clientId ?? null
-      });
+          const nextGroups = draft.config.groups.slice();
+          nextGroups.splice(groupIndex + 1, 0, duplicatedGroup);
+          return {
+            ...draft,
+            config: {
+              ...draft.config,
+              groups: nextGroups
+            }
+          };
+        },
+        {
+          preferredGroupId: duplicatedGroup.__clientId,
+          preferredFactorId: duplicatedGroup.factors[0]?.__clientId ?? null
+        }
+      );
     },
     moveGroup: (groupId, direction) => {
       updateDraft((draft) => {
@@ -417,54 +427,62 @@ export function useRankingDraftEditor(initialDraft: RankingSchemaDetail): Rankin
       const nextFactor = ensureEditableFactor(
         buildEmptyFactor(targetGroup.name || 'group', rankingCatalog)
       );
-      updateDraft((draft) => ({
-        ...draft,
-        config: {
-          ...draft.config,
-          groups: draft.config.groups.map((group) =>
-            group.__clientId !== groupId
-              ? group
-              : {
-                  ...group,
-                  factors: [...group.factors, nextFactor]
-                }
-          )
+      updateDraft(
+        (draft) => ({
+          ...draft,
+          config: {
+            ...draft.config,
+            groups: draft.config.groups.map((group) =>
+              group.__clientId !== groupId
+                ? group
+                : {
+                    ...group,
+                    factors: [...group.factors, nextFactor]
+                  }
+            )
+          }
+        }),
+        {
+          preferredGroupId: groupId,
+          preferredFactorId: nextFactor.__clientId
         }
-      }), {
-        preferredGroupId: groupId,
-        preferredFactorId: nextFactor.__clientId
-      });
+      );
     },
     duplicateFactor: (groupId, factorId) => {
       const targetGroup = state.draft.config.groups.find((group) => group.__clientId === groupId);
       const targetFactor = targetGroup?.factors.find((factor) => factor.__clientId === factorId);
       if (!targetGroup || !targetFactor) return;
 
-      const duplicatedFactor = ensureEditableFactor(cloneFactor(targetFactor));
-      updateDraft((draft) => ({
-        ...draft,
-        config: {
-          ...draft.config,
-          groups: draft.config.groups.map((group) => {
-            if (group.__clientId !== groupId) {
-              return group;
-            }
-            const factorIndex = group.factors.findIndex((factor) => factor.__clientId === factorId);
-            if (factorIndex < 0) {
-              return group;
-            }
-            const nextFactors = group.factors.slice();
-            nextFactors.splice(factorIndex + 1, 0, duplicatedFactor);
-            return {
-              ...group,
-              factors: nextFactors
-            };
-          })
+      const duplicatedFactor = ensureEditableFactor(cloneFactor(stripEditableFactor(targetFactor)));
+      updateDraft(
+        (draft) => ({
+          ...draft,
+          config: {
+            ...draft.config,
+            groups: draft.config.groups.map((group) => {
+              if (group.__clientId !== groupId) {
+                return group;
+              }
+              const factorIndex = group.factors.findIndex(
+                (factor) => factor.__clientId === factorId
+              );
+              if (factorIndex < 0) {
+                return group;
+              }
+              const nextFactors = group.factors.slice();
+              nextFactors.splice(factorIndex + 1, 0, duplicatedFactor);
+              return {
+                ...group,
+                factors: nextFactors
+              };
+            })
+          }
+        }),
+        {
+          preferredGroupId: groupId,
+          preferredFactorId: duplicatedFactor.__clientId
         }
-      }), {
-        preferredGroupId: groupId,
-        preferredFactorId: duplicatedFactor.__clientId
-      });
+      );
     },
     moveFactor: (groupId, factorId, direction) => {
       updateDraft((draft) => ({

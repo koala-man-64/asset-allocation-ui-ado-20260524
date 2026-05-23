@@ -597,6 +597,7 @@ export type StockScreenerRequestParams = Partial<
   asOf?: string | null;
   as_of?: string | null;
   sort?: ExtendedStockScreenerSortKey;
+  strategy_name?: string | null;
   ranking_schema_name?: string | null;
   ranking_schema_version?: number | null;
   sectors?: StockScreenerStringFilter;
@@ -1646,7 +1647,9 @@ function normalizePullRequestStage(stage: PullRequestPipelineStage): PullRequest
   };
 }
 
-function normalizePipelineSyncAction(action?: PipelineSyncAction | null): PipelineSyncAction | null {
+function normalizePipelineSyncAction(
+  action?: PipelineSyncAction | null
+): PipelineSyncAction | null {
   if (!action) return null;
   return {
     ...action,
@@ -1654,9 +1657,7 @@ function normalizePipelineSyncAction(action?: PipelineSyncAction | null): Pipeli
   };
 }
 
-function normalizePipelineApproval(
-  approval?: PipelineApproval | null
-): PipelineApproval | null {
+function normalizePipelineApproval(approval?: PipelineApproval | null): PipelineApproval | null {
   if (!approval) return null;
   return {
     ...approval,
@@ -1857,10 +1858,9 @@ export const apiService = {
         },
         deploymentProvenance: {
           ...deploymentProvenance,
-          latestPackages: normalizeArrayField(
-            deploymentProvenance.latestPackages,
-            []
-          ).map(normalizeDeploymentPackageVersion),
+          latestPackages: normalizeArrayField(deploymentProvenance.latestPackages, []).map(
+            normalizeDeploymentPackageVersion
+          ),
           resources: normalizeArrayField(deploymentProvenance.resources, []).map(
             normalizeResourceDeploymentVersion
           ),
