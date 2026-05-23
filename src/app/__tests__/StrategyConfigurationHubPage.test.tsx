@@ -784,6 +784,20 @@ describe('StrategyConfigurationHubPage', () => {
     expect(screen.queryByText('Position Policy Library')).not.toBeInTheDocument();
   });
 
+  it('does not render the desk context panel on the risk tab', async () => {
+    renderHub('/strategy-configurations?tab=risk-policy');
+
+    expect(await screen.findByText('NAV Circuit Breaker Policy')).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        'Validate the current risk envelope before it is pinned to a strategy revision.'
+      )
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Controls whether the saved circuit-breaker is active.')
+    ).not.toBeInTheDocument();
+  });
+
   it('wraps position policy sizing controls inside the available editor width', async () => {
     renderHub('/strategy-configurations?tab=position-policy');
 
@@ -911,15 +925,11 @@ describe('StrategyConfigurationHubPage', () => {
       name: /^nav circuit breaker policy$/i
     });
     const lifecycleHeading = screen.getByRole('heading', { name: /^lifecycle$/i });
-    const deskContextHeading = screen.getByRole('heading', { name: /^desk context$/i });
     expect(
       navPolicyEditorHeading.compareDocumentPosition(lifecycleHeading) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    expect(
-      lifecycleHeading.compareDocumentPosition(deskContextHeading) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /^desk context$/i })).not.toBeInTheDocument();
     expect(screen.getByDisplayValue('nav-prod-guard')).toBeInTheDocument();
   });
 
