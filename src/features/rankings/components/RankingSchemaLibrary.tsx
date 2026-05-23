@@ -29,14 +29,6 @@ interface RankingSchemaLibraryProps {
   regimeSnapshotState: RegimeGateSnapshotState;
 }
 
-function formatSchemaToken(value?: string | null) {
-  if (!value) {
-    return 'Unspecified';
-  }
-
-  return value.replace(/[_-]/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase());
-}
-
 function getSchemaUpdatedAt(schema: RankingSchemaSummary) {
   return schema.updatedAt ?? schema.updated_at ?? undefined;
 }
@@ -132,18 +124,6 @@ export function RankingSchemaLibrary({
       )
     },
     {
-      id: 'status-use',
-      header: 'Status / Use',
-      width: '14rem',
-      cellClassName: 'whitespace-normal align-middle',
-      render: (schema) => (
-        <div className="flex flex-wrap gap-1">
-          <Badge variant="outline">{formatSchemaToken(schema.status)}</Badge>
-          <Badge variant="secondary">{formatSchemaToken(schema.intendedUse)}</Badge>
-        </div>
-      )
-    },
-    {
       id: 'live-regime',
       header: 'Live Regime',
       width: '18rem',
@@ -216,7 +196,8 @@ export function RankingSchemaLibrary({
       onSelect={onSelectSchema}
       countLabel={`${schemas.length} total`}
       tableAriaLabel="Ranking Schema Library"
-      tableClassName="min-w-[100rem]"
+      tableClassName="min-w-[80rem]"
+      showActionColumn={false}
       getLoadAriaLabel={(schema) => `Load ${schema.name} ranking schema`}
       summary={
         <div className="rounded-md border border-mcm-walnut/25 bg-mcm-cream/60 p-2">

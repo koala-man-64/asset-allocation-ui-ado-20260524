@@ -343,9 +343,17 @@ describe('RankingConfigPage', () => {
 
     expect(screen.queryByText('Active Workspace')).not.toBeInTheDocument();
     expect(screen.getByText('Saved ranking schemas')).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Schema' })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Live Regime' })).toBeInTheDocument();
     const rankingLibrary = screen.getByRole('table', { name: /^ranking schema library$/i });
+    expect(within(rankingLibrary).getByRole('columnheader', { name: 'Schema' })).toBeInTheDocument();
+    expect(
+      within(rankingLibrary).queryByRole('columnheader', { name: 'Status / Use' })
+    ).not.toBeInTheDocument();
+    expect(
+      within(rankingLibrary).getByRole('columnheader', { name: 'Live Regime' })
+    ).toBeInTheDocument();
+    expect(
+      within(rankingLibrary).queryByRole('columnheader', { name: 'Action' })
+    ).not.toBeInTheDocument();
     expect(rankingLibrary.closest('[data-configuration-library-viewport="table"]')).toHaveAttribute(
       'data-visible-rows',
       '4'
@@ -405,6 +413,30 @@ describe('RankingConfigPage', () => {
     const schemaRow = await screen.findByRole('row', { name: /quality-momentum/i });
 
     expect(within(schemaRow).getByText('Status unavailable')).toBeInTheDocument();
+  });
+
+  it('keeps schemas with no blocked regimes active when the current regime snapshot is unavailable', async () => {
+    (rankingApi.listRankingSchemas as Mock).mockResolvedValue([
+      {
+        name: 'quality-momentum',
+        description: 'Composite ranking',
+        version: 2,
+        updated_at: '2026-03-08T00:00:00Z',
+        legacyRegimeGate: {
+          blockedRegimes: []
+        }
+      }
+    ]);
+
+    renderPage({
+      regimeSnapshotState: 'unavailable'
+    });
+
+    const schemaRow = await screen.findByRole('row', { name: /quality-momentum/i });
+
+    expect(within(schemaRow).getByText('Active now')).toBeInTheDocument();
+    expect(within(schemaRow).getByText('No blocked regimes')).toBeInTheDocument();
+    expect(within(schemaRow).queryByText('Status unavailable')).not.toBeInTheDocument();
   });
 
   it('previews the current draft from the workbench console', async () => {
@@ -589,7 +621,7 @@ describe('RankingConfigPage', () => {
 
     await user.clear(screen.getByRole('textbox', { name: 'Description' }));
     await user.type(screen.getByRole('textbox', { name: 'Description' }), 'Changed but not saved');
-    await user.click(screen.getByRole('button', { name: /Load value-momentum ranking schema/i }));
+    await user.click(await screen.findByRole('row', { name: /value-momentum/i }));
 
     expect(
       await screen.findByRole('heading', { name: /Discard Ranking Changes/i })

@@ -65,17 +65,17 @@ export function getRegimeGateLiveState(
   snapshotState: RegimeGateSnapshotState,
   currentSnapshot?: RegimeSnapshot | null
 ): RegimeGateLiveState {
+  const blockedRegimes = getBlockedRegimes(gate);
+  if (!blockedRegimes.length) {
+    return 'active';
+  }
+
   if (snapshotState === 'checking') {
     return 'checking';
   }
 
   if (snapshotState === 'unavailable') {
     return 'unavailable';
-  }
-
-  const blockedRegimes = getBlockedRegimes(gate);
-  if (!blockedRegimes.length) {
-    return 'active';
   }
 
   const activeRegimes = getActiveRegimeCodes(currentSnapshot);

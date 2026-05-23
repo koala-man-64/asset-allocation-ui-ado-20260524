@@ -55,6 +55,7 @@ interface ConfigurationLibraryTableProps<TItem> {
   actionHeader?: ReactNode;
   actionColumnClassName?: string;
   actionColumnWidth?: string;
+  showActionColumn?: boolean;
   loadingLabel?: string;
   errorTitle?: string;
   loadLabel?: string;
@@ -89,6 +90,7 @@ export function ConfigurationLibraryTable<TItem>({
   actionHeader = 'Action',
   actionColumnClassName,
   actionColumnWidth = '5.75rem',
+  showActionColumn = true,
   loadingLabel,
   errorTitle,
   loadLabel = 'Load',
@@ -161,7 +163,9 @@ export function ConfigurationLibraryTable<TItem>({
                 style={column.width ? { width: column.width } : undefined}
               />
             ))}
-            <col className={actionColumnClassName} style={{ width: actionColumnWidth }} />
+            {showActionColumn ? (
+              <col className={actionColumnClassName} style={{ width: actionColumnWidth }} />
+            ) : null}
           </colgroup>
           <TableHeader className="sticky top-0 z-10">
             <TableRow>
@@ -170,7 +174,9 @@ export function ConfigurationLibraryTable<TItem>({
                   {column.header}
                 </TableHead>
               ))}
-              <TableHead className="text-right">{actionHeader}</TableHead>
+              {showActionColumn ? (
+                <TableHead className="text-right">{actionHeader}</TableHead>
+              ) : null}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -194,28 +200,30 @@ export function ConfigurationLibraryTable<TItem>({
                       {column.render(item, { selected })}
                     </TableCell>
                   ))}
-                  <TableCell className="text-right">
-                    <Button
-                      type="button"
-                      variant={selected ? 'secondary' : 'outline'}
-                      size="sm"
-                      className="h-7 px-2 text-[11px]"
-                      disabled={selected}
-                      aria-label={
-                        selected
-                          ? getCurrentAriaLabel?.(item) || `${currentLabel} ${name}`
-                          : getLoadAriaLabel?.(item) || `${loadLabel} ${name}`
-                      }
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        if (!selected) {
-                          onSelect(name);
+                  {showActionColumn ? (
+                    <TableCell className="text-right">
+                      <Button
+                        type="button"
+                        variant={selected ? 'secondary' : 'outline'}
+                        size="sm"
+                        className="h-7 px-2 text-[11px]"
+                        disabled={selected}
+                        aria-label={
+                          selected
+                            ? getCurrentAriaLabel?.(item) || `${currentLabel} ${name}`
+                            : getLoadAriaLabel?.(item) || `${loadLabel} ${name}`
                         }
-                      }}
-                    >
-                      {selected ? currentLabel : loadLabel}
-                    </Button>
-                  </TableCell>
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (!selected) {
+                            onSelect(name);
+                          }
+                        }}
+                      >
+                        {selected ? currentLabel : loadLabel}
+                      </Button>
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               );
             })}
