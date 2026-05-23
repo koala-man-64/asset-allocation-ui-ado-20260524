@@ -85,10 +85,17 @@ export function ConfigurationEditorWithContext({
   context?: ReactNode;
   className?: string;
 }) {
+  const hasContext = Boolean(context);
+
   return (
-    <div className={cn('grid gap-2 xl:grid-cols-[minmax(0,1fr)_20rem]', className)}>
+    <div
+      className={cn(
+        hasContext ? 'grid gap-2 xl:grid-cols-[minmax(0,1fr)_20rem]' : 'min-w-0',
+        className
+      )}
+    >
       <div className="min-w-0">{editor}</div>
-      {context ? <div className="min-w-0">{context}</div> : null}
+      {hasContext ? <div className="min-w-0">{context}</div> : null}
     </div>
   );
 }

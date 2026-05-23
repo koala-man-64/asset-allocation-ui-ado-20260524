@@ -3211,117 +3211,75 @@ function PositionPolicyPanel(_props: SharedRegimeStatusProps) {
                       </div>
                     </div>
                   </ConfigurationPanelCard>
+
+                  <ConfigurationPanelCard
+                    title="Lifecycle"
+                    kicker="Publish"
+                    description="Review policy metadata and save the current position policy snapshot for reuse."
+                  >
+                    <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4">
+                      <div>
+                        <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                          Version
+                        </div>
+                        <div className="mt-1 text-sm font-medium">v{draft.version || 1}</div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                          Usage Count
+                        </div>
+                        <div className="mt-1 text-sm font-medium">{draft.usageCount ?? 0}</div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                          Updated
+                        </div>
+                        <div className="mt-1 text-sm font-medium">
+                          {formatTimestamp(draft.updatedAt)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                          Policy Class
+                        </div>
+                        <div className="mt-1 text-sm font-medium">
+                          {draft.isSystem ? 'System policy' : 'Custom policy'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-2 border-t border-border/60 pt-4">
+                      <Button type="button" variant="outline" onClick={createDraft}>
+                        <Plus className="h-4 w-4" />
+                        New Draft
+                      </Button>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => selectedName && deleteMutation.mutate(selectedName)}
+                          disabled={!selectedName || systemLocked || deleteMutation.isPending}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+                        </Button>
+                        <HelpTooltip label="Delete">{RISK_PROFILE_HELP.delete}</HelpTooltip>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          onClick={() => saveMutation.mutate()}
+                          disabled={systemLocked || saveMutation.isPending}
+                        >
+                          <Save className="h-4 w-4" />
+                          {saveMutation.isPending ? 'Saving...' : 'Save Position Policy'}
+                        </Button>
+                        <HelpTooltip label="Save Position Policy">{RISK_PROFILE_HELP.save}</HelpTooltip>
+                      </div>
+                    </div>
+                  </ConfigurationPanelCard>
                 </>
               )}
-            </div>
-          }
-          context={
-            <div className="space-y-2">
-              <ConfigurationPanelCard
-                title="Desk Context"
-                kicker="Context"
-                description="Quick read on the loaded position policy before it is pinned into a strategy revision."
-              >
-                <div className="compact-metric-strip">
-                  <ConfigurationMetricCard
-                    label="Preset"
-                    value={draft.config.presetClass}
-                    detail="High-level desk sizing posture."
-                  />
-                  <ConfigurationMetricCard
-                    label="Target"
-                    value={`${targetPositionSize.value} ${targetPositionSize.mode}`}
-                    detail="Normal per-position size before policy overlays."
-                  />
-                  <ConfigurationMetricCard
-                    label="Max"
-                    value={`${maxPositionSize.value} ${maxPositionSize.mode}`}
-                    detail="Hard cap for the same sleeve."
-                  />
-                  <ConfigurationMetricCard
-                    label="Open Positions"
-                    value={positionPolicy.maxOpenPositions ?? 'Unset'}
-                    detail="Maximum concurrent positions allowed by this position policy."
-                  />
-                  <ConfigurationMetricCard
-                    label="Volatility"
-                    value={formatVolatilityTolerance(positionVolatilityTolerance)}
-                    detail="Per-position gate for new entries and size increases."
-                  />
-                  <ConfigurationMetricCard
-                    label="Blocked Regimes"
-                    value={getBlockedRegimes(positionPolicy.regimeGate).length || 'None'}
-                    detail={summarizeBlockedRegimes(positionPolicy.regimeGate)}
-                  />
-                </div>
-              </ConfigurationPanelCard>
-
-              <ConfigurationPanelCard
-                title="Lifecycle"
-                kicker="Publish"
-                description="Review policy metadata and save the current position policy snapshot for reuse."
-              >
-                <div className="grid gap-3 rounded-lg border border-border/60 bg-background p-4">
-                  <div>
-                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                      Version
-                    </div>
-                    <div className="mt-1 text-sm font-medium">v{draft.version || 1}</div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                      Usage Count
-                    </div>
-                    <div className="mt-1 text-sm font-medium">{draft.usageCount ?? 0}</div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                      Updated
-                    </div>
-                    <div className="mt-1 text-sm font-medium">
-                      {formatTimestamp(draft.updatedAt)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                      Policy Class
-                    </div>
-                    <div className="mt-1 text-sm font-medium">
-                      {draft.isSystem ? 'System policy' : 'Custom policy'}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid gap-2 border-t border-border/60 pt-4">
-                  <Button type="button" variant="outline" onClick={createDraft}>
-                    <Plus className="h-4 w-4" />
-                    New Draft
-                  </Button>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => selectedName && deleteMutation.mutate(selectedName)}
-                      disabled={!selectedName || systemLocked || deleteMutation.isPending}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                      {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
-                    </Button>
-                    <HelpTooltip label="Delete">{RISK_PROFILE_HELP.delete}</HelpTooltip>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      onClick={() => saveMutation.mutate()}
-                      disabled={systemLocked || saveMutation.isPending}
-                    >
-                      <Save className="h-4 w-4" />
-                      {saveMutation.isPending ? 'Saving...' : 'Save Position Policy'}
-                    </Button>
-                    <HelpTooltip label="Save Position Policy">{RISK_PROFILE_HELP.save}</HelpTooltip>
-                  </div>
-                </div>
-              </ConfigurationPanelCard>
             </div>
           }
         />

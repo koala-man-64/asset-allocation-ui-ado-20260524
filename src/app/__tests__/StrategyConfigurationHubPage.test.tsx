@@ -811,6 +811,24 @@ describe('StrategyConfigurationHubPage', () => {
     expect(targetMode).toHaveClass('min-w-0', 'overflow-hidden');
   });
 
+  it('stacks the position policy publish panel under the editor and removes desk context', async () => {
+    renderHub('/strategy-configurations?tab=position-policy');
+
+    expect(await screen.findByText('Position Policy Library')).toBeInTheDocument();
+
+    const permissionsHeading = screen.getByRole('heading', { name: /^permissions$/i });
+    const lifecycleHeading = screen.getByRole('heading', { name: /^lifecycle$/i });
+
+    expect(screen.queryByRole('heading', { name: /^desk context$/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^save position policy$/i })).toBeInTheDocument();
+    expect(
+      Boolean(
+        permissionsHeading.compareDocumentPosition(lifecycleHeading) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    ).toBe(true);
+  });
+
   it('renders a non-empty position policy library table with selected state and editor', async () => {
     const positionProfileDetails: Record<string, StrategyRiskProfileDetail> = {
       'balanced-core-position': {
