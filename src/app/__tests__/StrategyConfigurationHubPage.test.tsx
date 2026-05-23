@@ -890,6 +890,12 @@ describe('StrategyConfigurationHubPage', () => {
 
     const navLibrary = await screen.findByRole('table', { name: /^nav policy library$/i });
     expectSelectedLibraryTable(navLibrary);
+    expect(navLibrary).toHaveTextContent('Mode');
+    expect(navLibrary).toHaveTextContent('Drawdown');
+    expect(navLibrary).toHaveTextContent('Block');
+    expect(navLibrary).toHaveTextContent('Core Diversified Long');
+    expect(navLibrary).toHaveTextContent('8.0%');
+    expect(navLibrary).toHaveTextContent('12.0%');
     expect(await screen.findByRole('button', { name: /^current nav-prod-guard$/i })).toBeDisabled();
     expect(
       screen.getByRole('heading', { name: /^nav circuit breaker policy$/i })

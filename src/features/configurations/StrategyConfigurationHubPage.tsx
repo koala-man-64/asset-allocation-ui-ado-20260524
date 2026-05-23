@@ -76,6 +76,7 @@ import {
 import { ExitRuleVisual } from '@/features/strategies/components/ExitRuleVisual';
 import {
   formatDrawdownStages,
+  formatRiskPercent,
   formatVolatilityTolerance,
   isNavDrawdownStopBasis,
   POSITION_VOLATILITY_METRIC_OPTIONS,
@@ -3566,7 +3567,6 @@ function RiskPolicyLibraryPanel({
 
   const listError = formatSystemStatusText(listQuery.error);
   const detailError = formatSystemStatusText(detailQuery.error);
-  const currentPolicyLabel = selectedName || draft.policy.name || 'New draft';
   const riskPolicyColumns: ConfigurationLibraryTableColumn<RiskPolicyConfigSummary>[] = [
     {
       id: 'policy',
@@ -3618,6 +3618,22 @@ function RiskPolicyLibraryPanel({
       )
     },
     {
+      id: 'drawdown',
+      header: 'Drawdown',
+      width: '8rem',
+      render: (_item, { selected }) => (
+        <span>{selected ? formatRiskPercent(exposureLimits.drawdownReducePct) : 'Load'}</span>
+      )
+    },
+    {
+      id: 'block',
+      header: 'Block',
+      width: '8rem',
+      render: (_item, { selected }) => (
+        <span>{selected ? formatRiskPercent(exposureLimits.drawdownBlockPct) : 'Load'}</span>
+      )
+    },
+    {
       id: 'regime',
       header: 'Regime',
       width: '17rem',
@@ -3640,28 +3656,6 @@ function RiskPolicyLibraryPanel({
 
   return (
     <ConfigurationWorkbench
-      status={
-        <ConfigurationStatusStrip
-          items={[
-            { label: 'Policy', value: currentPolicyLabel, tone: 'focus' },
-            {
-              label: 'Enabled',
-              value: policy.enabled ? 'On' : 'Off',
-              tone: policy.enabled ? 'success' : 'warning'
-            },
-            { label: 'Scope', value: policy.scope },
-            { label: 'Mode', value: policy.operatingMode || 'Unset' },
-            {
-              label: 'Volatility',
-              value: formatVolatilityTolerance(strategyVolatilityTolerance)
-            },
-            {
-              label: 'Drawdown',
-              value: formatDrawdownStages(exposureLimits)
-            }
-          ]}
-        />
-      }
       library={
         <ConfigurationLibraryTable
           title="NAV Policy Library"
@@ -3679,7 +3673,7 @@ function RiskPolicyLibraryPanel({
           onSelect={setSelectedName}
           countLabel={`${listQuery.data?.length || 0} policies`}
           tableAriaLabel="NAV Policy Library"
-          tableClassName="min-w-[82rem]"
+          tableClassName="min-w-[96rem]"
         />
       }
       editor={
