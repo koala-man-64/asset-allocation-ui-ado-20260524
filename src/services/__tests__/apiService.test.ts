@@ -31,6 +31,7 @@ describe('apiService cookie auth transport', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     delete windowWithConfig.__API_UI_CONFIG__;
@@ -89,6 +90,34 @@ describe('apiService cookie auth transport', () => {
 
     await expect(request('/system/status-view')).rejects.toThrow(/API Error: 500 Server Error/);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    const primaryCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes('/api/system/status-view')
+    );
+    expect(primaryCalls).toHaveLength(1);
+  });
+
+  it('fails fast without retrying when the unified status view stalls', async () => {
+    vi.useFakeTimers();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
+      .mockImplementationOnce((_url: string, init?: RequestInit) => {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Aborted', 'AbortError')),
+            { once: true }
+          );
+        });
+      });
+
+    const { apiService } = await importApiService();
+
+    const requestExpectation = expect(apiService.getSystemStatusView()).rejects.toThrow(
+      /API timeout after 5000ms/
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    await requestExpectation;
     const primaryCalls = fetchMock.mock.calls.filter(([url]) =>
       String(url).includes('/api/system/status-view')
     );

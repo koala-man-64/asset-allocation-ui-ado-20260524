@@ -206,6 +206,31 @@ describe('DataService.getSystemStatusView', () => {
     });
   });
 
+  it('falls back when the unified status view times out', async () => {
+    mockApiService.getSystemStatusView.mockRejectedValueOnce(
+      new Error('API timeout after 5000ms [requestId=req-1] - /system/status-view')
+    );
+    mockApiService.getSystemHealth.mockResolvedValueOnce(systemHealth);
+    mockApiService.getDomainMetadataSnapshot.mockResolvedValueOnce(metadataSnapshot);
+
+    const result = await DataService.getSystemStatusViewResult();
+
+    expect(result.data).toMatchObject({
+      systemHealth,
+      metadataSnapshot,
+      sources: {
+        systemHealth: 'cache',
+        metadataSnapshot: 'persisted-snapshot'
+      }
+    });
+    expect(result.meta).toMatchObject({
+      status: 'fallback',
+      message: expect.stringContaining('API timeout after 5000ms')
+    });
+    expect(mockApiService.getSystemHealth).toHaveBeenCalledWith({}, undefined);
+    expect(mockApiService.getDomainMetadataSnapshot).toHaveBeenCalledWith({}, undefined);
+  });
+
   it('returns local fetch metadata when unified status view falls back', async () => {
     mockApiService.getSystemStatusView.mockRejectedValueOnce(
       new MockApiError(404, 'API Error: 404 Not Found')

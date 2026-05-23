@@ -30,7 +30,7 @@ const API_REQUEST_RETRY_MAX_DELAY_MS = 4000;
 const SYSTEM_HEALTH_TIMEOUT_MS = 20_000;
 const DOMAIN_METADATA_TIMEOUT_MS = 20_000;
 const DOMAIN_METADATA_SNAPSHOT_TIMEOUT_MS = 20_000;
-const SYSTEM_STATUS_VIEW_TIMEOUT_MS = 20_000;
+const SYSTEM_STATUS_VIEW_TIMEOUT_MS = 5_000;
 const AUTH_SESSION_STATUS_ENDPOINT = '/auth/session';
 
 type RequestParamPrimitive = string | number | boolean;
@@ -1838,7 +1838,8 @@ export const apiService = {
     return request<SystemStatusViewResponse>('/system/status-view', {
       params,
       signal,
-      timeoutMs: SYSTEM_STATUS_VIEW_TIMEOUT_MS
+      timeoutMs: SYSTEM_STATUS_VIEW_TIMEOUT_MS,
+      retryAttempts: 1
     }).then((response) => {
       const deploymentProvenance =
         response.deploymentProvenance ?? emptyDeploymentProvenanceView(response.generatedAt);

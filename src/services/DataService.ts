@@ -65,11 +65,19 @@ const SUPPRESSED_SESSION_AUTH_MESSAGE =
   'Interactive sign-in was suppressed because /auth/session succeeded recently';
 
 function isKnownSystemStatusFallbackError(error: unknown): boolean {
+  if (error instanceof Error && error.message.startsWith('API timeout after ')) {
+    return error.message.includes('/system/status-view');
+  }
+
   if (!(error instanceof ApiError)) {
     return false;
   }
 
   if (error.status === 404) {
+    return true;
+  }
+
+  if ([408, 425, 429, 502, 503, 504].includes(error.status)) {
     return true;
   }
 
