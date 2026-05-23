@@ -1102,12 +1102,10 @@ describe('SystemStatusPage', () => {
     ]);
   });
 
-  it('routes currency intraday, economic catalyst, and quiver data jobs through domain coverage only', async () => {
+  it('routes currency intraday coverage through the current refresh job and keeps it operational', async () => {
     const payload = buildSystemStatusView();
-    const domainJobNames = [
-      'bronze-currency-intraday-job',
-      'silver-currency-intraday-job',
-      'gold-currency-intraday-job',
+    const operationalCoverageJobNames = ['intraday-currency-refresh-job'];
+    const domainOnlyJobNames = [
       'bronze-economic-catalyst-job',
       'silver-economic-catalyst-job',
       'gold-economic-catalyst-job',
@@ -1115,6 +1113,7 @@ describe('SystemStatusPage', () => {
       'silver-quiver-data-job',
       'gold-quiver-data-job'
     ];
+    const coverageJobNames = [...operationalCoverageJobNames, ...domainOnlyJobNames];
     const dataLayers: DataLayer[] = [
       {
         name: 'Bronze',
@@ -1217,7 +1216,7 @@ describe('SystemStatusPage', () => {
           ...payload.systemHealth,
           dataLayers,
           recentJobs: [
-            ...domainJobNames.map((jobName) => ({
+            ...coverageJobNames.map((jobName) => ({
               jobName,
               jobType: 'data-ingest' as const,
               status: 'success' as const,
@@ -1233,7 +1232,7 @@ describe('SystemStatusPage', () => {
             }
           ],
           resources: [
-            ...domainJobNames.map((name) => ({
+            ...coverageJobNames.map((name) => ({
               name,
               resourceType: 'Microsoft.App/jobs' as const,
               status: 'healthy' as const,
@@ -1278,7 +1277,7 @@ describe('SystemStatusPage', () => {
       expect.arrayContaining(['currency-intraday', 'economic-catalyst', 'quiver-data'])
     );
     expect(coverageDomainNames).not.toContain('quiver');
-    expect(managedNames).toEqual(domainJobNames);
+    expect(managedNames).toEqual(coverageJobNames);
     expect(managedNames).not.toContain('bronze-quiver-backfill-job');
 
     const operationalProps = operationalJobSpy.mock.calls.at(-1)?.[0] as {
@@ -1286,19 +1285,18 @@ describe('SystemStatusPage', () => {
     };
     const operationalNames = operationalProps.jobs.map((job) => job.name);
 
-    for (const jobName of domainJobNames) {
+    for (const jobName of domainOnlyJobNames) {
       expect(operationalNames).not.toContain(jobName);
     }
+    expect(operationalNames).toContain('intraday-currency-refresh-job');
     expect(operationalNames).toContain('aca-job-backtest-runner');
     expect(operationalNames).not.toContain('bronze-quiver-backfill-job');
   });
 
   it('injects observed currency intraday, economic catalyst, and quiver jobs when data layer metadata omits them', async () => {
     const payload = buildSystemStatusView();
-    const domainJobNames = [
-      'bronze-currency-intraday-job',
-      'silver-currency-intraday-job',
-      'gold-currency-intraday-job',
+    const operationalCoverageJobNames = ['intraday-currency-refresh-job'];
+    const domainOnlyJobNames = [
       'bronze-economic-catalyst-job',
       'silver-economic-catalyst-job',
       'gold-economic-catalyst-job',
@@ -1306,6 +1304,7 @@ describe('SystemStatusPage', () => {
       'silver-quiver-data-job',
       'gold-quiver-data-job'
     ];
+    const coverageJobNames = [...operationalCoverageJobNames, ...domainOnlyJobNames];
     const jobAzureId = (name: string) =>
       `/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/${name}`;
 
@@ -1340,7 +1339,7 @@ describe('SystemStatusPage', () => {
             }
           ],
           recentJobs: [
-            ...domainJobNames.map((jobName) => ({
+            ...coverageJobNames.map((jobName) => ({
               jobName,
               jobType: 'data-ingest' as const,
               status: 'success' as const,
@@ -1356,7 +1355,7 @@ describe('SystemStatusPage', () => {
             }
           ],
           resources: [
-            ...domainJobNames.map((name) => ({
+            ...coverageJobNames.map((name) => ({
               name,
               azureId: jobAzureId(name),
               resourceType: 'Microsoft.App/jobs' as const,
@@ -1401,10 +1400,10 @@ describe('SystemStatusPage', () => {
       expect.arrayContaining([
         expect.objectContaining({
           name: 'currency-intraday',
-          jobName: 'bronze-currency-intraday-job',
+          jobName: 'intraday-currency-refresh-job',
           status: 'stale',
           lastUpdated: null,
-          jobUrl: jobAzureId('bronze-currency-intraday-job')
+          jobUrl: jobAzureId('intraday-currency-refresh-job')
         }),
         expect.objectContaining({
           name: 'economic-catalyst',
@@ -1429,31 +1428,30 @@ describe('SystemStatusPage', () => {
         jobName: 'gold-quiver-data-job'
       })
     );
-    expect(coverageProps.managedContainerJobs.map((job) => job.name)).toEqual(domainJobNames);
+    expect(coverageProps.managedContainerJobs.map((job) => job.name)).toEqual(coverageJobNames);
 
     const operationalProps = operationalJobSpy.mock.calls.at(-1)?.[0] as {
       jobs: Array<{ name: string }>;
     };
     const operationalNames = operationalProps.jobs.map((job) => job.name);
-    for (const jobName of domainJobNames) {
+    for (const jobName of domainOnlyJobNames) {
       expect(operationalNames).not.toContain(jobName);
     }
+    expect(operationalNames).toContain('intraday-currency-refresh-job');
     expect(operationalNames).toContain('aca-job-backtest-runner');
 
     const jobStreamProps = jobLogStreamSpy.mock.calls.at(-1)?.[0] as {
       jobs: Array<{ name: string }>;
     };
     expect(jobStreamProps.jobs.map((job) => job.name)).toEqual(
-      expect.arrayContaining(domainJobNames)
+      expect.arrayContaining(coverageJobNames)
     );
   });
 
   it('seeds cataloged currency intraday, economic catalyst, and quiver jobs when telemetry omits them', async () => {
     const payload = buildSystemStatusView();
-    const domainJobNames = [
-      'bronze-currency-intraday-job',
-      'silver-currency-intraday-job',
-      'gold-currency-intraday-job',
+    const operationalCoverageJobNames = ['intraday-currency-refresh-job'];
+    const domainOnlyJobNames = [
       'bronze-economic-catalyst-job',
       'silver-economic-catalyst-job',
       'gold-economic-catalyst-job',
@@ -1461,6 +1459,7 @@ describe('SystemStatusPage', () => {
       'silver-quiver-data-job',
       'gold-quiver-data-job'
     ];
+    const coverageJobNames = [...operationalCoverageJobNames, ...domainOnlyJobNames];
 
     vi.mocked(DataService.getSystemStatusView).mockResolvedValue(
       buildSystemStatusView({
@@ -1516,17 +1515,17 @@ describe('SystemStatusPage', () => {
     );
 
     expect(seededJobsByLayer.get('Bronze')).toEqual([
-      'bronze-currency-intraday-job',
+      'intraday-currency-refresh-job',
       'bronze-economic-catalyst-job',
       'bronze-quiver-job'
     ]);
     expect(seededJobsByLayer.get('Silver')).toEqual([
-      'silver-currency-intraday-job',
+      'intraday-currency-refresh-job',
       'silver-economic-catalyst-job',
       'silver-quiver-data-job'
     ]);
     expect(seededJobsByLayer.get('Gold')).toEqual([
-      'gold-currency-intraday-job',
+      'intraday-currency-refresh-job',
       'gold-economic-catalyst-job',
       'gold-quiver-data-job'
     ]);
@@ -1535,7 +1534,7 @@ describe('SystemStatusPage', () => {
         (layer.domains || []).map((domain) => [domain.jobName, domain.jobUrl] as const)
       )
     );
-    for (const jobName of domainJobNames) {
+    for (const jobName of coverageJobNames) {
       expect(seededJobUrlsByName.get(jobName)).toBe(prodJobResourceId(jobName));
     }
     expect(coverageProps.managedContainerJobs.map((job) => job.name)).toEqual([]);
@@ -1544,15 +1543,16 @@ describe('SystemStatusPage', () => {
       jobs: Array<{ name: string }>;
     };
     const operationalNames = operationalProps.jobs.map((job) => job.name);
-    for (const jobName of domainJobNames) {
+    for (const jobName of domainOnlyJobNames) {
       expect(operationalNames).not.toContain(jobName);
     }
+    expect(operationalNames).toContain('intraday-currency-refresh-job');
 
     const jobStreamProps = jobLogStreamSpy.mock.calls.at(-1)?.[0] as {
       jobs: Array<{ name: string }>;
     };
     expect(jobStreamProps.jobs.map((job) => job.name)).toEqual(
-      expect.arrayContaining(domainJobNames)
+      expect.arrayContaining(coverageJobNames)
     );
   });
 

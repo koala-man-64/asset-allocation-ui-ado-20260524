@@ -241,7 +241,7 @@ function makeCatalogBackedDataLayers(): DataLayer[] {
           path: 'currency-intraday/runs',
           lastUpdated: null,
           status: 'stale',
-          jobName: 'bronze-currency-intraday-job'
+          jobName: 'intraday-currency-refresh-job'
         },
         {
           name: 'economic-catalyst',
@@ -351,11 +351,11 @@ function makeJobs(status: JobRun['status'] = 'success', statusCode?: string): Jo
 function makeCatalogBackedJobs(): JobRun[] {
   return [
     {
-      jobName: 'bronze-currency-intraday-job',
-      jobType: 'data-ingest',
+      jobName: 'intraday-currency-refresh-job',
+      jobType: 'workflow',
       status: 'success',
       statusCode: 'Succeeded',
-      executionName: 'bronze-currency-intraday-job-14t7d3k',
+      executionName: 'intraday-currency-refresh-job-14t7d3k',
       startTime: '2026-05-12T05:00:00Z',
       duration: 31,
       triggeredBy: 'azure'
@@ -923,6 +923,19 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
             totalBytes: 1048576,
             warnings: []
           },
+          'bronze/currency-intraday': {
+            layer: 'bronze',
+            domain: 'currency-intraday',
+            container: 'bronze',
+            type: 'blob',
+            computedAt: NOW,
+            metadataSource: 'scan',
+            symbolCount: 0,
+            totalRows: 18240,
+            fileCount: 18,
+            totalBytes: 3145728,
+            warnings: []
+          },
           'bronze/quiver-data': {
             layer: 'bronze',
             domain: 'quiver-data',
@@ -941,8 +954,10 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
       }
     });
 
+    expect(await screen.findByText('18,240 rows')).toBeInTheDocument();
     expect(await screen.findByText('12,800 rows')).toBeInTheDocument();
     expect(screen.getByText('8,140 rows')).toBeInTheDocument();
+    expect(screen.getByText(/18 files/)).toBeInTheDocument();
     expect(screen.getByText(/6 files/)).toBeInTheDocument();
     expect(screen.getByText(/24 files/)).toBeInTheDocument();
 
@@ -1370,7 +1385,7 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
     await waitFor(() => {
       expect(triggerJobMock).toHaveBeenCalledTimes(3);
     });
-    expect(triggerJobMock).toHaveBeenNthCalledWith(1, 'bronze-currency-intraday-job', [
+    expect(triggerJobMock).toHaveBeenNthCalledWith(1, 'intraday-currency-refresh-job', [
       ['systemStatusView']
     ]);
     expect(triggerJobMock).toHaveBeenNthCalledWith(2, 'bronze-economic-catalyst-job', [

@@ -10,6 +10,8 @@ const OPERATIONAL_JOB_HELP_BY_NAME: Record<string, string> = {
     'Monitors intraday feed freshness and trading-session health so operators can spot stale live data before relying on it.',
   'intraday-on-demand-refresh-job':
     'Runs an operator-requested intraday refresh when the desk needs current market data outside the scheduled cadence.',
+  'intraday-currency-refresh-job':
+    'Processes queued currency intraday refresh requests and updates the currency-intraday medallion outputs used by system-status coverage and data explorer views.',
   'intraday-market-refresh-job':
     'Keeps near-live market data refreshed during the trading session for intraday monitoring and downstream operator views.',
   'asset-allocation-broker-connection-maintainer':

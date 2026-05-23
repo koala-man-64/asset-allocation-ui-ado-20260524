@@ -19,7 +19,6 @@ import {
   resolveRunnableJobName
 } from '@/features/system-status/lib/SystemStatusHelpers';
 import {
-  buildDomainJobKeySet,
   isBrokerConnectionMaintainerName as defaultIsBrokerConnectionMaintainerName,
   isExpectedOperationalJobName as defaultIsExpectedOperationalJobName,
   type OperationalJobTarget
@@ -196,6 +195,26 @@ export function buildDisplayDataLayers(augmentedDataLayers: DataLayer[]): DataLa
   }));
 }
 
+function buildCoverageJobKeySet(dataLayers: DataLayer[] = []): Set<string> {
+  const keys = new Set<string>();
+
+  for (const layer of dataLayers) {
+    for (const domain of layer.domains || []) {
+      if (!isDomainLayerCoverageDomainVisible(domain?.name)) continue;
+      const jobName = resolveRunnableJobName({
+        jobName: domain.jobName,
+        jobUrl: domain.jobUrl
+      });
+      const key = jobKeyFor(jobName);
+      if (key) {
+        keys.add(key);
+      }
+    }
+  }
+
+  return keys;
+}
+
 /**
  * Restrict the managed container job list to jobs that back a currently
  * visible domain layer, mirroring the page's downstream-coverage filter.
@@ -204,7 +223,7 @@ export function buildDomainManagedContainerJobs(
   displayDataLayers: DataLayer[],
   managedContainerJobs: ManagedContainerJob[]
 ): ManagedContainerJob[] {
-  const domainJobKeys = buildDomainJobKeySet(displayDataLayers);
+  const domainJobKeys = buildCoverageJobKeySet(displayDataLayers);
   return managedContainerJobs.filter((job) => {
     const key = jobKeyFor(String(job.name || ''));
     return key ? domainJobKeys.has(key) : false;

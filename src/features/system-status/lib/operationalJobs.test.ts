@@ -93,7 +93,7 @@ const DATA_LAYERS_WITH_CATALYST_AND_QUIVER: DataLayer[] = [
         path: 'currency-intraday/runs',
         lastUpdated: '2026-04-18T14:30:00Z',
         status: 'healthy',
-        jobName: 'bronze-currency-intraday-job'
+        jobName: 'intraday-currency-refresh-job'
       },
       {
         name: 'economic-catalyst',
@@ -126,7 +126,7 @@ const DATA_LAYERS_WITH_CATALYST_AND_QUIVER: DataLayer[] = [
         path: 'currency-intraday',
         lastUpdated: '2026-04-18T14:30:00Z',
         status: 'healthy',
-        jobName: 'silver-currency-intraday-job'
+        jobName: 'intraday-currency-refresh-job'
       },
       {
         name: 'economic-catalyst',
@@ -159,7 +159,7 @@ const DATA_LAYERS_WITH_CATALYST_AND_QUIVER: DataLayer[] = [
         path: 'currency-intraday/features',
         lastUpdated: '2026-04-18T14:30:00Z',
         status: 'healthy',
-        jobName: 'gold-currency-intraday-job'
+        jobName: 'intraday-currency-refresh-job'
       },
       {
         name: 'economic-catalyst',
@@ -311,22 +311,20 @@ describe('operational job classification', () => {
     expect(domainJobKeys.size).toBe(0);
   });
 
-  it('reserves currency intraday, economic catalyst, and one quiver data job per layer for domain coverage', () => {
+  it('reserves medallion-only coverage jobs while keeping currency refresh operational', () => {
     const domainJobKeys = buildDomainJobKeySet(DATA_LAYERS_WITH_CATALYST_AND_QUIVER);
 
     expect(domainJobKeys).toEqual(
       new Set([
-        'bronze-currency-intraday-job',
         'bronze-economic-catalyst-job',
         'bronze-quiver-job',
-        'silver-currency-intraday-job',
         'silver-economic-catalyst-job',
         'silver-quiver-data-job',
-        'gold-currency-intraday-job',
         'gold-economic-catalyst-job',
         'gold-quiver-data-job'
       ])
     );
+    expect(domainJobKeys.has('intraday-currency-refresh-job')).toBe(false);
     expect(domainJobKeys.has('bronze-quiver-data-job')).toBe(false);
     expect(domainJobKeys.has('bronze-quiver-backfill-job')).toBe(false);
   });
@@ -358,10 +356,10 @@ describe('operational job classification', () => {
     );
     expect(
       classifyJobCategory({
-        jobName: 'bronze-currency-intraday-job',
+        jobName: 'intraday-currency-refresh-job',
         domainJobKeys: buildDomainJobKeySet(DATA_LAYERS_WITH_CATALYST_AND_QUIVER)
       })
-    ).toBe('domain-data');
+    ).toBe('intraday-monitoring');
     expect(classifyJobCategory({ jobName: 'aca-job-results-reconciliation', domainJobKeys })).toBe(
       'results-reconciliation'
     );

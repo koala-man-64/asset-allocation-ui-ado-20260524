@@ -23,6 +23,8 @@ type DomainJobCatalogEntry = {
 
 const ASSET_ALLOCATION_CONTAINER_APP_JOB_RESOURCE_BASE =
   '/subscriptions/eabd0bb1-8f36-4f27-ad86-8b33e02aaeb9/resourceGroups/AssetAllocationRG/providers/Microsoft.App/jobs';
+const CURRENCY_INTRADAY_REFRESH_JOB_NAME = 'intraday-currency-refresh-job';
+const CURRENCY_INTRADAY_REFRESH_FREQUENCY = 'Queue-driven intraday refresh';
 
 function containerAppJobResourceId(jobName: string): string {
   return `${ASSET_ALLOCATION_CONTAINER_APP_JOB_RESOURCE_BASE}/${jobName}`;
@@ -35,10 +37,10 @@ export const SYSTEM_STATUS_DOMAIN_JOB_CATALOG: readonly DomainJobCatalogEntry[] 
     description: 'Raw currency intraday bar payloads',
     type: 'blob',
     path: 'currency-intraday/runs',
-    jobName: 'bronze-currency-intraday-job',
-    jobUrl: containerAppJobResourceId('bronze-currency-intraday-job'),
-    frequency: 'Every 15 minutes, 24/7',
-    cron: '*/15 * * * *'
+    jobName: CURRENCY_INTRADAY_REFRESH_JOB_NAME,
+    jobUrl: containerAppJobResourceId(CURRENCY_INTRADAY_REFRESH_JOB_NAME),
+    frequency: CURRENCY_INTRADAY_REFRESH_FREQUENCY,
+    cron: ''
   },
   {
     layerKey: 'bronze',
@@ -68,9 +70,9 @@ export const SYSTEM_STATUS_DOMAIN_JOB_CATALOG: readonly DomainJobCatalogEntry[] 
     description: 'Standardized currency intraday bar tables',
     type: 'blob',
     path: 'currency-intraday',
-    jobName: 'silver-currency-intraday-job',
-    jobUrl: containerAppJobResourceId('silver-currency-intraday-job'),
-    frequency: 'Manual trigger',
+    jobName: CURRENCY_INTRADAY_REFRESH_JOB_NAME,
+    jobUrl: containerAppJobResourceId(CURRENCY_INTRADAY_REFRESH_JOB_NAME),
+    frequency: CURRENCY_INTRADAY_REFRESH_FREQUENCY,
     cron: ''
   },
   {
@@ -101,9 +103,9 @@ export const SYSTEM_STATUS_DOMAIN_JOB_CATALOG: readonly DomainJobCatalogEntry[] 
     description: 'Market-ready currency intraday feature tables',
     type: 'blob',
     path: 'currency-intraday/features',
-    jobName: 'gold-currency-intraday-job',
-    jobUrl: containerAppJobResourceId('gold-currency-intraday-job'),
-    frequency: 'Manual trigger',
+    jobName: CURRENCY_INTRADAY_REFRESH_JOB_NAME,
+    jobUrl: containerAppJobResourceId(CURRENCY_INTRADAY_REFRESH_JOB_NAME),
+    frequency: CURRENCY_INTRADAY_REFRESH_FREQUENCY,
     cron: ''
   },
   {

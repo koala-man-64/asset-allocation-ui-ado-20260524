@@ -263,6 +263,36 @@ describe('buildDomainManagedContainerJobs', () => {
     const result = buildDomainManagedContainerJobs(layers, managed);
     expect(result.map((j) => j.name)).toEqual(['bronze-market-job']);
   });
+
+  it('keeps operational resources when they are the backing job for coverage cells', () => {
+    const layers: DataLayer[] = [
+      {
+        name: 'Gold',
+        description: '',
+        status: 'healthy',
+        lastUpdated: '2026-05-15T00:00:00Z',
+        refreshFrequency: 'Queue-driven',
+        domains: [
+          {
+            name: 'currency-intraday',
+            type: 'blob',
+            path: 'currency-intraday/features',
+            lastUpdated: '2026-05-15T00:00:00Z',
+            status: 'healthy',
+            jobName: 'intraday-currency-refresh-job'
+          }
+        ]
+      }
+    ];
+    const managed: ManagedContainerJob[] = [
+      { name: 'intraday-currency-refresh-job', runningState: 'Running' },
+      { name: 'unrelated-operational-job' }
+    ];
+
+    const result = buildDomainManagedContainerJobs(layers, managed);
+
+    expect(result.map((j) => j.name)).toEqual(['intraday-currency-refresh-job']);
+  });
 });
 
 describe('buildLatestJobRunsIndex', () => {
