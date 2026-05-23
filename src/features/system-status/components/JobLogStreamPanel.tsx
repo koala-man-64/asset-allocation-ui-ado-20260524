@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Activity, ExternalLink, Loader2, ScrollText } from 'lucide-react';
+import { Activity, ExternalLink, ScrollText } from 'lucide-react';
 
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
@@ -18,14 +18,9 @@ import {
   SelectValue
 } from '@/app/components/ui/select';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow
-} from '@/app/components/ui/table';
-import type { JobLogRunResponse, JobLogsResponse } from '@/services/apiService';
+  JobLogLineList,
+  type JobLogLine
+} from '@/features/system-status/components/JobLogLineList';
 import { DataService } from '@/services/DataService';
 import {
   addConsoleLogStreamListener,
@@ -45,15 +40,18 @@ import {
   getStatusBadge,
   getStatusIcon,
   normalizeAzureJobName,
-  normalizeAzurePortalUrl,
-  selectAnchoredJobRun
+  normalizeAzurePortalUrl
 } from '@/features/system-status/lib/SystemStatusHelpers';
 import { getLogStreamFeedback } from '@/features/system-status/lib/logStreamFeedback';
+import {
+  JOB_LOG_SNAPSHOT_RUNS,
+  extractJobLogSelection,
+  isNearBottom,
+  mergeLogLines,
+  normalizeLogLine
+} from '@/features/system-status/lib/jobLogStream';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 
-const LOG_LINE_LIMIT = 200;
-const JOB_LOG_SNAPSHOT_RUNS = 3;
-const LOG_AUTO_SCROLL_BOTTOM_THRESHOLD_PX = 16;
 const JOB_USAGE_REFRESH_INTERVAL_MS = 5_000;
 const CPU_SIGNAL_NAMES = ['usagenanocores', 'cpupercent', 'cpupercentage', 'cpuusage'];
 const MEMORY_SIGNAL_NAMES = [
@@ -89,23 +87,10 @@ export interface JobLogStreamPanelProps {
   emptyDescription?: string;
 }
 
-type ConsoleTailLine = {
-  id: string;
-  timestamp?: string | null;
-  stream_s?: string | null;
-  message: string;
-  executionName?: string | null;
-};
-
 type LogState = {
-  lines: ConsoleTailLine[];
+  lines: JobLogLine[];
   loading: boolean;
   error: string | null;
-};
-
-type JobLogSelection = {
-  lines: ConsoleTailLine[];
-  executionName: string | null;
 };
 
 function isFiniteNumber(value: unknown): value is number {
@@ -313,189 +298,6 @@ function sortJobsForSelectOptions(jobs: JobLogStreamTarget[]): JobLogStreamTarge
   return [...jobs].sort(compareJobsByLabel);
 }
 
-function normalizeLogLine(
-  line: Pick<ConsoleTailLine, 'message' | 'timestamp' | 'stream_s' | 'executionName'> & {
-    id?: string | null;
-  }
-): ConsoleTailLine | null {
-  let message = String(line.message || '').trim();
-  if (!message) {
-    return null;
-  }
-
-  // Try formatting for system status messages, but preserve original if it strips content
-  const formatted = formatSystemStatusText(message);
-  if (formatted) {
-    message = formatted;
-  }
-  // else: keep original message if formatting resulted in empty string
-
-  const timestamp = typeof line.timestamp === 'string' ? line.timestamp.trim() || null : null;
-  const stream_s = typeof line.stream_s === 'string' ? line.stream_s.trim() || null : null;
-  const executionName =
-    typeof line.executionName === 'string' ? line.executionName.trim() || null : null;
-  const id =
-    typeof line.id === 'string' && line.id.trim()
-      ? line.id.trim()
-      : [timestamp || '', executionName || '', stream_s || '', message].join('|');
-
-  return {
-    id,
-    timestamp,
-    stream_s,
-    message,
-    executionName
-  };
-}
-
-function mergeLogLines(
-  existing: ConsoleTailLine[],
-  incoming: ConsoleTailLine[],
-  limit = LOG_LINE_LIMIT
-): ConsoleTailLine[] {
-  const next = [...existing];
-  const windowed = new Set(existing.slice(-limit).map((line) => line.id));
-
-  incoming.forEach((line) => {
-    if (!line.message || windowed.has(line.id)) {
-      return;
-    }
-    next.push(line);
-    windowed.add(line.id);
-    while (next.length > limit) {
-      const removed = next.shift();
-      if (removed && !next.some((candidate) => candidate.id === removed.id)) {
-        windowed.delete(removed.id);
-      }
-    }
-  });
-
-  return next.slice(-limit);
-}
-
-function extractAnchoredJobLogRun(response: JobLogsResponse): JobLogRunResponse | null {
-  return selectAnchoredJobRun(response?.runs ?? []);
-}
-
-function extractRunExecutionName(
-  run: JobLogRunResponse | null,
-  lines: ConsoleTailLine[] = []
-): string | null {
-  const executionName = typeof run?.executionName === 'string' ? run.executionName.trim() : '';
-  if (executionName) {
-    return executionName;
-  }
-
-  for (const line of lines) {
-    const lineExecutionName =
-      typeof line.executionName === 'string' ? line.executionName.trim() : '';
-    if (lineExecutionName) {
-      return lineExecutionName;
-    }
-  }
-
-  if (Array.isArray(run?.consoleLogs)) {
-    for (const entry of run.consoleLogs) {
-      const lineExecutionName =
-        typeof entry?.executionName === 'string' ? entry.executionName.trim() : '';
-      if (lineExecutionName) {
-        return lineExecutionName;
-      }
-    }
-  }
-
-  return null;
-}
-
-function extractRunLogLines(run: JobLogRunResponse | null): ConsoleTailLine[] {
-  if (!run) {
-    return [];
-  }
-
-  if (Array.isArray(run.consoleLogs) && run.consoleLogs.length > 0) {
-    const consoleLines = run.consoleLogs
-      .map((line) => normalizeLogLine(line))
-      .filter((line): line is ConsoleTailLine => line !== null)
-      .slice(-LOG_LINE_LIMIT);
-    if (consoleLines.length > 0) {
-      return consoleLines;
-    }
-  }
-
-  return (run.tail ?? [])
-    .map((line) =>
-      normalizeLogLine({
-        message: String(line || ''),
-        executionName: run.executionName,
-        timestamp: run.startTime ?? null
-      })
-    )
-    .filter((line): line is ConsoleTailLine => line !== null)
-    .slice(-LOG_LINE_LIMIT);
-}
-
-function orderedJobLogRunCandidates(response: JobLogsResponse): JobLogRunResponse[] {
-  const runs = response?.runs ?? [];
-  const anchoredRun = extractAnchoredJobLogRun(response);
-  if (!anchoredRun) {
-    return runs;
-  }
-
-  return [anchoredRun, ...runs.filter((run) => run !== anchoredRun)];
-}
-
-function extractJobLogSelection(response: JobLogsResponse): JobLogSelection {
-  let fallbackExecutionName: string | null = null;
-
-  for (const run of orderedJobLogRunCandidates(response)) {
-    const lines = extractRunLogLines(run);
-    const executionName = extractRunExecutionName(run, lines);
-    if (
-      !fallbackExecutionName &&
-      executionName &&
-      effectiveJobStatus(run.status, null) === 'running'
-    ) {
-      fallbackExecutionName = executionName;
-    }
-
-    if (lines.length > 0) {
-      return {
-        lines,
-        executionName
-      };
-    }
-  }
-
-  return { lines: [], executionName: fallbackExecutionName };
-}
-
-function formatConsoleTimestamp(timestamp?: string | null): string | null {
-  const raw = String(timestamp || '').trim();
-  if (!raw) {
-    return null;
-  }
-  const parsed = Date.parse(raw);
-  if (!Number.isFinite(parsed)) {
-    return raw;
-  }
-  return new Intl.DateTimeFormat('en-US', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false
-  }).format(new Date(parsed));
-}
-
-function isNearBottom(
-  element: HTMLElement,
-  thresholdPx = LOG_AUTO_SCROLL_BOTTOM_THRESHOLD_PX
-): boolean {
-  const remaining = element.scrollHeight - element.scrollTop - element.clientHeight;
-  return remaining <= thresholdPx;
-}
-
 export function JobLogStreamPanel({
   jobs,
   active = true,
@@ -687,7 +489,7 @@ export function JobLogStreamPanel({
 
       const incoming = detail.lines
         .map((line: ConsoleLogStreamLine) => normalizeLogLine(line))
-        .filter((line): line is ConsoleTailLine => line !== null);
+        .filter((line): line is JobLogLine => line !== null);
 
       if (!incoming.length) {
         return;
@@ -937,62 +739,19 @@ export function JobLogStreamPanel({
               {selectedJob ? selectedJob.name : 'No job selected'}
             </span>
           </div>
-          <div
+          <JobLogLineList
             ref={logViewportRef}
-            className="max-h-80 overflow-auto overflow-x-auto px-3 py-2 text-xs font-mono leading-relaxed"
-            data-testid="job-log-stream-tail"
+            lines={logState.lines}
+            loading={logState.loading}
+            feedback={logFeedback}
+            jobStatus={status}
+            rowKeyPrefix={`${selectedJobName}-stream-log`}
+            idleEmptyMessage={`No console log lines were returned for the last ${JOB_LOG_SNAPSHOT_RUNS} executions.`}
+            testId="job-log-stream-tail"
             onScroll={(event) => {
               shouldAutoScrollRef.current = isNearBottom(event.currentTarget);
             }}
-          >
-            {logState.loading ? (
-              <div className="flex items-center gap-2 text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Loading logs…
-              </div>
-            ) : null}
-            {!logState.loading && logFeedback.tone === 'error' && logFeedback.message ? (
-              <div className="break-words text-destructive">
-                Failed to load logs: {logFeedback.message}
-              </div>
-            ) : null}
-            {!logState.loading && logFeedback.tone === 'info' && logFeedback.message ? (
-              <div className="text-muted-foreground">{logFeedback.message}</div>
-            ) : null}
-            {!logState.loading && logFeedback.tone === 'none' && logState.lines.length === 0 ? (
-              <div className="text-muted-foreground">
-                {status === 'running'
-                  ? 'Waiting for live console output from the running execution.'
-                  : `No console log lines were returned for the last ${JOB_LOG_SNAPSHOT_RUNS} executions.`}
-              </div>
-            ) : null}
-            {!logState.loading && logFeedback.tone === 'none' && logState.lines.length > 0 ? (
-              <Table className="min-w-full text-xs">
-                <TableHeader>
-                  <TableRow className="hover:[&>td]:bg-transparent">
-                    <TableHead>timestamp</TableHead>
-                    <TableHead>stream_s</TableHead>
-                    <TableHead className="min-w-[28rem]">message</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {logState.lines.slice(-LOG_LINE_LIMIT).map((line, index) => (
-                    <TableRow key={`${selectedJobName}-stream-log-${line.id || index}`}>
-                      <TableCell className="align-top text-[11px] text-muted-foreground">
-                        {formatConsoleTimestamp(line.timestamp) || '-'}
-                      </TableCell>
-                      <TableCell className="align-top uppercase tracking-wide">
-                        {line.stream_s || '-'}
-                      </TableCell>
-                      <TableCell className="min-w-[28rem] whitespace-pre-wrap break-words align-top text-foreground">
-                        {line.message}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            ) : null}
-          </div>
+          />
         </div>
       </CardContent>
     </Card>

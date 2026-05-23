@@ -1,0 +1,258 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { renderWithProviders } from '@/test/utils';
+import { DataService } from '@/services/DataService';
+import {
+  emitConsoleLogStream,
+  REALTIME_SUBSCRIBE_EVENT,
+  REALTIME_UNSUBSCRIBE_EVENT
+} from '@/services/realtimeBus';
+import { JobDetailSheetLogsPanel } from '@/features/system-status/components/JobDetailSheetLogsPanel';
+
+vi.mock('@/services/DataService', () => ({
+  DataService: {
+    getJobLogs: vi.fn()
+  }
+}));
+
+const JOB_NAME = 'aca-job-backtest-runner';
+
+const SNAPSHOT_RESPONSE = {
+  jobName: JOB_NAME,
+  runsRequested: 3,
+  runsReturned: 1,
+  tailLines: 10,
+  runs: [
+    {
+      executionName: 'exec-001',
+      startTime: '2026-05-15T14:31:00Z',
+      tail: ['snapshot tail line'],
+      consoleLogs: [
+        {
+          timestamp: '2026-05-15T14:31:01Z',
+          stream_s: 'stdout',
+          executionName: 'exec-001',
+          message: 'snapshot console line'
+        }
+      ]
+    }
+  ]
+};
+
+function captureSubscribeEvents() {
+  const subscribed: string[][] = [];
+  const unsubscribed: string[][] = [];
+  const onSubscribe = (event: Event) => {
+    subscribed.push(((event as CustomEvent<{ topics: string[] }>).detail?.topics || []).slice());
+  };
+  const onUnsubscribe = (event: Event) => {
+    unsubscribed.push(((event as CustomEvent<{ topics: string[] }>).detail?.topics || []).slice());
+  };
+  window.addEventListener(REALTIME_SUBSCRIBE_EVENT, onSubscribe);
+  window.addEventListener(REALTIME_UNSUBSCRIBE_EVENT, onUnsubscribe);
+  return {
+    subscribed,
+    unsubscribed,
+    dispose: () => {
+      window.removeEventListener(REALTIME_SUBSCRIBE_EVENT, onSubscribe);
+      window.removeEventListener(REALTIME_UNSUBSCRIBE_EVENT, onUnsubscribe);
+    }
+  };
+}
+
+describe('JobDetailSheetLogsPanel', () => {
+  beforeEach(() => {
+    vi.mocked(DataService.getJobLogs).mockReset();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('renders the snapshot tail and subscribes to job + execution topics', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce(SNAPSHOT_RESPONSE);
+    const capture = captureSubscribeEvents();
+
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await waitFor(() => {
+      expect(DataService.getJobLogs).toHaveBeenCalledWith(
+        JOB_NAME,
+        { runs: 3 },
+        expect.any(AbortSignal)
+      );
+    });
+
+    expect(await screen.findByText('snapshot console line')).toBeInTheDocument();
+    expect(capture.subscribed.flat()).toEqual(
+      expect.arrayContaining([`job-logs:${JOB_NAME}`, `job-logs:${JOB_NAME}/executions/exec-001`])
+    );
+
+    capture.dispose();
+  });
+
+  it('appends incoming realtime lines while running', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce(SNAPSHOT_RESPONSE);
+
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('snapshot console line');
+
+    await act(async () => {
+      emitConsoleLogStream({
+        topic: `job-logs:${JOB_NAME}/executions/exec-001`,
+        resourceType: 'job',
+        resourceName: JOB_NAME,
+        lines: [
+          {
+            id: 'live-1',
+            message: 'live line one',
+            timestamp: '2026-05-15T14:31:02Z',
+            stream_s: 'stdout'
+          }
+        ]
+      });
+    });
+
+    expect(await screen.findByText('live line one')).toBeInTheDocument();
+  });
+
+  it('drops realtime lines while paused and rejoins on resume', async () => {
+    vi.mocked(DataService.getJobLogs)
+      .mockResolvedValueOnce(SNAPSHOT_RESPONSE)
+      .mockResolvedValueOnce({
+        ...SNAPSHOT_RESPONSE,
+        runs: [
+          {
+            ...SNAPSHOT_RESPONSE.runs[0],
+            consoleLogs: [
+              {
+                timestamp: '2026-05-15T14:31:05Z',
+                stream_s: 'stdout',
+                executionName: 'exec-001',
+                message: 'resume snapshot line'
+              }
+            ]
+          }
+        ]
+      });
+
+    const user = userEvent.setup();
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('snapshot console line');
+
+    // Pause the tail
+    await user.click(screen.getByTestId('job-sheet-logs-pause'));
+    expect(screen.getByTestId('job-sheet-logs-paused-banner')).toBeInTheDocument();
+    expect(screen.getByTestId('job-sheet-logs-pause')).toHaveAttribute('aria-pressed', 'true');
+
+    // Lines arriving while paused are dropped
+    await act(async () => {
+      emitConsoleLogStream({
+        topic: `job-logs:${JOB_NAME}/executions/exec-001`,
+        resourceType: 'job',
+        resourceName: JOB_NAME,
+        lines: [
+          {
+            id: 'dropped-1',
+            message: 'should not appear',
+            timestamp: '2026-05-15T14:31:03Z',
+            stream_s: 'stdout'
+          }
+        ]
+      });
+    });
+
+    expect(screen.queryByText('should not appear')).not.toBeInTheDocument();
+
+    // Resume re-fetches the snapshot and rejoins live
+    await user.click(screen.getByTestId('job-sheet-logs-pause'));
+    expect(screen.queryByTestId('job-sheet-logs-paused-banner')).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(DataService.getJobLogs).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByText('resume snapshot line')).toBeInTheDocument();
+  });
+
+  it('refetches when the Refresh button is pressed', async () => {
+    vi.mocked(DataService.getJobLogs)
+      .mockResolvedValueOnce(SNAPSHOT_RESPONSE)
+      .mockResolvedValueOnce({
+        ...SNAPSHOT_RESPONSE,
+        runs: [
+          {
+            ...SNAPSHOT_RESPONSE.runs[0],
+            consoleLogs: [
+              {
+                timestamp: '2026-05-15T14:31:10Z',
+                stream_s: 'stdout',
+                executionName: 'exec-001',
+                message: 'after refresh'
+              }
+            ]
+          }
+        ]
+      });
+
+    const user = userEvent.setup();
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('snapshot console line');
+
+    await user.click(screen.getByTestId('job-sheet-logs-refresh'));
+
+    await waitFor(() => {
+      expect(DataService.getJobLogs).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findByText('after refresh')).toBeInTheDocument();
+  });
+
+  it('renders the not-configured info envelope when the API rejects with that error', async () => {
+    vi.mocked(DataService.getJobLogs).mockRejectedValueOnce(
+      new Error('Azure job log retrieval is not configured for this environment.')
+    );
+
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} />);
+
+    expect(
+      await screen.findByText(/Live job logs are not configured for this environment/i)
+    ).toBeInTheDocument();
+  });
+
+  it('refetches the snapshot when startTime changes', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValue(SNAPSHOT_RESPONSE);
+
+    const { rerender } = renderWithProviders(
+      <JobDetailSheetLogsPanel jobName={JOB_NAME} startTime="2026-05-15T14:31:00Z" />
+    );
+
+    await waitFor(() => {
+      expect(DataService.getJobLogs).toHaveBeenCalledTimes(1);
+    });
+
+    rerender(<JobDetailSheetLogsPanel jobName={JOB_NAME} startTime="2026-05-15T15:00:00Z" />);
+
+    await waitFor(() => {
+      expect(DataService.getJobLogs).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('unsubscribes from topics when unmounted', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValue(SNAPSHOT_RESPONSE);
+    const capture = captureSubscribeEvents();
+
+    const { unmount } = renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} />);
+
+    await screen.findByText('snapshot console line');
+
+    unmount();
+
+    expect(capture.unsubscribed.flat()).toEqual(expect.arrayContaining([`job-logs:${JOB_NAME}`]));
+
+    capture.dispose();
+  });
+});
