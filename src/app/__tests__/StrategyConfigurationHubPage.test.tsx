@@ -907,6 +907,19 @@ describe('StrategyConfigurationHubPage', () => {
     expect(
       screen.getByRole('heading', { name: /^nav circuit breaker policy$/i })
     ).toBeInTheDocument();
+    const navPolicyEditorHeading = screen.getByRole('heading', {
+      name: /^nav circuit breaker policy$/i
+    });
+    const lifecycleHeading = screen.getByRole('heading', { name: /^lifecycle$/i });
+    const deskContextHeading = screen.getByRole('heading', { name: /^desk context$/i });
+    expect(
+      navPolicyEditorHeading.compareDocumentPosition(lifecycleHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      lifecycleHeading.compareDocumentPosition(deskContextHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     expect(screen.getByDisplayValue('nav-prod-guard')).toBeInTheDocument();
   });
 

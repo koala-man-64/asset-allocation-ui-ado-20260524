@@ -4562,55 +4562,6 @@ function RiskPolicyLibraryPanel({
                   />
                 </ConfigurationPanelCard>
               )}
-            </div>
-          }
-          context={
-            <div className="space-y-2">
-              <ConfigurationPanelCard
-                title="Desk Context"
-                kicker="Context"
-                description="Validate the current risk envelope before it is pinned to a strategy revision."
-              >
-                <div className="compact-metric-strip">
-                  <ConfigurationMetricCard
-                    label="Enabled"
-                    value={policy.enabled ? 'On' : 'Off'}
-                    tone={policy.enabled ? 'success' : 'warning'}
-                    detail="Controls whether the saved circuit-breaker is active."
-                  />
-                  <ConfigurationMetricCard
-                    label="Scope"
-                    value={policy.scope}
-                    detail="Capital base used for the tripwire set."
-                  />
-                  <ConfigurationMetricCard
-                    label="Volatility"
-                    value={formatVolatilityTolerance(strategyVolatilityTolerance)}
-                    detail="Strategy-level realized-vol gate for freezing new buys."
-                  />
-                  <ConfigurationMetricCard
-                    label="Drawdown"
-                    value={formatDrawdownStages(exposureLimits)}
-                    detail="Soft reduce threshold followed by the hard block threshold."
-                  />
-                  <ConfigurationMetricCard
-                    label="Blocked"
-                    value={
-                      getBlockedRegimes(draft.activeRevision?.config.regimeGate).length || 'None'
-                    }
-                    detail={summarizeBlockedRegimes(draft.activeRevision?.config.regimeGate)}
-                  />
-                  <ConfigurationMetricCard
-                    label="Liquidity Guard"
-                    value={
-                      typeof liquidityLimits.maxBidAskSpreadBps === 'number'
-                        ? `${liquidityLimits.maxBidAskSpreadBps} bps`
-                        : 'Open'
-                    }
-                    detail="Current bid/ask spread tolerance."
-                  />
-                </div>
-              </ConfigurationPanelCard>
 
               <ConfigurationPanelCard
                 title="Lifecycle"
@@ -4684,6 +4635,55 @@ function RiskPolicyLibraryPanel({
                     </Button>
                     <HelpTooltip label="Save NAV Policy">{RISK_POLICY_HELP.save}</HelpTooltip>
                   </div>
+                </div>
+              </ConfigurationPanelCard>
+            </div>
+          }
+          context={
+            <div className="space-y-2">
+              <ConfigurationPanelCard
+                title="Desk Context"
+                kicker="Context"
+                description="Validate the current risk envelope before it is pinned to a strategy revision."
+              >
+                <div className="compact-metric-strip">
+                  <ConfigurationMetricCard
+                    label="Enabled"
+                    value={policy.enabled ? 'On' : 'Off'}
+                    tone={policy.enabled ? 'success' : 'warning'}
+                    detail="Controls whether the saved circuit-breaker is active."
+                  />
+                  <ConfigurationMetricCard
+                    label="Scope"
+                    value={policy.scope}
+                    detail="Capital base used for the tripwire set."
+                  />
+                  <ConfigurationMetricCard
+                    label="Volatility"
+                    value={formatVolatilityTolerance(strategyVolatilityTolerance)}
+                    detail="Strategy-level realized-vol gate for freezing new buys."
+                  />
+                  <ConfigurationMetricCard
+                    label="Drawdown"
+                    value={formatDrawdownStages(exposureLimits)}
+                    detail="Soft reduce threshold followed by the hard block threshold."
+                  />
+                  <ConfigurationMetricCard
+                    label="Blocked"
+                    value={
+                      getBlockedRegimes(draft.activeRevision?.config.regimeGate).length || 'None'
+                    }
+                    detail={summarizeBlockedRegimes(draft.activeRevision?.config.regimeGate)}
+                  />
+                  <ConfigurationMetricCard
+                    label="Liquidity Guard"
+                    value={
+                      typeof liquidityLimits.maxBidAskSpreadBps === 'number'
+                        ? `${liquidityLimits.maxBidAskSpreadBps} bps`
+                        : 'Open'
+                    }
+                    detail="Current bid/ask spread tolerance."
+                  />
                 </div>
               </ConfigurationPanelCard>
             </div>
