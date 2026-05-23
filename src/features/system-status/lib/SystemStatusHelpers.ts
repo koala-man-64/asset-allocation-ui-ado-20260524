@@ -50,6 +50,16 @@ const runStartEpoch = (raw?: string | null): number => {
   return Number.isFinite(value) ? value : Number.NEGATIVE_INFINITY;
 };
 
+const jobRunStatusRank = (status?: string | null): number => {
+  const normalized = normalizeJobStatus(status);
+  if (normalized === 'failed') return 5;
+  if (normalized === 'warning') return 4;
+  if (normalized === 'success') return 3;
+  if (normalized === 'stopped') return 2;
+  if (normalized === 'running') return 1;
+  return 0;
+};
+
 const normalizeJobStateToken = (value?: string | null): string =>
   String(value || '')
     .trim()
@@ -409,7 +419,22 @@ export const selectLatestJobRun = <T extends AnchoredJobRunLike>(runs: T[] = [])
   let selected: T | null = null;
 
   for (const run of runs) {
-    if (!selected || runStartEpoch(run.startTime) > runStartEpoch(selected.startTime)) {
+    if (!selected) {
+      selected = run;
+      continue;
+    }
+
+    const candidateEpoch = runStartEpoch(run.startTime);
+    const selectedEpoch = runStartEpoch(selected.startTime);
+    if (candidateEpoch > selectedEpoch) {
+      selected = run;
+      continue;
+    }
+
+    if (
+      candidateEpoch === selectedEpoch &&
+      jobRunStatusRank(run.status) > jobRunStatusRank(selected.status)
+    ) {
       selected = run;
     }
   }

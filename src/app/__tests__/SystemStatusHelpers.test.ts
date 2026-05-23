@@ -91,6 +91,24 @@ describe('SystemStatusHelpers', () => {
     });
   });
 
+  it('prefers terminal execution status when duplicate updates share a start time', () => {
+    expect(
+      selectLatestJobRun([
+        {
+          status: 'running',
+          startTime: '2026-03-21T12:00:00Z'
+        },
+        {
+          status: 'success',
+          startTime: '2026-03-21T12:00:00Z'
+        }
+      ])
+    ).toEqual({
+      status: 'success',
+      startTime: '2026-03-21T12:00:00Z'
+    });
+  });
+
   it('indexes each job by its latest execution for status display', () => {
     const latest = buildLatestJobRunIndex([
       {
@@ -121,9 +139,7 @@ describe('SystemStatusHelpers', () => {
           'https://portal.azure.com/#resource/subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/jobs/bronze-market-job/overview'
       })
     ).toBe('bronze-market-job');
-    expect(resolveRunnableJobName({ jobName: 'bronze-finance-job' })).toBe(
-      'bronze-finance-job'
-    );
+    expect(resolveRunnableJobName({ jobName: 'bronze-finance-job' })).toBe('bronze-finance-job');
     expect(resolveRunnableJobName({ jobName: null, jobUrl: null })).toBe('');
   });
 

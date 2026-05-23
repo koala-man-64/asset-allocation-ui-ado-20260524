@@ -969,6 +969,87 @@ describe('operational job classification', () => {
     );
   });
 
+  it('folds successful execution rows onto stale running base operational jobs', () => {
+    const startTime = '2026-05-23T19:00:00Z';
+    const targets = buildOperationalJobTargets({
+      recentJobs: [
+        {
+          jobName: 'backtests-reconcile-job',
+          jobType: 'workflow',
+          status: 'running',
+          startTime,
+          triggeredBy: 'azure'
+        },
+        {
+          jobName: 'backtests-reconcile-job-29659380',
+          jobType: 'workflow',
+          status: 'success',
+          startTime,
+          duration: 30,
+          triggeredBy: 'azure'
+        },
+        {
+          jobName: 'failed-job-recovery-job',
+          jobType: 'workflow',
+          status: 'running',
+          startTime,
+          triggeredBy: 'azure'
+        },
+        {
+          jobName: 'failed-job-recovery-job-29659380',
+          jobType: 'workflow',
+          status: 'success',
+          startTime,
+          duration: 47,
+          triggeredBy: 'azure'
+        }
+      ],
+      managedContainerJobs: [
+        {
+          name: 'backtests-reconcile-job',
+          resourceType: 'Microsoft.App/jobs',
+          runningState: 'Running',
+          lastModifiedAt: '2026-05-23T19:00:30Z'
+        },
+        {
+          name: 'failed-job-recovery-job',
+          resourceType: 'Microsoft.App/jobs',
+          runningState: 'Running',
+          lastModifiedAt: '2026-05-23T19:00:47Z'
+        }
+      ]
+    });
+
+    expect(
+      targets.filter((job) =>
+        ['backtests-reconcile-job', 'failed-job-recovery-job'].includes(job.name)
+      )
+    ).toHaveLength(2);
+    expect(targets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'backtests-reconcile-job',
+          category: 'backtest',
+          recentStatus: 'success',
+          runningState: 'Running',
+          duration: 30
+        }),
+        expect.objectContaining({
+          name: 'failed-job-recovery-job',
+          category: 'other-operational',
+          recentStatus: 'success',
+          runningState: 'Running',
+          duration: 47
+        })
+      ])
+    );
+    expect(
+      targets
+        .filter((job) => ['backtests-reconcile-job', 'failed-job-recovery-job'].includes(job.name))
+        .map((job) => effectiveOperationalJobStatus(job))
+    ).toEqual(['success', 'success']);
+  });
+
   it('folds execution-style failed job recovery names back onto the expected row', () => {
     const targets = buildOperationalJobTargets({
       recentJobs: [

@@ -2,11 +2,11 @@ import type { ManagedContainerJob } from '@/features/system-status/types';
 import type { JobStatusEntry } from '@/hooks/useJobStatuses';
 import { isDomainLayerCoverageDomainVisible } from '@/features/system-status/lib/coverageDomains';
 import {
-  buildLatestJobRunIndex,
   effectiveJobStatus,
   normalizeJobStatus,
   normalizeAzureJobName,
   resolveRunnableJobName,
+  selectLatestJobRun,
   type NormalizedJobStatus
 } from '@/features/system-status/lib/SystemStatusHelpers';
 import type { DataLayer, JobRun, ResourceSignal } from '@/types/strategy';
@@ -161,7 +161,7 @@ function stripExecutionSuffixKey(value: string): string {
   return match?.[1] || '';
 }
 
-function toJobKey(value?: string | null): string {
+function toJobKey(value?: string | null, canonicalBaseKeys?: Set<string>): string {
   const exactKey = normalizeJobKey(value);
   if (!exactKey) {
     return '';
@@ -174,7 +174,8 @@ function toJobKey(value?: string | null): string {
   const strippedExecutionKey = stripExecutionSuffixKey(exactKey);
   if (
     strippedExecutionKey &&
-    EXPECTED_OPERATIONAL_JOB_CATEGORIES_BY_KEY.has(strippedExecutionKey)
+    (EXPECTED_OPERATIONAL_JOB_CATEGORIES_BY_KEY.has(strippedExecutionKey) ||
+      canonicalBaseKeys?.has(strippedExecutionKey))
   ) {
     return strippedExecutionKey;
   }
@@ -453,6 +454,56 @@ function buildOperationalJobUrlIndex(
   return urls;
 }
 
+function buildOperationalCanonicalBaseKeys(
+  managedContainerJobs: ManagedContainerJob[],
+  operationalJobUrlsByKey: Map<string, string>
+): Set<string> {
+  const keys = new Set<string>(EXPECTED_OPERATIONAL_JOBS.map((job) => normalizeJobKey(job.name)));
+
+  for (const key of operationalJobUrlsByKey.keys()) {
+    if (key) keys.add(key);
+  }
+
+  for (const resource of managedContainerJobs) {
+    const nameKey = normalizeJobKey(resource.name);
+    if (nameKey) keys.add(nameKey);
+  }
+
+  return keys;
+}
+
+function resolveOperationalRunKey(run: JobRun, canonicalBaseKeys: Set<string>): string {
+  const expectedJob = getExpectedOperationalJob({
+    jobName: run.jobName,
+    jobKey: run.jobKey
+  });
+  if (expectedJob) {
+    return normalizeJobKey(expectedJob.name);
+  }
+
+  return toJobKey(run.jobName, canonicalBaseKeys);
+}
+
+function buildOperationalLatestJobRunIndex(
+  recentJobs: JobRun[],
+  canonicalBaseKeys: Set<string>
+): Map<string, JobRun> {
+  const index = new Map<string, JobRun>();
+
+  for (const job of recentJobs) {
+    const key = resolveOperationalRunKey(job, canonicalBaseKeys);
+    if (!key) continue;
+
+    const existing = index.get(key);
+    const selected = selectLatestJobRun(existing ? [existing, job] : [job]);
+    if (selected) {
+      index.set(key, selected);
+    }
+  }
+
+  return index;
+}
+
 function applyRunFields(target: OperationalJobTarget, run?: JobRun | null): OperationalJobTarget {
   if (!run) {
     return target;
@@ -579,17 +630,23 @@ export function buildOperationalJobTargets({
     managedContainerJobs,
     operationalJobUrlsByKey
   );
+  const canonicalBaseKeys = buildOperationalCanonicalBaseKeys(
+    managedContainerJobs,
+    operationalJobUrlsByKey
+  );
   const runByKey =
     jobStatusesByKey ??
     new Map(
-      Array.from(buildLatestJobRunIndex(recentJobs)).map(([key, run]) => [
-        key,
-        {
-          latestRun: run,
-          runningState: jobStates[key] || null,
-          status: effectiveJobStatus(run.status, jobStates[key])
-        } as JobStatusEntry
-      ])
+      Array.from(buildOperationalLatestJobRunIndex(recentJobs, canonicalBaseKeys)).map(
+        ([key, run]) => [
+          key,
+          {
+            latestRun: run,
+            runningState: jobStates[key] || null,
+            status: effectiveJobStatus(run.status, jobStates[key])
+          } as JobStatusEntry
+        ]
+      )
     );
   const targets = new Map<string, OperationalJobTarget>();
 
