@@ -1,0 +1,303 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pause, Play, RefreshCw } from 'lucide-react';
+
+import { Button } from '@/app/components/ui/button';
+import { StatePanel } from '@/app/components/common/StatePanel';
+import { DataService } from '@/services/DataService';
+import {
+  addConsoleLogStreamListener,
+  addRealtimeStatusListener,
+  buildJobLogTopic,
+  buildJobLogTopics,
+  isJobLogTopicForJob,
+  requestRealtimeSubscription,
+  requestRealtimeUnsubscription,
+  type ConsoleLogStreamLine
+} from '@/services/realtimeBus';
+import {
+  JobLogLineList,
+  type JobLogLine
+} from '@/features/system-status/components/JobLogLineList';
+import { getLogStreamFeedback } from '@/features/system-status/lib/logStreamFeedback';
+import {
+  JOB_LOG_SNAPSHOT_RUNS,
+  extractJobLogSelection,
+  isNearBottom,
+  mergeLogLines,
+  normalizeLogLine
+} from '@/features/system-status/lib/jobLogStream';
+import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
+
+export interface JobDetailSheetLogsPanelProps {
+  jobName: string;
+  /**
+   * Latest known start time for the selected job. When the value changes the
+   * snapshot is refetched so a new execution always seeds the tail.
+   */
+  startTime?: string | null;
+  /**
+   * Effective status of the job — used to tailor the empty-state copy in
+   * {@link JobLogLineList}.
+   */
+  jobStatus?: string | null;
+}
+
+type LogState = {
+  lines: JobLogLine[];
+  loading: boolean;
+  error: string | null;
+};
+
+const INITIAL_LOG_STATE: LogState = {
+  lines: [],
+  loading: false,
+  error: null
+};
+
+const IDLE_EMPTY_MESSAGE = `No console log lines were returned for the last ${JOB_LOG_SNAPSHOT_RUNS} executions.`;
+
+/**
+ * Logs tab content for the {@link JobDetailSheet}. Mirrors the lifecycle in
+ * {@link JobLogStreamPanel} (snapshot fetch + topic subscription + realtime
+ * line listener + autoscroll) but adds an explicit pause toggle so users can
+ * freeze the visible feed while reading. While paused, incoming lines are
+ * dropped — a fresh snapshot is fetched on resume so the tail rejoins live.
+ */
+export function JobDetailSheetLogsPanel({
+  jobName,
+  startTime,
+  jobStatus
+}: JobDetailSheetLogsPanelProps) {
+  const [selectedExecutionName, setSelectedExecutionName] = useState<string | null>(null);
+  const [logState, setLogState] = useState<LogState>(INITIAL_LOG_STATE);
+  const [paused, setPaused] = useState(false);
+
+  const requestControllerRef = useRef<AbortController | null>(null);
+  const logRequestSequenceRef = useRef(0);
+  const realtimeStatusRef = useRef<string | null>(null);
+  const logViewportRef = useRef<HTMLDivElement | null>(null);
+  const shouldAutoScrollRef = useRef(true);
+  const pausedRef = useRef(false);
+
+  // Keep a ref mirror of `paused` so the realtime listener (registered once
+  // per job) always reads the latest value without re-subscribing on toggle.
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
+  const loadSnapshot = useCallback(() => {
+    const requestSequence = logRequestSequenceRef.current + 1;
+    logRequestSequenceRef.current = requestSequence;
+    requestControllerRef.current?.abort();
+
+    if (!jobName) {
+      setLogState(INITIAL_LOG_STATE);
+      return;
+    }
+
+    const controller = new AbortController();
+    requestControllerRef.current = controller;
+
+    setLogState({ lines: [], loading: true, error: null });
+    DataService.getJobLogs(jobName, { runs: JOB_LOG_SNAPSHOT_RUNS }, controller.signal)
+      .then((response) => {
+        if (controller.signal.aborted || logRequestSequenceRef.current !== requestSequence) {
+          return;
+        }
+        const selection = extractJobLogSelection(response);
+        setSelectedExecutionName(selection.executionName);
+        setLogState({
+          lines: selection.lines,
+          loading: false,
+          error: null
+        });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted || logRequestSequenceRef.current !== requestSequence) {
+          return;
+        }
+        setSelectedExecutionName(null);
+        setLogState({
+          lines: [],
+          loading: false,
+          error: formatSystemStatusText(error)
+        });
+      });
+  }, [jobName]);
+
+  // Reset autoscroll + execution selection whenever the active job or its run
+  // anchor changes, then reload the snapshot.
+  useEffect(() => {
+    shouldAutoScrollRef.current = true;
+    setSelectedExecutionName(null);
+  }, [jobName, startTime]);
+
+  useEffect(() => {
+    loadSnapshot();
+    return () => {
+      requestControllerRef.current?.abort();
+    };
+  }, [loadSnapshot, startTime]);
+
+  useEffect(() => {
+    if (!jobName) {
+      return;
+    }
+    const topics = buildJobLogTopics(jobName, selectedExecutionName);
+    if (!topics.length) {
+      return;
+    }
+    requestRealtimeSubscription(topics);
+    return () => requestRealtimeUnsubscription(topics);
+  }, [jobName, selectedExecutionName]);
+
+  useEffect(() => {
+    if (!jobName) {
+      return;
+    }
+    return addConsoleLogStreamListener((detail) => {
+      if (!isJobLogTopicForJob(detail.topic, jobName, selectedExecutionName)) {
+        return;
+      }
+      if (pausedRef.current) {
+        return;
+      }
+
+      const incoming = detail.lines
+        .map((line: ConsoleLogStreamLine) => normalizeLogLine(line))
+        .filter((line): line is JobLogLine => line !== null);
+
+      if (!incoming.length) {
+        return;
+      }
+
+      if (detail.topic === buildJobLogTopic(jobName)) {
+        const liveExecutionName = incoming
+          .map((line) => String(line.executionName || '').trim())
+          .find((value) => value.length > 0);
+        if (liveExecutionName && liveExecutionName !== selectedExecutionName) {
+          setSelectedExecutionName(liveExecutionName);
+        }
+      }
+
+      setLogState((current) => ({
+        lines: mergeLogLines(current.lines, incoming),
+        loading: false,
+        error: null
+      }));
+    });
+  }, [jobName, selectedExecutionName]);
+
+  useEffect(() => {
+    return addRealtimeStatusListener((detail) => {
+      const previousStatus = realtimeStatusRef.current;
+      realtimeStatusRef.current = detail.status;
+      if (
+        detail.status === 'connected' &&
+        (previousStatus === 'reconnecting' || previousStatus === 'unavailable')
+      ) {
+        loadSnapshot();
+      }
+    });
+  }, [loadSnapshot]);
+
+  useEffect(() => {
+    const viewport = logViewportRef.current;
+    if (!viewport || !shouldAutoScrollRef.current || paused) {
+      return;
+    }
+    viewport.scrollTop = viewport.scrollHeight;
+  }, [logState.lines, logState.loading, logState.error, paused]);
+
+  const togglePause = useCallback(() => {
+    setPaused((current) => {
+      const next = !current;
+      if (!next) {
+        // Resuming: snap to bottom and refresh the snapshot so we rejoin live
+        // without leaving a confusing gap from anything dropped while paused.
+        shouldAutoScrollRef.current = true;
+        loadSnapshot();
+      }
+      return next;
+    });
+  }, [loadSnapshot]);
+
+  if (!jobName) {
+    return (
+      <div className="px-4 pb-4">
+        <StatePanel tone="empty" title="No job selected" message="Select a job to tail its logs." />
+      </div>
+    );
+  }
+
+  const feedback = getLogStreamFeedback(logState.error, 'job');
+
+  return (
+    <div className="space-y-3 px-4 pb-4" data-testid="job-sheet-logs-panel">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+          Live Console Tail
+        </p>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={loadSnapshot}
+            disabled={logState.loading}
+            data-testid="job-sheet-logs-refresh"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Refresh
+          </Button>
+          <Button
+            type="button"
+            variant={paused ? 'default' : 'outline'}
+            size="sm"
+            onClick={togglePause}
+            data-testid="job-sheet-logs-pause"
+            aria-pressed={paused}
+          >
+            {paused ? (
+              <>
+                <Play className="h-3.5 w-3.5" />
+                Resume
+              </>
+            ) : (
+              <>
+                <Pause className="h-3.5 w-3.5" />
+                Pause
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+
+      {paused ? (
+        <p
+          className="rounded border border-border bg-muted/40 px-2 py-1 text-xs text-muted-foreground"
+          data-testid="job-sheet-logs-paused-banner"
+        >
+          Live tail paused. New lines arriving while paused are dropped — resume to rejoin the
+          stream.
+        </p>
+      ) : null}
+
+      <div className="rounded-md border border-border bg-card/60">
+        <JobLogLineList
+          ref={logViewportRef}
+          lines={logState.lines}
+          loading={logState.loading}
+          feedback={feedback}
+          jobStatus={jobStatus}
+          rowKeyPrefix={`${jobName}-sheet-log`}
+          idleEmptyMessage={IDLE_EMPTY_MESSAGE}
+          testId="job-sheet-logs-tail"
+          onScroll={(event) => {
+            shouldAutoScrollRef.current = isNearBottom(event.currentTarget);
+          }}
+        />
+      </div>
+    </div>
+  );
+}

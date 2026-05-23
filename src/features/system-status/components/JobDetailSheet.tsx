@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/ta
 import { StatePanel } from '@/app/components/common/StatePanel';
 import { StatusChip, statusChipToneFor } from '@/app/components/common/StatusChip';
 import { cn } from '@/app/components/ui/utils';
+import { JobDetailSheetLogsPanel } from '@/features/system-status/components/JobDetailSheetLogsPanel';
 import { JobExecutionHistory } from '@/features/system-status/components/JobExecutionHistory';
 import {
   effectiveJobStatus,
@@ -90,11 +91,7 @@ const TAB_ORDER: readonly JobDetailTabKey[] = [
   'actions'
 ];
 
-const STUB_TAB_COPY: Record<
-  Exclude<JobDetailTabKey, 'overview' | 'executions' | 'signals'>,
-  string
-> = {
-  logs: 'Logs surface ships in Story C2 (follow-up).',
+const STUB_TAB_COPY: Record<Extract<JobDetailTabKey, 'actions'>, string> = {
   actions: 'Actions surface ships in Story C3.'
 };
 
@@ -393,9 +390,9 @@ function SignalsPanel({ signals }: { signals: ResourceSignal[] | null | undefine
 /**
  * Shared drilldown Sheet for the System Status surface.
  *
- * Story C1 (AB#757) ships the 5-tab shell with real Overview + Executions
- * content. Logs/Signals/Actions render labelled placeholders so QA can
- * verify the tab structure; their wiring lands in Stories C2/C3.
+ * Stories C1 (AB#757) + C2 (AB#766/AB#767) ship the 5-tab shell with real
+ * Overview, Executions, Signals, and Logs content. The Actions tab still
+ * renders a labelled placeholder; its wiring lands in Story C3.
  *
  * The Sheet is rendered with controlled `open` state — when `target` is
  * `null`, the dialog is closed. The page owns the target state.
@@ -506,7 +503,14 @@ export function JobDetailSheet({
 
               <TabsContent value="logs" data-testid="job-sheet-tab-logs" className="mt-0">
                 {activeTab === 'logs' ? (
-                  <StubPanel message={STUB_TAB_COPY.logs} testId="job-sheet-tab-logs-stub" />
+                  <JobDetailSheetLogsPanel
+                    jobName={target.jobName}
+                    startTime={selectedJob?.startTime ?? latestRun?.startTime ?? null}
+                    jobStatus={effectiveJobStatus(
+                      selectedJob?.recentStatus ?? latestRun?.status ?? null,
+                      selectedJob?.runningState ?? null
+                    )}
+                  />
                 ) : null}
               </TabsContent>
 

@@ -213,12 +213,12 @@ describe('JobDetailSheet', () => {
     expect(executionsPanel.children.length).toBe(0);
 
     expect(screen.queryByTestId('job-sheet-executions-list')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('job-sheet-tab-logs-stub')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('job-sheet-logs-panel')).not.toBeInTheDocument();
     expect(screen.queryByTestId('job-sheet-tab-signals-stub')).not.toBeInTheDocument();
     expect(screen.queryByTestId('job-sheet-tab-actions-stub')).not.toBeInTheDocument();
   });
 
-  it('renders stub placeholders on Logs and Actions tabs', async () => {
+  it('renders a stub placeholder on the Actions tab', async () => {
     const user = userEvent.setup();
 
     renderWithProviders(
@@ -228,11 +228,6 @@ describe('JobDetailSheet', () => {
         selectedJob={SELECTED_JOB}
         recentJobs={RECENT_JOBS}
       />
-    );
-
-    await user.click(screen.getByTestId('job-sheet-tab-trigger-logs'));
-    expect(await screen.findByTestId('job-sheet-tab-logs-stub')).toHaveTextContent(
-      /Logs surface ships in Story C2/i
     );
 
     await user.click(screen.getByTestId('job-sheet-tab-trigger-actions'));
