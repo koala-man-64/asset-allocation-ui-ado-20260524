@@ -146,6 +146,19 @@ export const APP_ROUTE_REGISTRY: AppRouteDefinition[] = [
     }
   },
   {
+    key: 'market-signals',
+    path: '/market-signals',
+    load: () =>
+      import('@/features/market-signals/MarketSignalsPage').then((module) => ({
+        default: module.MarketSignalsPage
+      })),
+    nav: {
+      label: 'Market Signals',
+      icon: Landmark,
+      sectionKey: 'market-intelligence'
+    }
+  },
+  {
     key: 'quiver-gold',
     path: '/quiver-gold',
     load: () =>

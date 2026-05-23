@@ -570,7 +570,10 @@ const systemStatusViewPayload = {
           startedAt: NOW,
           finishedAt: NOW,
           links: [
-            { label: 'Pipeline run', href: 'https://dev.azure.com/example/_build/results?buildId=1960' }
+            {
+              label: 'Pipeline run',
+              href: 'https://dev.azure.com/example/_build/results?buildId=1960'
+            }
           ],
           warnings: []
         },
@@ -593,7 +596,10 @@ const systemStatusViewPayload = {
               links: []
             },
             links: [
-              { label: 'Pipeline run', href: 'https://dev.azure.com/example/_build/results?buildId=1960' }
+              {
+                label: 'Pipeline run',
+                href: 'https://dev.azure.com/example/_build/results?buildId=1960'
+              }
             ],
             warnings: ['Deployment stage failed.']
           }
@@ -679,7 +685,10 @@ const systemStatusViewPayload = {
           startedAt: NOW,
           finishedAt: null,
           links: [
-            { label: 'Pipeline run', href: 'https://dev.azure.com/example/_build/results?buildId=1961' }
+            {
+              label: 'Pipeline run',
+              href: 'https://dev.azure.com/example/_build/results?buildId=1961'
+            }
           ],
           warnings: []
         },
@@ -697,7 +706,10 @@ const systemStatusViewPayload = {
             startedAt: NOW,
             finishedAt: null,
             links: [
-              { label: 'Pipeline run', href: 'https://dev.azure.com/example/_build/results?buildId=1961' }
+              {
+                label: 'Pipeline run',
+                href: 'https://dev.azure.com/example/_build/results?buildId=1961'
+              }
             ],
             warnings: []
           }
@@ -747,7 +759,10 @@ const systemStatusViewPayload = {
           startedAt: NOW,
           finishedAt: NOW,
           links: [
-            { label: 'Pipeline run', href: 'https://dev.azure.com/example/_build/results?buildId=1962' }
+            {
+              label: 'Pipeline run',
+              href: 'https://dev.azure.com/example/_build/results?buildId=1962'
+            }
           ],
           warnings: []
         },
@@ -1432,6 +1447,152 @@ const postgresRowsByTable = {
       return_20d: 0.032
     }
   ]
+};
+
+const marketSignalsActivityPayload = {
+  plots: [
+    {
+      source: 'congressional_trading',
+      label: 'Congressional Trading',
+      size_unit: 'usd_midpoint_proxy',
+      quality_flags: [],
+      points: [
+        {
+          source: 'congressional_trading',
+          activity_date: '2026-04-18',
+          date_basis: 'filed_at',
+          activity_count: 1,
+          size_value: 8000.5,
+          size_unit: 'usd_midpoint_proxy',
+          active_symbol_count: 1,
+          mapped_symbol_count: 1,
+          missing_symbol_count: 0,
+          buy_count: 1,
+          sell_count: 0,
+          mention_count: 0,
+          quality_flags: ['amount_range_midpoint_proxy']
+        }
+      ]
+    },
+    {
+      source: 'insider_trading',
+      label: 'Insider Trading',
+      size_unit: 'usd_notional_proxy',
+      quality_flags: [],
+      points: [
+        {
+          source: 'insider_trading',
+          activity_date: '2026-04-18',
+          date_basis: 'as_of_date',
+          activity_count: 2,
+          size_value: 50000,
+          size_unit: 'usd_notional_proxy',
+          active_symbol_count: 1,
+          mapped_symbol_count: 1,
+          missing_symbol_count: 0,
+          buy_count: 2,
+          sell_count: 0,
+          mention_count: 0,
+          notional_proxy_usd: 50000,
+          quality_flags: ['notional_proxy']
+        }
+      ]
+    },
+    {
+      source: 'wall_street_bets',
+      label: 'WallStreetBets',
+      size_unit: 'mentions',
+      quality_flags: [],
+      points: [
+        {
+          source: 'wall_street_bets',
+          activity_date: '2026-04-19',
+          date_basis: 'event_time',
+          activity_count: 12,
+          size_value: 12,
+          size_unit: 'mentions',
+          active_symbol_count: 1,
+          mapped_symbol_count: 1,
+          missing_symbol_count: 0,
+          buy_count: 0,
+          sell_count: 0,
+          mention_count: 12,
+          quality_flags: ['mentions_not_dollars']
+        }
+      ]
+    }
+  ],
+  events: [
+    {
+      event_id: 'congress-1',
+      source: 'congressional_trading',
+      activity_date: '2026-04-18',
+      date_basis: 'filed_at',
+      symbol: 'AAPL',
+      issuer_name: 'Apple Inc.',
+      activity_type: 'purchase',
+      activity_label: 'Purchase',
+      size_value: 8000.5,
+      size_unit: 'usd_midpoint_proxy',
+      amount_lower_usd: 1001,
+      amount_upper_usd: 15000,
+      mapping_status: 'mapped',
+      quality_flags: ['amount_range_midpoint_proxy']
+    },
+    {
+      event_id: 'wsb-1',
+      source: 'wall_street_bets',
+      activity_date: '2026-04-19',
+      date_basis: 'event_time',
+      symbol: 'TSLA',
+      activity_type: 'mention',
+      activity_label: '12 mentions',
+      size_value: 12,
+      size_unit: 'mentions',
+      mapping_status: 'mapped',
+      quality_flags: ['mentions_not_dollars']
+    }
+  ],
+  freshness: [
+    { source: 'congressional_trading', latest_activity_date: '2026-04-18', stale: false },
+    { source: 'insider_trading', latest_activity_date: '2026-04-18', stale: false },
+    { source: 'wall_street_bets', latest_activity_date: '2026-04-19', stale: false }
+  ],
+  data_quality: [
+    {
+      source: 'congressional_trading',
+      row_count: 1,
+      mapped_symbol_count: 1,
+      missing_symbol_count: 0,
+      unmapped_symbol_count: 0,
+      unavailable_metric_columns: [],
+      excluded_tables: ['quiver_congress_holdings_daily'],
+      quality_flags: []
+    },
+    {
+      source: 'insider_trading',
+      row_count: 1,
+      mapped_symbol_count: 1,
+      missing_symbol_count: 0,
+      unmapped_symbol_count: 0,
+      unavailable_metric_columns: [],
+      excluded_tables: [],
+      quality_flags: []
+    },
+    {
+      source: 'wall_street_bets',
+      row_count: 1,
+      mapped_symbol_count: 1,
+      missing_symbol_count: 0,
+      unmapped_symbol_count: 0,
+      unavailable_metric_columns: [],
+      excluded_tables: [],
+      quality_flags: ['mentions_not_dollars']
+    }
+  ],
+  total_events: 2,
+  limit: 250,
+  offset: 0
 };
 
 const dataProfilePayload = {
@@ -3336,6 +3497,10 @@ async function handleApiRoute(route: Route) {
     });
   }
 
+  if (apiPath === '/market-signals/activity') {
+    return json(route, marketSignalsActivityPayload);
+  }
+
   if (apiPath === '/system/status-view') {
     return json(route, systemStatusViewPayload);
   }
@@ -3387,13 +3552,15 @@ async function handleApiRoute(route: Route) {
     const actionPath = pipelineActionMatch[3];
     const payload = requestJson(route);
     const action =
-      actionPath === 'retry' ? 'retry-run' : actionPath === 'approve-check' ? 'approve-check' : actionPath;
+      actionPath === 'retry'
+        ? 'retry-run'
+        : actionPath === 'approve-check'
+          ? 'approve-check'
+          : actionPath;
     return json(route, {
       pipelineId,
       pipelineName:
-        pipelineId === 45
-          ? 'asset-allocation-control-plane-ci'
-          : 'asset-allocation-ui-deploy',
+        pipelineId === 45 ? 'asset-allocation-control-plane-ci' : 'asset-allocation-ui-deploy',
       action,
       status: action === 'approve-check' ? 'completed' : 'accepted',
       message:

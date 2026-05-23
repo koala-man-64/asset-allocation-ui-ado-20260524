@@ -26,6 +26,7 @@ describe('navigationModel', () => {
     expect(normalizedOrder['market-intelligence']).toEqual([
       '/stock-detail',
       '/stock-explorer',
+      '/market-signals',
       '/quiver-gold'
     ]);
     expect(normalizedOrder['live-operations'].slice(0, 4)).toEqual([

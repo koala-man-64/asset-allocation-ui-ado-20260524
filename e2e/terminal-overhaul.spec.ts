@@ -28,6 +28,7 @@ const denseMobileRoutes = [
   '/trade-desk?tab=monitor&accountId=acct-paper',
   '/portfolios',
   '/stock-explorer',
+  '/market-signals',
   '/system-status',
   '/data-explorer'
 ] as const;
@@ -35,6 +36,7 @@ const denseMobileRoutes = [
 const accessibilityRoutes = [
   ['System Status', '/system-status'],
   ['Stock Explorer', '/stock-explorer'],
+  ['Market Signals', '/market-signals'],
   ['Strategy Configurations', '/strategy-configurations'],
   ['Trade Desk', '/trade-desk?accountId=acct-paper'],
   ['Portfolio Workspace', '/portfolios'],

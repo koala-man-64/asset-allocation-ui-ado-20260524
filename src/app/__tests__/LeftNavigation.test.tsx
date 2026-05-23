@@ -231,6 +231,7 @@ describe('LeftNavigation', () => {
         '/system-status',
         '/stock-detail',
         '/stock-explorer',
+        '/market-signals',
         '/quiver-gold',
         '/postgres-explorer',
         '/data-explorer',
@@ -265,7 +266,7 @@ describe('LeftNavigation', () => {
 
     expect(useUIStore.getState().pinnedNavPaths).toEqual(['/strategies']);
     expect(getRenderedLinks().slice(0, 4)).toEqual(
-      navSnapshot(['/strategies', '/stock-explorer', '/quiver-gold', '/stock-detail'])
+      navSnapshot(['/strategies', '/stock-explorer', '/market-signals', '/quiver-gold'])
     );
   });
 
@@ -312,9 +313,9 @@ describe('LeftNavigation', () => {
       navSnapshot([
         '/strategies',
         '/stock-explorer',
+        '/market-signals',
         '/quiver-gold',
-        '/stock-detail',
-        '/data-explorer'
+        '/stock-detail'
       ])
     );
     expect(screen.getAllByRole('link', { name: 'Strategies' })).toHaveLength(1);
