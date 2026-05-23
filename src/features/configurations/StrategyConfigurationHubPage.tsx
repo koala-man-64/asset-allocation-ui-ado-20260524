@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Archive,
@@ -229,7 +229,7 @@ const RISK_PROFILE_HELP = {
   description:
     'Desk-facing note describing the sizing intent, strategy family, account sleeve, and any production or backtest caveats.',
   presetClass:
-    'High-level sizing posture used for review and defaults. The concrete target size, max size, and confirmation rules below are what the position policy snapshots.',
+    'High-level sizing posture used for review and defaults. The concrete target size, max size, volatility gate, and asset-class scope below are what the position policy snapshots.',
   targetMode:
     'Unit used for normal target position sizing. Percent mode is based on allocatable capital; notional mode is entered in base currency.',
   targetSize:
@@ -248,8 +248,6 @@ const RISK_PROFILE_HELP = {
     'Maximum allowed per-position volatility in percent for the selected metric. Values must be positive.',
   allowedAssetClasses:
     'Asset classes this position policy permits before strategy and account controls are considered.',
-  requireOrderConfirmation:
-    'Requires an explicit confirmation step before orders using this position policy can proceed. Keep enabled for production-sensitive or manually supervised strategies.',
   delete:
     'Deletes the selected custom position policy from normal selection. System policies and policies pinned by strategy revisions require extra review before removal.',
   save: 'Validates and persists the current position policy as a reusable sizing snapshot.'
@@ -2619,10 +2617,7 @@ function RebalancePolicyPanel({
   );
 }
 
-function PositionPolicyPanel({
-  currentRegimeSnapshot,
-  regimeSnapshotState
-}: SharedRegimeStatusProps) {
+function PositionPolicyPanel(_props: SharedRegimeStatusProps) {
   const queryClient = useQueryClient();
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [draft, setDraft] = useState<StrategyRiskProfileDetail>(buildDefaultRiskProfileDetail);
@@ -2636,6 +2631,14 @@ function PositionPolicyPanel({
     queryFn: ({ signal }) =>
       strategyRiskProfileApi.getStrategyRiskProfileDetail(String(selectedName), signal),
     enabled: Boolean(selectedName)
+  });
+  const libraryDetailQueries = useQueries({
+    queries: (listQuery.data || []).map((item) => ({
+      queryKey: ['strategy-risk-profiles', 'detail', item.name],
+      queryFn: ({ signal }) =>
+        strategyRiskProfileApi.getStrategyRiskProfileDetail(item.name, signal),
+      enabled: Boolean(item.name)
+    }))
   });
 
   useEffect(() => {
@@ -2667,6 +2670,46 @@ function PositionPolicyPanel({
   const targetPositionSize = normalizeSizeLimit(positionPolicy.targetPositionSize, 5);
   const maxPositionSize = normalizeSizeLimit(positionPolicy.maxPositionSize, 8);
   const positionVolatilityTolerance = positionPolicy.positionVolatilityTolerance || null;
+  const libraryDetailByName = new Map<string, StrategyRiskProfileDetail>();
+  (listQuery.data || []).forEach((item, index) => {
+    const detail = libraryDetailQueries[index]?.data;
+    if (detail) {
+      libraryDetailByName.set(item.name, detail);
+    }
+  });
+  const getLibraryDetailQuery = (name: string) =>
+    libraryDetailQueries[(listQuery.data || []).findIndex((item) => item.name === name)];
+  const getLibraryPositionPolicy = (
+    item: StrategyRiskProfileSummary,
+    selected: boolean
+  ): StrategyPositionPolicy | null => {
+    const loadedPolicy = libraryDetailByName.get(item.name)?.config.positionPolicy;
+    if (loadedPolicy) {
+      return loadedPolicy;
+    }
+    if (selected) {
+      return positionPolicy;
+    }
+    return item.config?.positionPolicy || null;
+  };
+  const renderLibraryVolatility = (item: StrategyRiskProfileSummary, selected: boolean) => {
+    const tablePolicy = getLibraryPositionPolicy(item, selected);
+    if (tablePolicy) {
+      return formatVolatilityTolerance(tablePolicy.positionVolatilityTolerance);
+    }
+    const rowDetailQuery = getLibraryDetailQuery(item.name);
+    return rowDetailQuery?.isLoading || rowDetailQuery?.isFetching ? 'Loading' : 'Unavailable';
+  };
+  const renderLibraryAssetCount = (item: StrategyRiskProfileSummary, selected: boolean) => {
+    const tablePolicy = getLibraryPositionPolicy(item, selected);
+    if (tablePolicy) {
+      return tablePolicy.allowedAssetClasses.length;
+    }
+    const rowDetailQuery = getLibraryDetailQuery(item.name);
+    return rowDetailQuery?.isLoading || rowDetailQuery?.isFetching ? 'Loading' : 'Unavailable';
+  };
+  const getLibraryRegimeGate = (item: StrategyRiskProfileSummary) =>
+    item.regimeGate || item.config?.positionPolicy.regimeGate || null;
   const systemLocked = Boolean(selectedName && draft.isSystem);
 
   const updateDraft = (updates: Partial<StrategyRiskProfileDetail>) => {
@@ -2769,48 +2812,25 @@ function PositionPolicyPanel({
       )
     },
     {
-      id: 'preset',
-      header: 'Preset',
-      width: '10rem',
-      render: (item) => <span>{formatConfigToken(item.presetClass)}</span>
-    },
-    {
       id: 'volatility',
       header: 'Volatility',
-      width: '10rem',
-      render: (_item, { selected }) => (
-        <span>{selected ? formatVolatilityTolerance(positionVolatilityTolerance) : 'Load'}</span>
-      )
+      width: '14rem',
+      render: (item, { selected }) => <span>{renderLibraryVolatility(item, selected)}</span>
     },
     {
       id: 'assets',
       header: 'Assets',
       width: '7rem',
-      render: (_item, { selected }) => (
-        <span>{selected ? positionPolicy.allowedAssetClasses.length : 'Load'}</span>
-      )
-    },
-    {
-      id: 'confirmation',
-      header: 'Confirmation',
-      width: '10rem',
-      render: (_item, { selected }) => (
-        <Badge
-          variant={selected && positionPolicy.requireOrderConfirmation ? 'secondary' : 'outline'}
-        >
-          {selected ? (positionPolicy.requireOrderConfirmation ? 'Required' : 'Open') : 'Load'}
-        </Badge>
-      )
+      render: (item, { selected }) => <span>{renderLibraryAssetCount(item, selected)}</span>
     },
     {
       id: 'regime',
       header: 'Regime',
-      width: '17rem',
+      width: '16rem',
       cellClassName: 'whitespace-normal align-middle',
       render: (item) => (
         <div className="flex flex-wrap gap-1">
-          {gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)}
-          {renderBlockedRegimeMeta(item.regimeGate)}
+          {renderBlockedRegimeMeta(getLibraryRegimeGate(item))}
         </div>
       )
     },
@@ -2842,7 +2862,8 @@ function PositionPolicyPanel({
           onSelect={setSelectedName}
           countLabel={`${listQuery.data?.length || 0} policies`}
           tableAriaLabel="Position Policy Library"
-          tableClassName="min-w-[90rem]"
+          tableClassName="min-w-[64rem]"
+          showActionColumn={false}
         />
       }
       editor={
@@ -3149,11 +3170,11 @@ function PositionPolicyPanel({
                   </ConfigurationPanelCard>
 
                   <ConfigurationPanelCard
-                    title="Permissions"
+                    title="Asset Scope"
                     kicker="5. Review And Publish"
-                    description="Confirm which asset classes can use this position policy and whether order confirmation remains mandatory."
+                    description="Confirm which asset classes can use this position policy. Order confirmation is handled by account-level controls."
                   >
-                    <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-[minmax(0,1fr)_280px]">
+                    <div className="rounded-lg border border-border/60 bg-background p-4">
                       <div className="space-y-2">
                         <InlineFieldHelp
                           label="Allowed Asset Classes"
@@ -3188,19 +3209,6 @@ function PositionPolicyPanel({
                           })}
                         </div>
                       </div>
-                      <label className="flex items-center gap-3 self-end rounded-lg border border-border/60 bg-card px-3 py-2 text-sm">
-                        <Checkbox
-                          checked={positionPolicy.requireOrderConfirmation}
-                          disabled={systemLocked}
-                          onCheckedChange={(checked) =>
-                            updatePositionPolicy({ requireOrderConfirmation: Boolean(checked) })
-                          }
-                        />
-                        <InlineFieldHelp
-                          label="Require Order Confirmation"
-                          tooltip={RISK_PROFILE_HELP.requireOrderConfirmation}
-                        />
-                      </label>
                     </div>
                   </ConfigurationPanelCard>
                 </>

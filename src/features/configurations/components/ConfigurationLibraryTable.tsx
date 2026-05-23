@@ -183,16 +183,25 @@ export function ConfigurationLibraryTable<TItem>({
             {items.map((item) => {
               const name = getItemName(item);
               const selected = selectedName === name;
+              const selectable = !selected;
 
               return (
                 <TableRow
                   key={name}
                   data-state={selected ? 'selected' : undefined}
-                  className={cn(!selected && 'cursor-pointer')}
+                  className={cn(selectable && 'cursor-pointer')}
+                  tabIndex={selectable ? 0 : undefined}
                   onClick={() => {
-                    if (!selected) {
+                    if (selectable) {
                       onSelect(name);
                     }
+                  }}
+                  onKeyDown={(event) => {
+                    if (!selectable || (event.key !== 'Enter' && event.key !== ' ')) {
+                      return;
+                    }
+                    event.preventDefault();
+                    onSelect(name);
                   }}
                 >
                   {columns.map((column) => (

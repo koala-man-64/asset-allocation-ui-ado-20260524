@@ -368,6 +368,7 @@ export interface StrategyRiskProfileSummary {
   usageCount?: number;
   updatedAt?: string | null;
   regimeGate?: RegimeGateConfig | null;
+  config?: StrategyRiskProfileConfig;
 }
 
 export interface StrategyRiskProfileDetail extends StrategyRiskProfileSummary {

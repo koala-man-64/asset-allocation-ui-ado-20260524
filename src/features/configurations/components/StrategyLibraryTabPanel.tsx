@@ -328,7 +328,7 @@ function StrategyLibrarySummaryPanel({
                   label="Position Policy"
                   name={strategy.config.riskProfileName}
                   version={strategy.config.riskProfileVersion}
-                  detail="Position sizing, volatility gating, and order confirmation snapshot."
+                  detail="Position sizing, asset scope, and volatility gating."
                   tab="position-policy"
                 />
                 <StrategyPinnedCard

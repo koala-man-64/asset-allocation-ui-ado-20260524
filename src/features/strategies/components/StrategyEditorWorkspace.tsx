@@ -88,7 +88,7 @@ const STRATEGY_FIELD_HELP = {
   deskNote:
     'Desk-facing rationale for the strategy objective, market fit, and caveats. This note travels with the saved strategy revision for review.',
   riskProfile:
-    'Reusable position policy pinned to this strategy. It controls target size, max size, allowed asset classes, and order confirmation snapshot.',
+    'Reusable position policy pinned to this strategy. It controls target size, max size, allowed asset classes, and volatility gating.',
   rebalanceFrequency:
     'Strategy-local rebalance frequency retained on the strategy revision. It shapes run cadence when a reusable rebalance policy does not override the execution schedule.',
   topN: 'Number of highest-ranked names selected after universe and ranking filters. Lower values increase concentration and turnover sensitivity; higher values dilute signal strength.',
@@ -1025,7 +1025,7 @@ export function StrategyEditorWorkspace({
                           tooltip={STRATEGY_FIELD_HELP.riskProfile}
                         />
                         <p className="mt-1 text-sm text-muted-foreground">
-                          Position sizing and order-confirmation snapshot.
+                          Position sizing, asset scope, and volatility gating.
                         </p>
                       </div>
                       <Button asChild type="button" variant="ghost" size="sm">

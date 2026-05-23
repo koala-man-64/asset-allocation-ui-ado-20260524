@@ -12,7 +12,7 @@ import { regimeApi } from '@/services/regimeApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
-import type { ExitRule, ExitRuleVisualKey } from '@/types/strategy';
+import type { ExitRule, ExitRuleVisualKey, StrategyRiskProfileDetail } from '@/types/strategy';
 import { buildDefaultRiskPolicy } from '@/features/strategies/lib/strategyDraft';
 
 type ExitRuleEditorFixture = ExitRule & {
@@ -812,6 +812,54 @@ describe('StrategyConfigurationHubPage', () => {
   });
 
   it('renders a non-empty position policy library table with selected state and editor', async () => {
+    const positionProfileDetails: Record<string, StrategyRiskProfileDetail> = {
+      'balanced-core-position': {
+        name: 'balanced-core-position',
+        description: 'Balanced sizing policy with volatility review.',
+        presetClass: 'balanced',
+        version: 2,
+        isSystem: false,
+        usageCount: 4,
+        updatedAt: '2026-05-18T14:20:00Z',
+        regimeGate: { blockedRegimes: ['liquidity_stress'] },
+        config: {
+          presetClass: 'balanced',
+          positionPolicy: {
+            regimeGate: { blockedRegimes: ['liquidity_stress'] },
+            targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
+            maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
+            maxOpenPositions: 20,
+            allowedAssetClasses: ['equity', 'option'],
+            requireOrderConfirmation: true,
+            positionVolatilityTolerance: {
+              metric: 'atr_14d_pct_of_close',
+              maxPct: 12.5
+            }
+          }
+        }
+      },
+      'conservative-core-position': {
+        name: 'conservative-core-position',
+        description: 'Conservative sizing policy.',
+        presetClass: 'conservative',
+        version: 1,
+        isSystem: false,
+        usageCount: 1,
+        updatedAt: '2026-05-18T14:20:00Z',
+        config: {
+          presetClass: 'conservative',
+          positionPolicy: {
+            targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 3 },
+            maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
+            maxOpenPositions: 15,
+            allowedAssetClasses: ['equity'],
+            requireOrderConfirmation: true,
+            positionVolatilityTolerance: null
+          }
+        }
+      }
+    };
+
     vi.mocked(strategyRiskProfileApi.listStrategyRiskProfiles).mockResolvedValue([
       {
         name: 'balanced-core-position',
@@ -820,32 +868,28 @@ describe('StrategyConfigurationHubPage', () => {
         version: 2,
         isSystem: true,
         usageCount: 4,
+        updatedAt: '2026-05-18T14:20:00Z',
+        regimeGate: { blockedRegimes: ['liquidity_stress'] }
+      },
+      {
+        name: 'conservative-core-position',
+        description: 'Conservative sizing policy.',
+        presetClass: 'conservative',
+        version: 1,
+        isSystem: false,
+        usageCount: 1,
         updatedAt: '2026-05-18T14:20:00Z'
       }
     ]);
-    vi.mocked(strategyRiskProfileApi.getStrategyRiskProfileDetail).mockResolvedValue({
-      name: 'balanced-core-position',
-      description: 'Balanced sizing policy with volatility review.',
-      presetClass: 'balanced',
-      version: 2,
-      isSystem: false,
-      usageCount: 4,
-      updatedAt: '2026-05-18T14:20:00Z',
-      config: {
-        presetClass: 'balanced',
-        positionPolicy: {
-          targetPositionSize: { mode: 'pct_of_allocatable_capital', value: 5 },
-          maxPositionSize: { mode: 'pct_of_allocatable_capital', value: 8 },
-          maxOpenPositions: 20,
-          allowedAssetClasses: ['equity', 'option'],
-          requireOrderConfirmation: true,
-          positionVolatilityTolerance: {
-            metric: 'atr_14d_pct_of_close',
-            maxPct: 12.5
-          }
+    vi.mocked(strategyRiskProfileApi.getStrategyRiskProfileDetail).mockImplementation(
+      async (name) => {
+        const detail = positionProfileDetails[name as keyof typeof positionProfileDetails];
+        if (!detail) {
+          throw new Error(`Unknown position policy ${name}`);
         }
+        return detail;
       }
-    });
+    );
 
     renderHub('/strategy-configurations?tab=position-policy');
 
@@ -860,9 +904,21 @@ describe('StrategyConfigurationHubPage', () => {
     expect(within(positionLibrary).queryByText('v2')).not.toBeInTheDocument();
     expect(within(positionLibrary).queryByText('System')).not.toBeInTheDocument();
     expect(screen.queryByText('Published')).not.toBeInTheDocument();
+    expect(within(positionLibrary).queryByRole('columnheader', { name: 'Preset' })).toBeNull();
     expect(
-      await screen.findByRole('button', { name: /^current balanced-core-position$/i })
-    ).toBeDisabled();
+      within(positionLibrary).queryByRole('columnheader', { name: 'Confirmation' })
+    ).toBeNull();
+    expect(within(positionLibrary).queryByRole('columnheader', { name: 'Action' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^current balanced-core-position$/i })).toBeNull();
+    expect(await within(positionLibrary).findByText('ATR 14D % Of Close <= 12.5%')).toBeVisible();
+    const conservativeRow = within(positionLibrary)
+      .getByText('conservative-core-position')
+      .closest('tr');
+    expect(conservativeRow).not.toBeNull();
+    expect(within(conservativeRow as HTMLElement).getByText('Disabled')).toBeInTheDocument();
+    expect(within(conservativeRow as HTMLElement).getByText('1')).toBeInTheDocument();
+    expect(within(positionLibrary).getByText('Liquidity Stress')).toBeInTheDocument();
+    expect(within(positionLibrary).queryByText(/status unavailable/i)).toBeNull();
     expect(screen.getByRole('heading', { name: /^policy identity$/i })).toBeInTheDocument();
     expect(screen.getByDisplayValue('balanced-core-position')).toBeInTheDocument();
   });
@@ -1079,7 +1135,6 @@ describe('StrategyConfigurationHubPage', () => {
       'Volatility Metric',
       'Max Vol %',
       'Allowed Asset Classes',
-      'Require Order Confirmation',
       'Save Position Policy'
     ];
 

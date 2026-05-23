@@ -93,10 +93,17 @@ test('risk and position policy render as separate top-level workbenches', async 
     positionPolicyTable.getByText('Balanced position sizing profile for core long-only strategies.')
   ).toHaveCount(0);
   await expect(positionPolicyTable.getByText('v2', { exact: true })).toHaveCount(0);
+  await expect(positionPolicyTable.getByRole('columnheader', { name: 'Preset' })).toHaveCount(0);
+  await expect(positionPolicyTable.getByRole('columnheader', { name: 'Confirmation' })).toHaveCount(
+    0
+  );
+  await expect(positionPolicyTable.getByRole('columnheader', { name: 'Action' })).toHaveCount(0);
   await expect(page.getByText('Published', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Regime Gate' })).toBeVisible();
   await expect(page.getByText('High Volatility').first()).toBeVisible();
-  await expect(page.getByText('Inactive now').first()).toBeVisible();
+  await expect(positionPolicyTable.getByText('Inactive now')).toHaveCount(0);
+  await expect(positionPolicyTable.getByText('Status unavailable')).toHaveCount(0);
+  await expect(positionPolicyTable.getByText('Required')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'NAV Policy Library' })).toHaveCount(0);
 });
 
