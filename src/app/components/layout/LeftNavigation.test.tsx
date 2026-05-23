@@ -10,6 +10,11 @@ import { clearAssociatedAuthCookies } from '@/services/authCookieCleanup';
 const toastSuccess = vi.hoisted(() => vi.fn());
 const toastWarning = vi.hoisted(() => vi.fn());
 const mockSignOut = vi.hoisted(() => vi.fn());
+const mockSignIn = vi.hoisted(() => vi.fn());
+const mockAuthState = vi.hoisted(() => ({
+  authenticated: true,
+  phase: 'authenticated'
+}));
 
 vi.mock('sonner', () => ({
   toast: {
@@ -20,6 +25,9 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
+    authenticated: mockAuthState.authenticated,
+    phase: mockAuthState.phase,
+    signIn: mockSignIn,
     signOut: mockSignOut
   })
 }));
@@ -51,6 +59,8 @@ function renderLeftNavigation() {
 describe('LeftNavigation auth cookie utility', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuthState.authenticated = true;
+    mockAuthState.phase = 'authenticated';
     vi.mocked(clearAssociatedAuthCookies).mockReturnValue(6);
   });
 
@@ -66,5 +76,18 @@ describe('LeftNavigation auth cookie utility', () => {
     expect(screen.getByText('Starting sign-out.')).toBeInTheDocument();
     expect(toastSuccess).toHaveBeenCalledWith('Starting sign-out.');
     expect(toastWarning).not.toHaveBeenCalled();
+  });
+
+  it('starts centralized sign-in from the footer link when signed out', () => {
+    mockAuthState.authenticated = false;
+    mockAuthState.phase = 'signed-out';
+
+    renderLeftNavigation();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(mockSignIn).toHaveBeenCalledTimes(1);
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(clearAssociatedAuthCookies).not.toHaveBeenCalled();
   });
 });

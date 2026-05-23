@@ -44,7 +44,8 @@ describe('navigationModel', () => {
     expect(normalizedOrder['live-operations']).not.toContain('/strategy-exploration');
     expect(normalizedOrder['live-operations']).not.toContain('/universes');
     expect(normalizedOrder['live-operations']).not.toContain('/rankings');
-    expect(normalizedOrder.access).toEqual(['/login']);
+    expect(Object.keys(normalizedOrder)).not.toContain('access');
+    expect(Object.values(normalizedOrder).flat()).not.toContain('/login');
   });
 
   it('preserves pinned slots when reordering visible section items', () => {

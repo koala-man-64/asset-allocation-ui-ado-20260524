@@ -9,14 +9,13 @@ import {
   History,
   Landmark,
   Library,
-  LogIn,
   Orbit,
   Target
 } from 'lucide-react';
 
 import { STOCK_DETAIL_BASE_PATH, STOCK_DETAIL_ROUTE } from '../features/stocks/stockRoutes';
 
-export type NavSectionKey = 'market-intelligence' | 'live-operations' | 'access';
+export type NavSectionKey = 'market-intelligence' | 'live-operations';
 export type NavSubgroupKey = 'data-access' | 'monitoring' | 'strategy-setup' | 'portfolio-trading';
 
 export interface AppRouteNavigationMeta {
@@ -46,8 +45,7 @@ export const DEFAULT_APP_ROUTE_PATH = '/system-status';
 
 export const NAV_SECTION_TITLES: Record<NavSectionKey, string> = {
   'market-intelligence': 'MARKET INTELLIGENCE',
-  'live-operations': 'LIVE OPERATIONS',
-  access: 'ACCESS'
+  'live-operations': 'LIVE OPERATIONS'
 };
 
 export const NAV_SUBGROUP_TITLES: Record<NavSubgroupKey, string> = {
@@ -298,15 +296,6 @@ export const APP_ROUTE_REGISTRY: AppRouteDefinition[] = [
   }
 ];
 
-const NAVIGATION_ONLY_ITEMS: AppNavigationItemDefinition[] = [
-  {
-    path: '/login',
-    label: 'Login',
-    icon: LogIn,
-    sectionKey: 'access'
-  }
-];
-
 export const APP_NAVIGATION_REGISTRY: AppNavigationItemDefinition[] = [
   ...APP_ROUTE_REGISTRY.flatMap((route) => {
     if (!route.nav) {
@@ -322,6 +311,5 @@ export const APP_NAVIGATION_REGISTRY: AppNavigationItemDefinition[] = [
         subgroupKey: route.nav.subgroupKey
       }
     ];
-  }),
-  ...NAVIGATION_ONLY_ITEMS
+  })
 ];

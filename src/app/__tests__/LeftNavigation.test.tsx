@@ -41,9 +41,19 @@ vi.mock('lucide-react', () => ({
   GripVertical: () => <div data-testid="icon-grip" />
 }));
 
+const mockAuth = vi.hoisted(() => ({
+  authenticated: true,
+  phase: 'authenticated',
+  signIn: vi.fn(),
+  signOut: vi.fn()
+}));
+
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
-    signOut: vi.fn()
+    authenticated: mockAuth.authenticated,
+    phase: mockAuth.phase,
+    signIn: mockAuth.signIn,
+    signOut: mockAuth.signOut
   })
 }));
 
@@ -116,6 +126,10 @@ function resetNavigationState() {
 
 describe('LeftNavigation', () => {
   beforeEach(() => {
+    mockAuth.authenticated = true;
+    mockAuth.phase = 'authenticated';
+    mockAuth.signIn.mockReset();
+    mockAuth.signOut.mockReset();
     setViewportWidth(1280);
     document.cookie = 'ag_pinned_tabs=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
     window.localStorage.clear();
@@ -136,7 +150,8 @@ describe('LeftNavigation', () => {
     expect(
       screen.getByRole('button', { name: 'Pin System Status to top' }).parentElement
     ).toHaveClass('w-20');
-    expect(screen.getByRole('link', { name: 'Login' })).toHaveAttribute('href', '/login');
+    expect(screen.queryByRole('link', { name: 'Login' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Collapse navigation' })).toBeInTheDocument();
     expect(screen.getByText('UPTIME CLOCK')).toBeInTheDocument();
     expect(screen.getByText('DATA ACCESS')).toBeInTheDocument();
@@ -189,7 +204,6 @@ describe('LeftNavigation', () => {
         pinnedNavPaths: ['/strategies', '/system-status'],
         navOrderBySection: {
           'market-intelligence': ['/stock-detail', '/stock-explorer'],
-          access: ['/login'],
           'live-operations': [
             '/postgres-explorer',
             '/data-explorer',
@@ -226,8 +240,7 @@ describe('LeftNavigation', () => {
         '/accounts',
         '/portfolios',
         '/trade-desk',
-        '/strategy-configurations',
-        '/login'
+        '/strategy-configurations'
       ])
     );
     expect(screen.getByRole('link', { name: 'Configurations' })).toBeInTheDocument();

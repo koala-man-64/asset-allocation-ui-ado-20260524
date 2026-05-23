@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ChevronUp,
   GripVertical,
+  LogIn,
   LogOut,
   Pin,
   PinOff
@@ -50,6 +51,8 @@ interface DragState {
 
 const navActionButtonClass =
   'inline-flex h-[1.125rem] w-[1.125rem] items-center justify-center rounded-sm text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-primary';
+const footerAuthActionClass =
+  'inline-flex items-center gap-1.5 text-[11px] font-medium text-sidebar-foreground/75 underline-offset-4 transition-colors hover:text-sidebar-primary hover:underline disabled:cursor-not-allowed disabled:opacity-55';
 
 export function LeftNavigation() {
   const { isMobile, setOpen, setOpenMobile, state } = useSidebar();
@@ -99,6 +102,11 @@ export function LeftNavigation() {
     setAuthCookieStatus(message);
     toast.success(message);
     auth.signOut();
+  };
+
+  const handleSignIn = () => {
+    setAuthCookieStatus('');
+    auth.signIn();
   };
 
   const handleDragStart = (item: NavItem, zoneKey: NavZoneKey, index: number) => {
@@ -420,17 +428,31 @@ export function LeftNavigation() {
             </div>
 
             <div className="border-t border-sidebar-border/30 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  handleClearAuthCookies();
-                }}
-                disabled={isClearingAuthCookies}
-                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-sidebar-foreground/75 underline-offset-4 transition-colors hover:text-sidebar-primary hover:underline disabled:cursor-not-allowed disabled:opacity-55"
-              >
-                <LogOut className="h-3 w-3" />
-                {isClearingAuthCookies ? 'Signing out...' : 'Sign out'}
-              </button>
+              {auth.authenticated ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleClearAuthCookies();
+                  }}
+                  disabled={isClearingAuthCookies || auth.phase === 'signing-out'}
+                  className={footerAuthActionClass}
+                >
+                  <LogOut className="h-3 w-3" />
+                  {isClearingAuthCookies || auth.phase === 'signing-out'
+                    ? 'Signing out...'
+                    : 'Sign out'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSignIn}
+                  disabled={auth.phase === 'redirecting'}
+                  className={footerAuthActionClass}
+                >
+                  <LogIn className="h-3 w-3" />
+                  {auth.phase === 'redirecting' ? 'Signing in...' : 'Sign in'}
+                </button>
+              )}
               {authCookieStatus ? (
                 <p
                   role="status"
