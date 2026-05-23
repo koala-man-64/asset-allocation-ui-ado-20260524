@@ -132,6 +132,17 @@ test('@smoke desktop smoke covers shell navigation, collapse state, and system-s
   const operationalJobs = page.getByRole('region', {
     name: operationalJobsHeading
   });
+  await expect(
+    operationalJobs.getByRole('button', { name: 'Refresh operational jobs' })
+  ).toBeVisible();
+  await expect(operationalJobs.getByText('Operational Jobs', { exact: true })).toHaveCount(0);
+  await expect(operationalJobs.getByText('Visible Jobs', { exact: true })).toHaveCount(0);
+  await expect(operationalJobs.getByText('Running Now', { exact: true })).toHaveCount(0);
+  await expect(operationalJobs.getByText('Completed OK', { exact: true })).toHaveCount(0);
+  await expect(operationalJobs.getByText('Need Attention', { exact: true })).toHaveCount(0);
+  await expect(operationalJobs.getByText('No Recent Run', { exact: true })).toHaveCount(0);
+  await expect(operationalJobs.getByRole('button', { name: /Refresh Ops/i })).toHaveCount(0);
+  await expect(operationalJobs.getByRole('button', { name: /^All\b/i })).toHaveCount(0);
   await expect(operationalJobs.getByText('aca-job-backtest-runner').first()).toBeVisible();
   await expect(operationalJobs.getByText('failed-job-recovery-job').first()).toBeVisible();
   await expect(operationalJobs.getByText('aca-job-market-bronze')).toHaveCount(0);

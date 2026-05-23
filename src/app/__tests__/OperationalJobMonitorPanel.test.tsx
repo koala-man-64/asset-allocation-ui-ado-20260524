@@ -130,38 +130,28 @@ describe('OperationalJobMonitorPanel', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders summary metrics, category filters, and the operator job table', () => {
+  it('renders the compact header and operator job table', () => {
     renderWithProviders(<OperationalJobMonitorPanel jobs={JOBS} />);
 
     expect(
       screen.getByRole('heading', { name: /Operational Workflows and Control Jobs/i })
     ).toBeInTheDocument();
-    expect(screen.getByText('Visible Jobs')).toBeInTheDocument();
-    expect(screen.getByText('Running Now')).toBeInTheDocument();
-    expect(screen.getByText('Completed OK')).toBeInTheDocument();
-    expect(screen.getByText('Need Attention')).toBeInTheDocument();
-    expect(screen.getByText('No Recent Run')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /All/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Rankings/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Intraday Monitoring/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Refresh operational jobs/i })).toBeInTheDocument();
+    expect(screen.queryByText('Operational Jobs')).not.toBeInTheDocument();
+    expect(screen.queryByText('Visible Jobs')).not.toBeInTheDocument();
+    expect(screen.queryByText('Running Now')).not.toBeInTheDocument();
+    expect(screen.queryByText('Completed OK')).not.toBeInTheDocument();
+    expect(screen.queryByText('Need Attention')).not.toBeInTheDocument();
+    expect(screen.queryByText('No Recent Run')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Refresh Ops/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /All/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Rankings/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Intraday Monitoring/i })).not.toBeInTheDocument();
     expect(screen.getByRole('row', { name: /aca-job-backtest-runner/i })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /aca-job-ranking-materialize/i })).toBeInTheDocument();
     expect(screen.getByRole('row', { name: /aca-job-regime-refresh/i })).toBeInTheDocument();
-    expect(screen.getByText('1 failed / 0 warning')).toBeInTheDocument();
-    expect(screen.getByText('3 pending / 0 stopped')).toBeInTheDocument();
     expect(screen.queryByText('Backtest Run Queue')).not.toBeInTheDocument();
     expect(screen.queryByText('Operational Console Stream')).not.toBeInTheDocument();
-  });
-
-  it('filters rows by category', async () => {
-    const user = userEvent.setup();
-    renderWithProviders(<OperationalJobMonitorPanel jobs={JOBS} />);
-
-    await user.click(screen.getByRole('button', { name: /Rankings/i }));
-
-    expect(screen.getByRole('row', { name: /aca-job-ranking-materialize/i })).toBeInTheDocument();
-    expect(screen.queryByRole('row', { name: /aca-job-backtest-runner/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('row', { name: /aca-job-regime-refresh/i })).not.toBeInTheDocument();
   });
 
   it('expands a row to show runtime telemetry and richer actions', async () => {

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   Activity,
   ChevronDown,
@@ -33,7 +33,6 @@ import {
   TableRow
 } from '@/app/components/ui/table';
 import { HelpTooltip } from '@/app/components/common/FieldHelp';
-import { MetricTile } from '@/app/components/common/WorkspacePrimitives';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/app/components/ui/tooltip';
 import { cn } from '@/app/components/ui/utils';
 import { StatusTypos } from '@/features/system-status/lib/StatusTokens';
@@ -50,7 +49,6 @@ import {
   isSuspendedJobRunningState
 } from '@/features/system-status/lib/SystemStatusHelpers';
 import {
-  OPERATIONAL_JOB_CATEGORIES,
   OPERATIONAL_JOB_CATEGORY_LABELS,
   type OperationalJobCategory,
   type OperationalJobTarget
@@ -99,8 +97,6 @@ const MEMORY_USAGE_RAW_SIGNAL_NAMES = [
   'workingsetbytes',
   'memorybytes'
 ] as const;
-
-type OperationalJobFilter = 'all' | OperationalJobCategory;
 
 function hasFiniteNumber(value: number | null | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value);
@@ -316,194 +312,32 @@ export function OperationalJobMonitorPanel({
 }) {
   const { triggeringJob, triggerJob } = useJobTrigger();
   const { jobControl, setJobSuspended } = useJobSuspend();
-  const [activeFilter, setActiveFilter] = useState<OperationalJobFilter>('all');
   const [expandedJobName, setExpandedJobName] = useState<string | null>(null);
-
-  const categoryOptions = useMemo(
-    () =>
-      OPERATIONAL_JOB_CATEGORIES.filter((category) =>
-        jobs.some((job) => job.category === category)
-      ).map((category) => ({
-        value: category,
-        label: OPERATIONAL_JOB_CATEGORY_LABELS[category],
-        count: jobs.filter((job) => job.category === category).length
-      })),
-    [jobs]
-  );
-
-  const visibleJobs = useMemo(() => {
-    if (activeFilter === 'all') return jobs;
-    return jobs.filter((job) => job.category === activeFilter);
-  }, [activeFilter, jobs]);
-
-  const latestVisibleStart = useMemo(() => {
-    return visibleJobs.reduce<string | null>((latest, job) => {
-      if (!job.startTime) return latest;
-      if (!latest) return job.startTime;
-      return Date.parse(job.startTime) > Date.parse(latest) ? job.startTime : latest;
-    }, null);
-  }, [visibleJobs]);
-
-  const summary = useMemo(() => {
-    let runningCount = 0;
-    let successCount = 0;
-    let warningCount = 0;
-    let failedCount = 0;
-    let stoppedCount = 0;
-    let pendingCount = 0;
-    let noRunCount = 0;
-    let liveUsageCount = 0;
-
-    for (const job of visibleJobs) {
-      const status = effectiveJobStatus(job.recentStatus, job.runningState);
-      if (status === 'running') runningCount += 1;
-      if (status === 'success') successCount += 1;
-      if (status === 'warning') warningCount += 1;
-      if (status === 'failed') failedCount += 1;
-      if (status === 'stopped') stoppedCount += 1;
-      if (status === 'pending') pendingCount += 1;
-      if (!job.startTime) noRunCount += 1;
-      if (buildRunningUsageDisplay(job.signals)?.compactText) liveUsageCount += 1;
-    }
-
-    return {
-      runningCount,
-      successCount,
-      warningCount,
-      failedCount,
-      stoppedCount,
-      pendingCount,
-      noRunCount,
-      attentionCount: failedCount + warningCount,
-      liveUsageCount
-    };
-  }, [visibleJobs]);
+  const visibleJobs = jobs;
 
   const handleRefresh = () => {
     void onRefresh?.();
   };
 
-  const metrics = [
-    {
-      label: 'Visible Jobs',
-      value: String(visibleJobs.length),
-      detail: latestVisibleStart
-        ? `Latest start ${formatLastStart(latestVisibleStart)}`
-        : 'No runs in view',
-      tone: 'focus' as const
-    },
-    {
-      label: 'Running Now',
-      value: String(summary.runningCount),
-      detail:
-        summary.liveUsageCount > 0
-          ? `${summary.liveUsageCount} with live cpu / mem telemetry`
-          : 'No live resource telemetry in view',
-      tone: summary.runningCount > 0 ? ('focus' as const) : ('default' as const)
-    },
-    {
-      label: 'Completed OK',
-      value: String(summary.successCount),
-      detail: 'Latest execution settled successfully',
-      tone: summary.successCount > 0 ? ('success' as const) : ('default' as const)
-    },
-    {
-      label: 'Need Attention',
-      value: String(summary.attentionCount),
-      detail: `${summary.failedCount} failed / ${summary.warningCount} warning`,
-      tone: summary.attentionCount > 0 ? ('danger' as const) : ('success' as const)
-    },
-    {
-      label: 'No Recent Run',
-      value: String(summary.noRunCount),
-      detail: `${summary.pendingCount} pending / ${summary.stoppedCount} stopped`,
-      tone:
-        summary.noRunCount > 0 || summary.pendingCount > 0
-          ? ('warning' as const)
-          : ('default' as const)
-    }
-  ];
-
   return (
     <section className="mcm-panel overflow-hidden" aria-labelledby="operational-jobs-heading">
       <div className="border-b border-border/40 px-6 py-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
-              Operational Jobs
-            </p>
-            <h2 id="operational-jobs-heading" className="font-display text-xl text-foreground">
-              Operational Workflows and Control Jobs
-            </h2>
-            <p className="max-w-3xl text-sm text-muted-foreground">
-              Coverage-style operator board for ranking, regime, intraday, broker auth,
-              reconciliation, and cleanup workflows. Keep the list one-dimensional, but surface the
-              same density of runtime evidence and controls.
-            </p>
-          </div>
-          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefreshing}>
+        <div className="flex items-center justify-between gap-4">
+          <h2 id="operational-jobs-heading" className="font-display text-xl text-foreground">
+            Operational Workflows and Control Jobs
+          </h2>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+            aria-label="Refresh operational jobs"
+          >
             <RefreshCw
               className={cn('h-4 w-4', isRefreshing || isFetching ? 'animate-spin' : '')}
             />
-            Refresh Ops
           </Button>
         </div>
-      </div>
-
-      <div className="border-b border-border/30 px-6 py-4">
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-          {metrics.map((metric) => (
-            <MetricTile
-              key={metric.label}
-              label={metric.label}
-              value={metric.value}
-              detail={metric.detail}
-              tone={metric.tone}
-            />
-          ))}
-        </div>
-
-        {categoryOptions.length > 0 ? (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-pressed={activeFilter === 'all'}
-              className={cn(
-                'h-8 rounded-full px-3 text-[11px] font-semibold',
-                activeFilter === 'all' &&
-                  'border-mcm-walnut bg-mcm-walnut text-mcm-paper hover:bg-mcm-walnut/90 hover:text-mcm-paper'
-              )}
-              onClick={() => setActiveFilter('all')}
-            >
-              All
-              <span className={`${StatusTypos.MONO} ml-2 text-[10px] opacity-80`}>
-                {jobs.length}
-              </span>
-            </Button>
-            {categoryOptions.map((option) => (
-              <Button
-                key={option.value}
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-pressed={activeFilter === option.value}
-                className={cn(
-                  'h-8 rounded-full px-3 text-[11px] font-semibold',
-                  activeFilter === option.value &&
-                    'border-mcm-walnut bg-mcm-walnut text-mcm-paper hover:bg-mcm-walnut/90 hover:text-mcm-paper'
-                )}
-                onClick={() => setActiveFilter(option.value)}
-              >
-                {option.label}
-                <span className={`${StatusTypos.MONO} ml-2 text-[10px] opacity-80`}>
-                  {option.count}
-                </span>
-              </Button>
-            ))}
-          </div>
-        ) : null}
       </div>
 
       {visibleJobs.length === 0 ? (
