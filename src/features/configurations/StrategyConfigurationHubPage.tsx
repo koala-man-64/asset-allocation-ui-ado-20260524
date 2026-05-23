@@ -113,12 +113,10 @@ import type {
   StrategyPositionSizeMode,
   StrategyRiskAdjustmentStatus,
   StrategyRiskCorporateActionPolicy,
-  StrategyRiskOptionMode,
   StrategyRiskPolicy,
   StrategyRiskProfileDetail,
   StrategyRiskProfileSummary,
   StrategyRiskPresetClass,
-  StrategyRiskSide,
   StrategyRiskStopLossAction,
   StrategyRiskStopLossBasis,
   StrategyRiskTakeProfitAction,
@@ -302,23 +300,8 @@ const RISK_POLICY_HELP = {
     'Portfolio volatility metric used for strategy-level gating. ATR is intentionally excluded at this level.',
   strategyVolatilityMaxPct:
     'Maximum allowed annualized strategy volatility in percent for the selected realized-vol window. Values must be positive.',
-  allowedSides:
-    'Permitted trade directions before strategy and account controls are considered. Removing short can materially change hedge and alpha behavior.',
-  allowedAssetClasses:
-    'Asset classes this policy allows. Option modes require option to remain enabled here.',
-  optionsMode:
-    'Controls whether options are blocked, limited to covered or defined-risk structures, or require approval.',
   auditRetentionDays:
     'Number of days to retain risk-policy audit evidence. Longer retention improves compliance traceability at higher storage and review cost.',
-  allowLiveOrders:
-    'Allows this policy to support live order flow when all other controls pass. Keep off for research-only or paper-only policies.',
-  requireOrderConfirmation:
-    'Requires explicit confirmation before orders can pass this policy. It is a human control on top of automated limits.',
-  requireDifferentApprover:
-    'Requires an approver different from the requester. Use for separation of duties on production-sensitive actions.',
-  requireBorrowLocate: 'Requires borrow or locate evidence before short exposure is allowed.',
-  reduceOnly:
-    'Restricts activity to exposure-reducing trades. This can prevent new risk while allowing exits and de-risking.',
   maxAdvParticipationPct:
     'Maximum trade participation as a percent of average daily volume. Lower values reduce market impact but may slow execution.',
   minLiquidityScore:
@@ -432,8 +415,7 @@ const TAKE_PROFIT_ACTION_OPTIONS: Array<{ value: StrategyRiskTakeProfitAction; l
   { value: 'rebalance_to_target', label: 'Rebalance To Target' }
 ];
 
-const RISK_SIDE_OPTIONS: StrategyRiskSide[] = ['long', 'short'];
-const RISK_ASSET_CLASS_OPTIONS: StrategyPositionAssetClass[] = ['equity', 'option'];
+const POSITION_ASSET_CLASS_OPTIONS: StrategyPositionAssetClass[] = ['equity', 'option'];
 const RISK_PROFILE_PRESET_OPTIONS: Array<{ value: StrategyRiskPresetClass; label: string }> = [
   { value: 'conservative', label: 'Conservative' },
   { value: 'balanced', label: 'Balanced' },
@@ -452,12 +434,14 @@ const RISK_POLICY_SUPPORT_COPY: Record<
 > = {
   enforced: {
     label: 'Enforced',
-    detail: 'The active evaluator can enforce this control when the policy and runtime inputs are present.',
+    detail:
+      'The active evaluator can enforce this control when the policy and runtime inputs are present.',
     variant: 'secondary'
   },
   context: {
     label: 'Context-dependent',
-    detail: 'Enforcement requires the caller to supply the matching exposure, liquidity, or data-quality context.',
+    detail:
+      'Enforcement requires the caller to supply the matching exposure, liquidity, or data-quality context.',
     variant: 'outline'
   },
   notDerived: {
@@ -490,11 +474,7 @@ const RISK_POLICY_EXPOSURE_SUPPORT: Partial<
 function RiskPolicySupportBadge({ level }: { level: RiskPolicySupportLevel }) {
   const support = RISK_POLICY_SUPPORT_COPY[level];
   return (
-    <Badge
-      variant={support.variant}
-      className={support.className}
-      title={support.detail}
-    >
+    <Badge variant={support.variant} className={support.className} title={support.detail}>
       {support.label}
     </Badge>
   );
@@ -538,12 +518,6 @@ function RiskPolicyInlineSupportHelp({
 const POSITION_SIZE_MODE_OPTIONS: Array<{ value: StrategyPositionSizeMode; label: string }> = [
   { value: 'pct_of_allocatable_capital', label: 'Percent Of Allocatable Capital' },
   { value: 'notional_base_ccy', label: 'Notional Base CCY' }
-];
-const RISK_OPTION_MODE_OPTIONS: Array<{ value: StrategyRiskOptionMode; label: string }> = [
-  { value: 'blocked', label: 'Blocked' },
-  { value: 'covered_only', label: 'Covered Only' },
-  { value: 'defined_risk_only', label: 'Defined Risk Only' },
-  { value: 'approval_required', label: 'Approval Required' }
 ];
 const RISK_ADJUSTMENT_STATUS_OPTIONS: Array<{
   value: StrategyRiskAdjustmentStatus;
@@ -3186,7 +3160,7 @@ function PositionPolicyPanel({
                           tooltip={RISK_PROFILE_HELP.allowedAssetClasses}
                         />
                         <div className="flex flex-wrap gap-2">
-                          {RISK_ASSET_CLASS_OPTIONS.map((assetClass) => {
+                          {POSITION_ASSET_CLASS_OPTIONS.map((assetClass) => {
                             const selected =
                               positionPolicy.allowedAssetClasses.includes(assetClass);
                             return (
@@ -3444,8 +3418,6 @@ function RiskPolicyLibraryPanel({
   const takeProfit = policy.takeProfit || buildDefaultRiskPolicy().takeProfit;
   const exposureLimits = policy.exposureLimits || buildDefaultRiskPolicy().exposureLimits || {};
   const strategyVolatilityTolerance = policy.strategyVolatilityTolerance || null;
-  const tradingPermissions =
-    policy.tradingPermissions || buildDefaultRiskPolicy().tradingPermissions;
   const liquidityLimits = policy.liquidityLimits || buildDefaultRiskPolicy().liquidityLimits || {};
   const dataQualityGates = policy.dataQualityGates || buildDefaultRiskPolicy().dataQualityGates;
   const auditPolicy = policy.audit || buildDefaultRiskPolicy().audit;
@@ -3977,223 +3949,57 @@ function RiskPolicyLibraryPanel({
                     </div>
                   </div>
 
-                  {tradingPermissions ? (
-                    <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 lg:grid-cols-2">
-                      <div className="space-y-2">
-                        <RiskPolicyInlineSupportHelp
-                          label="Allowed Sides"
-                          tooltip={RISK_POLICY_HELP.allowedSides}
-                          support="enforced"
-                        />
-                        <div className="flex flex-wrap gap-2">
-                          {RISK_SIDE_OPTIONS.map((side) => {
-                            const selected = tradingPermissions.allowedSides.includes(side);
-                            return (
-                              <Button
-                                key={side}
-                                type="button"
-                                size="sm"
-                                variant={selected ? 'default' : 'outline'}
-                                aria-pressed={selected}
-                                onClick={() =>
-                                  updatePolicy((current) => {
-                                    const currentPermissions =
-                                      current.tradingPermissions || tradingPermissions;
-                                    const nextSides = selected
-                                      ? currentPermissions.allowedSides.filter(
-                                          (value) => value !== side
-                                        )
-                                      : [...currentPermissions.allowedSides, side];
-                                    return {
-                                      ...current,
-                                      tradingPermissions: {
-                                        ...currentPermissions,
-                                        allowedSides: Array.from(new Set(nextSides))
-                                      }
-                                    };
-                                  })
-                                }
-                              >
-                                {side}
-                              </Button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <RiskPolicyInlineSupportHelp
-                          label="Allowed Asset Classes"
-                          tooltip={RISK_POLICY_HELP.allowedAssetClasses}
-                          support="enforced"
-                        />
-                        <div className="flex flex-wrap gap-2">
-                          {RISK_ASSET_CLASS_OPTIONS.map((assetClass) => {
-                            const selected =
-                              tradingPermissions.allowedAssetClasses.includes(assetClass);
-                            return (
-                              <Button
-                                key={assetClass}
-                                type="button"
-                                size="sm"
-                                variant={selected ? 'default' : 'outline'}
-                                aria-pressed={selected}
-                                onClick={() =>
-                                  updatePolicy((current) => {
-                                    const currentPermissions =
-                                      current.tradingPermissions || tradingPermissions;
-                                    const nextAssetClasses = selected
-                                      ? currentPermissions.allowedAssetClasses.filter(
-                                          (value) => value !== assetClass
-                                        )
-                                      : [...currentPermissions.allowedAssetClasses, assetClass];
-                                    return {
-                                      ...current,
-                                      tradingPermissions: {
-                                        ...currentPermissions,
-                                        allowedAssetClasses: Array.from(new Set(nextAssetClasses))
-                                      }
-                                    };
-                                  })
-                                }
-                              >
-                                {assetClass}
-                              </Button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                      <div className="grid gap-2">
-                        <RiskPolicyFieldLabel
-                          htmlFor="risk-policy-options-mode"
-                          label="Options Mode"
-                          tooltip={RISK_POLICY_HELP.optionsMode}
-                          support="enforced"
-                        />
-                        <Select
-                          value={tradingPermissions.optionsMode}
-                          onValueChange={(value) =>
-                            updatePolicy((current) => ({
-                              ...current,
-                              tradingPermissions: {
-                                ...(current.tradingPermissions || tradingPermissions),
-                                optionsMode: value as StrategyRiskOptionMode
-                              }
-                            }))
-                          }
-                        >
-                          <SelectTrigger id="risk-policy-options-mode">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {RISK_OPTION_MODE_OPTIONS.map((option) => (
-                              <SelectItem key={option.value} value={option.value}>
-                                {option.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="grid gap-2">
-                        <FieldLabel
-                          htmlFor="risk-policy-audit-retention"
-                          label="Audit Retention Days"
-                          tooltip={RISK_POLICY_HELP.auditRetentionDays}
-                        />
-                        <Input
-                          id="risk-policy-audit-retention"
-                          type="number"
-                          min={1}
-                          step={1}
-                          value={auditPolicy?.auditRetentionDays ?? 2555}
-                          onChange={(event) =>
-                            updateAuditPolicy(
-                              'auditRetentionDays',
-                              normalizeNumber(event.target.value) ?? 2555
-                            )
-                          }
-                        />
-                      </div>
-                      {(
-                        [
-                          [
-                            'requirePolicySnapshotHash',
-                            'Require Policy Snapshot Hash',
-                            RISK_POLICY_HELP.requirePolicySnapshotHash
-                          ],
-                          [
-                            'recordTriggeredOverlays',
-                            'Record Triggered Overlays',
-                            RISK_POLICY_HELP.recordTriggeredOverlays
-                          ]
-                        ] as const
-                      ).map(([field, label, tooltip]) => (
-                        <label
-                          key={field}
-                          className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm"
-                        >
-                          <Checkbox
-                            checked={Boolean(auditPolicy?.[field])}
-                            onCheckedChange={(checked) =>
-                              updateAuditPolicy(field, Boolean(checked))
-                            }
-                          />
-                          <RiskPolicyInlineSupportHelp
-                            label={label}
-                            tooltip={tooltip}
-                            support="context"
-                          />
-                        </label>
-                      ))}
-                      {(
-                        [
-                          [
-                            'allowLiveOrders',
-                            'Allow Live Orders',
-                            RISK_POLICY_HELP.allowLiveOrders
-                          ],
-                          [
-                            'requireOrderConfirmation',
-                            'Require Confirmation',
-                            RISK_POLICY_HELP.requireOrderConfirmation
-                          ],
-                          [
-                            'requireDifferentApprover',
-                            'Different Approver',
-                            RISK_POLICY_HELP.requireDifferentApprover
-                          ],
-                          [
-                            'requireBorrowLocate',
-                            'Borrow/Locate Required',
-                            RISK_POLICY_HELP.requireBorrowLocate
-                          ],
-                          ['reduceOnly', 'Reduce Only', RISK_POLICY_HELP.reduceOnly]
-                        ] as const
-                      ).map(([field, label, tooltip]) => (
-                        <label
-                          key={field}
-                          className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm"
-                        >
-                          <Checkbox
-                            checked={Boolean(tradingPermissions[field])}
-                            onCheckedChange={(checked) =>
-                              updatePolicy((current) => ({
-                                ...current,
-                                tradingPermissions: {
-                                  ...(current.tradingPermissions || tradingPermissions),
-                                  [field]: Boolean(checked)
-                                }
-                              }))
-                            }
-                          />
-                          <RiskPolicyInlineSupportHelp
-                            label={label}
-                            tooltip={tooltip}
-                            support="enforced"
-                          />
-                        </label>
-                      ))}
+                  <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2">
+                    <div className="grid gap-2">
+                      <FieldLabel
+                        htmlFor="risk-policy-audit-retention"
+                        label="Audit Retention Days"
+                        tooltip={RISK_POLICY_HELP.auditRetentionDays}
+                      />
+                      <Input
+                        id="risk-policy-audit-retention"
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={auditPolicy?.auditRetentionDays ?? 2555}
+                        onChange={(event) =>
+                          updateAuditPolicy(
+                            'auditRetentionDays',
+                            normalizeNumber(event.target.value) ?? 2555
+                          )
+                        }
+                      />
                     </div>
-                  ) : null}
+                    {(
+                      [
+                        [
+                          'requirePolicySnapshotHash',
+                          'Require Policy Snapshot Hash',
+                          RISK_POLICY_HELP.requirePolicySnapshotHash
+                        ],
+                        [
+                          'recordTriggeredOverlays',
+                          'Record Triggered Overlays',
+                          RISK_POLICY_HELP.recordTriggeredOverlays
+                        ]
+                      ] as const
+                    ).map(([field, label, tooltip]) => (
+                      <label
+                        key={field}
+                        className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2 text-sm"
+                      >
+                        <Checkbox
+                          checked={Boolean(auditPolicy?.[field])}
+                          onCheckedChange={(checked) => updateAuditPolicy(field, Boolean(checked))}
+                        />
+                        <RiskPolicyInlineSupportHelp
+                          label={label}
+                          tooltip={tooltip}
+                          support="context"
+                        />
+                      </label>
+                    ))}
+                  </div>
 
                   <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-5">
                     {(

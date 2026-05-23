@@ -1087,11 +1087,9 @@ describe('StrategyConfigurationHubPage', () => {
       'Max Drawdown / Block %',
       'Strategy Volatility Metric',
       'Strategy Max Vol %',
-      'Options Mode',
       'Audit Retention Days',
       'Require Policy Snapshot Hash',
       'Record Triggered Overlays',
-      'Allow Live Orders',
       'ADV %',
       'Corporate Action Policy',
       'Require Symbol Identity Lock',
@@ -1109,6 +1107,21 @@ describe('StrategyConfigurationHubPage', () => {
 
     expect(screen.queryByRole('button', { name: 'Operating Mode help' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: /^operating mode$/i })).not.toBeInTheDocument();
+    for (const label of [
+      'Allowed Sides',
+      'Allowed Asset Classes',
+      'Options Mode',
+      'Allow Live Orders',
+      'Require Confirmation',
+      'Different Approver',
+      'Borrow/Locate Required',
+      'Reduce Only'
+    ]) {
+      expect(
+        screen.queryByRole('button', { name: `${label} help` }),
+        label
+      ).not.toBeInTheDocument();
+    }
     expect(screen.getAllByText('Context-dependent').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Not currently derived').length).toBeGreaterThanOrEqual(2);
 
