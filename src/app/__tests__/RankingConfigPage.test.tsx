@@ -360,6 +360,7 @@ describe('RankingConfigPage', () => {
     );
     expect(rankingLibrary.querySelector('tr[data-state="selected"]')).toBeInTheDocument();
     expect(screen.getByText('Workbench Navigation')).toBeInTheDocument();
+    expect(screen.queryByText('Build Sections')).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Build' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Review' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Promote' })).toBeInTheDocument();

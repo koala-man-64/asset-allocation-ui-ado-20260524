@@ -429,30 +429,6 @@ export function RankingWorkbenchPage({
   );
   const fieldReferences = controller.draftGenerationResult?.fieldsUsed;
 
-  const buildSectionButtons = (
-    <div className="rounded-xl border border-border/60 bg-background/45 p-3">
-      <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-        Build Sections
-      </div>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {BUILD_SECTION_LABELS.map((section) => (
-          <Button
-            key={section.value}
-            type="button"
-            variant={buildSection === section.value ? 'secondary' : 'outline'}
-            size="sm"
-            onClick={() => {
-              setMode('build');
-              setBuildSection(section.value);
-            }}
-          >
-            {section.label}
-          </Button>
-        ))}
-      </div>
-    </div>
-  );
-
   const buildCanvas = controller.detailQuery.isLoading &&
     controller.selectedSchemaName &&
     !controller.isCreatingNew &&
@@ -740,23 +716,20 @@ export function RankingWorkbenchPage({
             </div>
           </div>
         </div>
-        <div className="grid gap-3 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-          {buildSectionButtons}
-          <RankingWorkbenchGroupNavigator
-            groups={controller.draftEditor.draft.config.groups}
-            activeGroupId={controller.draftEditor.activeGroupId}
-            readOnly={controller.isInspectingRevision}
-            onSelectGroup={(groupId) => {
-              setMode('build');
-              setBuildSection('group');
-              controller.draftEditor.selectGroup(groupId);
-            }}
-            onAddGroup={() => controller.draftEditor.addGroup(controller.rankingCatalog)}
-            onDuplicateGroup={(groupId) => controller.draftEditor.duplicateGroup(groupId)}
-            onMoveGroup={(groupId, direction) => controller.draftEditor.moveGroup(groupId, direction)}
-            onRemoveGroup={(groupId) => controller.draftEditor.removeGroup(groupId)}
-          />
-        </div>
+        <RankingWorkbenchGroupNavigator
+          groups={controller.draftEditor.draft.config.groups}
+          activeGroupId={controller.draftEditor.activeGroupId}
+          readOnly={controller.isInspectingRevision}
+          onSelectGroup={(groupId) => {
+            setMode('build');
+            setBuildSection('group');
+            controller.draftEditor.selectGroup(groupId);
+          }}
+          onAddGroup={() => controller.draftEditor.addGroup(controller.rankingCatalog)}
+          onDuplicateGroup={(groupId) => controller.draftEditor.duplicateGroup(groupId)}
+          onMoveGroup={(groupId, direction) => controller.draftEditor.moveGroup(groupId, direction)}
+          onRemoveGroup={(groupId) => controller.draftEditor.removeGroup(groupId)}
+        />
       </div>
 
       <div className="space-y-3">
