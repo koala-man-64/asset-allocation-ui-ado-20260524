@@ -4,7 +4,11 @@ import userEvent from '@testing-library/user-event';
 
 import { renderWithProviders } from '@/test/utils';
 import { DeploymentProvenancePanel } from '@/features/system-status/components/DeploymentProvenancePanel';
-import type { DeploymentProvenanceView, ResourceDeploymentVersion } from '@/services/apiService';
+import type {
+  DeploymentPackageVersion,
+  DeploymentProvenanceView,
+  ResourceDeploymentVersion
+} from '@/services/apiService';
 
 const CHECKED_AT = '2026-05-13T18:30:00.000Z';
 
@@ -16,6 +20,12 @@ function buildResource(
     resourceType: 'Microsoft.App/containerApps',
     environment: 'prod',
     repo: 'asset-allocation-ui',
+    packageVersion: '0.4.0',
+    versionMatrix: {
+      contracts: '3.49.0',
+      runtimeCommon: '2.14.0',
+      ui: '0.4.0'
+    },
     artifactDigest: 'mcr.io/asset-allocation/ui@sha256:1234567890abcdef1234567890abcdef',
     sourceSha: 'abcdef1234567890abcdef1234567890abcdef12',
     releaseRun: {
@@ -78,8 +88,67 @@ function buildResource(
   };
 }
 
+function buildLatestPackage(
+  overrides: Partial<DeploymentPackageVersion> = {}
+): DeploymentPackageVersion {
+  return {
+    repo: 'asset-allocation-contracts',
+    packageName: 'asset-allocation-contracts',
+    version: '3.49.0',
+    versionMatrix: {
+      contracts: '3.49.0'
+    },
+    releaseRun: {
+      pipelineId: 2,
+      pipelineName: 'asset-allocation-contracts-release',
+      runId: 2201,
+      runNumber: '20260513.1',
+      status: 'completed',
+      result: 'succeeded',
+      sourceSha: '1234567890abcdef1234567890abcdef12345678',
+      sourceBranch: 'refs/heads/main',
+      queuedAt: '2026-05-13T17:00:00.000Z',
+      startedAt: '2026-05-13T17:01:00.000Z',
+      finishedAt: '2026-05-13T17:04:00.000Z',
+      links: [],
+      warnings: []
+    },
+    checkedAt: CHECKED_AT,
+    links: [],
+    warnings: [],
+    ...overrides
+  };
+}
+
 function buildView(overrides: Partial<DeploymentProvenanceView> = {}): DeploymentProvenanceView {
   const resources = overrides.resources ?? [buildResource()];
+  const latestPackages = overrides.latestPackages ?? [
+    buildLatestPackage(),
+    buildLatestPackage({
+      repo: 'asset-allocation-runtime-common',
+      packageName: 'asset-allocation-runtime-common',
+      version: '2.14.0',
+      versionMatrix: {
+        contracts: '3.49.0',
+        runtimeCommon: '2.14.0'
+      },
+      releaseRun: {
+        pipelineId: 5,
+        pipelineName: 'asset-allocation-runtime-common-release',
+        runId: 5201,
+        runNumber: '20260513.1',
+        status: 'completed',
+        result: 'succeeded',
+        sourceSha: '2234567890abcdef1234567890abcdef12345678',
+        sourceBranch: 'refs/heads/main',
+        queuedAt: '2026-05-13T17:10:00.000Z',
+        startedAt: '2026-05-13T17:11:00.000Z',
+        finishedAt: '2026-05-13T17:14:00.000Z',
+        links: [],
+        warnings: []
+      }
+    })
+  ];
   const summary = {
     totalResources: resources.length,
     consistent: resources.filter((resource) => resource.result === 'consistent').length,
@@ -97,6 +166,7 @@ function buildView(overrides: Partial<DeploymentProvenanceView> = {}): Deploymen
       ? resources.find((resource) => resource.result !== 'consistent')?.result || 'unknown'
       : 'consistent',
     summary,
+    latestPackages,
     resources,
     links: [],
     warnings: [],
@@ -116,10 +186,15 @@ describe('DeploymentProvenancePanel', () => {
 
     expect(repoButtons).toHaveLength(5);
     expect(repoButtons[0]).toHaveTextContent('contracts');
+    expect(repoButtons[0]).toHaveTextContent(/contracts\s*3\.49\.0/);
     expect(repoButtons[1]).toHaveTextContent('runtime-common');
+    expect(repoButtons[1]).toHaveTextContent(/runtime-common\s*2\.14\.0/);
+    expect(repoButtons[1]).toHaveTextContent(/contracts\s*3\.49\.0/);
     expect(repoButtons[2]).toHaveTextContent('control-plane');
     expect(repoButtons[3]).toHaveTextContent('jobs');
     expect(repoButtons[4]).toHaveTextContent('ui');
+    expect(repoButtons[4]).toHaveTextContent(/contracts\s*3\.49\.0/);
+    expect(repoButtons[4]).toHaveTextContent(/runtime-common\s*2\.14\.0/);
     expect(repoButtons[0]).toHaveTextContent('No live resource reported');
     expect(repoButtons[1]).toHaveTextContent('No live resource reported');
     expect(repoButtons[4]).toHaveAttribute('aria-pressed', 'true');
@@ -128,6 +203,13 @@ describe('DeploymentProvenancePanel', () => {
       name: 'asset-allocation-ui deployment evidence'
     });
     expect(within(inspector).getByText('vg-aa-prod-ui')).toBeInTheDocument();
+    expect(within(inspector).getByLabelText('package version 0.4.0')).toBeInTheDocument();
+    expect(within(inspector).getAllByLabelText('contracts version 3.49.0').length).toBeGreaterThan(
+      0
+    );
+    expect(
+      within(inspector).getAllByLabelText('runtime-common version 2.14.0').length
+    ).toBeGreaterThan(0);
     expect(within(inspector).getByText('sha abcdef123456')).toBeInTheDocument();
     expect(within(inspector).getByText(/Last deploy/)).toBeInTheDocument();
     expect(
@@ -211,6 +293,64 @@ describe('DeploymentProvenancePanel', () => {
     expect(within(inspector).getByText('aca-job-backtest-runner')).toBeInTheDocument();
     expect(within(inspector).getByText('Deploy run')).toBeInTheDocument();
     expect(within(inspector).getAllByText('N/A').length).toBeGreaterThan(0);
+  });
+
+  it('renders N/A version badges when package provenance is missing', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <DeploymentProvenancePanel
+        deploymentProvenance={buildView({
+          latestPackages: [
+            buildLatestPackage({
+              version: null,
+              versionMatrix: {
+                contracts: null
+              },
+              releaseRun: null
+            }),
+            buildLatestPackage({
+              repo: 'asset-allocation-runtime-common',
+              packageName: 'asset-allocation-runtime-common',
+              version: null,
+              versionMatrix: {
+                contracts: null,
+                runtimeCommon: null
+              },
+              releaseRun: null
+            })
+          ],
+          resources: [
+            buildResource({
+              packageVersion: null,
+              versionMatrix: {
+                contracts: null,
+                runtimeCommon: null,
+                ui: null
+              }
+            })
+          ]
+        })}
+      />
+    );
+
+    const contractsButton = screen.getByRole('button', {
+      name: /Show asset-allocation-contracts deployment evidence/
+    });
+    expect(contractsButton).toHaveTextContent(/contracts\s*N\/A/);
+
+    await user.click(
+      screen.getByRole('button', { name: /Show asset-allocation-ui deployment evidence/ })
+    );
+
+    const inspector = screen.getByRole('region', {
+      name: 'asset-allocation-ui deployment evidence'
+    });
+    expect(within(inspector).getAllByLabelText('contracts version N/A').length).toBeGreaterThan(
+      0
+    );
+    expect(
+      within(inspector).getAllByLabelText('runtime-common version N/A').length
+    ).toBeGreaterThan(0);
   });
 
   it('renders unavailable collector and empty states explicitly', () => {

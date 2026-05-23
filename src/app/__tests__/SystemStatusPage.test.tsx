@@ -131,6 +131,7 @@ function buildDeploymentProvenanceView(
       unavailable: 0,
       error: 0
     },
+    latestPackages: [],
     resources: [
       {
         resourceName: 'vg-aa-prod-ui',

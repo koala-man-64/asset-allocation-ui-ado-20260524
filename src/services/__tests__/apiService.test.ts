@@ -419,6 +419,7 @@ describe('apiService cookie auth transport', () => {
             unavailable: 0,
             error: 0
           },
+          latestPackages: null,
           resources: null,
           links: null,
           warnings: null,
@@ -621,6 +622,7 @@ describe('apiService cookie auth transport', () => {
     const response = await apiService.getSystemStatusView();
 
     expect(response.systemHealth.dataLayers).toEqual([]);
+    expect(response.deploymentProvenance.latestPackages).toEqual([]);
     expect(response.deploymentProvenance.resources).toEqual([]);
     expect(response.pullRequestSync.pullRequests[0]?.workItems).toEqual([]);
     expect(response.pullRequestSync.pullRequests[0]?.commits[0]?.links).toEqual([]);

@@ -28,8 +28,10 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/app/components/ui/tooltip';
 import type {
   ConsistencyStatus,
+  DeploymentPackageVersion,
   DeploymentProvenanceSummary,
   DeploymentProvenanceView,
+  DeploymentVersionMatrix,
   PipelineRunSummary,
   ResourceDeploymentVersion
 } from '@/services/apiService';
@@ -64,6 +66,9 @@ type RepoDeploymentGroup = {
   result: ConsistencyStatus;
   environments: string[];
   resourceTypes: string[];
+  packageVersions: string[];
+  versionMatrix: DeploymentVersionMatrix;
+  latestPackage: DeploymentPackageVersion | null;
   sourceShas: string[];
   artifactDigests: string[];
   releaseRuns: PipelineRunSummary[];
@@ -184,6 +189,50 @@ function shortDigest(value?: string | null): string {
   return digest.length > 20 ? `${digest.slice(0, 18)}...` : digest;
 }
 
+function displayVersion(value?: string | null): string {
+  const text = String(value || '').trim();
+  return text || 'N/A';
+}
+
+function emptyVersionMatrix(): DeploymentVersionMatrix {
+  return {
+    contracts: null,
+    runtimeCommon: null,
+    controlPlane: null,
+    jobs: null,
+    ui: null
+  };
+}
+
+function mergeVersionMatrices(values: Array<DeploymentVersionMatrix | null | undefined>) {
+  return values.reduce<DeploymentVersionMatrix>((merged, value) => {
+    if (!value) return merged;
+    return {
+      contracts: merged.contracts || value.contracts || null,
+      runtimeCommon: merged.runtimeCommon || value.runtimeCommon || null,
+      controlPlane: merged.controlPlane || value.controlPlane || null,
+      jobs: merged.jobs || value.jobs || null,
+      ui: merged.ui || value.ui || null
+    };
+  }, emptyVersionMatrix());
+}
+
+function packageVersionForRepo(
+  repo: string,
+  matrix: DeploymentVersionMatrix,
+  fallback?: string | null
+): string | null {
+  const keyByRepo: Record<string, keyof DeploymentVersionMatrix> = {
+    'asset-allocation-contracts': 'contracts',
+    'asset-allocation-runtime-common': 'runtimeCommon',
+    'asset-allocation-control-plane': 'controlPlane',
+    'asset-allocation-jobs': 'jobs',
+    'asset-allocation-ui': 'ui'
+  };
+  const key = keyByRepo[repo];
+  return (key ? matrix[key] : null) || fallback || null;
+}
+
 function displayTime(value?: string | null): string {
   if (!value) return 'N/A';
   return formatTimeAgo(value);
@@ -231,6 +280,36 @@ function ResultBadge({ result }: { result: ConsistencyStatus }) {
       <Icon className="h-3 w-3" />
       {config.label}
     </span>
+  );
+}
+
+function VersionBadge({ label, value }: { label: string; value?: string | null }) {
+  const version = displayVersion(value);
+  return (
+    <span
+      className={`${StatusTypos.MONO} inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-mcm-walnut/12 bg-mcm-paper/75 px-1.5 py-0.5 text-[10px] text-mcm-walnut/78`}
+      title={`${label} ${version}`}
+      aria-label={`${label} version ${version}`}
+    >
+      <span className="shrink-0 text-mcm-walnut/50">{label}</span>
+      <span className="min-w-0 truncate font-semibold text-mcm-walnut/88">{version}</span>
+    </span>
+  );
+}
+
+function VersionBadgeStack({
+  items,
+  compact = false
+}: {
+  items: Array<{ label: string; value?: string | null }>;
+  compact?: boolean;
+}) {
+  return (
+    <div className={`flex min-w-0 flex-wrap gap-1 ${compact ? 'max-h-11 overflow-hidden' : ''}`}>
+      {items.map((item) => (
+        <VersionBadge key={item.label} label={item.label} value={item.value} />
+      ))}
+    </div>
   );
 }
 
@@ -398,6 +477,9 @@ function groupResourcesByRepo(rows: ResourceDeploymentVersion[]): RepoDeployment
       result: summarizeGroupResult(repoRows),
       environments: dedupeValues(repoRows.map((row) => row.environment)).sort(compareText),
       resourceTypes: dedupeValues(repoRows.map((row) => row.resourceType)).sort(compareText),
+      packageVersions: dedupeValues(repoRows.map((row) => row.packageVersion)),
+      versionMatrix: mergeVersionMatrices(repoRows.map((row) => row.versionMatrix)),
+      latestPackage: null,
       sourceShas: dedupeValues(repoRows.map((row) => row.sourceSha)),
       artifactDigests: dedupeValues(repoRows.map((row) => row.artifactDigest)),
       releaseRuns: uniqueRuns(repoRows, (row) => row.releaseRun),
@@ -424,7 +506,42 @@ function definitionForRepo(repo: string): RepoDefinition {
   );
 }
 
-function emptyGroup(definition: RepoDefinition): RepoDeploymentGroup {
+function versionItemsForNode(node: RepoFlowNode): Array<{ label: string; value?: string | null }> {
+  if (node.repo === 'asset-allocation-contracts') {
+    return [{ label: 'contracts', value: node.latestPackage?.version || node.versionMatrix.contracts }];
+  }
+  if (node.repo === 'asset-allocation-runtime-common') {
+    return [
+      {
+        label: 'runtime-common',
+        value: node.latestPackage?.version || node.versionMatrix.runtimeCommon
+      },
+      { label: 'contracts', value: node.versionMatrix.contracts }
+    ];
+  }
+  return [
+    { label: 'contracts', value: node.versionMatrix.contracts },
+    { label: 'runtime-common', value: node.versionMatrix.runtimeCommon }
+  ];
+}
+
+function inspectorVersionItems(node: RepoFlowNode): Array<{ label: string; value?: string | null }> {
+  return [
+    { label: 'package', value: node.packageVersions[0] || node.latestPackage?.version },
+    { label: 'contracts', value: node.versionMatrix.contracts },
+    { label: 'runtime-common', value: node.versionMatrix.runtimeCommon },
+    { label: 'control-plane', value: node.versionMatrix.controlPlane },
+    { label: 'jobs', value: node.versionMatrix.jobs },
+    { label: 'ui', value: node.versionMatrix.ui }
+  ];
+}
+
+function emptyGroup(
+  definition: RepoDefinition,
+  latestPackage: DeploymentPackageVersion | null = null
+): RepoDeploymentGroup {
+  const versionMatrix = mergeVersionMatrices([latestPackage?.versionMatrix]);
+  const packageVersion = packageVersionForRepo(definition.repo, versionMatrix, latestPackage?.version);
   return {
     repo: definition.repo,
     rows: [],
@@ -432,23 +549,50 @@ function emptyGroup(definition: RepoDefinition): RepoDeploymentGroup {
     result: 'unknown',
     environments: [],
     resourceTypes: [],
+    packageVersions: packageVersion ? [packageVersion] : [],
+    versionMatrix,
+    latestPackage,
     sourceShas: [],
     artifactDigests: [],
     releaseRuns: [],
     deployRuns: [],
     latestSuccessfulRuns: [],
     warnings: [],
-    checkedAt: null
+    checkedAt: latestPackage?.checkedAt || null
   };
 }
 
-function toFlowNode(definition: RepoDefinition, group?: RepoDeploymentGroup): RepoFlowNode {
-  const resolvedGroup = group || emptyGroup(definition);
+function toFlowNode(
+  definition: RepoDefinition,
+  group?: RepoDeploymentGroup,
+  latestPackage: DeploymentPackageVersion | null = null
+): RepoFlowNode {
+  const resolvedGroup = group || emptyGroup(definition, latestPackage);
+  const versionMatrix = mergeVersionMatrices([resolvedGroup.versionMatrix, latestPackage?.versionMatrix]);
+  const packageVersion = packageVersionForRepo(
+    definition.repo,
+    versionMatrix,
+    latestPackage?.version
+  );
   const selectedDeployRun = latestDeployRun(resolvedGroup);
-  const selectedReleaseRun = latestRun(resolvedGroup.releaseRuns);
+  const selectedReleaseRun = latestRun([
+    ...resolvedGroup.releaseRuns,
+    ...(latestPackage?.releaseRun ? [latestPackage.releaseRun] : [])
+  ]);
   return {
     ...resolvedGroup,
     ...definition,
+    packageVersions: dedupeValues([
+      ...resolvedGroup.packageVersions,
+      packageVersion,
+      latestPackage?.version
+    ]),
+    versionMatrix,
+    latestPackage: latestPackage || resolvedGroup.latestPackage,
+    warnings: dedupeValues([
+      ...resolvedGroup.warnings,
+      ...(latestPackage?.warnings || [])
+    ]),
     isMissing: resolvedGroup.rows.length === 0,
     lastDeployedAt: runTimestamp(selectedDeployRun),
     lastReleasedAt: runTimestamp(selectedReleaseRun),
@@ -457,12 +601,20 @@ function toFlowNode(definition: RepoDefinition, group?: RepoDeploymentGroup): Re
   };
 }
 
-function buildRepoFlow(rows: ResourceDeploymentVersion[]): RepoFlowNode[] {
+function buildRepoFlow(
+  rows: ResourceDeploymentVersion[],
+  latestPackages: DeploymentPackageVersion[]
+): RepoFlowNode[] {
   const grouped = groupResourcesByRepo(rows);
   const groupsByRepo = new Map(grouped.map((group) => [group.repo, group]));
+  const packagesByRepo = new Map(latestPackages.map((item) => [item.repo, item]));
   const expectedRepos = new Set(REPO_FLOW.map((definition) => definition.repo));
   const expectedNodes = REPO_FLOW.map((definition) =>
-    toFlowNode(definition, groupsByRepo.get(definition.repo))
+    toFlowNode(
+      definition,
+      groupsByRepo.get(definition.repo),
+      packagesByRepo.get(definition.repo) ?? null
+    )
   );
   const extraNodes = grouped
     .filter((group) => !expectedRepos.has(group.repo))
@@ -649,6 +801,9 @@ function RepoFlowButton({
         <span className="mt-3 pl-1">
           <ResultBadge result={node.result} />
         </span>
+        <span className="mt-2 block pl-1">
+          <VersionBadgeStack items={versionItemsForNode(node)} compact />
+        </span>
         <span className="mt-auto space-y-1.5 pl-1 pt-4 text-xs text-mcm-walnut/80">
           <span className="block">{nodeEvidenceLabel(node)}</span>
           <span
@@ -766,9 +921,20 @@ function ResourceRow({ row }: { row: ResourceDeploymentVersion }) {
         </div>
       </TableCell>
       <TableCell className="align-top">
-        <div className={`${StatusTypos.MONO} space-y-1 text-xs text-mcm-walnut/82`}>
-          <div title={row.sourceSha || undefined}>sha {shortSha(row.sourceSha)}</div>
-          <div title={row.artifactDigest || undefined}>img {shortDigest(row.artifactDigest)}</div>
+        <div className="space-y-2">
+          <VersionBadgeStack
+            items={[
+              { label: 'pkg', value: row.packageVersion },
+              { label: 'contracts', value: row.versionMatrix?.contracts },
+              { label: 'runtime-common', value: row.versionMatrix?.runtimeCommon }
+            ]}
+          />
+          <div className={`${StatusTypos.MONO} space-y-1 text-xs text-mcm-walnut/82`}>
+            <div title={row.sourceSha || undefined}>sha {shortSha(row.sourceSha)}</div>
+            <div title={row.artifactDigest || undefined}>
+              img {shortDigest(row.artifactDigest)}
+            </div>
+          </div>
         </div>
       </TableCell>
       <TableCell className="align-top">
@@ -814,7 +980,11 @@ function RepoInspector({ node }: { node: RepoFlowNode }) {
 
       <div className="space-y-4 p-4">
         {node.isMissing ? <MissingRepoState node={node} /> : null}
-        <div className="grid gap-3 xl:grid-cols-3">
+        <div className="grid gap-3 xl:grid-cols-4">
+          <InspectorSection title="Package Versions" eyebrow="version matrix">
+            <VersionBadgeStack items={inspectorVersionItems(node)} />
+          </InspectorSection>
+
           <InspectorSection title="Lineage" eyebrow="source">
             <RepoFact label="Source SHAs">
               <ValueBadgeList values={node.sourceShas} formatter={shortSha} />
@@ -874,10 +1044,14 @@ export function DeploymentProvenancePanel({
     () => deploymentProvenance?.resources ?? [],
     [deploymentProvenance?.resources]
   );
+  const latestPackages = useMemo(
+    () => deploymentProvenance?.latestPackages ?? [],
+    [deploymentProvenance?.latestPackages]
+  );
   const summary = view?.summary;
   const updatedAt = view?.checkedAt || null;
   const busy = isRefreshing || isFetching;
-  const repoFlow = useMemo(() => buildRepoFlow(rows), [rows]);
+  const repoFlow = useMemo(() => buildRepoFlow(rows, latestPackages), [latestPackages, rows]);
   const repoSummary = summarizeRepoOutcomes(repoFlow);
   const initialRepo = defaultSelectedRepo(repoFlow);
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);

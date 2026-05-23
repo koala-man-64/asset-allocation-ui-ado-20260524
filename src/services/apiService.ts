@@ -1079,11 +1079,32 @@ export interface PipelineRunSummary {
   warnings: string[];
 }
 
+export interface DeploymentVersionMatrix {
+  contracts?: string | null;
+  runtimeCommon?: string | null;
+  controlPlane?: string | null;
+  jobs?: string | null;
+  ui?: string | null;
+}
+
+export interface DeploymentPackageVersion {
+  repo: string;
+  packageName: string;
+  version?: string | null;
+  versionMatrix?: DeploymentVersionMatrix | null;
+  releaseRun?: PipelineRunSummary | null;
+  checkedAt: string;
+  links: DeploymentProvenanceLink[];
+  warnings: string[];
+}
+
 export interface ResourceDeploymentVersion {
   resourceName: string;
   resourceType: string;
   environment: string;
   repo: string;
+  packageVersion?: string | null;
+  versionMatrix?: DeploymentVersionMatrix | null;
   artifactDigest?: string | null;
   sourceSha?: string | null;
   releaseRun?: PipelineRunSummary | null;
@@ -1112,6 +1133,7 @@ export interface DeploymentProvenanceView {
   status: DeploymentProvenanceStatus;
   result: ConsistencyStatus;
   summary: DeploymentProvenanceSummary;
+  latestPackages: DeploymentPackageVersion[];
   resources: ResourceDeploymentVersion[];
   links: DeploymentProvenanceLink[];
   warnings: string[];
@@ -1527,6 +1549,7 @@ function emptyDeploymentProvenanceView(checkedAt: string): DeploymentProvenanceV
       unavailable: 0,
       error: 0
     },
+    latestPackages: [],
     resources: [],
     links: [],
     warnings: [],
@@ -1657,6 +1680,39 @@ function normalizePipelineRun(run: PipelineSyncRunSummary): PipelineSyncRunSumma
     ...run,
     links: normalizeArrayField(run.links, []),
     warnings: normalizeArrayField(run.warnings, [])
+  };
+}
+
+function normalizeDeploymentRun(run?: PipelineRunSummary | null): PipelineRunSummary | null {
+  if (!run) return null;
+  return {
+    ...run,
+    links: normalizeArrayField(run.links, []),
+    warnings: normalizeArrayField(run.warnings, [])
+  };
+}
+
+function normalizeDeploymentPackageVersion(
+  item: DeploymentPackageVersion
+): DeploymentPackageVersion {
+  return {
+    ...item,
+    releaseRun: normalizeDeploymentRun(item.releaseRun),
+    links: normalizeArrayField(item.links, []),
+    warnings: normalizeArrayField(item.warnings, [])
+  };
+}
+
+function normalizeResourceDeploymentVersion(
+  row: ResourceDeploymentVersion
+): ResourceDeploymentVersion {
+  return {
+    ...row,
+    releaseRun: normalizeDeploymentRun(row.releaseRun),
+    deployRun: normalizeDeploymentRun(row.deployRun),
+    latestSuccessfulRun: normalizeDeploymentRun(row.latestSuccessfulRun),
+    links: normalizeArrayField(row.links, []),
+    warnings: normalizeArrayField(row.warnings, [])
   };
 }
 
@@ -1800,7 +1856,13 @@ export const apiService = {
         },
         deploymentProvenance: {
           ...deploymentProvenance,
-          resources: normalizeArrayField(deploymentProvenance.resources, []),
+          latestPackages: normalizeArrayField(
+            deploymentProvenance.latestPackages,
+            []
+          ).map(normalizeDeploymentPackageVersion),
+          resources: normalizeArrayField(deploymentProvenance.resources, []).map(
+            normalizeResourceDeploymentVersion
+          ),
           links: normalizeArrayField(deploymentProvenance.links, []),
           warnings: normalizeArrayField(deploymentProvenance.warnings, []),
           errors: normalizeArrayField(deploymentProvenance.errors, [])

@@ -80,6 +80,7 @@ const deploymentProvenance: DeploymentProvenanceView = {
     unavailable: 0,
     error: 0
   },
+  latestPackages: [],
   resources: [],
   links: [],
   warnings: [],

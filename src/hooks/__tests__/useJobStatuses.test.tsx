@@ -84,6 +84,7 @@ function mockStatusView(systemHealth: SystemHealth): void {
         unavailable: 0,
         error: 0
       },
+      latestPackages: [],
       resources: [],
       links: [],
       warnings: [],
