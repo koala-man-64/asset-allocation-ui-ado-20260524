@@ -180,22 +180,24 @@ export function SystemStatusPage() {
               <TabsTrigger value="deployments">Deployments</TabsTrigger>
               <TabsTrigger value="pipelines">Pipelines</TabsTrigger>
               <TabsTrigger value="pull-requests">Pull Requests</TabsTrigger>
-              <TabsTrigger value="runtime">Runtime</TabsTrigger>
               <TabsTrigger value="logs">Logs</TabsTrigger>
             </TabsList>
           </div>
 
           <SystemStatusTabPanel
             value="workflows"
-            fallbackClassName="h-[360px]"
+            fallbackClassName="h-[640px]"
             active={activeSection === 'workflows'}
           >
-            <OperationalJobMonitorPanel
-              jobs={operationalJobs}
-              onRefresh={handleRefresh}
-              isRefreshing={isRefreshing}
-              isFetching={isFetching}
-            />
+            <div className="space-y-6">
+              <OperationalJobMonitorPanel
+                jobs={operationalJobs}
+                onRefresh={handleRefresh}
+                isRefreshing={isRefreshing}
+                isFetching={isFetching}
+              />
+              <ContainerAppsPanel active={activeSection === 'workflows'} />
+            </div>
           </SystemStatusTabPanel>
 
           <SystemStatusTabPanel
@@ -258,14 +260,6 @@ export function SystemStatusPage() {
               isRefreshing={isRefreshing}
               isFetching={isFetching}
             />
-          </SystemStatusTabPanel>
-
-          <SystemStatusTabPanel
-            value="runtime"
-            fallbackClassName="h-[220px]"
-            active={activeSection === 'runtime'}
-          >
-            <ContainerAppsPanel active={activeSection === 'runtime'} />
           </SystemStatusTabPanel>
 
           <SystemStatusTabPanel

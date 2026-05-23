@@ -553,7 +553,6 @@ describe('SystemStatusPage', () => {
     const deploymentsTab = screen.getByRole('tab', { name: 'Deployments' });
     const pipelinesTab = screen.getByRole('tab', { name: 'Pipelines' });
     const pullRequestsTab = screen.getByRole('tab', { name: 'Pull Requests' });
-    const runtimeTab = screen.getByRole('tab', { name: 'Runtime' });
     const logsTab = screen.getByRole('tab', { name: 'Logs' });
 
     expect(screen.queryByText('Risk Readout')).not.toBeInTheDocument();
@@ -573,6 +572,7 @@ describe('SystemStatusPage', () => {
 
     expect(workflowsTab).toHaveAttribute('aria-selected', 'true');
     expect(await findLazyPanel('mock-operational-job-monitor')).toBeVisible();
+    expect(await findLazyPanel('mock-container-apps-panel')).toBeVisible();
 
     await user.click(coverageTab);
     await waitFor(() => {
@@ -580,6 +580,7 @@ describe('SystemStatusPage', () => {
     });
     expect(await findLazyPanel('mock-domain-layer-coverage-panel')).toBeVisible();
     expect(screen.getByTestId('mock-operational-job-monitor')).not.toBeVisible();
+    expect(screen.getByTestId('mock-container-apps-panel')).not.toBeVisible();
 
     await user.click(deploymentsTab);
     await waitFor(() => {
@@ -598,12 +599,6 @@ describe('SystemStatusPage', () => {
       expect(pullRequestsTab).toHaveAttribute('aria-selected', 'true');
     });
     expect(await findLazyPanel('mock-pull-request-sync-panel')).toBeVisible();
-
-    await user.click(runtimeTab);
-    await waitFor(() => {
-      expect(runtimeTab).toHaveAttribute('aria-selected', 'true');
-    });
-    expect(await findLazyPanel('mock-container-apps-panel')).toBeVisible();
 
     await user.click(logsTab);
     await waitFor(() => {

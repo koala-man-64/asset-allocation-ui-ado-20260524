@@ -162,6 +162,11 @@ test('@smoke desktop smoke covers shell navigation, collapse state, and system-s
       'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner/overview'
     );
   await azurePopup.close();
+  const switchboardHeading = page.getByRole('heading', { name: 'Container App Switchboard' });
+  await expect(switchboardHeading).toBeVisible();
+  const switchboard = page.getByRole('region').filter({ has: switchboardHeading });
+  await expect(switchboard.getByText('1 apps tracked')).toBeVisible();
+  await expect(switchboard.getByText('ui-api', { exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Logs' }).click();
   await page.getByRole('combobox', { name: /monitored job/i }).click();
   await expect(page.getByRole('option', { name: /failed-job-recovery-job/ })).toBeVisible();
