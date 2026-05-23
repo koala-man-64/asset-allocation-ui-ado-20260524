@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -804,7 +804,7 @@ describe('StrategyConfigurationHubPage', () => {
         description: 'Balanced sizing policy with volatility review.',
         presetClass: 'balanced',
         version: 2,
-        isSystem: false,
+        isSystem: true,
         usageCount: 4,
         updatedAt: '2026-05-18T14:20:00Z'
       }
@@ -839,6 +839,13 @@ describe('StrategyConfigurationHubPage', () => {
       name: /^position policy library$/i
     });
     expectSelectedLibraryTable(positionLibrary);
+    expect(within(positionLibrary).getByText('balanced-core-position')).toBeInTheDocument();
+    expect(
+      within(positionLibrary).queryByText('Balanced sizing policy with volatility review.')
+    ).not.toBeInTheDocument();
+    expect(within(positionLibrary).queryByText('v2')).not.toBeInTheDocument();
+    expect(within(positionLibrary).queryByText('System')).not.toBeInTheDocument();
+    expect(screen.queryByText('Published')).not.toBeInTheDocument();
     expect(
       await screen.findByRole('button', { name: /^current balanced-core-position$/i })
     ).toBeDisabled();
@@ -890,10 +897,10 @@ describe('StrategyConfigurationHubPage', () => {
 
     const navLibrary = await screen.findByRole('table', { name: /^nav policy library$/i });
     expectSelectedLibraryTable(navLibrary);
-    expect(navLibrary).toHaveTextContent('Mode');
+    expect(navLibrary).not.toHaveTextContent('Mode');
     expect(navLibrary).toHaveTextContent('Drawdown');
     expect(navLibrary).toHaveTextContent('Block');
-    expect(navLibrary).toHaveTextContent('Core Diversified Long');
+    expect(navLibrary).not.toHaveTextContent('Core Diversified Long');
     expect(navLibrary).toHaveTextContent('8.0%');
     expect(navLibrary).toHaveTextContent('12.0%');
     expect(await screen.findByRole('button', { name: /^current nav-prod-guard$/i })).toBeDisabled();
@@ -1069,11 +1076,11 @@ describe('StrategyConfigurationHubPage', () => {
     const navHelpLabels = [
       'Policy Name',
       'Policy Archetype',
-      'Operating Mode',
       'Gross %',
       'Long %',
       'Short %',
       'Theme %',
+      'Cluster %',
       'Leverage x',
       'Factor Beta Abs',
       'Drawdown Reduce %',
@@ -1100,9 +1107,19 @@ describe('StrategyConfigurationHubPage', () => {
       ).toBeGreaterThan(0);
     }
 
-    await user.hover(screen.getByRole('button', { name: 'Operating Mode help' }));
+    expect(screen.queryByRole('button', { name: 'Operating Mode help' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /^operating mode$/i })).not.toBeInTheDocument();
+    expect(screen.getAllByText('Context-dependent').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Not currently derived').length).toBeGreaterThanOrEqual(2);
+
+    await user.hover(screen.getByRole('button', { name: 'Theme % help' }));
     expect(
-      await screen.findAllByText(/Review classification for the risk posture/i)
+      await screen.findAllByText(/no current symbol-to-theme taxonomy is derived here/i)
+    ).not.toHaveLength(0);
+
+    await user.hover(screen.getByRole('button', { name: 'Cluster % help' }));
+    expect(
+      await screen.findAllByText(/no current correlation clustering is derived here/i)
     ).not.toHaveLength(0);
   });
 

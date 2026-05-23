@@ -87,6 +87,13 @@ test('risk and position policy render as separate top-level workbenches', async 
     'true'
   );
   await expect(page.getByRole('heading', { name: 'Position Policy Library' })).toBeVisible();
+  const positionPolicyTable = page.getByRole('table', { name: 'Position Policy Library' });
+  await expect(positionPolicyTable.getByText('balanced-sizing')).toBeVisible();
+  await expect(
+    positionPolicyTable.getByText('Balanced position sizing profile for core long-only strategies.')
+  ).toHaveCount(0);
+  await expect(positionPolicyTable.getByText('v2', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Published', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Regime Gate' })).toBeVisible();
   await expect(page.getByText('High Volatility').first()).toBeVisible();
   await expect(page.getByText('Inactive now').first()).toBeVisible();

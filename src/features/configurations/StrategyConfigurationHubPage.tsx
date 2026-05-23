@@ -107,7 +107,6 @@ import type {
   RegimeGateConfig,
   RiskPolicyConfigDetail,
   RiskPolicyConfigSummary,
-  RiskPolicyOperatingMode,
   StrategyPositionAssetClass,
   StrategyPositionPolicy,
   StrategyPositionSizeLimit,
@@ -269,8 +268,6 @@ const RISK_POLICY_HELP = {
     'Turns this risk policy on for strategies that pin it. Disabled policies remain saved for review but should not enforce tripwires.',
   scope:
     'Controls whether NAV tripwires apply at full strategy level or sleeve level. The selected scope defines the capital base for drawdown and gain checks.',
-  operatingMode:
-    'Review classification for the risk posture. It does not guarantee a specific cut in exposure by itself; concrete limits and actions below drive enforcement.',
   maxGrossExposurePct:
     'Maximum gross exposure as a 0-100 percent limit on the applicable strategy or sleeve capital base.',
   maxNetExposurePct:
@@ -284,9 +281,9 @@ const RISK_POLICY_HELP = {
   maxSectorPct:
     'Maximum exposure allowed in one sector as a percent of the applicable capital base.',
   maxThemePct:
-    'Maximum exposure allowed to a shared theme or crowded thesis bucket when the runtime provides theme classification.',
+    'Limit is only enforceable when runtime supplies a theme exposure value; no current symbol-to-theme taxonomy is derived here.',
   maxCorrelatedClusterPct:
-    'Maximum exposure allowed across a correlated group of holdings as a percent of the applicable capital base.',
+    'Limit is only enforceable when runtime supplies a correlated-cluster exposure value; no current correlation clustering is derived here.',
   maxLeverageMultiple:
     'Maximum gross leverage multiple allowed for the policy. Keep at 1.0 for unlevered books.',
   maxFactorBetaAbs:
@@ -435,16 +432,6 @@ const TAKE_PROFIT_ACTION_OPTIONS: Array<{ value: StrategyRiskTakeProfitAction; l
   { value: 'rebalance_to_target', label: 'Rebalance To Target' }
 ];
 
-const RISK_OPERATING_MODE_OPTIONS: Array<{ value: RiskPolicyOperatingMode; label: string }> = [
-  { value: 'research_observe_only', label: 'Research Observe Only' },
-  { value: 'paper_controlled_pilot', label: 'Paper Controlled Pilot' },
-  { value: 'core_diversified_long', label: 'Core Diversified Long' },
-  { value: 'balanced_long_short', label: 'Balanced Long/Short' },
-  { value: 'liquidity_constrained_smid', label: 'Liquidity Constrained SMID' },
-  { value: 'catalyst_event_guarded', label: 'Catalyst Event Guarded' },
-  { value: 'stress_de_risk_mode', label: 'Stress De-risk Mode' }
-];
-
 const RISK_SIDE_OPTIONS: StrategyRiskSide[] = ['long', 'short'];
 const RISK_ASSET_CLASS_OPTIONS: StrategyPositionAssetClass[] = ['equity', 'option'];
 const RISK_PROFILE_PRESET_OPTIONS: Array<{ value: StrategyRiskPresetClass; label: string }> = [
@@ -452,6 +439,102 @@ const RISK_PROFILE_PRESET_OPTIONS: Array<{ value: StrategyRiskPresetClass; label
   { value: 'balanced', label: 'Balanced' },
   { value: 'aggressive', label: 'Aggressive' }
 ];
+type RiskPolicySupportLevel = 'enforced' | 'context' | 'notDerived';
+
+const RISK_POLICY_SUPPORT_COPY: Record<
+  RiskPolicySupportLevel,
+  {
+    label: string;
+    detail: string;
+    variant: 'secondary' | 'outline';
+    className?: string;
+  }
+> = {
+  enforced: {
+    label: 'Enforced',
+    detail: 'The active evaluator can enforce this control when the policy and runtime inputs are present.',
+    variant: 'secondary'
+  },
+  context: {
+    label: 'Context-dependent',
+    detail: 'Enforcement requires the caller to supply the matching exposure, liquidity, or data-quality context.',
+    variant: 'outline'
+  },
+  notDerived: {
+    label: 'Not currently derived',
+    detail: 'The active control-plane trade-desk flow does not currently derive this value.',
+    variant: 'outline',
+    className: 'border-amber-500/50 text-amber-700 dark:text-amber-300'
+  }
+};
+
+const RISK_POLICY_EXPOSURE_SUPPORT: Partial<
+  Record<keyof NonNullable<StrategyRiskPolicy['exposureLimits']>, RiskPolicySupportLevel>
+> = {
+  maxGrossExposurePct: 'context',
+  maxNetExposurePct: 'context',
+  maxLongExposurePct: 'context',
+  maxShortExposurePct: 'context',
+  maxSingleNamePct: 'context',
+  maxSectorPct: 'context',
+  maxThemePct: 'notDerived',
+  maxCorrelatedClusterPct: 'notDerived',
+  maxLeverageMultiple: 'context',
+  maxFactorBetaAbs: 'context',
+  dailyLossLimitPct: 'context',
+  weeklyLossLimitPct: 'context',
+  drawdownReducePct: 'enforced',
+  drawdownBlockPct: 'enforced'
+};
+
+function RiskPolicySupportBadge({ level }: { level: RiskPolicySupportLevel }) {
+  const support = RISK_POLICY_SUPPORT_COPY[level];
+  return (
+    <Badge
+      variant={support.variant}
+      className={support.className}
+      title={support.detail}
+    >
+      {support.label}
+    </Badge>
+  );
+}
+
+function RiskPolicyFieldLabel({
+  htmlFor,
+  label,
+  tooltip,
+  support
+}: {
+  htmlFor: string;
+  label: string;
+  tooltip: string;
+  support?: RiskPolicySupportLevel;
+}) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <FieldLabel htmlFor={htmlFor} label={label} tooltip={tooltip} className="min-w-0" />
+      {support ? <RiskPolicySupportBadge level={support} /> : null}
+    </div>
+  );
+}
+
+function RiskPolicyInlineSupportHelp({
+  label,
+  tooltip,
+  support
+}: {
+  label: string;
+  tooltip: string;
+  support?: RiskPolicySupportLevel;
+}) {
+  return (
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-2">
+      <InlineFieldHelp label={label} tooltip={tooltip} />
+      {support ? <RiskPolicySupportBadge level={support} /> : null}
+    </span>
+  );
+}
 const POSITION_SIZE_MODE_OPTIONS: Array<{ value: StrategyPositionSizeMode; label: string }> = [
   { value: 'pct_of_allocatable_capital', label: 'Percent Of Allocatable Capital' },
   { value: 'notional_base_ccy', label: 'Notional Base CCY' }
@@ -2699,29 +2782,16 @@ function PositionPolicyPanel({
 
   const listError = formatSystemStatusText(listQuery.error);
   const detailError = formatSystemStatusText(detailQuery.error);
-  const currentProfileLabel = selectedName || draft.name || 'New draft';
   const positionPolicyColumns: ConfigurationLibraryTableColumn<StrategyRiskProfileSummary>[] = [
     {
       id: 'policy',
       header: 'Policy',
-      width: '27rem',
+      width: '16rem',
       cellClassName: 'configuration-library-primary align-middle',
-      render: (item, { selected }) => (
-        <div className="grid min-w-0 gap-1 xl:grid-cols-[minmax(11rem,0.9fr)_minmax(12rem,1fr)_auto] xl:items-center">
-          <div className="min-w-0 truncate font-mono text-sm font-semibold" title={item.name}>
-            {item.name}
-          </div>
-          <p
-            className="line-clamp-1 text-xs leading-4 text-muted-foreground"
-            title={item.description || 'No desk note recorded.'}
-          >
-            {item.description || 'No desk note recorded.'}
-          </p>
-          <div className="flex flex-wrap gap-1 xl:justify-end">
-            <Badge variant={selected ? 'default' : 'outline'}>v{item.version}</Badge>
-            {item.isSystem ? <Badge variant="secondary">System</Badge> : null}
-          </div>
-        </div>
+      render: (item) => (
+        <span className="block min-w-0 truncate font-mono text-sm font-semibold" title={item.name}>
+          {item.name}
+        </span>
       )
     },
     {
@@ -2781,29 +2851,6 @@ function PositionPolicyPanel({
 
   return (
     <ConfigurationWorkbench
-      status={
-        <ConfigurationStatusStrip
-          items={[
-            { label: 'Policy', value: currentProfileLabel, tone: 'focus' },
-            {
-              label: 'State',
-              value: draft.isSystem ? 'System' : selectedName ? 'Published' : 'Unsaved',
-              tone: draft.isSystem ? 'default' : selectedName ? 'success' : 'warning'
-            },
-            { label: 'Preset', value: draft.config.presetClass },
-            { label: 'Volatility', value: formatVolatilityTolerance(positionVolatilityTolerance) },
-            {
-              label: 'Blocked',
-              value: getBlockedRegimes(positionPolicy.regimeGate).length || 'None'
-            },
-            { label: 'Assets', value: `${positionPolicy.allowedAssetClasses.length}` },
-            {
-              label: 'Confirm',
-              value: positionPolicy.requireOrderConfirmation ? 'Required' : 'Open'
-            }
-          ]}
-        />
-      }
       library={
         <ConfigurationLibraryTable
           title="Position Policy Library"
@@ -3610,14 +3657,6 @@ function RiskPolicyLibraryPanel({
       )
     },
     {
-      id: 'mode',
-      header: 'Mode',
-      width: '11rem',
-      render: (_item, { selected }) => (
-        <span>{selected ? formatConfigToken(policy.operatingMode) : 'Load'}</span>
-      )
-    },
-    {
       id: 'drawdown',
       header: 'Drawdown',
       width: '8rem',
@@ -3805,32 +3844,11 @@ function RiskPolicyLibraryPanel({
                   </div>
 
                   <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2 xl:grid-cols-4">
-                    <div className="grid gap-2 md:col-span-2">
-                      <FieldLabel
-                        htmlFor="risk-policy-operating-mode"
-                        label="Operating Mode"
-                        tooltip={RISK_POLICY_HELP.operatingMode}
-                      />
-                      <Select
-                        value={policy.operatingMode || 'core_diversified_long'}
-                        onValueChange={(value) =>
-                          updatePolicy((current) => ({
-                            ...current,
-                            operatingMode: value as RiskPolicyOperatingMode
-                          }))
-                        }
-                      >
-                        <SelectTrigger id="risk-policy-operating-mode">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {RISK_OPERATING_MODE_OPTIONS.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground md:col-span-2 xl:col-span-4">
+                      <span className="font-semibold uppercase text-foreground">Support</span>
+                      <RiskPolicySupportBadge level="enforced" />
+                      <RiskPolicySupportBadge level="context" />
+                      <RiskPolicySupportBadge level="notDerived" />
                     </div>
                     {(
                       [
@@ -3867,10 +3885,11 @@ function RiskPolicyLibraryPanel({
                       ] as const
                     ).map(([field, label, tooltip]) => (
                       <div key={field} className="grid gap-2">
-                        <FieldLabel
+                        <RiskPolicyFieldLabel
                           htmlFor={`risk-policy-${field}`}
                           label={label}
                           tooltip={tooltip}
+                          support={RISK_POLICY_EXPOSURE_SUPPORT[field]}
                         />
                         <Input
                           id={`risk-policy-${field}`}
@@ -3896,17 +3915,19 @@ function RiskPolicyLibraryPanel({
                           )
                         }
                       />
-                      <InlineFieldHelp
+                      <RiskPolicyInlineSupportHelp
                         label="Enable Strategy Volatility Tolerance"
                         tooltip={RISK_POLICY_HELP.strategyVolatilityTolerance}
+                        support="enforced"
                       />
                     </label>
                     <div className="grid gap-4 md:grid-cols-2">
                       <div className="grid gap-2">
-                        <FieldLabel
+                        <RiskPolicyFieldLabel
                           htmlFor="risk-policy-strategy-volatility-metric"
                           label="Strategy Volatility Metric"
                           tooltip={RISK_POLICY_HELP.strategyVolatilityMetric}
+                          support="enforced"
                         />
                         <Select
                           value={
@@ -3933,10 +3954,11 @@ function RiskPolicyLibraryPanel({
                         </Select>
                       </div>
                       <div className="grid gap-2">
-                        <FieldLabel
+                        <RiskPolicyFieldLabel
                           htmlFor="risk-policy-strategy-volatility-max"
                           label="Strategy Max Vol %"
                           tooltip={RISK_POLICY_HELP.strategyVolatilityMaxPct}
+                          support="enforced"
                         />
                         <Input
                           id="risk-policy-strategy-volatility-max"
@@ -3958,9 +3980,10 @@ function RiskPolicyLibraryPanel({
                   {tradingPermissions ? (
                     <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 lg:grid-cols-2">
                       <div className="space-y-2">
-                        <InlineFieldHelp
+                        <RiskPolicyInlineSupportHelp
                           label="Allowed Sides"
                           tooltip={RISK_POLICY_HELP.allowedSides}
+                          support="enforced"
                         />
                         <div className="flex flex-wrap gap-2">
                           {RISK_SIDE_OPTIONS.map((side) => {
@@ -3998,9 +4021,10 @@ function RiskPolicyLibraryPanel({
                         </div>
                       </div>
                       <div className="space-y-2">
-                        <InlineFieldHelp
+                        <RiskPolicyInlineSupportHelp
                           label="Allowed Asset Classes"
                           tooltip={RISK_POLICY_HELP.allowedAssetClasses}
+                          support="enforced"
                         />
                         <div className="flex flex-wrap gap-2">
                           {RISK_ASSET_CLASS_OPTIONS.map((assetClass) => {
@@ -4039,10 +4063,11 @@ function RiskPolicyLibraryPanel({
                         </div>
                       </div>
                       <div className="grid gap-2">
-                        <FieldLabel
+                        <RiskPolicyFieldLabel
                           htmlFor="risk-policy-options-mode"
                           label="Options Mode"
                           tooltip={RISK_POLICY_HELP.optionsMode}
+                          support="enforced"
                         />
                         <Select
                           value={tradingPermissions.optionsMode}
@@ -4112,7 +4137,11 @@ function RiskPolicyLibraryPanel({
                               updateAuditPolicy(field, Boolean(checked))
                             }
                           />
-                          <InlineFieldHelp label={label} tooltip={tooltip} />
+                          <RiskPolicyInlineSupportHelp
+                            label={label}
+                            tooltip={tooltip}
+                            support="context"
+                          />
                         </label>
                       ))}
                       {(
@@ -4156,7 +4185,11 @@ function RiskPolicyLibraryPanel({
                               }))
                             }
                           />
-                          <InlineFieldHelp label={label} tooltip={tooltip} />
+                          <RiskPolicyInlineSupportHelp
+                            label={label}
+                            tooltip={tooltip}
+                            support="enforced"
+                          />
                         </label>
                       ))}
                     </div>
@@ -4177,10 +4210,11 @@ function RiskPolicyLibraryPanel({
                       ] as const
                     ).map(([field, label, tooltip]) => (
                       <div key={field} className="grid gap-2">
-                        <FieldLabel
+                        <RiskPolicyFieldLabel
                           htmlFor={`risk-policy-${field}`}
                           label={label}
                           tooltip={tooltip}
+                          support="context"
                         />
                         <Input
                           id={`risk-policy-${field}`}
@@ -4215,10 +4249,11 @@ function RiskPolicyLibraryPanel({
                         ] as const
                       ).map(([field, label, tooltip]) => (
                         <div key={field} className="grid gap-2">
-                          <FieldLabel
+                          <RiskPolicyFieldLabel
                             htmlFor={`risk-policy-${field}`}
                             label={label}
                             tooltip={tooltip}
+                            support="context"
                           />
                           <Input
                             id={`risk-policy-${field}`}
@@ -4233,10 +4268,11 @@ function RiskPolicyLibraryPanel({
                         </div>
                       ))}
                       <div className="grid gap-2">
-                        <FieldLabel
+                        <RiskPolicyFieldLabel
                           htmlFor="risk-policy-corporate-action"
                           label="Corporate Action Policy"
                           tooltip={RISK_POLICY_HELP.corporateActionPolicy}
+                          support="context"
                         />
                         <Select
                           value={dataQualityGates.corporateActionPolicy}
@@ -4264,15 +4300,17 @@ function RiskPolicyLibraryPanel({
                             updateDataQualityGate('requireSymbolIdentityLock', Boolean(checked))
                           }
                         />
-                        <InlineFieldHelp
+                        <RiskPolicyInlineSupportHelp
                           label="Require Symbol Identity Lock"
                           tooltip={RISK_POLICY_HELP.requireSymbolIdentityLock}
+                          support="context"
                         />
                       </label>
                       <div className="space-y-2 md:col-span-2 xl:col-span-4">
-                        <InlineFieldHelp
+                        <RiskPolicyInlineSupportHelp
                           label="Required Adjustment Statuses"
                           tooltip={RISK_POLICY_HELP.requiredAdjustmentStatuses}
+                          support="context"
                         />
                         <div className="flex flex-wrap gap-2">
                           {RISK_ADJUSTMENT_STATUS_OPTIONS.map((status) => {
@@ -4329,15 +4367,20 @@ function RiskPolicyLibraryPanel({
                               }))
                             }
                           />
-                          <InlineFieldHelp label="Enabled" tooltip={RISK_POLICY_HELP.stopEnabled} />
+                          <RiskPolicyInlineSupportHelp
+                            label="Enabled"
+                            tooltip={RISK_POLICY_HELP.stopEnabled}
+                            support="enforced"
+                          />
                         </label>
                       </div>
                       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                         <div className="grid gap-2 xl:col-span-2">
-                          <FieldLabel
+                          <RiskPolicyFieldLabel
                             htmlFor="risk-policy-stop-id"
                             label="Rule Id"
                             tooltip={RISK_POLICY_HELP.stopRuleId}
+                            support="enforced"
                           />
                           <Input
                             id="risk-policy-stop-id"
@@ -4354,10 +4397,11 @@ function RiskPolicyLibraryPanel({
                           />
                         </div>
                         <div className="grid gap-2">
-                          <FieldLabel
+                          <RiskPolicyFieldLabel
                             htmlFor="risk-policy-stop-basis"
                             label="Basis"
                             tooltip={RISK_POLICY_HELP.stopBasis}
+                            support="enforced"
                           />
                           <Select
                             value={stopLoss.basis}
@@ -4394,10 +4438,11 @@ function RiskPolicyLibraryPanel({
                           </Select>
                         </div>
                         <div className="grid gap-2">
-                          <FieldLabel
+                          <RiskPolicyFieldLabel
                             htmlFor="risk-policy-stop-threshold"
                             label="Threshold %"
                             tooltip={RISK_POLICY_HELP.stopThresholdPct}
+                            support="enforced"
                           />
                           <Input
                             id="risk-policy-stop-threshold"
@@ -4412,10 +4457,11 @@ function RiskPolicyLibraryPanel({
                           />
                         </div>
                         <div className="grid gap-2">
-                          <FieldLabel
+                          <RiskPolicyFieldLabel
                             htmlFor="risk-policy-stop-action"
                             label="Action"
                             tooltip={RISK_POLICY_HELP.stopAction}
+                            support="enforced"
                           />
                           <Select
                             value={stopLoss.action}
@@ -4442,10 +4488,11 @@ function RiskPolicyLibraryPanel({
                           </Select>
                         </div>
                         <div className="grid gap-2">
-                          <FieldLabel
+                          <RiskPolicyFieldLabel
                             htmlFor="risk-policy-stop-reduction"
                             label="Reduction %"
                             tooltip={RISK_POLICY_HELP.stopReductionPct}
+                            support="enforced"
                           />
                           <Input
                             id="risk-policy-stop-reduction"
@@ -4495,18 +4542,20 @@ function RiskPolicyLibraryPanel({
                               }))
                             }
                           />
-                          <InlineFieldHelp
+                          <RiskPolicyInlineSupportHelp
                             label="Enabled"
                             tooltip={RISK_POLICY_HELP.takeProfitEnabled}
+                            support="enforced"
                           />
                         </label>
                       </div>
                       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
                         <div className="grid gap-2 xl:col-span-2">
-                          <FieldLabel
+                          <RiskPolicyFieldLabel
                             htmlFor="risk-policy-profit-id"
                             label="Rule Id"
                             tooltip={RISK_POLICY_HELP.takeProfitRuleId}
+                            support="enforced"
                           />
                           <Input
                             id="risk-policy-profit-id"
@@ -4523,10 +4572,11 @@ function RiskPolicyLibraryPanel({
                           />
                         </div>
                         <div className="grid gap-2">
-                          <FieldLabel
+                          <RiskPolicyFieldLabel
                             htmlFor="risk-policy-profit-basis"
                             label="Basis"
                             tooltip={RISK_POLICY_HELP.takeProfitBasis}
+                            support="enforced"
                           />
                           <Select
                             value={takeProfit.basis}
@@ -4553,10 +4603,11 @@ function RiskPolicyLibraryPanel({
                           </Select>
                         </div>
                         <div className="grid gap-2">
-                          <FieldLabel
+                          <RiskPolicyFieldLabel
                             htmlFor="risk-policy-profit-threshold"
                             label="Threshold %"
                             tooltip={RISK_POLICY_HELP.takeProfitThresholdPct}
+                            support="enforced"
                           />
                           <Input
                             id="risk-policy-profit-threshold"
@@ -4577,10 +4628,11 @@ function RiskPolicyLibraryPanel({
                           />
                         </div>
                         <div className="grid gap-2">
-                          <FieldLabel
+                          <RiskPolicyFieldLabel
                             htmlFor="risk-policy-profit-action"
                             label="Action"
                             tooltip={RISK_POLICY_HELP.takeProfitAction}
+                            support="enforced"
                           />
                           <Select
                             value={takeProfit.action}
@@ -4607,10 +4659,11 @@ function RiskPolicyLibraryPanel({
                           </Select>
                         </div>
                         <div className="grid gap-2">
-                          <FieldLabel
+                          <RiskPolicyFieldLabel
                             htmlFor="risk-policy-profit-reduction"
                             label="Reduction %"
                             tooltip={RISK_POLICY_HELP.takeProfitReductionPct}
+                            support="enforced"
                           />
                           <Input
                             id="risk-policy-profit-reduction"
@@ -4640,10 +4693,11 @@ function RiskPolicyLibraryPanel({
 
                   <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-2">
                     <div className="grid gap-2">
-                      <FieldLabel
+                      <RiskPolicyFieldLabel
                         htmlFor="risk-policy-cooldown"
                         label="Reentry Cooldown Bars"
                         tooltip={RISK_POLICY_HELP.reentryCooldownBars}
+                        support="enforced"
                       />
                       <Input
                         id="risk-policy-cooldown"
@@ -4675,9 +4729,10 @@ function RiskPolicyLibraryPanel({
                           }))
                         }
                       />
-                      <InlineFieldHelp
+                      <RiskPolicyInlineSupportHelp
                         label="Require Approval For Reentry"
                         tooltip={RISK_POLICY_HELP.requireApprovalForReentry}
+                        support="enforced"
                       />
                     </label>
                   </div>
@@ -4721,11 +4776,6 @@ function RiskPolicyLibraryPanel({
                     label="Scope"
                     value={policy.scope}
                     detail="Capital base used for the tripwire set."
-                  />
-                  <ConfigurationMetricCard
-                    label="Mode"
-                    value={policy.operatingMode || 'Unset'}
-                    detail="Desk operating posture for the loaded policy."
                   />
                   <ConfigurationMetricCard
                     label="Volatility"
