@@ -145,6 +145,13 @@ test('@smoke desktop smoke covers shell navigation, collapse state, and system-s
   await expect(operationalJobs.getByRole('button', { name: /^All\b/i })).toHaveCount(0);
   await expect(operationalJobs.getByText('aca-job-backtest-runner').first()).toBeVisible();
   await expect(operationalJobs.getByText('failed-job-recovery-job').first()).toBeVisible();
+  const symbolCleanupRow = operationalJobs.getByRole('row', { name: /symbol-cleanup-job/i });
+  await expect(symbolCleanupRow).toContainText(/SUCCESS/i);
+  await expect(symbolCleanupRow).not.toContainText('NO RUN');
+  const intradayCurrencyRow = operationalJobs.getByRole('row', {
+    name: /intraday-currency-refresh-job/i
+  });
+  await expect(intradayCurrencyRow).toContainText(/SUCCESS/i);
   await expect(operationalJobs.getByText('aca-job-market-bronze')).toHaveCount(0);
   const azureJobLink = operationalJobs.getByRole('link', {
     name: 'Open aca-job-backtest-runner in Azure'

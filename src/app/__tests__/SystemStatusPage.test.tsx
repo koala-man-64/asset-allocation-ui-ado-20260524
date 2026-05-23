@@ -1735,6 +1735,65 @@ describe('SystemStatusPage', () => {
               lastChecked: MOCK_RUN_TIMESTAMPS.latest,
               runningState: 'Succeeded',
               lastModifiedAt: MOCK_RUN_TIMESTAMPS.latest
+            },
+            {
+              name: 'symbol-cleanup-job',
+              resourceType: 'Microsoft.App/jobs',
+              status: 'healthy',
+              jobCategory: 'operational-support',
+              jobKey: 'symbol-cleanup',
+              jobRole: 'cleanup',
+              triggerOwner: 'schedule',
+              metadataSource: 'tags',
+              metadataStatus: 'valid',
+              lastChecked: MOCK_RUN_TIMESTAMPS.latest,
+              runningState: 'Succeeded',
+              lastModifiedAt: MOCK_RUN_TIMESTAMPS.latest
+            },
+            {
+              name: 'intraday-currency-refresh-job',
+              resourceType: 'Microsoft.App/jobs',
+              status: 'healthy',
+              jobCategory: 'operational-support',
+              jobKey: 'intraday-currency-refresh',
+              jobRole: 'refresh',
+              triggerOwner: 'queue',
+              metadataSource: 'tags',
+              metadataStatus: 'valid',
+              lastChecked: MOCK_RUN_TIMESTAMPS.latest,
+              runningState: 'Succeeded',
+              lastModifiedAt: MOCK_RUN_TIMESTAMPS.latest
+            }
+          ],
+          recentJobs: [
+            ...(payload.systemHealth.recentJobs || []),
+            {
+              jobName: 'symbol-cleanup-job',
+              jobType: 'workflow',
+              jobCategory: 'operational-support',
+              jobKey: 'symbol-cleanup',
+              jobRole: 'cleanup',
+              triggerOwner: 'schedule',
+              metadataSource: 'tags',
+              metadataStatus: 'valid',
+              status: 'success',
+              startTime: MOCK_RUN_TIMESTAMPS.latest,
+              duration: 28,
+              triggeredBy: 'azure'
+            },
+            {
+              jobName: 'intraday-currency-refresh-job',
+              jobType: 'workflow',
+              jobCategory: 'operational-support',
+              jobKey: 'intraday-currency-refresh',
+              jobRole: 'refresh',
+              triggerOwner: 'queue',
+              metadataSource: 'tags',
+              metadataStatus: 'valid',
+              status: 'success',
+              startTime: MOCK_RUN_TIMESTAMPS.latest,
+              duration: 31,
+              triggeredBy: 'azure'
             }
           ]
         }
@@ -1775,6 +1834,16 @@ describe('SystemStatusPage', () => {
           name: 'failed-job-recovery-job',
           category: 'other-operational',
           recentStatus: 'success'
+        }),
+        expect.objectContaining({
+          name: 'symbol-cleanup-job',
+          category: 'symbol-cleanup',
+          recentStatus: 'success'
+        }),
+        expect.objectContaining({
+          name: 'intraday-currency-refresh-job',
+          category: 'intraday-monitoring',
+          recentStatus: 'success'
         })
       ])
     );
@@ -1788,7 +1857,9 @@ describe('SystemStatusPage', () => {
         'gold-regime-job',
         'platinum-rankings-job',
         'results-reconcile-job',
-        'failed-job-recovery-job'
+        'failed-job-recovery-job',
+        'symbol-cleanup-job',
+        'intraday-currency-refresh-job'
       ])
     );
   });

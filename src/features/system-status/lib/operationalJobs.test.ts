@@ -204,6 +204,10 @@ describe('operational job classification', () => {
           category: 'intraday-monitoring'
         }),
         expect.objectContaining({
+          name: 'intraday-currency-refresh-job',
+          category: 'intraday-monitoring'
+        }),
+        expect.objectContaining({
           name: 'intraday-market-refresh-job',
           category: 'intraday-monitoring'
         }),
@@ -346,6 +350,9 @@ describe('operational job classification', () => {
       'intraday-monitoring'
     );
     expect(classifyJobCategory({ jobName: 'intraday-on-demand-refresh-job', domainJobKeys })).toBe(
+      'intraday-monitoring'
+    );
+    expect(classifyJobCategory({ jobName: 'intraday-currency-refresh-job', domainJobKeys })).toBe(
       'intraday-monitoring'
     );
     expect(

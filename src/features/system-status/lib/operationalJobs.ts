@@ -99,6 +99,11 @@ export const EXPECTED_OPERATIONAL_JOBS = [
     category: 'intraday-monitoring'
   },
   {
+    name: 'intraday-currency-refresh-job',
+    category: 'intraday-monitoring',
+    jobKey: 'intraday-currency-refresh'
+  },
+  {
     name: 'intraday-market-refresh-job',
     category: 'intraday-monitoring',
     jobKey: 'intraday-refresh'

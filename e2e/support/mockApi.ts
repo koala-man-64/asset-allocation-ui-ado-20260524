@@ -124,6 +124,36 @@ const systemStatusViewPayload = {
         signals: []
       },
       {
+        name: 'symbol-cleanup-job',
+        resourceType: 'Microsoft.App/jobs',
+        status: 'healthy',
+        jobCategory: 'operational-support',
+        jobKey: 'symbol-cleanup',
+        jobRole: 'cleanup',
+        triggerOwner: 'schedule',
+        metadataSource: 'tags',
+        metadataStatus: 'valid',
+        lastChecked: NOW,
+        runningState: 'Succeeded',
+        lastModifiedAt: NOW,
+        signals: []
+      },
+      {
+        name: 'intraday-currency-refresh-job',
+        resourceType: 'Microsoft.App/jobs',
+        status: 'healthy',
+        jobCategory: 'operational-support',
+        jobKey: 'intraday-currency-refresh',
+        jobRole: 'refresh',
+        triggerOwner: 'queue',
+        metadataSource: 'tags',
+        metadataStatus: 'valid',
+        lastChecked: NOW,
+        runningState: 'Succeeded',
+        lastModifiedAt: NOW,
+        signals: []
+      },
+      {
         name: 'aca-job-backtest-runner',
         resourceType: 'Microsoft.App/jobs',
         status: 'healthy',
@@ -186,6 +216,34 @@ const systemStatusViewPayload = {
         startTime: NOW,
         duration: 90,
         triggeredBy: 'schedule'
+      },
+      {
+        jobName: 'symbol-cleanup-job',
+        jobType: 'workflow',
+        jobCategory: 'operational-support',
+        jobKey: 'symbol-cleanup',
+        jobRole: 'cleanup',
+        triggerOwner: 'schedule',
+        metadataSource: 'tags',
+        metadataStatus: 'valid',
+        status: 'success',
+        startTime: NOW,
+        duration: 28,
+        triggeredBy: 'azure'
+      },
+      {
+        jobName: 'intraday-currency-refresh-job',
+        jobType: 'workflow',
+        jobCategory: 'operational-support',
+        jobKey: 'intraday-currency-refresh',
+        jobRole: 'refresh',
+        triggerOwner: 'queue',
+        metadataSource: 'tags',
+        metadataStatus: 'valid',
+        status: 'success',
+        startTime: NOW,
+        duration: 31,
+        triggeredBy: 'azure'
       }
     ],
     dataLayers: [
