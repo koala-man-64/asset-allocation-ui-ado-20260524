@@ -215,10 +215,10 @@ describe('JobDetailSheet', () => {
     expect(screen.queryByTestId('job-sheet-executions-list')).not.toBeInTheDocument();
     expect(screen.queryByTestId('job-sheet-logs-panel')).not.toBeInTheDocument();
     expect(screen.queryByTestId('job-sheet-tab-signals-stub')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('job-sheet-tab-actions-stub')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('job-sheet-actions-panel')).not.toBeInTheDocument();
   });
 
-  it('renders a stub placeholder on the Actions tab', async () => {
+  it('renders the Actions panel with control buttons when the tab is activated', async () => {
     const user = userEvent.setup();
 
     renderWithProviders(
@@ -231,9 +231,10 @@ describe('JobDetailSheet', () => {
     );
 
     await user.click(screen.getByTestId('job-sheet-tab-trigger-actions'));
-    expect(await screen.findByTestId('job-sheet-tab-actions-stub')).toHaveTextContent(
-      /Actions surface ships in Story C3/i
-    );
+    expect(await screen.findByTestId('job-sheet-actions-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('job-sheet-actions-trigger')).toBeInTheDocument();
+    expect(screen.getByTestId('job-sheet-actions-stop')).toBeInTheDocument();
+    expect(screen.getByTestId('job-sheet-actions-suspend-toggle')).toBeInTheDocument();
   });
 
   it('renders the Signals tab empty state when no signals are provided', async () => {

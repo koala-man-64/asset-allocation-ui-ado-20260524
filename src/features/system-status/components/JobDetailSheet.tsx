@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/ta
 import { StatePanel } from '@/app/components/common/StatePanel';
 import { StatusChip, statusChipToneFor } from '@/app/components/common/StatusChip';
 import { cn } from '@/app/components/ui/utils';
+import { JobDetailSheetActionsPanel } from '@/features/system-status/components/JobDetailSheetActionsPanel';
 import { JobDetailSheetLogsPanel } from '@/features/system-status/components/JobDetailSheetLogsPanel';
 import { JobExecutionHistory } from '@/features/system-status/components/JobExecutionHistory';
 import {
@@ -90,10 +91,6 @@ const TAB_ORDER: readonly JobDetailTabKey[] = [
   'signals',
   'actions'
 ];
-
-const STUB_TAB_COPY: Record<Extract<JobDetailTabKey, 'actions'>, string> = {
-  actions: 'Actions surface ships in Story C3.'
-};
 
 function azurePortalUrl(jobUrl?: string | null): string | null {
   if (!jobUrl) return null;
@@ -257,17 +254,6 @@ function ExecutionsPanel({
   );
 }
 
-function StubPanel({ message, testId }: { message: string; testId: string }) {
-  return (
-    <div className="px-4 pb-4">
-      <StatePanel tone="info" title="Coming soon" message={message} />
-      <span className="sr-only" data-testid={testId}>
-        {message}
-      </span>
-    </div>
-  );
-}
-
 interface SignalRowSpec {
   key: string;
   label: string;
@@ -390,9 +376,9 @@ function SignalsPanel({ signals }: { signals: ResourceSignal[] | null | undefine
 /**
  * Shared drilldown Sheet for the System Status surface.
  *
- * Stories C1 (AB#757) + C2 (AB#766/AB#767) ship the 5-tab shell with real
- * Overview, Executions, Signals, and Logs content. The Actions tab still
- * renders a labelled placeholder; its wiring lands in Story C3.
+ * Stories C1 (AB#757), C2 (AB#766/AB#767), and C3 (AB#768) ship the full
+ * 5-tab shell with real Overview, Executions, Signals, Logs, and Actions
+ * content.
  *
  * The Sheet is rendered with controlled `open` state — when `target` is
  * `null`, the dialog is closed. The page owns the target state.
@@ -520,7 +506,10 @@ export function JobDetailSheet({
 
               <TabsContent value="actions" data-testid="job-sheet-tab-actions" className="mt-0">
                 {activeTab === 'actions' ? (
-                  <StubPanel message={STUB_TAB_COPY.actions} testId="job-sheet-tab-actions-stub" />
+                  <JobDetailSheetActionsPanel
+                    jobName={target.jobName}
+                    selectedJob={selectedJob}
+                  />
                 ) : null}
               </TabsContent>
             </div>
