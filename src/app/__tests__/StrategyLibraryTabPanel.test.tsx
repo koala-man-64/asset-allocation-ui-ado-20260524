@@ -118,6 +118,11 @@ function buildStrategyDetail(name: string) {
           metric: 'realized_vol_60d',
           maxPct: 22
         },
+        vixSpikeHalt: {
+          threshold: 32,
+          streakBars: 2,
+          cooldownBars: 2
+        },
         exposureLimits: {
           drawdownReducePct: 8,
           drawdownBlockPct: 12
@@ -198,6 +203,7 @@ describe('StrategyLibraryTabPanel', () => {
     expect(screen.getByText('ATR 14D % Of Close <= 12.0%')).toBeInTheDocument();
     expect(screen.getByText('Realized Vol 60D <= 22.0%')).toBeInTheDocument();
     expect(screen.getByText('Reduce 8.0% | Block 12.0%')).toBeInTheDocument();
+    expect(screen.getByText('VIX 32 / 2 bars / 2 cooldown')).toBeInTheDocument();
   });
 
   it('shows help tooltips for strategy library filters, summary fields, and pinned revisions', async () => {

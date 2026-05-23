@@ -20,6 +20,7 @@ import { getExitRuleDescription } from '@/features/strategies/lib/strategyDraft'
 import {
   formatDrawdownStages,
   formatRiskPercent,
+  formatVixSpikeHalt,
   formatVolatilityTolerance
 } from '@/features/strategies/lib/riskDisplay';
 import {
@@ -434,6 +435,11 @@ export function StrategyEditorPanel({
                       label="Drawdown Ladder"
                       value={formatDrawdownStages(riskPolicy?.exposureLimits)}
                       detail="Reduce threshold mirrors the stop trigger; block threshold freezes new buys."
+                    />
+                    <PanelTile
+                      label="VIX Spike Halt"
+                      value={formatVixSpikeHalt(riskPolicy?.vixSpikeHalt)}
+                      detail="Configured VIX threshold, streak, and cooldown bars."
                     />
                     <PanelTile
                       label="Stop Loss"

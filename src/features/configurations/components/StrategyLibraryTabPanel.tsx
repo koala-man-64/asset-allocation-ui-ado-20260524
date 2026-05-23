@@ -31,6 +31,7 @@ import {
 } from '@/features/strategies/lib/strategyDraft';
 import {
   formatDrawdownStages,
+  formatVixSpikeHalt,
   formatVolatilityTolerance
 } from '@/features/strategies/lib/riskDisplay';
 import {
@@ -350,7 +351,7 @@ function StrategyLibrarySummaryPanel({
                 </p>
               </div>
 
-              <div className="grid gap-4 md:grid-cols-3">
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <SummaryTile
                   label="Position Volatility"
                   value={formatVolatilityTolerance(
@@ -367,6 +368,11 @@ function StrategyLibrarySummaryPanel({
                   label="Drawdown Ladder"
                   value={formatDrawdownStages(riskPolicy?.exposureLimits)}
                   detail="Soft reduce threshold followed by the hard block threshold."
+                />
+                <SummaryTile
+                  label="VIX Spike Halt"
+                  value={formatVixSpikeHalt(riskPolicy?.vixSpikeHalt)}
+                  detail="Configured VIX spot halt threshold, streak, and cooldown bars."
                 />
               </div>
             </section>

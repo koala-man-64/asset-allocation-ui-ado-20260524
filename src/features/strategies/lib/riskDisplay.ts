@@ -1,6 +1,7 @@
 import type {
   StrategyRiskExposureLimits,
   StrategyRiskStopLossBasis,
+  StrategyRiskVixSpikeHaltPolicy,
   StrategyVolatilityMetric,
   VolatilityTolerance
 } from '@/types/strategy';
@@ -40,6 +41,14 @@ export function formatVolatilityTolerance(tolerance?: VolatilityTolerance | null
     return 'Disabled';
   }
   return `${formatVolatilityMetric(tolerance.metric)} <= ${formatRiskPercent(tolerance.maxPct)}`;
+}
+
+export function formatVixSpikeHalt(policy?: StrategyRiskVixSpikeHaltPolicy | null): string {
+  if (!policy) {
+    return 'Unset';
+  }
+
+  return `VIX ${policy.threshold} / ${policy.streakBars} bars / ${policy.cooldownBars} cooldown`;
 }
 
 export function formatDrawdownStages(exposureLimits?: StrategyRiskExposureLimits | null): string {

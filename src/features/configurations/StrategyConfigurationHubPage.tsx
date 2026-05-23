@@ -78,6 +78,7 @@ import { ExitRuleVisual } from '@/features/strategies/components/ExitRuleVisual'
 import {
   formatDrawdownStages,
   formatRiskPercent,
+  formatVixSpikeHalt,
   formatVolatilityTolerance,
   isNavDrawdownStopBasis,
   POSITION_VOLATILITY_METRIC_OPTIONS,
@@ -122,6 +123,7 @@ import type {
   StrategyRiskStopLossBasis,
   StrategyRiskTakeProfitAction,
   StrategyRiskTakeProfitBasis,
+  StrategyRiskVixSpikeHaltPolicy,
   VolatilityTolerance
 } from '@/types/strategy';
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
@@ -302,6 +304,12 @@ const RISK_POLICY_HELP = {
     'Portfolio volatility metric used for strategy-level gating. ATR is intentionally excluded at this level.',
   strategyVolatilityMaxPct:
     'Maximum allowed annualized strategy volatility in percent for the selected realized-vol window. Values must be positive.',
+  vixSpikeThreshold:
+    'VIX spot threshold that configures a market-stress halt. The saved object is configuration only; runtime enforcement is handled separately.',
+  vixSpikeStreakBars:
+    'Number of consecutive bars above the VIX threshold required before the halt condition is considered active. Values must be positive whole bars.',
+  vixSpikeCooldownBars:
+    'Number of bars to wait after the VIX spike condition clears before normal risk-taking can resume. Values must be positive whole bars.',
   auditRetentionDays:
     'Number of days to retain risk-policy audit evidence. Longer retention improves compliance traceability at higher storage and review cost.',
   maxAdvParticipationPct:
@@ -702,6 +710,14 @@ function buildDefaultStrategyVolatilityTolerance(): VolatilityTolerance {
   return {
     metric: 'realized_vol_20d',
     maxPct: 18
+  };
+}
+
+function buildDefaultVixSpikeHaltPolicy(): StrategyRiskVixSpikeHaltPolicy {
+  return {
+    threshold: 32,
+    streakBars: 2,
+    cooldownBars: 2
   };
 }
 
@@ -1523,6 +1539,20 @@ function validateRiskPolicy(policy: StrategyRiskPolicy): string | null {
     }
     if (policy.strategyVolatilityTolerance.metric === 'atr_14d_pct_of_close') {
       return 'Strategy volatility tolerance supports realized-vol metrics only.';
+    }
+  }
+  if (policy.vixSpikeHalt) {
+    if (policy.vixSpikeHalt.threshold <= 0) {
+      return 'VIX spike halt threshold must be greater than 0.';
+    }
+    if (!Number.isInteger(policy.vixSpikeHalt.streakBars) || policy.vixSpikeHalt.streakBars < 1) {
+      return 'VIX spike halt streak bars must be a positive integer.';
+    }
+    if (
+      !Number.isInteger(policy.vixSpikeHalt.cooldownBars) ||
+      policy.vixSpikeHalt.cooldownBars < 1
+    ) {
+      return 'VIX spike halt cooldown bars must be a positive integer.';
     }
   }
   if (
@@ -3392,6 +3422,8 @@ function RiskPolicyLibraryPanel({
   const takeProfit = policy.takeProfit || buildDefaultRiskPolicy().takeProfit;
   const exposureLimits = policy.exposureLimits || buildDefaultRiskPolicy().exposureLimits || {};
   const strategyVolatilityTolerance = policy.strategyVolatilityTolerance || null;
+  const vixSpikeHalt = policy.vixSpikeHalt || null;
+  const vixSpikeHaltDefaults = buildDefaultVixSpikeHaltPolicy();
   const liquidityLimits = policy.liquidityLimits || buildDefaultRiskPolicy().liquidityLimits || {};
   const dataQualityGates = policy.dataQualityGates || buildDefaultRiskPolicy().dataQualityGates;
   const auditPolicy = policy.audit || buildDefaultRiskPolicy().audit;
@@ -3460,6 +3492,15 @@ function RiskPolicyLibraryPanel({
       ...current,
       strategyVolatilityTolerance: {
         ...(current.strategyVolatilityTolerance || buildDefaultStrategyVolatilityTolerance()),
+        ...updates
+      }
+    }));
+  };
+  const updateVixSpikeHalt = (updates: Partial<StrategyRiskVixSpikeHaltPolicy>) => {
+    updatePolicy((current) => ({
+      ...current,
+      vixSpikeHalt: {
+        ...(current.vixSpikeHalt || vixSpikeHaltDefaults),
         ...updates
       }
     }));
@@ -3619,6 +3660,14 @@ function RiskPolicyLibraryPanel({
       )
     },
     {
+      id: 'vixSpikeHalt',
+      header: 'VIX Halt',
+      width: '13rem',
+      render: (_item, { selected }) => (
+        <span>{selected ? formatVixSpikeHalt(vixSpikeHalt) : 'Load'}</span>
+      )
+    },
+    {
       id: 'regime',
       header: 'Regime',
       width: '17rem',
@@ -3658,7 +3707,7 @@ function RiskPolicyLibraryPanel({
           onSelect={setSelectedName}
           countLabel={`${listQuery.data?.length || 0} policies`}
           tableAriaLabel="NAV Policy Library"
-          tableClassName="min-w-[96rem]"
+          tableClassName="min-w-[108rem]"
         />
       }
       editor={
@@ -3920,6 +3969,78 @@ function RiskPolicyLibraryPanel({
                           }
                         />
                       </div>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 rounded-lg border border-border/60 bg-background p-4 md:grid-cols-3">
+                    <div className="grid gap-2">
+                      <RiskPolicyFieldLabel
+                        htmlFor="risk-policy-vix-threshold"
+                        label="VIX Threshold"
+                        tooltip={RISK_POLICY_HELP.vixSpikeThreshold}
+                        support="context"
+                      />
+                      <Input
+                        id="risk-policy-vix-threshold"
+                        type="number"
+                        min={0.1}
+                        step="0.1"
+                        placeholder={String(vixSpikeHaltDefaults.threshold)}
+                        value={vixSpikeHalt?.threshold ?? ''}
+                        onChange={(event) =>
+                          updateVixSpikeHalt({
+                            threshold:
+                              normalizeNumber(event.target.value) ??
+                              vixSpikeHaltDefaults.threshold
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <RiskPolicyFieldLabel
+                        htmlFor="risk-policy-vix-streak-bars"
+                        label="VIX Streak Bars"
+                        tooltip={RISK_POLICY_HELP.vixSpikeStreakBars}
+                        support="context"
+                      />
+                      <Input
+                        id="risk-policy-vix-streak-bars"
+                        type="number"
+                        min={1}
+                        step={1}
+                        placeholder={String(vixSpikeHaltDefaults.streakBars)}
+                        value={vixSpikeHalt?.streakBars ?? ''}
+                        onChange={(event) =>
+                          updateVixSpikeHalt({
+                            streakBars:
+                              normalizeNumber(event.target.value) ??
+                              vixSpikeHaltDefaults.streakBars
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <RiskPolicyFieldLabel
+                        htmlFor="risk-policy-vix-cooldown-bars"
+                        label="VIX Cooldown Bars"
+                        tooltip={RISK_POLICY_HELP.vixSpikeCooldownBars}
+                        support="context"
+                      />
+                      <Input
+                        id="risk-policy-vix-cooldown-bars"
+                        type="number"
+                        min={1}
+                        step={1}
+                        placeholder={String(vixSpikeHaltDefaults.cooldownBars)}
+                        value={vixSpikeHalt?.cooldownBars ?? ''}
+                        onChange={(event) =>
+                          updateVixSpikeHalt({
+                            cooldownBars:
+                              normalizeNumber(event.target.value) ??
+                              vixSpikeHaltDefaults.cooldownBars
+                          })
+                        }
+                      />
                     </div>
                   </div>
 
@@ -4571,6 +4692,14 @@ function RiskPolicyLibraryPanel({
                     </div>
                     <div className="mt-1 text-sm font-medium">
                       {formatVolatilityTolerance(strategyVolatilityTolerance)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                      VIX Halt
+                    </div>
+                    <div className="mt-1 text-sm font-medium">
+                      {formatVixSpikeHalt(vixSpikeHalt)}
                     </div>
                   </div>
                   <div>

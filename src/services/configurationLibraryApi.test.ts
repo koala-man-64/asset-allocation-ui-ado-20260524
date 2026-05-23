@@ -112,6 +112,11 @@ describe('configuration library APIs', () => {
             metric: 'realized_vol_20d',
             maxPct: 18
           },
+          vixSpikeHalt: {
+            threshold: 32,
+            streakBars: 2,
+            cooldownBars: 2
+          },
           stopLoss: {
             id: 'strategy-stop-loss',
             enabled: true,

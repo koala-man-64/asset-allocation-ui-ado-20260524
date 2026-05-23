@@ -76,6 +76,11 @@ const DEFAULT_RISK_POLICY: StrategyRiskPolicy = {
   enabled: true,
   operatingMode: 'core_diversified_long',
   scope: 'strategy',
+  vixSpikeHalt: {
+    threshold: 32,
+    streakBars: 2,
+    cooldownBars: 2
+  },
   stopLoss: {
     id: 'strategy-stop-loss',
     enabled: false,
@@ -340,6 +345,9 @@ export function buildDefaultRiskPolicy(): StrategyRiskPolicy {
     stopLoss: DEFAULT_RISK_POLICY.stopLoss ? { ...DEFAULT_RISK_POLICY.stopLoss } : null,
     takeProfit: DEFAULT_RISK_POLICY.takeProfit ? { ...DEFAULT_RISK_POLICY.takeProfit } : null,
     reentry: { ...DEFAULT_RISK_POLICY.reentry },
+    vixSpikeHalt: DEFAULT_RISK_POLICY.vixSpikeHalt
+      ? { ...DEFAULT_RISK_POLICY.vixSpikeHalt }
+      : null,
     exposureLimits: DEFAULT_RISK_POLICY.exposureLimits
       ? { ...DEFAULT_RISK_POLICY.exposureLimits }
       : null,
@@ -405,6 +413,12 @@ function normalizeRiskPolicy(
       ...defaults.reentry,
       ...policy.reentry
     },
+    vixSpikeHalt:
+      policy.vixSpikeHalt === undefined
+        ? defaults.vixSpikeHalt
+        : policy.vixSpikeHalt
+          ? { ...(defaults.vixSpikeHalt || {}), ...policy.vixSpikeHalt }
+          : policy.vixSpikeHalt,
     exposureLimits: {
       ...(defaults.exposureLimits || {}),
       ...(policy.exposureLimits || {})

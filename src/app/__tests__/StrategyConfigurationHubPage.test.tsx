@@ -1292,9 +1292,11 @@ describe('StrategyConfigurationHubPage', () => {
     expect(navLibrary).not.toHaveTextContent('Mode');
     expect(navLibrary).toHaveTextContent('Drawdown');
     expect(navLibrary).toHaveTextContent('Block');
+    expect(navLibrary).toHaveTextContent('VIX Halt');
     expect(navLibrary).not.toHaveTextContent('Core Diversified Long');
     expect(navLibrary).toHaveTextContent('8.0%');
     expect(navLibrary).toHaveTextContent('12.0%');
+    expect(navLibrary).toHaveTextContent('VIX 32 / 2 bars / 2 cooldown');
     expect(await screen.findByRole('button', { name: /^current nav-prod-guard$/i })).toBeDisabled();
     expect(
       screen.getByRole('heading', { name: /^nav circuit breaker policy$/i })
@@ -1382,6 +1384,46 @@ describe('StrategyConfigurationHubPage', () => {
               strategyVolatilityTolerance: {
                 metric: 'realized_vol_60d',
                 maxPct: 22
+              }
+            })
+          })
+        })
+      );
+    });
+  });
+
+  it('saves VIX spike halt settings from the NAV policy editor', async () => {
+    const user = userEvent.setup();
+
+    renderHub('/strategy-configurations?tab=risk-policy');
+
+    expect(await screen.findByText('NAV Circuit Breaker Policy')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/policy name/i, { selector: 'input' }), {
+      target: { value: 'balanced-vix-halt-policy' }
+    });
+    fireEvent.change(screen.getByRole('spinbutton', { name: /^vix threshold$/i }), {
+      target: { value: '34.5' }
+    });
+    fireEvent.change(screen.getByRole('spinbutton', { name: /^vix streak bars$/i }), {
+      target: { value: '3' }
+    });
+    fireEvent.change(screen.getByRole('spinbutton', { name: /^vix cooldown bars$/i }), {
+      target: { value: '4' }
+    });
+    await user.click(screen.getByRole('button', { name: /^save nav policy$/i }));
+
+    await waitFor(() => {
+      expect(riskPolicyApi.saveRiskPolicy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'balanced-vix-halt-policy',
+          description: '',
+          config: expect.objectContaining({
+            policy: expect.objectContaining({
+              vixSpikeHalt: {
+                threshold: 34.5,
+                streakBars: 3,
+                cooldownBars: 4
               }
             })
           })
@@ -1487,6 +1529,9 @@ describe('StrategyConfigurationHubPage', () => {
       'Max Drawdown / Block %',
       'Strategy Volatility Metric',
       'Strategy Max Vol %',
+      'VIX Threshold',
+      'VIX Streak Bars',
+      'VIX Cooldown Bars',
       'Audit Retention Days',
       'Require Policy Snapshot Hash',
       'Record Triggered Overlays',

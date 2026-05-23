@@ -170,6 +170,12 @@ export interface VolatilityTolerance {
   maxPct: number;
 }
 
+export interface StrategyRiskVixSpikeHaltPolicy {
+  threshold: number;
+  streakBars: number;
+  cooldownBars: number;
+}
+
 export interface StrategyPositionPolicy {
   regimeGate?: RegimeGateConfig | null;
   targetPositionSize?: StrategyPositionSizeLimit | null;
@@ -260,6 +266,7 @@ export interface StrategyRiskPolicy {
   operatingMode?: RiskPolicyOperatingMode | null;
   scope: StrategyRiskPolicyScope;
   strategyVolatilityTolerance?: VolatilityTolerance | null;
+  vixSpikeHalt?: StrategyRiskVixSpikeHaltPolicy | null;
   stopLoss?: StrategyRiskStopLossPolicy | null;
   takeProfit?: StrategyRiskTakeProfitPolicy | null;
   reentry: StrategyRiskReentryPolicy;
