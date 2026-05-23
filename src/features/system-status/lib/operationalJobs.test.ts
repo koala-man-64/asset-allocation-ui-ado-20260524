@@ -873,4 +873,40 @@ describe('operational job classification', () => {
       })
     );
   });
+
+  it('folds execution-style failed job recovery names back onto the expected row', () => {
+    const targets = buildOperationalJobTargets({
+      recentJobs: [
+        {
+          jobName: 'failed-job-recovery-job-29659160',
+          jobType: 'workflow',
+          status: 'running',
+          startTime: '2026-04-18T14:25:00Z',
+          triggeredBy: 'schedule'
+        }
+      ],
+      managedContainerJobs: [
+        {
+          name: 'failed-job-recovery-job-29659160',
+          runningState: 'Running',
+          lastModifiedAt: '2026-04-18T14:30:00Z'
+        }
+      ]
+    });
+
+    const recoveryRows = targets.filter(
+      (job) => job.category === 'other-operational' && job.name.includes('failed-job-recovery')
+    );
+
+    expect(recoveryRows).toHaveLength(1);
+    expect(recoveryRows[0]).toEqual(
+      expect.objectContaining({
+        name: 'failed-job-recovery-job',
+        category: 'other-operational',
+        recentStatus: 'running',
+        runningState: 'Running',
+        startTime: '2026-04-18T14:25:00Z'
+      })
+    );
+  });
 });

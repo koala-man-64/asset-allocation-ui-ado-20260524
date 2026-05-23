@@ -135,7 +135,7 @@ export const EXPECTED_OPERATIONAL_JOBS = [
   }
 ] as const satisfies readonly ExpectedOperationalJob[];
 
-function toJobKey(value?: string | null): string {
+function normalizeJobKey(value?: string | null): string {
   return (
     normalizeAzureJobName(value) ||
     String(value || '')
@@ -145,14 +145,58 @@ function toJobKey(value?: string | null): string {
 }
 
 const EXPECTED_OPERATIONAL_JOB_CATEGORIES_BY_KEY = new Map(
-  EXPECTED_OPERATIONAL_JOBS.map((job) => [toJobKey(job.name), job.category])
+  EXPECTED_OPERATIONAL_JOBS.map((job) => [normalizeJobKey(job.name), job.category])
 );
 const EXPECTED_OPERATIONAL_JOBS_BY_METADATA_KEY = new Map(
   EXPECTED_OPERATIONAL_JOBS.flatMap((job) => {
-    const metadataKey = toJobKey('jobKey' in job ? job.jobKey : undefined);
+    const metadataKey = normalizeJobKey('jobKey' in job ? job.jobKey : undefined);
     return metadataKey ? [[metadataKey, job] as const] : [];
   })
 );
+
+function stripExecutionSuffixKey(value: string): string {
+  const match = value.match(/^(.*)-\d{6,}$/);
+  return match?.[1] || '';
+}
+
+function toJobKey(value?: string | null): string {
+  const exactKey = normalizeJobKey(value);
+  if (!exactKey) {
+    return '';
+  }
+
+  if (EXPECTED_OPERATIONAL_JOB_CATEGORIES_BY_KEY.has(exactKey)) {
+    return exactKey;
+  }
+
+  const strippedExecutionKey = stripExecutionSuffixKey(exactKey);
+  if (
+    strippedExecutionKey &&
+    EXPECTED_OPERATIONAL_JOB_CATEGORIES_BY_KEY.has(strippedExecutionKey)
+  ) {
+    return strippedExecutionKey;
+  }
+
+  return exactKey;
+}
+
+function canonicalizeExpectedOperationalName(
+  value: string,
+  expectedJob: ExpectedOperationalJob | null
+): string {
+  const trimmed = String(value || '').trim();
+  if (!trimmed || !expectedJob) {
+    return trimmed;
+  }
+
+  const expectedKey = normalizeJobKey(expectedJob.name);
+  const actualKey = normalizeJobKey(trimmed);
+  if (!expectedKey || actualKey === expectedKey) {
+    return trimmed;
+  }
+
+  return stripExecutionSuffixKey(actualKey) === expectedKey ? expectedJob.name : trimmed;
+}
 
 function getExpectedOperationalJob(args: {
   jobName?: string | null;
@@ -539,6 +583,7 @@ export function buildOperationalJobTargets({
       jobName: name,
       jobKey: resource.jobKey
     });
+    const displayName = canonicalizeExpectedOperationalName(name, expectedJob);
     const key = toJobKey(expectedJob?.name || name);
     if (!name || !key) continue;
 
@@ -559,8 +604,8 @@ export function buildOperationalJobTargets({
       (category === 'broker-connectivity' ? 'container-app' : 'container-app-job');
 
     targets.set(key, {
-      name,
-      label: buildLabel(name, category, run),
+      name: displayName,
+      label: buildLabel(displayName, category, run),
       category,
       categoryLabel: OPERATIONAL_JOB_CATEGORY_LABELS[category],
       jobType: run?.jobType ?? null,
@@ -573,7 +618,7 @@ export function buildOperationalJobTargets({
       jobUrl:
         resolveOperationalJobUrl({
           explicitUrl: resource.azureId || operationalJobUrlsByKey.get(key),
-          name,
+          name: displayName,
           controlKind,
           resourceBases: operationalResourceBases
         }) ||
@@ -592,6 +637,7 @@ export function buildOperationalJobTargets({
       jobName: name,
       jobKey: run.jobKey
     });
+    const displayName = canonicalizeExpectedOperationalName(name, expectedJob);
     const targetKey = toJobKey(expectedJob?.name || key);
     if (!name || !targetKey) continue;
 
@@ -632,8 +678,8 @@ export function buildOperationalJobTargets({
     }
 
     targets.set(targetKey, {
-      name,
-      label: buildLabel(name, category, run),
+      name: displayName,
+      label: buildLabel(displayName, category, run),
       category,
       categoryLabel: OPERATIONAL_JOB_CATEGORY_LABELS[category],
       jobType: run.jobType || null,
@@ -645,7 +691,7 @@ export function buildOperationalJobTargets({
       triggeredBy: run.triggeredBy || null,
       jobUrl: resolveOperationalJobUrl({
         explicitUrl: operationalJobUrlsByKey.get(key),
-        name,
+        name: displayName,
         controlKind: category === 'broker-connectivity' ? 'container-app' : 'container-app-job',
         resourceBases: operationalResourceBases
       }),
