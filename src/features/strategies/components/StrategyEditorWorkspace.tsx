@@ -887,7 +887,7 @@ export function StrategyEditorWorkspace({
                   <VersionPinSelector
                     label="Regime Source"
                     tab="regime-source"
-                    href="/regimes"
+                    href="/strategy-configurations?tab=regime"
                     items={regimeModelsQuery.data?.models || []}
                     selectedName={watchedRegimeName}
                     selectedVersion={watchedRegimeVersion}

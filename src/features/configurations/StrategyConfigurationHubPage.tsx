@@ -42,6 +42,7 @@ import {
   ConfigurationLibraryTable,
   type ConfigurationLibraryTableColumn
 } from '@/features/configurations/components/ConfigurationLibraryTable';
+import { RegimeModelLibraryPanel } from '@/features/configurations/components/RegimeModelLibraryPanel';
 import { RegimeGateFieldset } from '@/features/configurations/components/RegimeGateFieldset';
 import {
   ConfigurationEditorWithContext,
@@ -128,6 +129,7 @@ import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 const SUPPORTED_CONFIG_TABS = [
   'strategy',
   'universe',
+  'regime',
   'ranking',
   'rebalance-policy',
   'position-policy',
@@ -137,6 +139,7 @@ const SUPPORTED_CONFIG_TABS = [
 const VISIBLE_CONFIG_TABS = [
   'strategy',
   'universe',
+  'regime',
   'ranking',
   'rebalance-policy',
   'position-policy',
@@ -148,6 +151,7 @@ type ConfigTab = (typeof SUPPORTED_CONFIG_TABS)[number];
 const TAB_LABELS: Record<ConfigTab, string> = {
   strategy: 'Strategy',
   universe: 'Universe',
+  regime: 'Regime',
   ranking: 'Ranking',
   'rebalance-policy': 'Rebalance',
   'position-policy': 'Position Policy',
@@ -597,7 +601,7 @@ function isConfigTab(value: string | null): value is ConfigTab {
 function getConfigTabFromSearch(search: string): ConfigTab {
   const requestedTab = new URLSearchParams(search).get('tab');
   if (requestedTab === 'regime-policy') {
-    return 'ranking';
+    return 'regime';
   }
   return isConfigTab(requestedTab) ? requestedTab : 'universe';
 }
@@ -617,6 +621,8 @@ function ConfigTabContent({
       return <StrategyLibraryTabPanel />;
     case 'universe':
       return <UniverseConfigPage embedded />;
+    case 'regime':
+      return <RegimeModelLibraryPanel />;
     case 'ranking':
       return (
         <RankingConfigPage
@@ -3170,7 +3176,7 @@ function PositionPolicyPanel(_props: SharedRegimeStatusProps) {
                   </ConfigurationPanelCard>
 
                   <ConfigurationPanelCard
-                    title="Asset Scope"
+                    title="Permissions"
                     kicker="5. Review And Publish"
                     description="Confirm which asset classes can use this position policy. Order confirmation is handled by account-level controls."
                   >
@@ -3274,7 +3280,9 @@ function PositionPolicyPanel(_props: SharedRegimeStatusProps) {
                           <Save className="h-4 w-4" />
                           {saveMutation.isPending ? 'Saving...' : 'Save Position Policy'}
                         </Button>
-                        <HelpTooltip label="Save Position Policy">{RISK_PROFILE_HELP.save}</HelpTooltip>
+                        <HelpTooltip label="Save Position Policy">
+                          {RISK_PROFILE_HELP.save}
+                        </HelpTooltip>
                       </div>
                     </div>
                   </ConfigurationPanelCard>
@@ -5439,7 +5447,7 @@ export function StrategyConfigurationHubPage() {
     }
 
     const nextParams = new URLSearchParams(location.search);
-    nextParams.set('tab', 'ranking');
+    nextParams.set('tab', 'regime');
     navigate(
       {
         pathname: location.pathname,

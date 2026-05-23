@@ -12,6 +12,7 @@ import { regimeApi } from '@/services/regimeApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
+import type { RegimeModelConfig } from '@/types/regime';
 import type { ExitRule, ExitRuleVisualKey, StrategyRiskProfileDetail } from '@/types/strategy';
 import { buildDefaultRiskPolicy } from '@/features/strategies/lib/strategyDraft';
 
@@ -54,7 +55,12 @@ vi.mock('@/services/rebalancePolicyApi', () => ({
 
 vi.mock('@/services/regimeApi', () => ({
   regimeApi: {
-    getCurrent: vi.fn()
+    getCurrent: vi.fn(),
+    getHistory: vi.fn(),
+    listModels: vi.fn(),
+    getModel: vi.fn(),
+    createModel: vi.fn(),
+    activateModel: vi.fn()
   }
 }));
 
@@ -97,6 +103,70 @@ const rebalancePolicyDetail = {
     }
   },
   revisions: []
+};
+
+const defaultRegimeConfig: RegimeModelConfig = {
+  activationThreshold: 0.6,
+  haltVixThreshold: 32,
+  haltVixStreakDays: 2,
+  signalConfigs: {
+    trending_up: {
+      displayName: 'Trending Up',
+      requiredMetrics: ['spy_return_20d'],
+      rules: [
+        {
+          metric: 'spy_return_20d',
+          comparison: 'gte',
+          lower: 0.02,
+          upper: null,
+          description: 'Broad market 20-day return is positive.'
+        }
+      ]
+    },
+    trending_down: {
+      displayName: 'Trending Down',
+      requiredMetrics: ['spy_return_20d'],
+      rules: []
+    },
+    mean_reverting: {
+      displayName: 'Mean Reverting',
+      requiredMetrics: [],
+      rules: []
+    },
+    low_volatility: {
+      displayName: 'Low Volatility',
+      requiredMetrics: [],
+      rules: []
+    },
+    high_volatility: {
+      displayName: 'High Volatility',
+      requiredMetrics: ['vix_spot_close'],
+      rules: [
+        {
+          metric: 'vix_spot_close',
+          comparison: 'gte',
+          lower: 25,
+          upper: null,
+          description: 'Spot VIX is elevated.'
+        }
+      ]
+    },
+    liquidity_stress: {
+      displayName: 'Liquidity Stress',
+      requiredMetrics: [],
+      rules: []
+    },
+    macro_alignment: {
+      displayName: 'Macro Alignment',
+      requiredMetrics: [],
+      rules: []
+    },
+    unclassified: {
+      displayName: 'Unclassified',
+      requiredMetrics: [],
+      rules: []
+    }
+  }
 };
 
 vi.mock('@/services/riskPolicyApi', () => ({
@@ -209,6 +279,89 @@ describe('StrategyConfigurationHubPage', () => {
       signals: [],
       halt_flag: false
     });
+    vi.mocked(regimeApi.getHistory).mockResolvedValue({
+      modelName: 'default-regime',
+      modelVersion: 1,
+      limit: 12,
+      rows: [
+        {
+          model_name: 'default-regime',
+          model_version: 1,
+          as_of_date: '2026-05-16',
+          effective_from_date: '2026-05-17',
+          active_regimes: ['trending_up'],
+          signals: [],
+          halt_flag: false
+        }
+      ]
+    });
+    vi.mocked(regimeApi.listModels).mockResolvedValue({
+      models: [
+        {
+          name: 'default-regime',
+          description: 'System canonical model',
+          version: 3,
+          active_version: 3,
+          activated_at: '2026-05-16T12:00:00Z',
+          updated_at: '2026-05-16T12:00:00Z'
+        },
+        {
+          name: 'desk-risk-regime',
+          description: 'Custom desk risk source',
+          version: 1,
+          active_version: null,
+          activated_at: null,
+          updated_at: '2026-05-16T13:00:00Z'
+        }
+      ]
+    });
+    vi.mocked(regimeApi.getModel).mockResolvedValue({
+      model: {
+        name: 'default-regime',
+        description: 'System canonical model',
+        version: 3,
+        active_version: 3,
+        activated_at: '2026-05-16T12:00:00Z',
+        updated_at: '2026-05-16T12:00:00Z'
+      },
+      activeRevision: {
+        name: 'default-regime',
+        version: 3,
+        description: 'System canonical model',
+        config: defaultRegimeConfig,
+        config_hash: 'hash-default',
+        published_at: '2026-05-16T12:00:00Z',
+        activated_at: '2026-05-16T12:00:00Z'
+      },
+      revisions: [
+        {
+          name: 'default-regime',
+          version: 3,
+          description: 'System canonical model',
+          config: defaultRegimeConfig,
+          config_hash: 'hash-default',
+          published_at: '2026-05-16T12:00:00Z',
+          activated_at: '2026-05-16T12:00:00Z'
+        }
+      ],
+      latest: null
+    });
+    vi.mocked(regimeApi.createModel).mockResolvedValue({
+      model: {
+        name: 'desk-risk-regime',
+        description: 'Custom desk risk source',
+        version: 2
+      }
+    });
+    vi.mocked(regimeApi.activateModel).mockResolvedValue({
+      model: 'desk-risk-regime',
+      activatedRevision: {
+        name: 'desk-risk-regime',
+        version: 1,
+        description: 'Custom desk risk source',
+        config: defaultRegimeConfig
+      }
+    });
     vi.mocked(riskPolicyApi.listRiskPolicies).mockResolvedValue([]);
     vi.mocked(riskPolicyApi.getRiskPolicyDetail).mockRejectedValue(new Error('not mocked'));
     vi.mocked(riskPolicyApi.saveRiskPolicy).mockResolvedValue({
@@ -319,16 +472,28 @@ describe('StrategyConfigurationHubPage', () => {
     expect(screen.queryByTestId('ranking-tab-body')).not.toBeInTheDocument();
   });
 
+  it('renders the regime tab requested by the initial URL', async () => {
+    renderHub('/strategy-configurations?tab=regime');
+
+    expect(screen.getByRole('tab', { name: 'Regime' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByText('Regime Model Library')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('table', { name: /^regime model library$/i })
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('universe-tab-body')).not.toBeInTheDocument();
+  });
+
   it('shows the desk tab labels and removes the regime policy tab', () => {
     renderHub();
 
     expect(screen.getByRole('tab', { name: 'Universe' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Regime' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Ranking' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Rebalance' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Position Policy' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Risk' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Exit' })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: /regime/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Regime Policy' })).not.toBeInTheDocument();
   });
 
   it('shows live rebalance gate status from the shared current regime snapshot', async () => {
@@ -746,15 +911,154 @@ describe('StrategyConfigurationHubPage', () => {
     });
   });
 
-  it('redirects the removed regime-policy tab to the ranking editor', async () => {
+  it('redirects the removed regime-policy tab to the regime model library', async () => {
     renderHub('/strategy-configurations?tab=regime-policy');
 
-    expect(await screen.findByTestId('ranking-tab-body')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Ranking' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('location')).toHaveTextContent(
-      '/strategy-configurations?tab=ranking'
-    );
+    expect(await screen.findByText('Regime Model Library')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Regime' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('location')).toHaveTextContent('/strategy-configurations?tab=regime');
     expect(screen.queryByRole('tab', { name: 'Regime Policy' })).not.toBeInTheDocument();
+  });
+
+  it('shows regime model detail and keeps monitor access separate', async () => {
+    renderHub('/strategy-configurations?tab=regime');
+
+    expect(await screen.findByText('Regime Model Library')).toBeInTheDocument();
+    expect(await screen.findByText('default-regime')).toBeInTheDocument();
+    expect(screen.getByText('System')).toBeInTheDocument();
+    expect(await screen.findByText('Activation Threshold')).toBeInTheDocument();
+    expect(screen.getAllByText('Trending Up').length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: 'Open full Regime Monitor' })).toHaveAttribute(
+      'href',
+      '/regimes'
+    );
+    expect(screen.queryByText('Regime Policy')).not.toBeInTheDocument();
+  });
+
+  it('shows regime model empty and backend error states', async () => {
+    vi.mocked(regimeApi.listModels).mockResolvedValueOnce({ models: [] });
+    const { unmount } = renderHub('/strategy-configurations?tab=regime');
+
+    expect(await screen.findByText('No Regime Models')).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(regimeApi.listModels).mockRejectedValueOnce(new Error('model list offline'));
+    renderHub('/strategy-configurations?tab=regime');
+
+    expect(await screen.findByText('Regime Model Library Unavailable')).toBeInTheDocument();
+    expect(screen.getByText('model list offline')).toBeInTheDocument();
+  });
+
+  it('blocks invalid structured regime drafts before save', async () => {
+    const user = userEvent.setup();
+    renderHub('/strategy-configurations?tab=regime');
+
+    await user.click(await screen.findByRole('button', { name: 'New Model' }));
+    fireEvent.change(screen.getByLabelText(/^Model Name$/i), {
+      target: { value: 'bad-regime' }
+    });
+    fireEvent.change(screen.getByLabelText(/^Activation Threshold$/i), {
+      target: { value: '2' }
+    });
+    await user.click(screen.getByRole('button', { name: /^save revision$/i }));
+
+    expect(regimeApi.createModel).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(
+      'Failed to save regime model: Activation threshold must be between 0 and 1.'
+    );
+  });
+
+  it('saves a duplicated regime model through structured fields', async () => {
+    const user = userEvent.setup();
+    renderHub('/strategy-configurations?tab=regime');
+
+    await user.click(await screen.findByRole('button', { name: 'Duplicate As New' }));
+    fireEvent.change(screen.getByLabelText(/^Model Name$/i), {
+      target: { value: 'desk-regime-copy' }
+    });
+    fireEvent.change(screen.getByLabelText(/^Description$/i), {
+      target: { value: 'Custom desk model' }
+    });
+    await user.click(screen.getByRole('button', { name: /^save revision$/i }));
+
+    await waitFor(() => {
+      expect(regimeApi.createModel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'desk-regime-copy',
+          description: 'Custom desk model',
+          config: expect.objectContaining({
+            activationThreshold: 0.6,
+            signalConfigs: expect.objectContaining({
+              trending_up: expect.objectContaining({ displayName: 'Trending Up' })
+            })
+          })
+        })
+      );
+    });
+  });
+
+  it('activates an explicit regime model revision pointer', async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.mocked(regimeApi.getModel).mockImplementation(async (name: string) => {
+      if (name === 'desk-risk-regime') {
+        return {
+          model: {
+            name: 'desk-risk-regime',
+            description: 'Custom desk risk source',
+            version: 1,
+            active_version: null,
+            activated_at: null,
+            updated_at: '2026-05-16T13:00:00Z'
+          },
+          activeRevision: null,
+          revisions: [
+            {
+              name: 'desk-risk-regime',
+              version: 1,
+              description: 'Custom desk risk source',
+              config: defaultRegimeConfig,
+              config_hash: 'hash-custom',
+              published_at: '2026-05-16T13:00:00Z'
+            }
+          ],
+          latest: null
+        };
+      }
+      return {
+        model: {
+          name: 'default-regime',
+          description: 'System canonical model',
+          version: 3,
+          active_version: 3,
+          activated_at: '2026-05-16T12:00:00Z',
+          updated_at: '2026-05-16T12:00:00Z'
+        },
+        activeRevision: {
+          name: 'default-regime',
+          version: 3,
+          description: 'System canonical model',
+          config: defaultRegimeConfig,
+          config_hash: 'hash-default',
+          published_at: '2026-05-16T12:00:00Z'
+        },
+        revisions: [],
+        latest: null
+      };
+    });
+
+    renderHub('/strategy-configurations?tab=regime');
+
+    await user.click(await screen.findByText('desk-risk-regime'));
+    await user.click(await screen.findByRole('button', { name: 'Activate' }));
+
+    expect(window.confirm).toHaveBeenCalledWith(
+      'Activate desk-risk-regime v1 as the current regime source?'
+    );
+    await waitFor(() => {
+      expect(regimeApi.activateModel).toHaveBeenCalledWith('desk-risk-regime', { version: 1 });
+    });
+    confirmSpy.mockRestore();
   });
 
   it('routes position policy and risk to separate top-level workbenches', async () => {
@@ -824,7 +1128,7 @@ describe('StrategyConfigurationHubPage', () => {
     expect(
       Boolean(
         permissionsHeading.compareDocumentPosition(lifecycleHeading) &
-          Node.DOCUMENT_POSITION_FOLLOWING
+        Node.DOCUMENT_POSITION_FOLLOWING
       )
     ).toBe(true);
   });

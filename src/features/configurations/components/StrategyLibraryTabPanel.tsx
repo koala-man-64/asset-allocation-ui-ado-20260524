@@ -321,8 +321,8 @@ function StrategyLibrarySummaryPanel({
                   name={strategy.config.regimeSource?.modelName}
                   version={strategy.config.regimeSource?.modelVersion}
                   detail="Shared regime model used to evaluate blocked-regime component gates."
-                  tab="strategy"
-                  href="/regimes"
+                  tab="regime"
+                  href="/strategy-configurations?tab=regime"
                 />
                 <StrategyPinnedCard
                   label="Position Policy"

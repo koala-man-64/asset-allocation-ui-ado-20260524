@@ -189,7 +189,7 @@ describe('StrategyLibraryTabPanel', () => {
     expect(await screen.findByText('balanced-sizing')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Regime Source library' })).toHaveAttribute(
       'href',
-      '/regimes'
+      '/strategy-configurations?tab=regime'
     );
     expect(screen.getByRole('link', { name: 'Open Position Policy library' })).toHaveAttribute(
       'href',

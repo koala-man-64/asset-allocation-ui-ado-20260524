@@ -1,6 +1,7 @@
 import { request } from '@/services/apiService';
 import type {
   RegimeInputRow,
+  RegimeModelConfig,
   RegimeModelDetailResponse,
   RegimeModelRevision,
   RegimeModelSummary,
@@ -66,7 +67,7 @@ export const regimeApi = {
   async createModel(payload: {
     name: string;
     description?: string;
-    config: Record<string, unknown>;
+    config: RegimeModelConfig | Record<string, unknown>;
   }): Promise<{ model: RegimeModelSummary; activeRevision?: RegimeModelRevision | null }> {
     return request<{ model: RegimeModelSummary; activeRevision?: RegimeModelRevision | null }>(
       '/regimes/models',
