@@ -234,6 +234,26 @@ const liveAccount: TradeAccountSummaryView = withAccountNormalization({
   lastTradeAt: now
 });
 
+const liveReadOnlyAccount: TradeAccountSummaryView = {
+  ...liveAccount,
+  accountId: 'acct-live-readonly',
+  name: 'Live Read Only',
+  readiness: 'ready',
+  readinessReason: null,
+  capabilities: {
+    ...liveAccount.capabilities,
+    canPreview: false,
+    canSubmitLive: false,
+    readOnly: true,
+    unsupportedReason: null
+  },
+  unresolvedAlertCount: 0,
+  confirmationRequired: false,
+  lastTradeAt: null,
+  normalizationWarnings: [],
+  quarantinedRowCount: 0
+};
+
 const kalshiAccount: TradeAccountSummaryView = {
   ...paperAccount,
   accountId: 'acct-kalshi',
@@ -574,6 +594,47 @@ describe('TradeDeskPage', () => {
     expect(mocks.cancelOrder).not.toHaveBeenCalled();
   });
 
+  it('consolidates live read-only account blockers into one guardrail', async () => {
+    configureSuccessMocks();
+    mocks.listAccounts.mockResolvedValue({
+      accounts: [liveReadOnlyAccount],
+      generatedAt: now,
+      ...responseNormalizationDefaults
+    });
+    mocks.getAccountDetail.mockResolvedValue({
+      ...detailsByAccountId['acct-live'],
+      account: liveReadOnlyAccount,
+      restrictions: [],
+      unresolvedAlerts: [],
+      alerts: [],
+      riskLimits: {
+        ...detailsByAccountId['acct-live'].riskLimits,
+        liveTradingAllowed: false,
+        liveTradingReason: null
+      }
+    });
+
+    renderWithProviders(<TradeDeskPage />);
+
+    expect(await screen.findByText(/Live Read Only routes through Schwab/)).toBeInTheDocument();
+    const guardrail = screen.getByTestId('trade-execution-guardrails');
+    expect(screen.getAllByText('Trading disabled')).toHaveLength(1);
+    expect(guardrail).toHaveTextContent(
+      'This account is read-only. Preview and live submit are unavailable.'
+    );
+    expect(screen.queryByText('Preview disabled')).not.toBeInTheDocument();
+    expect(screen.queryByText('Live submit disabled')).not.toBeInTheDocument();
+    expect(screen.queryByText('Read-only account')).not.toBeInTheDocument();
+    expect(screen.queryByText('Live Execution')).not.toBeInTheDocument();
+
+    const previewButton = screen.getByRole('button', { name: 'Preview' });
+    expect(previewButton).toBeDisabled();
+    expect(previewButton).toHaveAttribute('aria-describedby', 'trade-execution-guardrails-message');
+    expect(document.getElementById('trade-execution-guardrails-message')).toHaveTextContent(
+      'This account is read-only. Preview and live submit are unavailable.'
+    );
+  });
+
   it('previews and submits a manual paper order with idempotency keys', async () => {
     configureSuccessMocks();
     const preview: TradeOrderPreviewResponse = {
@@ -764,7 +825,7 @@ describe('TradeDeskPage', () => {
     expect(submitButton).toBeEnabled();
 
     await user.type(screen.getByLabelText('Symbol'), 'a');
-    expect(screen.getByText('Preview Required')).toBeInTheDocument();
+    expect(screen.getByText('Run Preview')).toBeInTheDocument();
     expect(screen.queryByTestId('trade-ticket-live-confirmation')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Preview' }));

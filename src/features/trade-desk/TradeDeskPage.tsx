@@ -113,6 +113,16 @@ type SizingMode = 'quantity' | 'notional';
 
 type WorkflowStep = 'enter' | 'verify' | 'received';
 
+type ExecutionGuardrailStatus = 'disabled' | 'submit_locked' | 'ready';
+
+type ExecutionGuardrail = {
+  status: ExecutionGuardrailStatus;
+  title: string;
+  message: string;
+  chips: string[];
+  notes: string[];
+};
+
 type SubmitReceipt = {
   response: TradeOrderPlaceResponse;
   account: TradeAccountSummaryView;
@@ -120,6 +130,7 @@ type SubmitReceipt = {
 };
 
 const EMPTY_ACCOUNTS: TradeAccountSummaryView[] = [];
+const EXECUTION_GUARDRAIL_MESSAGE_ID = 'trade-execution-guardrails-message';
 
 const equityOrderDefaults = {
   optionLegs: []
@@ -444,15 +455,111 @@ function getEquityActionDisabledReason(
   account: TradeAccountSummaryView,
   detailErrorMessage?: string | null
 ) {
-  return detailErrorMessage
-    ? 'Account risk detail is unavailable; refresh this account before previewing or submitting.'
-    : !account.capabilities.supportsEquities
-      ? 'Equity orders are not supported for this account.'
-      : account.capabilities.readOnly
-        ? account.capabilities.unsupportedReason || 'This account is read-only.'
-        : !account.capabilities.canPreview
-          ? 'Order preview is not supported for this account.'
-          : null;
+  if (detailErrorMessage) {
+    return 'Account risk detail is unavailable; refresh this account before previewing or submitting.';
+  }
+  if (account.killSwitchActive) {
+    return 'Account kill switch is active.';
+  }
+  if (!account.capabilities.supportsEquities) {
+    return 'Equity orders are not supported for this account.';
+  }
+  if (account.capabilities.readOnly) {
+    return account.capabilities.unsupportedReason || 'This account is read-only.';
+  }
+  if (!account.capabilities.canPreview) {
+    return 'Order preview is not supported for this account.';
+  }
+  return null;
+}
+
+function uniqueText(values: Array<string | null | undefined>): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const value of values) {
+    const text = String(value || '').trim();
+    if (!text) continue;
+
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+
+    seen.add(key);
+    result.push(text);
+  }
+
+  return result;
+}
+
+function isSameText(left: string, right?: string | null) {
+  return (
+    left.trim().toLowerCase() ===
+    String(right || '')
+      .trim()
+      .toLowerCase()
+  );
+}
+
+function buildExecutionGuardrail({
+  account,
+  detail,
+  detailErrorMessage,
+  liveConfirmed
+}: {
+  account: TradeAccountSummaryView;
+  detail: TradeAccountDetailView | null;
+  detailErrorMessage?: string | null;
+  liveConfirmed: boolean;
+}): ExecutionGuardrail {
+  const disabledReason = getEquityActionDisabledReason(account, detailErrorMessage);
+  const hasBrokerNotes = Boolean(
+    account.capabilities.unsupportedReason ||
+    detail?.restrictions.length ||
+    detail?.unresolvedAlerts.length
+  );
+  const chips = uniqueText([
+    account.environment === 'live' ? 'Live account' : null,
+    account.capabilities.readOnly ? 'Read-only' : null,
+    account.killSwitchActive ? 'Kill switch' : null,
+    hasBrokerNotes ? 'Broker restriction' : null
+  ]);
+
+  let title: ExecutionGuardrail['title'] = 'Ready to trade';
+  let message = 'Preview and supported submit actions are available for this account.';
+  let status: ExecutionGuardrailStatus = 'ready';
+
+  if (disabledReason) {
+    status = 'disabled';
+    title = 'Trading disabled';
+    message =
+      account.capabilities.readOnly && !account.capabilities.unsupportedReason
+        ? account.environment === 'live'
+          ? 'This account is read-only. Preview and live submit are unavailable.'
+          : 'This account is read-only. Preview is unavailable.'
+        : disabledReason;
+  } else if (account.environment === 'live' && !account.capabilities.canSubmitLive) {
+    status = 'submit_locked';
+    title = 'Submit locked';
+    message = 'Preview is available, but live submit is disabled for this account.';
+  } else if (account.environment === 'live' && !liveConfirmed) {
+    status = 'submit_locked';
+    title = 'Submit locked';
+    message = 'Preview is available. Live submit requires final confirmation before routing.';
+  }
+
+  const notes = uniqueText([
+    account.capabilities.unsupportedReason,
+    ...(detail?.restrictions ?? []),
+    ...(detail?.unresolvedAlerts ?? [])
+  ]).filter((note) => !isSameText(note, message) && !isSameText(note, disabledReason));
+
+  return {
+    status,
+    title,
+    message,
+    chips,
+    notes
+  };
 }
 
 function needsLimitPrice(orderType: TradeOrderType) {
@@ -510,24 +617,68 @@ function RiskLimitsPanel({ detail }: { detail: TradeAccountDetailView | null }) 
   );
 }
 
+function ExecutionGuardrailsCard({ guardrail }: { guardrail: ExecutionGuardrail }) {
+  const toneClass =
+    guardrail.status === 'ready'
+      ? 'border-mcm-teal/25 bg-mcm-teal/10'
+      : guardrail.status === 'submit_locked'
+        ? 'border-mcm-mustard/30 bg-mcm-mustard/10'
+        : 'border-destructive/30 bg-destructive/10';
+  const Icon = guardrail.status === 'ready' ? ShieldCheck : AlertTriangle;
+
+  return (
+    <section className="space-y-3" data-testid="trade-execution-guardrails">
+      <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
+        Execution Guardrails
+      </h2>
+      <div className={`rounded-xl border p-3 ${toneClass}`}>
+        <div className="flex items-start gap-2">
+          <Icon className="mt-0.5 size-4 shrink-0" />
+          <div className="min-w-0">
+            <div className="font-semibold">{guardrail.title}</div>
+            <p id={EXECUTION_GUARDRAIL_MESSAGE_ID} className="mt-1 text-sm text-muted-foreground">
+              {guardrail.message}
+            </p>
+          </div>
+        </div>
+        {guardrail.chips.length ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {guardrail.chips.map((chip) => (
+              <Badge key={chip} variant="outline">
+                {chip}
+              </Badge>
+            ))}
+          </div>
+        ) : null}
+        {guardrail.notes.length ? (
+          <div className="mt-3 space-y-1 border-t border-border/40 pt-3 text-sm text-muted-foreground">
+            {guardrail.notes.map((note) => (
+              <div key={note}>{note}</div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
 function DeskControlsRail({
   account,
-  detail
+  detail,
+  detailErrorMessage,
+  liveConfirmed
 }: {
   account: TradeAccountSummaryView;
   detail: TradeAccountDetailView | null;
+  detailErrorMessage?: string | null;
+  liveConfirmed: boolean;
 }) {
-  const restrictionItems = [
-    account.killSwitchActive ? 'Account kill switch active' : null,
-    !account.capabilities.canPreview ? 'Preview disabled' : null,
-    account.environment === 'live' && !account.capabilities.canSubmitLive
-      ? 'Live submit disabled'
-      : null,
-    account.capabilities.readOnly ? 'Read-only account' : null,
-    account.capabilities.unsupportedReason ?? null,
-    ...(detail?.restrictions ?? []),
-    ...(detail?.unresolvedAlerts ?? [])
-  ].filter(Boolean);
+  const guardrail = buildExecutionGuardrail({
+    account,
+    detail,
+    detailErrorMessage,
+    liveConfirmed
+  });
   const activeAlerts = detail?.alerts.filter((alert) => alert.status !== 'resolved') ?? [];
   const freshness = account.freshness;
 
@@ -582,28 +733,7 @@ function DeskControlsRail({
           ) : null}
         </section>
 
-        <section className="space-y-3">
-          <h2 className="text-sm font-black uppercase tracking-[0.16em] text-muted-foreground">
-            Restrictions
-          </h2>
-          {restrictionItems.length ? (
-            <div className="space-y-2">
-              {restrictionItems.map((item) => (
-                <div
-                  key={item}
-                  className="flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 p-3 text-sm"
-                >
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                  <span>{item}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-xl border border-mcm-teal/25 bg-accent/35 p-3 text-sm">
-              No account-level execution blockers are currently flagged.
-            </div>
-          )}
-        </section>
+        <ExecutionGuardrailsCard guardrail={guardrail} />
 
         {activeAlerts.length ? (
           <section className="space-y-3">
@@ -1190,9 +1320,6 @@ function OrderTicket({
         <h2 className="mt-1 text-lg font-black">Equity Ticket</h2>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Badge variant={environmentVariant(account.environment)}>{account.environment}</Badge>
-          <Badge variant={account.capabilities.readOnly ? 'secondary' : 'outline'}>
-            {account.capabilities.readOnly ? 'Read only' : 'Preview enabled'}
-          </Badge>
           <span>{brokerLabel(account.provider)}</span>
         </div>
       </div>
@@ -1413,22 +1540,13 @@ function OrderTicket({
           ) : null}
         </div>
 
-        {equityActionDisabledReason ? (
-          <p
-            id="trade-preview-disabled-reason"
-            className="rounded-sm border border-destructive/25 bg-destructive/10 p-3 text-sm text-muted-foreground"
-          >
-            {equityActionDisabledReason}
-          </p>
-        ) : null}
-
         <div className="flex flex-wrap gap-3">
           <Button
             type="submit"
             disabled={previewDisabled}
             title={equityActionDisabledReason ?? undefined}
             aria-describedby={
-              equityActionDisabledReason ? 'trade-preview-disabled-reason' : undefined
+              equityActionDisabledReason ? EXECUTION_GUARDRAIL_MESSAGE_ID : undefined
             }
             data-testid="trade-ticket-preview"
           >
@@ -1512,7 +1630,7 @@ function OrderVerificationPanel({
         {!preview ? (
           <StatePanel
             tone="empty"
-            title="Preview Required"
+            title="Run Preview"
             message="Enter an order and run broker preview before the submit controls unlock."
           />
         ) : (
@@ -1699,6 +1817,9 @@ function OrderVerificationPanel({
                 onClick={onSubmit}
                 disabled={submitDisabled}
                 title={equityActionDisabledReason ?? undefined}
+                aria-describedby={
+                  equityActionDisabledReason ? EXECUTION_GUARDRAIL_MESSAGE_ID : undefined
+                }
                 data-testid="trade-ticket-submit"
               >
                 <ShieldCheck className="size-4" />
@@ -2326,19 +2447,14 @@ export function TradeWorkspacePage() {
 
         <TradeWorkspaceTabPanel value="execute" active={activeTab === 'execute'} forceMount>
           <DeskGrid className="xl:grid-cols-[18rem_minmax(0,1fr)_24rem]">
-            <DeskControlsRail account={selectedAccount} detail={selectedDetail} />
+            <DeskControlsRail
+              account={selectedAccount}
+              detail={selectedDetail}
+              detailErrorMessage={detailErrorMessage}
+              liveConfirmed={liveConfirmed}
+            />
 
             <div className="min-w-0 space-y-5">
-              {selectedAccount.environment === 'live' ? (
-                <PersistentStatusBanner
-                  tone="error"
-                  title="Live Execution"
-                  message="Live submit remains disabled unless the account explicitly allows live trading and the live confirmation is checked."
-                  icon={<XCircle className="size-4" />}
-                  testId="trade-live-execution-banner"
-                />
-              ) : null}
-
               {detailErrorMessage ? (
                 <PersistentStatusBanner
                   tone="error"
