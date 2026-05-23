@@ -256,6 +256,34 @@ describe('OperationalJobMonitorPanel', () => {
     expect(setJobSuspendedSpy).toHaveBeenCalledWith('aca-job-replay-suspended', false);
   });
 
+  it('treats a completed Container App Job execution as terminal even when the resource still says Running', () => {
+    renderWithProviders(
+      <OperationalJobMonitorPanel
+        jobs={[
+          {
+            name: 'symbol-cleanup-job',
+            label: 'symbol-cleanup-job',
+            category: 'symbol-cleanup',
+            categoryLabel: 'Symbol Cleanup',
+            recentStatus: 'success',
+            runningState: 'Running',
+            startTime: '2026-05-23T15:13:01Z',
+            triggeredBy: 'manual',
+            controlKind: 'container-app-job'
+          }
+        ]}
+      />
+    );
+
+    const row = screen.getByRole('row', { name: /symbol-cleanup-job/i });
+    expect(within(row).getByText('SUCCESS')).toBeInTheDocument();
+    expect(within(row).getByText('Latest execution completed successfully')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Run symbol-cleanup-job' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Stop symbol-cleanup-job' })
+    ).not.toBeInTheDocument();
+  });
+
   it('shows the broker maintainer as a long-running Container App without job controls', async () => {
     const user = userEvent.setup();
     renderWithProviders(

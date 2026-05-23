@@ -235,10 +235,7 @@ type DomainJobLogStreamInput = {
   expectations?: JobResourceExpectations;
 };
 
-type MutableJobTarget = Omit<
-  JobLogStreamTarget,
-  'runningState' | 'recentStatus' | 'startTime'
-> & {
+type MutableJobTarget = Omit<JobLogStreamTarget, 'runningState' | 'recentStatus' | 'startTime'> & {
   sortLayerName: string;
 };
 
@@ -254,9 +251,7 @@ type MutableJobTarget = Omit<
  * Sort order: running first, then start time desc, then layer name asc,
  * then label asc.
  */
-export function buildDomainJobLogStreamJobs(
-  input: DomainJobLogStreamInput
-): JobLogStreamTarget[] {
+export function buildDomainJobLogStreamJobs(input: DomainJobLogStreamInput): JobLogStreamTarget[] {
   const {
     displayDataLayers,
     jobResourcesByKey,
@@ -290,11 +285,11 @@ export function buildDomainJobLogStreamJobs(
   for (const resource of jobResourcesByKey.values()) {
     const hasStructuredMetadata = Boolean(
       resource.jobCategory ||
-        resource.jobKey ||
-        resource.jobRole ||
-        resource.metadataSource ||
-        resource.metadataStatus ||
-        resource.metadataErrors?.length
+      resource.jobKey ||
+      resource.jobRole ||
+      resource.metadataSource ||
+      resource.metadataStatus ||
+      resource.metadataErrors?.length
     );
     if (!hasStructuredMetadata) continue;
     const rawJobName = String(resource.name || '').trim();
@@ -322,11 +317,11 @@ export function buildDomainJobLogStreamJobs(
   for (const run of latestJobRuns.values()) {
     const hasStructuredMetadata = Boolean(
       run.jobCategory ||
-        run.jobKey ||
-        run.jobRole ||
-        run.metadataSource ||
-        run.metadataStatus ||
-        run.metadataErrors?.length
+      run.jobKey ||
+      run.jobRole ||
+      run.metadataSource ||
+      run.metadataStatus ||
+      run.metadataErrors?.length
     );
     if (!hasStructuredMetadata) continue;
     const rawJobName = String(run.jobName || '').trim();
@@ -396,6 +391,7 @@ export function buildOperationalJobConsoleTargets(
       layerName: null,
       domainName: job.categoryLabel,
       jobUrl: job.jobUrl || null,
+      controlKind: job.controlKind,
       runningState: job.runningState || null,
       recentStatus: job.recentStatus || null,
       startTime: job.startTime || null,

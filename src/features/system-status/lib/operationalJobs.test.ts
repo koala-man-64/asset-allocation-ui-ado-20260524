@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildDomainJobKeySet,
+  effectiveOperationalJobStatus,
   buildOperationalJobTargets,
   classifyJobCategory,
   BROKER_CONNECTION_MAINTAINER_JOB_NAME,
@@ -555,6 +556,43 @@ describe('operational job classification', () => {
     );
   });
 
+  it('preserves the latest execution status when a job resource still reports Running', () => {
+    const targets = buildOperationalJobTargets({
+      recentJobs: [
+        {
+          jobName: 'symbol-cleanup-job',
+          jobType: 'data-ingest',
+          status: 'success',
+          startTime: '2026-05-23T15:13:01Z',
+          duration: 27,
+          triggeredBy: 'manual'
+        }
+      ],
+      managedContainerJobs: [
+        {
+          name: 'symbol-cleanup-job',
+          resourceType: 'Microsoft.App/jobs',
+          runningState: 'Running',
+          lastModifiedAt: '2026-05-23T15:13:28Z'
+        }
+      ]
+    });
+
+    expect(targets).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'symbol-cleanup-job',
+          category: 'symbol-cleanup',
+          runningState: 'Running',
+          recentStatus: 'success',
+          startTime: '2026-05-23T15:13:01Z',
+          duration: 27,
+          triggeredBy: 'manual'
+        })
+      ])
+    );
+  });
+
   it('hydrates the broker maintainer from Container App telemetry without making it runnable', () => {
     const targets = buildOperationalJobTargets({
       managedContainerJobs: [
@@ -722,7 +760,7 @@ describe('operational job classification', () => {
     );
   });
 
-  it('uses the live running resource state over a stale terminal execution status', () => {
+  it('preserves terminal execution status alongside a stale running resource state', () => {
     const recentJobs: JobRun[] = [
       {
         jobName: 'aca-job-ranking-materialize',
@@ -760,12 +798,69 @@ describe('operational job classification', () => {
       expect.arrayContaining([
         expect.objectContaining({
           name: 'aca-job-ranking-materialize',
-          recentStatus: 'running',
+          recentStatus: 'failed',
           runningState: 'Running',
           startTime: '2026-04-18T14:25:00Z'
         })
       ])
     );
+  });
+
+  it('prefers explicit execution results for operational Container App Jobs', () => {
+    expect(
+      effectiveOperationalJobStatus({
+        controlKind: 'container-app-job',
+        recentStatus: 'success',
+        runningState: 'Running'
+      })
+    ).toBe('success');
+    expect(
+      effectiveOperationalJobStatus({
+        controlKind: 'container-app-job',
+        recentStatus: 'failed',
+        runningState: 'Running'
+      })
+    ).toBe('failed');
+    expect(
+      effectiveOperationalJobStatus({
+        controlKind: 'container-app',
+        recentStatus: 'success',
+        runningState: 'Running'
+      })
+    ).toBe('running');
+  });
+
+  it('applies the same precedence across the expected operational job catalog', () => {
+    const targets = buildOperationalJobTargets({
+      recentJobs: EXPECTED_OPERATIONAL_JOBS.map((job, index) => ({
+        jobName: job.name,
+        jobType: 'data-ingest',
+        status: 'success' as const,
+        startTime: `2026-05-23T15:${String(index).padStart(2, '0')}:00Z`,
+        triggeredBy: 'manual'
+      })),
+      managedContainerJobs: EXPECTED_OPERATIONAL_JOBS.map((job, index) => ({
+        name: job.name,
+        resourceType:
+          'controlKind' in job && job.controlKind === 'container-app'
+            ? 'Microsoft.App/containerApps'
+            : 'Microsoft.App/jobs',
+        runningState: 'Running',
+        lastModifiedAt: `2026-05-23T15:${String(index).padStart(2, '0')}:30Z`
+      }))
+    });
+
+    for (const job of EXPECTED_OPERATIONAL_JOBS) {
+      const target = targets.find((candidate) => candidate.name === job.name);
+      expect(target).toBeDefined();
+      if ('controlKind' in job && job.controlKind === 'container-app') {
+        expect(target?.recentStatus).toBe('success');
+        expect(effectiveOperationalJobStatus(target!)).toBe('running');
+        continue;
+      }
+      expect(target?.recentStatus).toBe('success');
+      expect(effectiveOperationalJobStatus(target!)).toBe('success');
+    }
   });
 
   it('keeps a successful terminal run visible when the resource is suspended', () => {

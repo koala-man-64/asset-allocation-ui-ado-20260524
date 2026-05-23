@@ -4,8 +4,10 @@ import { isDomainLayerCoverageDomainVisible } from '@/features/system-status/lib
 import {
   buildLatestJobRunIndex,
   effectiveJobStatus,
+  normalizeJobStatus,
   normalizeAzureJobName,
-  resolveRunnableJobName
+  resolveRunnableJobName,
+  type NormalizedJobStatus
 } from '@/features/system-status/lib/SystemStatusHelpers';
 import type { DataLayer, JobRun, ResourceSignal } from '@/types/strategy';
 
@@ -467,13 +469,37 @@ function applyRunFields(target: OperationalJobTarget, run?: JobRun | null): Oper
   };
 }
 
+function resolveRecentStatus(run?: JobRun | null, fallbackStatus?: string | null): string | null {
+  return run?.status || fallbackStatus || null;
+}
+
+export function effectiveOperationalJobStatus(job: {
+  controlKind?: OperationalJobControlKind;
+  recentStatus?: string | null;
+  runningState?: string | null;
+}): NormalizedJobStatus {
+  if (job.controlKind === 'container-app') {
+    return effectiveJobStatus(job.recentStatus, job.runningState);
+  }
+
+  const hasRecentStatus = Boolean(String(job.recentStatus || '').trim());
+  if (hasRecentStatus) {
+    const normalizedRecentStatus = normalizeJobStatus(job.recentStatus);
+    if (normalizedRecentStatus !== 'pending') {
+      return normalizedRecentStatus;
+    }
+  }
+
+  return effectiveJobStatus(job.recentStatus, job.runningState);
+}
+
 function buildLabel(name: string, category: OperationalJobCategory, run?: JobRun | null): string {
   const source = run?.jobType ? String(run.jobType).replaceAll('-', ' ') : null;
   return source ? `${OPERATIONAL_JOB_CATEGORY_LABELS[category]} / ${source} / ${name}` : name;
 }
 
 function statusRank(job: OperationalJobTarget): number {
-  const status = effectiveJobStatus(job.recentStatus, job.runningState);
+  const status = effectiveOperationalJobStatus(job);
   if (status === 'running') return 0;
   if (status === 'failed') return 1;
   if (status === 'warning') return 2;
@@ -610,7 +636,7 @@ export function buildOperationalJobTargets({
       categoryLabel: OPERATIONAL_JOB_CATEGORY_LABELS[category],
       jobType: run?.jobType ?? null,
       runningState: statusEntry?.runningState || jobStates[key] || resource.runningState || null,
-      recentStatus: statusEntry?.status ?? run?.status ?? null,
+      recentStatus: resolveRecentStatus(run, existing?.recentStatus),
       startTime: run?.startTime || resource.lastModifiedAt || null,
       duration: run?.duration ?? null,
       recordsProcessed: run?.recordsProcessed ?? null,
@@ -659,7 +685,7 @@ export function buildOperationalJobTargets({
         categoryLabel: OPERATIONAL_JOB_CATEGORY_LABELS[category],
         runningState:
           statusEntry.runningState || jobStates[targetKey] || existing.runningState || null,
-        recentStatus: statusEntry.status ?? run.status ?? existing.recentStatus ?? null,
+        recentStatus: resolveRecentStatus(run, existing.recentStatus),
         jobUrl:
           existing.jobUrl ||
           resolveOperationalJobUrl({
@@ -684,7 +710,7 @@ export function buildOperationalJobTargets({
       categoryLabel: OPERATIONAL_JOB_CATEGORY_LABELS[category],
       jobType: run.jobType || null,
       runningState: statusEntry.runningState || jobStates[targetKey] || null,
-      recentStatus: statusEntry.status ?? run.status ?? null,
+      recentStatus: resolveRecentStatus(run),
       startTime: run.startTime || null,
       duration: run.duration ?? null,
       recordsProcessed: run.recordsProcessed ?? null,

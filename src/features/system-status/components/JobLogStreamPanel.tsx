@@ -34,6 +34,10 @@ import {
 } from '@/services/realtimeBus';
 import type { ResourceSignal } from '@/types/strategy';
 import {
+  effectiveOperationalJobStatus,
+  type OperationalJobControlKind
+} from '@/features/system-status/lib/operationalJobs';
+import {
   effectiveJobStatus,
   formatTimeAgo,
   getAzureJobExecutionsUrl,
@@ -70,11 +74,19 @@ export type JobLogStreamTarget = {
   layerName?: string | null;
   domainName?: string | null;
   jobUrl?: string | null;
+  controlKind?: OperationalJobControlKind;
   runningState?: string | null;
   recentStatus?: string | null;
   startTime?: string | null;
   signals?: ResourceSignal[] | null;
 };
+
+function jobDisplayStatus(job: JobLogStreamTarget) {
+  if (job.controlKind) {
+    return effectiveOperationalJobStatus(job);
+  }
+  return effectiveJobStatus(job.recentStatus, job.runningState);
+}
 
 export interface JobLogStreamPanelProps {
   jobs: JobLogStreamTarget[];
@@ -249,7 +261,7 @@ function formatUsageValue(signal: ResourceSignal | null, metric: 'cpu' | 'memory
 }
 
 function jobDisplayRank(job: JobLogStreamTarget): number {
-  const status = effectiveJobStatus(job.recentStatus, job.runningState);
+  const status = jobDisplayStatus(job);
   if (status === 'running') return 0;
   if (status === 'failed') return 1;
   if (status === 'warning') return 2;
@@ -349,10 +361,7 @@ export function JobLogStreamPanel({
     [updateSelectedJobName]
   );
   const runningJobCount = useMemo(
-    () =>
-      sortedJobs.filter(
-        (job) => effectiveJobStatus(job.recentStatus, job.runningState) === 'running'
-      ).length,
+    () => sortedJobs.filter((job) => jobDisplayStatus(job) === 'running').length,
     [sortedJobs]
   );
 
@@ -361,10 +370,7 @@ export function JobLogStreamPanel({
     [sortedJobs, selectedJobName]
   );
   const selectedJobStartTime = selectedJob?.startTime ?? null;
-  const selectedJobEffectiveStatus = effectiveJobStatus(
-    selectedJob?.recentStatus,
-    selectedJob?.runningState
-  );
+  const selectedJobEffectiveStatus = selectedJob ? jobDisplayStatus(selectedJob) : 'pending';
   const selectedJobTopics = useMemo(
     () => (selectedJobName ? buildJobLogTopics(selectedJobName, selectedExecutionName) : []),
     [selectedExecutionName, selectedJobName]

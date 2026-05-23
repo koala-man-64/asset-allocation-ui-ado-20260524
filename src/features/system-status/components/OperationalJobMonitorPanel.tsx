@@ -50,6 +50,7 @@ import {
 } from '@/features/system-status/lib/SystemStatusHelpers';
 import {
   OPERATIONAL_JOB_CATEGORY_LABELS,
+  effectiveOperationalJobStatus,
   type OperationalJobCategory,
   type OperationalJobTarget
 } from '@/features/system-status/lib/operationalJobs';
@@ -365,7 +366,7 @@ export function OperationalJobMonitorPanel({
               </TableHeader>
               <TableBody>
                 {visibleJobs.map((job) => {
-                  const status = effectiveJobStatus(job.recentStatus, job.runningState);
+                  const status = effectiveOperationalJobStatus(job);
                   const isContainerApp = job.controlKind === 'container-app';
                   const isSuspended = isSuspendedJobRunningState(job.runningState);
                   const isRunning = status === 'running';

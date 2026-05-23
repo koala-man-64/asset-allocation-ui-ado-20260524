@@ -358,6 +358,34 @@ describe('JobLogStreamPanel', () => {
     expect(screen.queryByText('FAILED')).not.toBeInTheDocument();
   });
 
+  it('preserves a terminal execution status for operational Container App Jobs', async () => {
+    const job: JobLogStreamTarget = {
+      ...JOBS[1],
+      name: 'symbol-cleanup-job',
+      label: 'Symbol Cleanup / symbol-cleanup-job',
+      controlKind: 'container-app-job',
+      recentStatus: 'success'
+    };
+
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      jobName: 'symbol-cleanup-job',
+      runsRequested: 3,
+      runsReturned: 1,
+      tailLines: 10,
+      runs: [
+        {
+          tail: ['symbol cleanup snapshot']
+        }
+      ]
+    });
+
+    renderWithProviders(<JobLogStreamPanel jobs={[job]} />);
+
+    expect(await screen.findByText('symbol cleanup snapshot')).toBeInTheDocument();
+    expect(screen.getByText('SUCCESS')).toBeInTheDocument();
+    expect(screen.queryByText('RUNNING')).not.toBeInTheDocument();
+  });
+
   it('anchors the console tail to an older active execution when one is still running', async () => {
     const subscribeTopics: string[][] = [];
     const captureSubscribe = (event: Event) => {

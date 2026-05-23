@@ -458,10 +458,12 @@ describe('buildOperationalJobConsoleTargets', () => {
         expect.objectContaining({
           name: 'gold-regime-job',
           domainName: 'Regime',
+          controlKind: 'container-app-job',
           runningState: 'Running'
         }),
         expect.objectContaining({
           name: 'failed-job-recovery-job',
+          controlKind: 'container-app-job',
           domainName: 'Other Ops',
           recentStatus: 'success'
         })

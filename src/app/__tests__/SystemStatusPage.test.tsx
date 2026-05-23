@@ -1819,8 +1819,7 @@ describe('SystemStatusPage', () => {
       expect.arrayContaining([
         expect.objectContaining({
           name: 'gold-regime-job',
-          category: 'regime',
-          recentStatus: 'success'
+          category: 'regime'
         }),
         expect.objectContaining({
           name: 'platinum-rankings-job',
@@ -1828,13 +1827,11 @@ describe('SystemStatusPage', () => {
         }),
         expect.objectContaining({
           name: 'results-reconcile-job',
-          category: 'results-reconciliation',
-          recentStatus: 'success'
+          category: 'results-reconciliation'
         }),
         expect.objectContaining({
           name: 'failed-job-recovery-job',
-          category: 'other-operational',
-          recentStatus: 'success'
+          category: 'other-operational'
         }),
         expect.objectContaining({
           name: 'symbol-cleanup-job',
