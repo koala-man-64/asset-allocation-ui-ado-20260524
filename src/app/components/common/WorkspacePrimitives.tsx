@@ -55,6 +55,7 @@ interface CommandStripMetric {
   value: ReactNode;
   detail?: ReactNode;
   icon?: ReactNode;
+  className?: string;
   valueClassName?: string;
   tone?: StatusTone;
 }
@@ -104,6 +105,7 @@ export function CommandStrip({
                   value={metric.value}
                   detail={metric.detail}
                   icon={metric.icon}
+                  className={metric.className}
                   valueClassName={metric.valueClassName}
                   tone={metric.tone}
                 />
@@ -200,6 +202,94 @@ export function DenseMetricCell({
 }
 
 export const MetricTile = DenseMetricCell;
+
+interface CompactMetricStripProps extends ComponentPropsWithoutRef<'div'> {
+  items?: MetricTileProps[];
+}
+
+export function CompactMetricStrip({
+  items,
+  children,
+  className,
+  ...props
+}: CompactMetricStripProps) {
+  return (
+    <div className={cn('compact-metric-strip', className)} {...props}>
+      {items?.map((item, index) => (
+        <DenseMetricCell
+          key={`${String(item.label)}-${index}`}
+          {...item}
+          className={cn('compact-metric-cell', item.className)}
+        />
+      ))}
+      {children}
+    </div>
+  );
+}
+
+interface CompactMetaRowItem {
+  label: ReactNode;
+  value: ReactNode;
+  tone?: StatusTone;
+}
+
+interface CompactMetaRowProps extends ComponentPropsWithoutRef<'div'> {
+  items?: CompactMetaRowItem[];
+}
+
+export function CompactMetaRow({ items, children, className, ...props }: CompactMetaRowProps) {
+  return (
+    <div className={cn('compact-meta-row', className)} {...props}>
+      {items?.map((item, index) => (
+        <StatusChip key={`${String(item.label)}-${index}`} tone={item.tone}>
+          <span className="text-muted-foreground">{item.label}</span>
+          <span className="truncate text-foreground">{item.value}</span>
+        </StatusChip>
+      ))}
+      {children}
+    </div>
+  );
+}
+
+interface InlineFieldRowProps extends ComponentPropsWithoutRef<'div'> {
+  label: ReactNode;
+  value: ReactNode;
+}
+
+export function InlineFieldRow({ label, value, className, ...props }: InlineFieldRowProps) {
+  return (
+    <div className={cn('inline-field-row', className)} {...props}>
+      <span className="inline-field-row__label">{label}</span>
+      <span className="inline-field-row__value">{value}</span>
+    </div>
+  );
+}
+
+export function DenseSectionBody({ className, ...props }: ComponentPropsWithoutRef<'div'>) {
+  return <div className={cn('dense-section-body', className)} {...props} />;
+}
+
+export function DensePanelGrid({ className, ...props }: ComponentPropsWithoutRef<'div'>) {
+  return <div className={cn('dense-panel-grid', className)} {...props} />;
+}
+
+export function KeyValueGrid({ className, ...props }: ComponentPropsWithoutRef<'dl'>) {
+  return <dl className={cn('key-value-grid', className)} {...props} />;
+}
+
+interface KeyValueRowProps extends ComponentPropsWithoutRef<'div'> {
+  label: ReactNode;
+  value: ReactNode;
+}
+
+export function KeyValueRow({ label, value, className, ...props }: KeyValueRowProps) {
+  return (
+    <div className={cn('key-value-row', className)} {...props}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
 
 export function ExceptionQueue({ className, ...props }: ComponentPropsWithoutRef<'div'>) {
   return <div className={cn('exception-queue', className)} {...props} />;

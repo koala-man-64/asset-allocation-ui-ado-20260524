@@ -97,6 +97,7 @@ function UniverseLibraryTable({
     {
       id: 'status',
       header: 'Status',
+      width: '8rem',
       render: (item) => (
         <Badge variant={selectedName === item.name ? 'default' : 'outline'}>
           {selectedName === item.name ? 'Current' : 'Saved'}
@@ -106,23 +107,38 @@ function UniverseLibraryTable({
     {
       id: 'universe',
       header: 'Universe',
-      cellClassName: 'font-semibold',
-      render: (item) => item.name
+      width: '22rem',
+      cellClassName: 'configuration-library-primary font-semibold',
+      render: (item) => (
+        <span className="block truncate font-mono" title={item.name}>
+          {item.name}
+        </span>
+      )
     },
     {
       id: 'description',
       header: 'Description',
-      cellClassName: 'max-w-[36rem] whitespace-normal text-muted-foreground',
-      render: (item) => item.description || 'No desk note recorded.'
+      width: '32rem',
+      cellClassName: 'whitespace-normal text-muted-foreground',
+      render: (item) => (
+        <span
+          className="line-clamp-1 text-xs leading-4"
+          title={item.description || 'No desk note recorded.'}
+        >
+          {item.description || 'No desk note recorded.'}
+        </span>
+      )
     },
     {
       id: 'version',
       header: 'Version',
+      width: '7rem',
       render: (item) => `v${item.version}`
     },
     {
       id: 'updated',
       header: 'Updated',
+      width: '12rem',
       render: (item) => formatDeskTimestamp(item.updated_at)
     }
   ];
@@ -144,6 +160,7 @@ function UniverseLibraryTable({
       onSelect={onSelect}
       countLabel={`${items.length} total`}
       tableAriaLabel="Universe Library"
+      tableClassName="min-w-[86rem]"
       getLoadAriaLabel={(item) => `Load universe ${item.name}`}
       getCurrentAriaLabel={(item) => `Current universe ${item.name}`}
     />

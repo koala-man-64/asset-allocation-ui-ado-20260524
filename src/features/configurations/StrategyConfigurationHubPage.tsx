@@ -2032,16 +2032,20 @@ function RebalancePolicyPanel({
     {
       id: 'policy',
       header: 'Policy',
-      cellClassName: 'whitespace-normal align-top',
+      width: '27rem',
+      cellClassName: 'configuration-library-primary align-middle',
       render: (item, { selected }) => (
-        <div className="min-w-0 space-y-1">
-          <div className="font-mono text-sm font-semibold [overflow-wrap:anywhere]">
+        <div className="grid min-w-0 gap-1 xl:grid-cols-[minmax(11rem,0.9fr)_minmax(12rem,1fr)_auto] xl:items-center">
+          <div className="min-w-0 truncate font-mono text-sm font-semibold" title={item.name}>
             {item.name}
           </div>
-          <p className="line-clamp-2 text-xs leading-4 text-muted-foreground">
+          <p
+            className="line-clamp-1 text-xs leading-4 text-muted-foreground"
+            title={item.description || 'No desk note recorded.'}
+          >
             {item.description || 'No desk note recorded.'}
           </p>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1 xl:justify-end">
             <Badge variant={selected ? 'default' : 'outline'}>v{item.version}</Badge>
             {item.archived ? <Badge variant="secondary">Archived</Badge> : null}
           </div>
@@ -2051,16 +2055,19 @@ function RebalancePolicyPanel({
     {
       id: 'cadence',
       header: 'Cadence',
+      width: '8.5rem',
       render: (item) => <span>{formatConfigToken(item.cadence)}</span>
     },
     {
       id: 'anchor',
       header: 'Anchor',
+      width: '8.5rem',
       render: (item) => <span>{formatConfigToken(item.anchor)}</span>
     },
     {
       id: 'turnover',
       header: 'Turnover',
+      width: '11rem',
       render: (_item, { selected }) => (
         <span className="font-mono text-xs">{selected ? turnoverLabel : 'Load to inspect'}</span>
       )
@@ -2068,7 +2075,8 @@ function RebalancePolicyPanel({
     {
       id: 'regime',
       header: 'Regime',
-      cellClassName: 'whitespace-normal align-top',
+      width: '17rem',
+      cellClassName: 'whitespace-normal align-middle',
       render: (item) => (
         <div className="flex flex-wrap gap-1">
           {gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)}
@@ -2079,6 +2087,7 @@ function RebalancePolicyPanel({
     {
       id: 'updated',
       header: 'Updated',
+      width: '12rem',
       cellClassName: 'font-mono text-xs text-muted-foreground',
       render: (item) => formatTimestamp(item.updatedAt)
     }
@@ -2118,6 +2127,7 @@ function RebalancePolicyPanel({
           onSelect={setSelectedName}
           countLabel={`${listQuery.data?.length || 0} policies`}
           tableAriaLabel="Rebalance Library"
+          tableClassName="min-w-[84rem]"
         />
       }
       editor={
@@ -2446,7 +2456,7 @@ function RebalancePolicyPanel({
                 kicker="Context"
                 description="Review readiness, trigger posture, and turnover boundaries before publishing."
               >
-                <div className="dense-metric-grid xl:grid-cols-1">
+                <div className="compact-metric-strip">
                   <ConfigurationMetricCard
                     label="State"
                     value={selectedName ? 'Published' : 'Unsaved'}
@@ -2693,16 +2703,20 @@ function PositionPolicyPanel({
     {
       id: 'policy',
       header: 'Policy',
-      cellClassName: 'whitespace-normal align-top',
+      width: '27rem',
+      cellClassName: 'configuration-library-primary align-middle',
       render: (item, { selected }) => (
-        <div className="min-w-0 space-y-1">
-          <div className="font-mono text-sm font-semibold [overflow-wrap:anywhere]">
+        <div className="grid min-w-0 gap-1 xl:grid-cols-[minmax(11rem,0.9fr)_minmax(12rem,1fr)_auto] xl:items-center">
+          <div className="min-w-0 truncate font-mono text-sm font-semibold" title={item.name}>
             {item.name}
           </div>
-          <p className="line-clamp-2 text-xs leading-4 text-muted-foreground">
+          <p
+            className="line-clamp-1 text-xs leading-4 text-muted-foreground"
+            title={item.description || 'No desk note recorded.'}
+          >
             {item.description || 'No desk note recorded.'}
           </p>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1 xl:justify-end">
             <Badge variant={selected ? 'default' : 'outline'}>v{item.version}</Badge>
             {item.isSystem ? <Badge variant="secondary">System</Badge> : null}
           </div>
@@ -2712,11 +2726,13 @@ function PositionPolicyPanel({
     {
       id: 'preset',
       header: 'Preset',
+      width: '10rem',
       render: (item) => <span>{formatConfigToken(item.presetClass)}</span>
     },
     {
       id: 'volatility',
       header: 'Volatility',
+      width: '10rem',
       render: (_item, { selected }) => (
         <span>{selected ? formatVolatilityTolerance(positionVolatilityTolerance) : 'Load'}</span>
       )
@@ -2724,6 +2740,7 @@ function PositionPolicyPanel({
     {
       id: 'assets',
       header: 'Assets',
+      width: '7rem',
       render: (_item, { selected }) => (
         <span>{selected ? positionPolicy.allowedAssetClasses.length : 'Load'}</span>
       )
@@ -2731,6 +2748,7 @@ function PositionPolicyPanel({
     {
       id: 'confirmation',
       header: 'Confirmation',
+      width: '10rem',
       render: (_item, { selected }) => (
         <Badge
           variant={selected && positionPolicy.requireOrderConfirmation ? 'secondary' : 'outline'}
@@ -2742,7 +2760,8 @@ function PositionPolicyPanel({
     {
       id: 'regime',
       header: 'Regime',
-      cellClassName: 'whitespace-normal align-top',
+      width: '17rem',
+      cellClassName: 'whitespace-normal align-middle',
       render: (item) => (
         <div className="flex flex-wrap gap-1">
           {gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)}
@@ -2753,6 +2772,7 @@ function PositionPolicyPanel({
     {
       id: 'updated',
       header: 'Updated',
+      width: '12rem',
       cellClassName: 'font-mono text-xs text-muted-foreground',
       render: (item) => formatTimestamp(item.updatedAt)
     }
@@ -2800,6 +2820,7 @@ function PositionPolicyPanel({
           onSelect={setSelectedName}
           countLabel={`${listQuery.data?.length || 0} policies`}
           tableAriaLabel="Position Policy Library"
+          tableClassName="min-w-[90rem]"
         />
       }
       editor={
@@ -3171,7 +3192,7 @@ function PositionPolicyPanel({
                 kicker="Context"
                 description="Quick read on the loaded position policy before it is pinned into a strategy revision."
               >
-                <div className="dense-metric-grid xl:grid-cols-1">
+                <div className="compact-metric-strip">
                   <ConfigurationMetricCard
                     label="Preset"
                     value={draft.config.presetClass}
@@ -3550,16 +3571,20 @@ function RiskPolicyLibraryPanel({
     {
       id: 'policy',
       header: 'Policy',
-      cellClassName: 'whitespace-normal align-top',
+      width: '27rem',
+      cellClassName: 'configuration-library-primary align-middle',
       render: (item, { selected }) => (
-        <div className="min-w-0 space-y-1">
-          <div className="font-mono text-sm font-semibold [overflow-wrap:anywhere]">
+        <div className="grid min-w-0 gap-1 xl:grid-cols-[minmax(11rem,0.9fr)_minmax(12rem,1fr)_auto] xl:items-center">
+          <div className="min-w-0 truncate font-mono text-sm font-semibold" title={item.name}>
             {item.name}
           </div>
-          <p className="line-clamp-2 text-xs leading-4 text-muted-foreground">
+          <p
+            className="line-clamp-1 text-xs leading-4 text-muted-foreground"
+            title={item.description || 'No desk note recorded.'}
+          >
             {item.description || 'No desk note recorded.'}
           </p>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1 xl:justify-end">
             <Badge variant={selected ? 'default' : 'outline'}>v{item.version}</Badge>
             {item.archived ? <Badge variant="secondary">Archived</Badge> : null}
           </div>
@@ -3569,6 +3594,7 @@ function RiskPolicyLibraryPanel({
     {
       id: 'enabled',
       header: 'Enabled',
+      width: '8rem',
       render: (_item, { selected }) => (
         <Badge variant={selected && policy.enabled ? 'secondary' : 'outline'}>
           {selected ? (policy.enabled ? 'On' : 'Off') : 'Load'}
@@ -3578,6 +3604,7 @@ function RiskPolicyLibraryPanel({
     {
       id: 'scope',
       header: 'Scope',
+      width: '9rem',
       render: (_item, { selected }) => (
         <span>{selected ? formatConfigToken(policy.scope) : 'Load'}</span>
       )
@@ -3585,6 +3612,7 @@ function RiskPolicyLibraryPanel({
     {
       id: 'mode',
       header: 'Mode',
+      width: '11rem',
       render: (_item, { selected }) => (
         <span>{selected ? formatConfigToken(policy.operatingMode) : 'Load'}</span>
       )
@@ -3592,7 +3620,8 @@ function RiskPolicyLibraryPanel({
     {
       id: 'regime',
       header: 'Regime',
-      cellClassName: 'whitespace-normal align-top',
+      width: '17rem',
+      cellClassName: 'whitespace-normal align-middle',
       render: (item) => (
         <div className="flex flex-wrap gap-1">
           {gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)}
@@ -3603,6 +3632,7 @@ function RiskPolicyLibraryPanel({
     {
       id: 'updated',
       header: 'Updated',
+      width: '12rem',
       cellClassName: 'font-mono text-xs text-muted-foreground',
       render: (item) => formatTimestamp(item.updatedAt)
     }
@@ -3649,6 +3679,7 @@ function RiskPolicyLibraryPanel({
           onSelect={setSelectedName}
           countLabel={`${listQuery.data?.length || 0} policies`}
           tableAriaLabel="NAV Policy Library"
+          tableClassName="min-w-[82rem]"
         />
       }
       editor={
@@ -4685,7 +4716,7 @@ function RiskPolicyLibraryPanel({
                 kicker="Context"
                 description="Validate the current risk envelope before it is pinned to a strategy revision."
               >
-                <div className="dense-metric-grid xl:grid-cols-1">
+                <div className="compact-metric-strip">
                   <ConfigurationMetricCard
                     label="Enabled"
                     value={policy.enabled ? 'On' : 'Off'}
@@ -5014,16 +5045,20 @@ function ExitRuleSetPanel({ currentRegimeSnapshot, regimeSnapshotState }: Shared
     {
       id: 'rule-set',
       header: 'Rule Set',
-      cellClassName: 'whitespace-normal align-top',
+      width: '27rem',
+      cellClassName: 'configuration-library-primary align-middle',
       render: (item, { selected }) => (
-        <div className="min-w-0 space-y-1">
-          <div className="font-mono text-sm font-semibold [overflow-wrap:anywhere]">
+        <div className="grid min-w-0 gap-1 xl:grid-cols-[minmax(11rem,0.9fr)_minmax(12rem,1fr)_auto] xl:items-center">
+          <div className="min-w-0 truncate font-mono text-sm font-semibold" title={item.name}>
             {item.name}
           </div>
-          <p className="line-clamp-2 text-xs leading-4 text-muted-foreground">
+          <p
+            className="line-clamp-1 text-xs leading-4 text-muted-foreground"
+            title={item.description || 'No desk note recorded.'}
+          >
             {item.description || 'No desk note recorded.'}
           </p>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1 xl:justify-end">
             <Badge variant={selected ? 'default' : 'outline'}>v{item.version}</Badge>
             {item.archived ? <Badge variant="secondary">Archived</Badge> : null}
           </div>
@@ -5033,6 +5068,7 @@ function ExitRuleSetPanel({ currentRegimeSnapshot, regimeSnapshotState }: Shared
     {
       id: 'rules',
       header: 'Rules',
+      width: '7rem',
       render: (item, { selected }) => (
         <span>{selected ? config.exits.length : (item.ruleCount ?? 0)}</span>
       )
@@ -5040,6 +5076,7 @@ function ExitRuleSetPanel({ currentRegimeSnapshot, regimeSnapshotState }: Shared
     {
       id: 'conflict',
       header: 'Conflict',
+      width: '14rem',
       render: (_item, { selected }) => (
         <span>{selected ? formatConfigToken(config.intrabarConflictPolicy) : 'Load'}</span>
       )
@@ -5047,7 +5084,8 @@ function ExitRuleSetPanel({ currentRegimeSnapshot, regimeSnapshotState }: Shared
     {
       id: 'regime',
       header: 'Regime',
-      cellClassName: 'whitespace-normal align-top',
+      width: '17rem',
+      cellClassName: 'whitespace-normal align-middle',
       render: (item) => (
         <div className="flex flex-wrap gap-1">
           {gateStatusBadge(item.regimeGate, currentRegimeSnapshot, regimeSnapshotState)}
@@ -5058,6 +5096,7 @@ function ExitRuleSetPanel({ currentRegimeSnapshot, regimeSnapshotState }: Shared
     {
       id: 'updated',
       header: 'Updated',
+      width: '12rem',
       cellClassName: 'font-mono text-xs text-muted-foreground',
       render: (item) => formatTimestamp(item.updatedAt)
     }
@@ -5100,6 +5139,7 @@ function ExitRuleSetPanel({ currentRegimeSnapshot, regimeSnapshotState }: Shared
           onSelect={setSelectedName}
           countLabel={`${listQuery.data?.length || 0} rule sets`}
           tableAriaLabel="Exit Library"
+          tableClassName="min-w-[82rem]"
         />
       }
       editor={
@@ -5542,7 +5582,7 @@ function ExitRuleSetPanel({ currentRegimeSnapshot, regimeSnapshotState }: Shared
                 kicker="2. Review And Publish"
                 description="Review rule-stack readiness, then create, archive, or save the reusable exit definition."
               >
-                <div className="dense-metric-grid xl:grid-cols-1">
+                <div className="compact-metric-strip">
                   <ConfigurationMetricCard
                     label="Rule Count"
                     value={config.exits.length}

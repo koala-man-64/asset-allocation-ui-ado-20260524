@@ -117,7 +117,10 @@ function PinnedConfigCard({
       </div>
       <p className="mt-3 text-sm text-muted-foreground">{detail}</p>
       <Button asChild type="button" variant="ghost" size="sm" className="mt-3 px-0">
-        <Link to={href || `/strategy-configurations?tab=${tab}`} aria-label={`Open ${label} library`}>
+        <Link
+          to={href || `/strategy-configurations?tab=${tab}`}
+          aria-label={`Open ${label} library`}
+        >
           <ExternalLink className="h-4 w-4" />
           Open Library
         </Link>
@@ -182,18 +185,18 @@ export function StrategyEditorPanel({
   return (
     <section
       className={cn(
-        'mcm-panel flex flex-col overflow-hidden',
-        selectedStrategyName ? 'min-h-[640px]' : 'min-h-0'
+        'mcm-panel flex min-h-0 flex-col overflow-hidden',
+        selectedStrategyName ? 'xl:max-h-[calc(100vh_-_11rem)]' : ''
       )}
     >
-      <div className="border-b border-border/40 px-6 py-5">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+      <div className="border-b border-border/40 px-4 py-3">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
           <div className="space-y-1">
             <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
               Strategy Editor Panel
             </p>
-            <h2 className="font-display text-xl text-foreground">Configuration Workspace</h2>
-            <p className="text-sm text-muted-foreground">
+            <h2 className="font-display text-lg text-foreground">Configuration Workspace</h2>
+            <p className="text-xs leading-4 text-muted-foreground">
               Strategy assembly pins reusable library revisions. Edit library objects from the
               configuration hub; edit strategy pins here.
             </p>
@@ -227,7 +230,7 @@ export function StrategyEditorPanel({
         </div>
       </div>
 
-      <div className="space-y-6 p-6">
+      <div className="space-y-3 overflow-auto p-4">
         {!selectedStrategyName ? (
           <EmptySection>
             Select a strategy from the library or create a new one to begin.
@@ -247,8 +250,12 @@ export function StrategyEditorPanel({
                     <Badge variant={strategy.type === 'configured' ? 'default' : 'outline'}>
                       {formatStrategyType(strategy.type)}
                     </Badge>
-                    <Badge variant={strategy.config.regimeSource?.modelName ? 'secondary' : 'outline'}>
-                      {strategy.config.regimeSource?.modelName ? 'Regime source set' : 'No regime source'}
+                    <Badge
+                      variant={strategy.config.regimeSource?.modelName ? 'secondary' : 'outline'}
+                    >
+                      {strategy.config.regimeSource?.modelName
+                        ? 'Regime source set'
+                        : 'No regime source'}
                     </Badge>
                     <Badge variant={riskPolicy ? 'secondary' : 'outline'}>
                       {riskPolicy ? 'Risk snapshot' : 'No risk snapshot'}

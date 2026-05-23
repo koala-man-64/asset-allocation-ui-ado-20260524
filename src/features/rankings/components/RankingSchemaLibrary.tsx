@@ -97,15 +97,19 @@ export function RankingSchemaLibrary({
     {
       id: 'schema',
       header: 'Schema',
-      cellClassName: 'whitespace-normal py-1 align-top',
+      width: '24rem',
+      cellClassName: 'configuration-library-primary whitespace-normal align-middle',
       render: (schema, { selected }) => (
-        <div className="flex min-w-0 items-start gap-2">
-          <FileStack className="mt-0.5 h-4 w-4 shrink-0 text-mcm-teal" />
-          <div className="min-w-0 space-y-1">
-            <span className="block font-mono text-[13px] font-semibold leading-4 [overflow-wrap:anywhere]">
+        <div className="flex min-w-0 items-center gap-2">
+          <FileStack className="h-4 w-4 shrink-0 text-mcm-teal" />
+          <div className="grid min-w-0 flex-1 gap-1 xl:grid-cols-[minmax(10rem,1fr)_auto] xl:items-center">
+            <span
+              className="block truncate font-mono text-[13px] font-semibold leading-4"
+              title={schema.name}
+            >
               {schema.name}
             </span>
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1 xl:justify-end">
               <Badge variant="default">v{schema.version}</Badge>
               {selected ? <Badge variant="secondary">Loaded</Badge> : null}
             </div>
@@ -116,10 +120,11 @@ export function RankingSchemaLibrary({
     {
       id: 'description',
       header: 'Description',
-      cellClassName: 'whitespace-normal py-1 align-top font-sans text-xs text-muted-foreground',
+      width: '26rem',
+      cellClassName: 'whitespace-normal align-middle font-sans text-xs text-muted-foreground',
       render: (schema) => (
         <p
-          className="overflow-hidden leading-4 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]"
+          className="overflow-hidden leading-4 [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:1]"
           title={schema.description || 'No description provided.'}
         >
           {schema.description || 'No description provided.'}
@@ -129,7 +134,8 @@ export function RankingSchemaLibrary({
     {
       id: 'status-use',
       header: 'Status / Use',
-      cellClassName: 'whitespace-normal py-1 align-top',
+      width: '14rem',
+      cellClassName: 'whitespace-normal align-middle',
       render: (schema) => (
         <div className="flex flex-wrap gap-1">
           <Badge variant="outline">{formatSchemaToken(schema.status)}</Badge>
@@ -140,7 +146,8 @@ export function RankingSchemaLibrary({
     {
       id: 'live-regime',
       header: 'Live Regime',
-      cellClassName: 'whitespace-normal py-1 align-top',
+      width: '18rem',
+      cellClassName: 'whitespace-normal align-middle',
       render: (schema) => {
         const schemaRegimeGate = schema.legacyRegimeGate ?? schema.regimeGate;
         const schemaLiveState = getRegimeGateLiveState(
@@ -174,9 +181,10 @@ export function RankingSchemaLibrary({
     {
       id: 'updated',
       header: 'Updated',
-      cellClassName: 'whitespace-normal py-1 align-top text-right',
+      width: '12rem',
+      cellClassName: 'whitespace-normal align-middle text-right',
       render: (schema) => (
-        <div className="flex flex-col items-end gap-1">
+        <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
           <span className="font-mono text-[11px] leading-4 text-muted-foreground">
             {formatTimestamp(getSchemaUpdatedAt(schema))}
           </span>
@@ -208,7 +216,7 @@ export function RankingSchemaLibrary({
       onSelect={onSelectSchema}
       countLabel={`${schemas.length} total`}
       tableAriaLabel="Ranking Schema Library"
-      tableClassName="min-w-[70rem]"
+      tableClassName="min-w-[100rem]"
       getLoadAriaLabel={(schema) => `Load ${schema.name} ranking schema`}
       summary={
         <div className="rounded-md border border-mcm-walnut/25 bg-mcm-cream/60 p-2">

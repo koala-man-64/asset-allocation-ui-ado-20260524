@@ -515,9 +515,9 @@
     box-shadow: var(--desk-shadow-pane);
   }
 
-  @media (min-width: 900px) {
+  @media (min-width: 1100px) {
     .command-strip {
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: minmax(32rem, 1fr) minmax(18rem, min(42rem, 44vw));
       align-items: stretch;
     }
   }
@@ -533,14 +533,19 @@
 
   .command-strip-title {
     @apply mt-1 text-lg font-bold leading-tight text-foreground;
+    overflow-wrap: normal;
+    word-break: normal;
   }
 
   .command-strip-subtitle {
     @apply mt-1 max-w-[88ch] text-xs leading-5 text-muted-foreground;
+    overflow-wrap: normal;
+    word-break: normal;
   }
 
   .command-strip-side {
     @apply flex min-w-0 flex-col gap-2;
+    justify-self: stretch;
   }
 
   .command-strip-actions {
@@ -550,6 +555,13 @@
   @media (min-width: 900px) {
     .command-strip-actions {
       @apply justify-end;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .command-strip-side {
+      justify-self: end;
+      width: min(100%, 42rem);
     }
   }
 
@@ -699,7 +711,7 @@
 
   .dense-metric-cell {
     @apply min-w-0 border px-2 py-1.5;
-    min-height: 3.25rem;
+    min-height: 3rem;
     border-color: var(--terminal-grid);
     border-radius: var(--desk-radius-control);
     background: var(--desk-pane-bg-raised);
@@ -716,6 +728,97 @@
 
   .dense-metric-detail {
     @apply mt-1 text-xs leading-4 text-muted-foreground;
+  }
+
+  .compact-metric-strip {
+    @apply grid min-w-0 gap-1.5;
+    grid-template-columns: repeat(auto-fit, minmax(8.75rem, 1fr));
+  }
+
+  .compact-metric-cell,
+  .compact-metric-strip > .dense-metric-cell {
+    min-height: 2.625rem;
+    padding-block: 0.35rem;
+  }
+
+  .compact-metric-cell .dense-metric-label,
+  .compact-metric-cell .dense-metric-detail,
+  .compact-metric-strip > .dense-metric-cell .dense-metric-label,
+  .compact-metric-strip > .dense-metric-cell .dense-metric-detail {
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+
+  .compact-metric-cell .dense-metric-value,
+  .compact-metric-strip > .dense-metric-cell .dense-metric-value {
+    margin-top: 0.125rem;
+    font-size: 12.5px;
+  }
+
+  .compact-meta-row {
+    @apply flex min-w-0 flex-wrap items-center gap-1.5;
+  }
+
+  .inline-field-row {
+    @apply grid min-w-0 items-center gap-2 border-b border-border/40 py-1 text-xs;
+    grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
+  }
+
+  .inline-field-row__label {
+    @apply font-mono text-[11px] font-bold uppercase text-muted-foreground;
+    letter-spacing: 0.05em;
+  }
+
+  .inline-field-row__value {
+    @apply min-w-0 truncate font-mono text-xs text-foreground;
+  }
+
+  .dense-section-body {
+    @apply min-w-0 space-y-2 p-3;
+  }
+
+  .dense-panel-grid {
+    @apply grid min-w-0 gap-2;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  }
+
+  .key-value-grid {
+    @apply grid min-w-0 gap-1.5;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  }
+
+  .key-value-row {
+    @apply min-w-0 border px-2 py-1.5;
+    border-color: var(--terminal-grid);
+    border-radius: var(--desk-radius-control);
+    background: var(--desk-pane-bg-raised);
+  }
+
+  .key-value-row dt {
+    @apply truncate font-mono text-[11px] font-bold uppercase text-muted-foreground;
+    letter-spacing: 0.05em;
+  }
+
+  .key-value-row dd {
+    @apply mt-0.5 min-w-0 truncate font-mono text-xs font-semibold text-foreground;
+  }
+
+  .compact-table {
+    table-layout: fixed;
+  }
+
+  .compact-table th {
+    height: 1.85rem;
+    padding: 0.35rem 0.5rem;
+  }
+
+  .compact-table td {
+    padding: 0.4rem 0.5rem;
+    vertical-align: middle;
+  }
+
+  .compact-table .configuration-library-primary {
+    white-space: normal;
   }
 
   .exception-queue {

@@ -24,6 +24,8 @@ export interface ConfigurationLibraryTableColumn<TItem> {
   header: ReactNode;
   headerClassName?: string;
   cellClassName?: string;
+  colClassName?: string;
+  width?: string;
   render: (item: TItem, context: { selected: boolean }) => ReactNode;
 }
 
@@ -51,6 +53,8 @@ interface ConfigurationLibraryTableProps<TItem> {
   summary?: ReactNode;
   footer?: ReactNode;
   actionHeader?: ReactNode;
+  actionColumnClassName?: string;
+  actionColumnWidth?: string;
   loadingLabel?: string;
   errorTitle?: string;
   loadLabel?: string;
@@ -83,6 +87,8 @@ export function ConfigurationLibraryTable<TItem>({
   summary,
   footer,
   actionHeader = 'Action',
+  actionColumnClassName,
+  actionColumnWidth = '5.75rem',
   loadingLabel,
   errorTitle,
   loadLabel = 'Load',
@@ -144,9 +150,19 @@ export function ConfigurationLibraryTable<TItem>({
       ) : (
         <Table
           aria-label={tableAriaLabel || String(title)}
-          className={cn('min-w-[62rem] table-fixed', tableClassName)}
+          className={cn('compact-table min-w-[62rem] table-fixed', tableClassName)}
           containerProps={getConfigurationLibraryTableContainerProps()}
         >
+          <colgroup>
+            {columns.map((column) => (
+              <col
+                key={column.id}
+                className={column.colClassName}
+                style={column.width ? { width: column.width } : undefined}
+              />
+            ))}
+            <col className={actionColumnClassName} style={{ width: actionColumnWidth }} />
+          </colgroup>
           <TableHeader className="sticky top-0 z-10">
             <TableRow>
               {columns.map((column) => (
@@ -183,6 +199,7 @@ export function ConfigurationLibraryTable<TItem>({
                       type="button"
                       variant={selected ? 'secondary' : 'outline'}
                       size="sm"
+                      className="h-7 px-2 text-[11px]"
                       disabled={selected}
                       aria-label={
                         selected

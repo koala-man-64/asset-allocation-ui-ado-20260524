@@ -58,8 +58,8 @@ export function BacktestRunRail({
   ) => onFiltersChange({ ...filters, [key]: value });
 
   return (
-    <aside className="mcm-panel flex min-h-[760px] flex-col overflow-hidden">
-      <div className="border-b border-border/40 px-5 py-4">
+    <aside className="mcm-panel flex min-h-0 flex-col overflow-hidden xl:max-h-[calc(100vh_-_11rem)]">
+      <div className="border-b border-border/40 px-4 py-3">
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
@@ -79,7 +79,7 @@ export function BacktestRunRail({
         </div>
       </div>
 
-      <div className="space-y-4 border-b border-border/30 p-5">
+      <div className="space-y-3 border-b border-border/30 p-4">
         <div className="grid gap-2">
           <Label htmlFor="backtest-run-search">Search</Label>
           <div className="relative">

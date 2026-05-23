@@ -71,7 +71,7 @@ export function DataExplorerPreviewDossier({
         </p>
       </div>
 
-      <div className="desk-pane-scroll p-5">
+      <div className="desk-pane-scroll p-3">
         {!selectedFilePath ? (
           <div className="rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/60 p-4 font-mono text-sm text-muted-foreground">
             Choose a file to preview plaintext content.
@@ -282,7 +282,7 @@ export function DataExplorerPreviewDossier({
               Preview Body
             </div>
 
-            <pre className="max-h-[72vh] overflow-auto whitespace-pre-wrap break-words rounded-[1.6rem] border border-mcm-walnut/20 bg-background p-5 font-mono text-xs leading-5">
+            <pre className="max-h-[72vh] overflow-auto whitespace-pre-wrap break-words rounded-[1.6rem] border border-mcm-walnut/20 bg-background p-3 font-mono text-xs leading-5">
               {formattedPreviewContent}
             </pre>
           </div>

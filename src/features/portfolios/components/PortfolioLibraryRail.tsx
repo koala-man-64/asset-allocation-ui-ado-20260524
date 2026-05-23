@@ -37,8 +37,8 @@ export function PortfolioLibraryRail({
   onOpenNewDraft
 }: PortfolioLibraryRailProps) {
   return (
-    <section className="mcm-panel flex min-h-[720px] flex-col overflow-hidden">
-      <div className="border-b border-border/40 px-5 py-4">
+    <section className="mcm-panel flex min-h-0 flex-col overflow-hidden 2xl:max-h-[calc(100vh_-_11rem)]">
+      <div className="border-b border-border/40 px-4 py-3">
         <div className="flex items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
@@ -48,7 +48,7 @@ export function PortfolioLibraryRail({
           </div>
           <Badge variant="outline">{portfolios.length}</Badge>
         </div>
-        <div className="mt-4 grid gap-2">
+        <div className="mt-3 grid gap-2">
           <Label htmlFor="portfolio-library-search">Search</Label>
           <Input
             id="portfolio-library-search"
@@ -57,7 +57,7 @@ export function PortfolioLibraryRail({
             onChange={(event) => onLibrarySearchTextChange(event.target.value)}
           />
         </div>
-        <Button type="button" variant="outline" className="mt-4 w-full" onClick={onOpenNewDraft}>
+        <Button type="button" variant="outline" className="mt-3 w-full" onClick={onOpenNewDraft}>
           New Portfolio
         </Button>
       </div>
@@ -66,7 +66,7 @@ export function PortfolioLibraryRail({
         role="region"
         aria-label="Portfolio library"
         tabIndex={0}
-        className="flex-1 space-y-3 overflow-y-auto p-4"
+        className="flex-1 space-y-2 overflow-y-auto p-3"
       >
         {loading ? (
           <PageLoader text="Loading portfolios..." variant="panel" className="min-h-[12rem]" />
@@ -89,7 +89,7 @@ export function PortfolioLibraryRail({
                 key={portfolio.name}
                 type="button"
                 onClick={() => onSelectPortfolio(portfolio.name)}
-                className={`w-full rounded-2xl border p-4 text-left transition-colors ${
+                className={`w-full rounded-2xl border p-3 text-left transition-colors ${
                   isActive
                     ? 'border-mcm-teal bg-mcm-teal/8'
                     : 'border-mcm-walnut/15 bg-background/35 hover:bg-background/60'
@@ -104,7 +104,7 @@ export function PortfolioLibraryRail({
                   </div>
                   <Badge variant={statusBadgeVariant(portfolio.status)}>{portfolio.status}</Badge>
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                <div className="mt-2 grid grid-cols-2 gap-1.5 text-xs text-muted-foreground">
                   <div>
                     Benchmark{' '}
                     <span className="font-medium text-foreground">{portfolio.benchmarkSymbol}</span>

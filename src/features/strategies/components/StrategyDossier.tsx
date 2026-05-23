@@ -39,15 +39,7 @@ interface StrategyDossierProps {
   recentTradesRunId: string | null;
 }
 
-function DossierTile({
-  label,
-  value,
-  detail
-}: {
-  label: string;
-  value: string;
-  detail: string;
-}) {
+function DossierTile({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
     <div className="rounded-[1.6rem] border border-mcm-walnut/25 bg-mcm-cream/65 p-4">
       <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
@@ -95,28 +87,28 @@ export function StrategyDossier({
   const rebalancePin = strategy ? getStrategyComponentPin(strategy, 'rebalance') : {};
 
   return (
-    <section className="mcm-panel flex min-h-[680px] flex-col overflow-hidden">
-      <div className="border-b border-border/40 px-6 py-5">
+    <section className="mcm-panel flex min-h-0 flex-col overflow-hidden xl:max-h-[calc(100vh_-_11rem)]">
+      <div className="border-b border-border/40 px-4 py-3">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
               Strategy Dossier
             </p>
-            <h2 className="font-display text-xl text-foreground">Primary Readout</h2>
-            <p className="text-sm text-muted-foreground">
-              Review strategy dependencies, pacing, regime logic, and exit structure before
-              changing anything.
+            <h2 className="font-display text-lg text-foreground">Primary Readout</h2>
+            <p className="text-xs leading-4 text-muted-foreground">
+              Review strategy dependencies, pacing, regime logic, and exit structure before changing
+              anything.
             </p>
           </div>
           {selectedStrategyName ? <Badge variant="secondary">{selectedStrategyName}</Badge> : null}
         </div>
       </div>
 
-      <div className="flex-1 space-y-6 p-6">
+      <div className="flex-1 space-y-3 overflow-auto p-4">
         {!selectedStrategyName ? (
-          <div className="rounded-[2rem] border-2 border-dashed border-mcm-walnut/35 bg-mcm-cream/75 p-8">
-            <p className="font-display text-2xl text-foreground">No strategy selected</p>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
+          <div className="rounded-[2rem] border-2 border-dashed border-mcm-walnut/35 bg-mcm-cream/75 p-4">
+            <p className="font-display text-xl text-foreground">No strategy selected</p>
+            <p className="mt-2 max-w-xl text-xs leading-5 text-muted-foreground">
               Pick a strategy from the library to load the desk dossier. The center pane stays read
               focused, while create, edit, duplicate, and destructive actions live in the rail.
             </p>
@@ -172,8 +164,8 @@ export function StrategyDossier({
                   strategy.config.componentRefs?.universe
                     ? `Pinned ${universePin.version ? `v${universePin.version}` : 'without version'} through componentRefs.`
                     : strategy.config.universe
-                    ? 'This record still carries a legacy embedded universe payload.'
-                    : 'Linked universe definition used for symbol eligibility.'
+                      ? 'This record still carries a legacy embedded universe payload.'
+                      : 'Linked universe definition used for symbol eligibility.'
                 }
               />
               <DossierTile
@@ -227,7 +219,8 @@ export function StrategyDossier({
                   <div>
                     <h4 className="font-display text-lg text-foreground">Exit Stack</h4>
                     <p className="text-sm text-muted-foreground">
-                      Rules remain visible in priority order so risk logic is inspectable before edit.
+                      Rules remain visible in priority order so risk logic is inspectable before
+                      edit.
                     </p>
                   </div>
                   <Badge variant="secondary">{strategy.config.exits.length} rules</Badge>
@@ -258,9 +251,7 @@ export function StrategyDossier({
                           </div>
                           <div className="mt-3 text-sm text-foreground">
                             {summarizeExitRule(rule)}
-                            {rule.minHoldBars > 0
-                              ? ` | minimum hold ${rule.minHoldBars} bars`
-                              : ''}
+                            {rule.minHoldBars > 0 ? ` | minimum hold ${rule.minHoldBars} bars` : ''}
                           </div>
                           <p className="mt-3 text-sm leading-6 text-muted-foreground">
                             {getExitRuleDescription(rule)}
@@ -305,7 +296,8 @@ export function StrategyDossier({
                 <div>
                   <h4 className="font-display text-lg text-foreground">Recent Backtest Runs</h4>
                   <p className="text-sm text-muted-foreground">
-                    Backtest launch stays secondary, but recent queue and completion state remain visible.
+                    Backtest launch stays secondary, but recent queue and completion state remain
+                    visible.
                   </p>
                 </div>
                 <Badge variant="secondary">{recentRuns.length} runs</Badge>
@@ -360,9 +352,12 @@ export function StrategyDossier({
             <div className="space-y-4 rounded-[2rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-5">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h4 className="font-display text-lg text-foreground">Latest Backtest Trade History</h4>
+                  <h4 className="font-display text-lg text-foreground">
+                    Latest Backtest Trade History
+                  </h4>
                   <p className="text-sm text-muted-foreground">
-                    Rendered from the existing backtest trades API so trade rows are visible without leaving the dossier.
+                    Rendered from the existing backtest trades API so trade rows are visible without
+                    leaving the dossier.
                   </p>
                 </div>
                 <Badge variant="secondary">{recentTrades.length} trades</Badge>

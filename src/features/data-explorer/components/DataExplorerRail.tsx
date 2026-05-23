@@ -90,7 +90,7 @@ export function DataExplorerRail({
         </p>
       </div>
 
-      <div className="desk-pane-scroll grid items-start gap-4 p-5 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.05fr)] 2xl:grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="desk-pane-scroll grid items-start gap-3 p-3 lg:grid-cols-[minmax(0,0.7fr)_minmax(0,1.05fr)] 2xl:grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
           <RailMetric
             label="Folders"

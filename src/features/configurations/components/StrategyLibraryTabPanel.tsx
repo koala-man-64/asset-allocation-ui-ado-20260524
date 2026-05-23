@@ -69,10 +69,14 @@ function EmptySection({ children }: { children: string }) {
 
 function SummaryTile({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <div className="rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-cream/65 p-4">
+    <div className="rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-cream/65 p-3">
       <MetadataLabel label={label} tooltip={detail} className="text-[10px] tracking-[0.18em]" />
-      <div className="mt-2 text-base font-semibold text-foreground">{value}</div>
-      <div className="mt-2 text-sm text-muted-foreground">{detail}</div>
+      <div className="mt-1 truncate text-sm font-semibold text-foreground" title={value}>
+        {value}
+      </div>
+      <div className="mt-1 line-clamp-1 text-xs text-muted-foreground" title={detail}>
+        {detail}
+      </div>
     </div>
   );
 }
@@ -93,18 +97,20 @@ function StrategyPinnedCard({
   href?: string;
 }) {
   return (
-    <div className="rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-cream/65 p-4">
-      <div className="flex items-start justify-between gap-3">
+    <div className="rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-cream/65 p-3">
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <MetadataLabel label={label} tooltip={detail} className="text-[10px] tracking-[0.18em]" />
-          <div className="mt-2 truncate font-mono text-sm font-semibold text-foreground">
+          <div className="mt-1 truncate font-mono text-sm font-semibold text-foreground">
             {name || 'Not pinned'}
           </div>
         </div>
         <Badge variant={name ? 'secondary' : 'outline'}>{formatVersion(version)}</Badge>
       </div>
-      <p className="mt-3 text-sm text-muted-foreground">{detail}</p>
-      <Button asChild type="button" variant="ghost" size="sm" className="mt-3 px-0">
+      <p className="mt-1 line-clamp-1 text-xs text-muted-foreground" title={detail}>
+        {detail}
+      </p>
+      <Button asChild type="button" variant="ghost" size="sm" className="mt-1 h-7 px-0">
         <Link
           to={href || `/strategy-configurations?tab=${tab}`}
           aria-label={`Open ${label} library`}
@@ -173,16 +179,16 @@ function StrategyLibrarySummaryPanel({
 
   return (
     <section
-      className={`mcm-panel flex flex-col overflow-hidden ${selectedStrategyName ? 'min-h-[640px]' : 'min-h-0'}`}
+      className={`mcm-panel flex min-h-0 flex-col overflow-hidden ${selectedStrategyName ? 'xl:max-h-[calc(100vh_-_11rem)]' : ''}`}
     >
-      <div className="border-b border-border/40 px-6 py-5">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+      <div className="border-b border-border/40 px-4 py-3">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
           <div className="space-y-1">
             <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
               Strategy Library
             </p>
-            <h2 className="font-display text-xl text-foreground">Strategy Library Summary</h2>
-            <p className="text-sm text-muted-foreground">
+            <h2 className="font-display text-lg text-foreground">Strategy Library Summary</h2>
+            <p className="text-xs leading-4 text-muted-foreground">
               Review saved strategy assemblies here. Backtests, analytics, and explorer workflows
               remain in the Strategy Workspace.
             </p>
@@ -210,7 +216,7 @@ function StrategyLibrarySummaryPanel({
         </div>
       </div>
 
-      <div className="space-y-6 p-6">
+      <div className="space-y-3 overflow-auto p-4">
         {!selectedStrategyName ? (
           <EmptySection>
             Select a strategy from the library or create a new one to start pinning reusable
@@ -224,9 +230,9 @@ function StrategyLibrarySummaryPanel({
           </div>
         ) : strategy ? (
           <>
-            <div className="rounded-[2rem] border-2 border-mcm-walnut bg-mcm-paper/90 px-6 py-6 shadow-[8px_8px_0px_0px_rgba(119,63,26,0.10)]">
-              <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-                <div className="space-y-3">
+            <div className="rounded-[2rem] border-2 border-mcm-walnut bg-mcm-paper/90 px-4 py-3 shadow-[8px_8px_0px_0px_rgba(119,63,26,0.10)]">
+              <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
+                <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={strategy.type === 'configured' ? 'default' : 'outline'}>
                       {formatStrategyType(strategy.type)}
@@ -234,16 +240,14 @@ function StrategyLibrarySummaryPanel({
                     <Badge variant="secondary">Saved assembly</Badge>
                   </div>
                   <div>
-                    <h3 className="font-display text-3xl tracking-[0.04em] text-foreground">
-                      {strategy.name}
-                    </h3>
-                    <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">
+                    <h3 className="font-display text-xl text-foreground">{strategy.name}</h3>
+                    <p className="mt-1 max-w-4xl text-xs leading-5 text-muted-foreground">
                       {strategy.description || 'No desk note recorded for this strategy yet.'}
                     </p>
                   </div>
                 </div>
 
-                <div className="rounded-[1.6rem] border border-mcm-walnut/25 bg-mcm-cream/70 px-4 py-3 text-right">
+                <div className="rounded-[1.6rem] border border-mcm-walnut/25 bg-mcm-cream/70 px-3 py-2 text-right">
                   <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                     Last updated
                   </div>
@@ -254,7 +258,7 @@ function StrategyLibrarySummaryPanel({
               </div>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-2 md:grid-cols-3">
               <SummaryTile
                 label="Selection"
                 value={`Top ${strategy.config.topN} with ${strategy.config.lookbackWindow}-bar lookback`}
@@ -272,18 +276,18 @@ function StrategyLibrarySummaryPanel({
               />
             </div>
 
-            <section className="space-y-4 rounded-[2rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-5">
+            <section className="space-y-3 rounded-[2rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-3">
               <div>
-                <h4 className="font-display text-lg text-foreground">
+                <h4 className="font-display text-base text-foreground">
                   Pinned Configuration Revisions
                 </h4>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs leading-4 text-muted-foreground">
                   Each strategy revision references reusable library objects instead of editing them
                   in place.
                 </p>
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                 <StrategyPinnedCard
                   label="Universe"
                   name={universePin.name}
@@ -337,7 +341,7 @@ function StrategyLibrarySummaryPanel({
               </div>
             </section>
 
-            <section className="space-y-4 rounded-[2rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-5">
+            <section className="space-y-3 rounded-[2rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-3">
               <div>
                 <h4 className="font-display text-lg text-foreground">Resolved Risk Snapshot</h4>
                 <p className="text-sm text-muted-foreground">
@@ -512,13 +516,14 @@ export function StrategyLibraryTabPanel() {
     {
       id: 'strategy',
       header: 'Strategy',
-      cellClassName: 'whitespace-normal align-top',
+      width: '18rem',
+      cellClassName: 'configuration-library-primary align-middle',
       render: (strategy, { selected }) => (
-        <div className="min-w-0 space-y-1">
-          <div className="font-mono text-sm font-semibold [overflow-wrap:anywhere]">
+        <div className="grid min-w-0 gap-1 xl:grid-cols-[minmax(11rem,1fr)_auto] xl:items-center">
+          <div className="truncate font-mono text-sm font-semibold" title={strategy.name}>
             {strategy.name}
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1 xl:justify-end">
             <Badge variant={strategy.type === 'configured' ? 'default' : 'outline'}>
               {formatStrategyType(strategy.type)}
             </Badge>
@@ -530,14 +535,19 @@ export function StrategyLibraryTabPanel() {
     {
       id: 'type',
       header: 'Type',
+      width: '8rem',
       render: (strategy) => formatStrategyType(strategy.type)
     },
     {
       id: 'description',
       header: 'Description',
+      width: '25rem',
       cellClassName: 'whitespace-normal text-muted-foreground',
       render: (strategy) => (
-        <p className="line-clamp-2 text-xs leading-4">
+        <p
+          className="line-clamp-1 text-xs leading-4"
+          title={strategy.description || 'No desk note recorded.'}
+        >
           {strategy.description || 'No desk note recorded.'}
         </p>
       )
@@ -545,6 +555,7 @@ export function StrategyLibraryTabPanel() {
     {
       id: 'updated',
       header: 'Updated',
+      width: '10rem',
       cellClassName: 'font-mono text-xs text-muted-foreground',
       render: (strategy) => formatStrategyTimestamp(strategy.updated_at)
     }
@@ -571,7 +582,9 @@ export function StrategyLibraryTabPanel() {
         onCreate={() => openEditor('create')}
         onSelect={setSelectedStrategyName}
         tableAriaLabel="Strategy Library"
-        getLoadAriaLabel={(strategy) => `Load strategy ${strategy.name}`}
+        tableClassName="min-w-[68rem]"
+        getLoadAriaLabel={(strategy) => `Open strategy ${strategy.name}`}
+        getCurrentAriaLabel={(strategy) => `Open strategy ${strategy.name}`}
         controls={
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-center">
             <div className="relative min-w-0">

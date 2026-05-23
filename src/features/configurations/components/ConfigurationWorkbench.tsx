@@ -19,7 +19,7 @@ type StatusTone = 'default' | 'success' | 'warning' | 'danger' | 'focus';
 
 export const CONFIGURATION_LIBRARY_VISIBLE_ROWS = 4;
 
-const configurationLibraryTableViewportClass = 'max-h-[calc(2rem+(5rem*4))] overflow-auto';
+const configurationLibraryTableViewportClass = 'max-h-[calc(1.85rem+(4.125rem*4))] overflow-auto';
 
 export interface ConfigurationStatusItem {
   label: string;
@@ -86,7 +86,7 @@ export function ConfigurationEditorWithContext({
   className?: string;
 }) {
   return (
-    <div className={cn('grid gap-2 xl:grid-cols-[minmax(0,1fr)_22rem]', className)}>
+    <div className={cn('grid gap-2 xl:grid-cols-[minmax(0,1fr)_20rem]', className)}>
       <div className="min-w-0">{editor}</div>
       {context ? <div className="min-w-0">{context}</div> : null}
     </div>
@@ -99,7 +99,7 @@ export function ConfigurationStatusStrip({
   ...props
 }: ConfigurationStatusStripProps) {
   return (
-    <StatusStrip className={cn('justify-between gap-2', className)} {...props}>
+    <StatusStrip className={cn('justify-between gap-1.5', className)} {...props}>
       {items.map((item) => (
         <StatusChip
           key={`${item.label}:${String(item.value ?? '')}`}
@@ -127,7 +127,7 @@ export function ConfigurationPanelCard({
 }: ConfigurationPanelCardProps) {
   return (
     <Card className={cn('mcm-panel', className)}>
-      <CardHeader className="border-b border-border/40 px-4 py-3">
+      <CardHeader className="border-b border-border/40 px-3 py-2">
         <div className="space-y-0.5">
           {kicker ? (
             <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
@@ -141,7 +141,7 @@ export function ConfigurationPanelCard({
         </div>
         {actions ? <CardAction>{actions}</CardAction> : null}
       </CardHeader>
-      <CardContent className={cn('space-y-4 p-4', contentClassName)}>{children}</CardContent>
+      <CardContent className={cn('space-y-3 p-3', contentClassName)}>{children}</CardContent>
     </Card>
   );
 }
@@ -167,7 +167,7 @@ export function ConfigurationMetricCard({
       value={value}
       detail={detail}
       tone={tone}
-      className={cn('min-h-[4rem]', className)}
+      className={cn('min-h-[3rem]', className)}
     />
   );
 }

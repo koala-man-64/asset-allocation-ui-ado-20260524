@@ -59,18 +59,18 @@ export function StrategyLibraryRail({
   return (
     <section
       className={cn(
-        'mcm-panel flex flex-col overflow-hidden',
-        isStacked ? 'min-h-0' : 'min-h-[680px]'
+        'mcm-panel flex min-h-0 flex-col overflow-hidden',
+        isStacked ? 'min-h-0' : 'xl:max-h-[calc(100vh_-_11rem)]'
       )}
     >
-      <div className="border-b border-border/40 px-5 py-5">
+      <div className="border-b border-border/40 px-4 py-3">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
               Strategy Library
             </p>
-            <h2 className="font-display text-xl text-foreground">Desk Inventory</h2>
-            <p className="text-sm text-muted-foreground">
+            <h2 className="font-display text-lg text-foreground">Desk Inventory</h2>
+            <p className="text-xs leading-4 text-muted-foreground">
               Search and sort saved strategies before opening the dossier.
             </p>
           </div>
@@ -79,7 +79,7 @@ export function StrategyLibraryRail({
 
         <div
           className={cn(
-            'mt-5 grid gap-3',
+            'mt-3 grid gap-2',
             isStacked ? 'lg:grid-cols-[minmax(0,1fr)_220px_auto] lg:items-center' : 'grid-cols-1'
           )}
         >
@@ -133,8 +133,8 @@ export function StrategyLibraryRail({
       <ScrollArea className={cn(isStacked ? 'max-h-[360px]' : 'flex-1')}>
         <div
           className={cn(
-            'p-4',
-            isStacked ? 'grid gap-3 md:grid-cols-2 2xl:grid-cols-3' : 'space-y-3'
+            'p-3',
+            isStacked ? 'grid gap-2 md:grid-cols-2 2xl:grid-cols-3' : 'space-y-2'
           )}
         >
           {isLoading ? (
@@ -154,7 +154,7 @@ export function StrategyLibraryRail({
           ) : strategies.length === 0 ? (
             <div
               className={cn(
-                'rounded-3xl border-2 border-dashed border-mcm-walnut/35 bg-mcm-cream/75 p-6',
+                'rounded-3xl border-2 border-dashed border-mcm-walnut/35 bg-mcm-cream/75 p-4',
                 isStacked && 'md:col-span-2 2xl:col-span-3'
               )}
             >

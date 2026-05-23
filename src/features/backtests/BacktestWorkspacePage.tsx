@@ -1192,7 +1192,7 @@ export function BacktestWorkspacePage() {
       <Tabs
         value={primaryTab}
         onValueChange={(value) => setPrimaryTab(value as PrimaryBacktestTab)}
-        className="space-y-6"
+        className="space-y-3"
       >
         <TabsList className="w-full justify-start overflow-x-auto">
           <TabsTrigger value="configuration">
@@ -1904,7 +1904,7 @@ export function BacktestWorkspacePage() {
         </TabsContent>
 
         <TabsContent value="history">
-          <div className="grid gap-6 2xl:grid-cols-[340px_minmax(0,1fr)]">
+          <div className="grid gap-3 2xl:grid-cols-[320px_minmax(0,1fr)]">
             <BacktestRunRail
               runs={filteredRuns}
               selectedRunId={selectedRunId}
@@ -1915,13 +1915,15 @@ export function BacktestWorkspacePage() {
               onSelectRun={selectRun}
               onRefresh={() => runList.refresh()}
             />
-            <section className="mcm-panel min-h-[760px] overflow-hidden">{detailTabs}</section>
+            <section className="mcm-panel min-h-0 overflow-hidden xl:max-h-[calc(100vh_-_11rem)]">
+              {detailTabs}
+            </section>
           </div>
         </TabsContent>
 
         <TabsContent value="live">
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-            <section className="mcm-panel p-5">
+          <div className="grid gap-3 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+            <section className="mcm-panel p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
@@ -1936,7 +1938,7 @@ export function BacktestWorkspacePage() {
                 ) : null}
               </div>
 
-              <div className="mt-5 space-y-4">
+              <div className="mt-4 space-y-3">
                 <Progress value={liveProgress} />
                 <div className="grid gap-3 md:grid-cols-3">
                   <div className="rounded-xl border border-mcm-walnut/15 bg-mcm-paper/70 p-3">
@@ -1989,7 +1991,7 @@ export function BacktestWorkspacePage() {
                 </div>
               </div>
 
-              <div className="mt-6">
+              <div className="mt-4">
                 <div className="mb-3 flex items-center gap-2">
                   <TerminalSquare className="h-4 w-4 text-mcm-teal" />
                   <h3 className="font-semibold">Run event stream</h3>
@@ -2031,11 +2033,11 @@ export function BacktestWorkspacePage() {
               </div>
             </section>
 
-            <section className="mcm-panel min-h-[760px] overflow-hidden">
+            <section className="mcm-panel min-h-0 overflow-hidden xl:max-h-[calc(100vh_-_11rem)]">
               {selectedRunId ? (
                 detailTabs
               ) : (
-                <div className="p-5">
+                <div className="p-4">
                   <StatePanel
                     tone="empty"
                     title="No Published Run"

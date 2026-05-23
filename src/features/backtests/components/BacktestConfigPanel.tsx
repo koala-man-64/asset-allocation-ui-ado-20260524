@@ -5,10 +5,7 @@ import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { Label } from '@/app/components/ui/label';
 import { Textarea } from '@/app/components/ui/textarea';
-import type {
-  BacktestRunDetailResponse,
-  BacktestValidationReport
-} from '@/services/backtestApi';
+import type { BacktestRunDetailResponse, BacktestValidationReport } from '@/services/backtestApi';
 import type { BacktestDraft } from '@/features/backtests/lib/backtestDraft';
 import {
   formatNumber,
@@ -74,16 +71,16 @@ export function BacktestConfigPanel({
   const executionSettings = detail?.executionSettings ?? detail?.assumptions;
 
   return (
-    <aside className="mcm-panel flex min-h-[760px] flex-col overflow-hidden">
-      <div className="border-b border-border/40 px-5 py-4">
+    <aside className="mcm-panel flex min-h-0 flex-col overflow-hidden xl:max-h-[calc(100vh_-_11rem)]">
+      <div className="border-b border-border/40 px-4 py-3">
         <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
           Configuration
         </p>
         <h2 className="text-lg">Run Builder</h2>
       </div>
 
-      <div className="flex-1 space-y-5 overflow-y-auto p-5">
-        <section className="space-y-4 rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/60 p-4">
+      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+        <section className="space-y-3 rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/60 p-3">
           <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
             Run Definition
           </div>
@@ -289,4 +286,3 @@ export function BacktestConfigPanel({
     </aside>
   );
 }
-

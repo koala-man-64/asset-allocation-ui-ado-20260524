@@ -30,25 +30,25 @@ export function StrategyActionRail({
   onDeleteStrategy
 }: StrategyActionRailProps) {
   return (
-    <aside className="mcm-panel flex min-h-[680px] flex-col overflow-hidden">
-      <div className="border-b border-border/40 px-5 py-5">
+    <aside className="mcm-panel flex min-h-0 flex-col overflow-hidden xl:max-h-[calc(100vh_-_11rem)]">
+      <div className="border-b border-border/40 px-4 py-3">
         <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
           Action Rail
         </p>
-        <h2 className="mt-1 font-display text-xl text-foreground">Workflow Control</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <h2 className="mt-1 font-display text-lg text-foreground">Workflow Control</h2>
+        <p className="mt-1 text-xs leading-4 text-muted-foreground">
           Create and change strategies here. Destructive actions stay isolated from the read pane.
         </p>
       </div>
 
-      <div className="flex-1 space-y-5 p-5">
-        <div className="space-y-3 rounded-[1.8rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-4">
+      <div className="flex-1 space-y-3 overflow-auto p-3">
+        <div className="space-y-2 rounded-[1.8rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-3">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                 Primary action
               </p>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 text-xs leading-4 text-muted-foreground">
                 Start a fresh draft without touching an existing saved strategy.
               </p>
             </div>
@@ -63,13 +63,15 @@ export function StrategyActionRail({
 
         {selectedStrategy ? (
           <>
-            <div className="space-y-3 rounded-[1.8rem] border border-mcm-walnut/25 bg-mcm-cream/70 p-4">
+            <div className="space-y-2 rounded-[1.8rem] border border-mcm-walnut/25 bg-mcm-cream/70 p-3">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
                     Selected strategy
                   </p>
-                  <p className="mt-1 font-display text-lg text-foreground">{selectedStrategy.name}</p>
+                  <p className="mt-1 font-display text-lg text-foreground">
+                    {selectedStrategy.name}
+                  </p>
                 </div>
                 <Badge variant={selectedStrategy.type === 'configured' ? 'default' : 'outline'}>
                   {selectedStrategy.type}
@@ -132,8 +134,8 @@ export function StrategyActionRail({
                   Destructive action
                 </p>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  Delete stays hard and backend-backed in this version. The confirmation dialog names
-                  the exact strategy and blast radius before anything is removed.
+                  Delete stays hard and backend-backed in this version. The confirmation dialog
+                  names the exact strategy and blast radius before anything is removed.
                 </p>
               </div>
 

@@ -127,8 +127,8 @@ function ContextRail({
   onTriggerBuild: () => void;
 }) {
   return (
-    <aside className="mcm-panel flex min-h-[720px] flex-col overflow-hidden">
-      <div className="border-b border-border/40 px-5 py-4">
+    <aside className="mcm-panel flex min-h-0 flex-col overflow-hidden 2xl:max-h-[calc(100vh_-_11rem)]">
+      <div className="border-b border-border/40 px-4 py-3">
         <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
           Context Rail
         </div>
@@ -139,9 +139,9 @@ function ContextRail({
         role="region"
         aria-label="Portfolio context rail"
         tabIndex={0}
-        className="flex-1 space-y-5 overflow-y-auto p-5"
+        className="flex-1 space-y-3 overflow-y-auto p-4"
       >
-        <div className="rounded-3xl border border-mcm-walnut/15 bg-background/35 p-4">
+        <div className="rounded-3xl border border-mcm-walnut/15 bg-background/35 p-3">
           <div className="text-[11px] font-black uppercase tracking-[0.18em] text-muted-foreground">
             Account Identity
           </div>
@@ -887,7 +887,7 @@ export function PortfolioWorkspacePage() {
         metrics={heroMetrics}
       />
 
-      <div className="grid gap-6 2xl:grid-cols-[320px_minmax(0,1.08fr)_360px]">
+      <div className="grid gap-3 2xl:grid-cols-[300px_minmax(0,1.08fr)_330px]">
         <PortfolioLibraryRail
           portfolios={portfolios}
           filteredPortfolios={filteredPortfolios}
@@ -908,9 +908,9 @@ export function PortfolioWorkspacePage() {
         <Tabs
           value={activeTab}
           onValueChange={(value) => setActiveTab(value as PortfolioWorkspaceTab)}
-          className="mcm-panel min-h-[720px] gap-0 overflow-hidden"
+          className="mcm-panel min-h-0 gap-0 overflow-hidden 2xl:max-h-[calc(100vh_-_11rem)]"
         >
-          <div className="border-b border-border/40 px-5 py-4">
+          <div className="border-b border-border/40 px-4 py-3">
             <TabsList className="w-full justify-start">
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="construction">Construction</TabsTrigger>
@@ -918,7 +918,7 @@ export function PortfolioWorkspacePage() {
               <TabsTrigger value="trading">Trading</TabsTrigger>
             </TabsList>
           </div>
-          <div className="p-5">
+          <div className="overflow-auto p-4">
             <TabsContent value={activeTab}>{renderTabContent()}</TabsContent>
           </div>
         </Tabs>
