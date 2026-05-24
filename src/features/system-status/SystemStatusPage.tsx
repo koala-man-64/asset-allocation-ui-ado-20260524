@@ -1,5 +1,6 @@
-import { Suspense, lazy, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 
 import { ErrorBoundary } from '@/app/components/common/ErrorBoundary';
 import { Alert, AlertDescription, AlertTitle } from '@/app/components/ui/alert';
@@ -9,7 +10,9 @@ import { PageLoader } from '@/app/components/common/PageLoader';
 import { useSystemStatusViewModel } from '@/hooks/useSystemStatusViewModel';
 import {
   JobDetailSheet,
-  type JobDetailSheetTarget
+  normalizeJobDetailTabKey,
+  type JobDetailSheetTarget,
+  type JobDetailTabKey
 } from '@/features/system-status/components/JobDetailSheet';
 import { JobStatusDebugOverlay } from '@/features/system-status/components/JobStatusDebugOverlay';
 import { SystemStatusSummaryPanel } from '@/features/system-status/components/SystemStatusSummaryPanel';
@@ -108,8 +111,58 @@ export function SystemStatusPage() {
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeSection, setActiveSection] = useState('workflows');
-  const [selectedJobTarget, setSelectedJobTarget] = useState<JobDetailSheetTarget | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlJobName = searchParams.get('job');
+  const urlTab = normalizeJobDetailTabKey(searchParams.get('tab'));
+  const [selectedJobTarget, setSelectedJobTarget] = useState<JobDetailSheetTarget | null>(
+    urlJobName ? { kind: 'operational', jobName: urlJobName } : null
+  );
+  const [sheetActiveTab, setSheetActiveTab] = useState<JobDetailTabKey>(urlTab);
   const [jobsBoardStatusFilter, setJobsBoardStatusFilter] = useState<JobsBoardStatusFilter>('all');
+
+  // Sync the sheet's open target + active tab to ?job and ?tab so users can
+  // share or bookmark a deep link into a specific drilldown tab. When the
+  // sheet closes we drop both params; when the tab is "overview" we drop
+  // ?tab to keep URLs short.
+  useEffect(() => {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (selectedJobTarget) {
+          next.set('job', selectedJobTarget.jobName);
+          if (sheetActiveTab === 'overview') {
+            next.delete('tab');
+          } else {
+            next.set('tab', sheetActiveTab);
+          }
+        } else {
+          next.delete('job');
+          next.delete('tab');
+        }
+        return next;
+      },
+      { replace: true }
+    );
+  }, [selectedJobTarget, sheetActiveTab, setSearchParams]);
+
+  // If the URL changes externally (back/forward, paste, or another tab on
+  // the page mutates it) and disagrees with our internal state, fold it back
+  // in so the sheet reflects the URL.
+  useEffect(() => {
+    if (urlJobName && (!selectedJobTarget || selectedJobTarget.jobName !== urlJobName)) {
+      setSelectedJobTarget({ kind: 'operational', jobName: urlJobName });
+    } else if (!urlJobName && selectedJobTarget) {
+      setSelectedJobTarget(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlJobName]);
+
+  useEffect(() => {
+    if (urlTab !== sheetActiveTab) {
+      setSheetActiveTab(urlTab);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlTab]);
 
   const handleVerdictAction = (action: SystemVerdictRailAction) => {
     switch (action.kind) {
@@ -328,11 +381,16 @@ export function SystemStatusPage() {
       <JobDetailSheet
         target={selectedJobTarget}
         onOpenChange={(open) => {
-          if (!open) setSelectedJobTarget(null);
+          if (!open) {
+            setSelectedJobTarget(null);
+            setSheetActiveTab('overview');
+          }
         }}
         selectedJob={selectedJob}
         recentJobs={recentJobs}
         signals={selectedJobSignals}
+        activeTab={sheetActiveTab}
+        onActiveTabChange={setSheetActiveTab}
       />
       <JobStatusDebugOverlay />
     </div>

@@ -46,6 +46,24 @@ export interface JobDetailSheetTarget {
   domain?: string | null;
 }
 
+export type JobDetailTabKey = 'overview' | 'executions' | 'logs' | 'signals' | 'actions';
+
+export const JOB_DETAIL_TAB_KEYS: readonly JobDetailTabKey[] = [
+  'overview',
+  'executions',
+  'logs',
+  'signals',
+  'actions'
+];
+
+/** Normalise a raw tab string (e.g. from a URL) to a known JobDetailTabKey, falling back to 'overview'. */
+export function normalizeJobDetailTabKey(value: string | null | undefined): JobDetailTabKey {
+  const key = String(value || '').trim().toLowerCase();
+  return JOB_DETAIL_TAB_KEYS.includes(key as JobDetailTabKey)
+    ? (key as JobDetailTabKey)
+    : 'overview';
+}
+
 export interface JobDetailSheetProps {
   target: JobDetailSheetTarget | null;
   onOpenChange: (open: boolean) => void;
@@ -72,9 +90,14 @@ export interface JobDetailSheetProps {
    * the element referenced here (defaults to whatever was focused on open).
    */
   restoreFocusRef?: React.MutableRefObject<HTMLElement | null>;
+  /**
+   * Optional controlled active tab. When supplied, the sheet renders this tab
+   * instead of its internal state — lets the page wire the active tab to a
+   * URL search param so links can deep-link into a specific tab.
+   */
+  activeTab?: JobDetailTabKey;
+  onActiveTabChange?: (next: JobDetailTabKey) => void;
 }
-
-type JobDetailTabKey = 'overview' | 'executions' | 'logs' | 'signals' | 'actions';
 
 const TAB_LABELS: Record<JobDetailTabKey, string> = {
   overview: 'Overview',
@@ -83,14 +106,6 @@ const TAB_LABELS: Record<JobDetailTabKey, string> = {
   signals: 'Signals',
   actions: 'Actions'
 };
-
-const TAB_ORDER: readonly JobDetailTabKey[] = [
-  'overview',
-  'executions',
-  'logs',
-  'signals',
-  'actions'
-];
 
 function azurePortalUrl(jobUrl?: string | null): string | null {
   if (!jobUrl) return null;
@@ -389,10 +404,18 @@ export function JobDetailSheet({
   selectedJob,
   recentJobs,
   signals,
-  restoreFocusRef
+  restoreFocusRef,
+  activeTab: controlledActiveTab,
+  onActiveTabChange
 }: JobDetailSheetProps) {
   const open = target !== null;
-  const [activeTab, setActiveTab] = useState<JobDetailTabKey>('overview');
+  const isTabControlled = controlledActiveTab !== undefined;
+  const [internalActiveTab, setInternalActiveTab] = useState<JobDetailTabKey>('overview');
+  const activeTab = isTabControlled ? controlledActiveTab : internalActiveTab;
+  const setActiveTab = (next: JobDetailTabKey) => {
+    if (!isTabControlled) setInternalActiveTab(next);
+    onActiveTabChange?.(next);
+  };
 
   // Latest run for the Overview pane — pick the most recent matching run.
   const latestRun = useMemo<JobRun | null>(() => {
@@ -462,7 +485,7 @@ export function JobDetailSheet({
                 className="h-9 w-full"
                 data-testid="job-sheet-tablist"
               >
-                {TAB_ORDER.map((key) => (
+                {JOB_DETAIL_TAB_KEYS.map((key) => (
                   <TabsTrigger key={key} value={key} data-testid={`job-sheet-tab-trigger-${key}`}>
                     {TAB_LABELS[key]}
                   </TabsTrigger>

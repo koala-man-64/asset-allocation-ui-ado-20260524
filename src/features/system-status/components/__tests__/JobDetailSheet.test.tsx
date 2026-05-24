@@ -334,4 +334,42 @@ describe('JobDetailSheet', () => {
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it('honours a controlled activeTab prop and calls onActiveTabChange on user clicks', async () => {
+    const onActiveTabChange = vi.fn();
+    const user = userEvent.setup();
+
+    const { rerender } = renderWithProviders(
+      <JobDetailSheet
+        target={TARGET}
+        onOpenChange={vi.fn()}
+        selectedJob={SELECTED_JOB}
+        recentJobs={RECENT_JOBS}
+        activeTab="logs"
+        onActiveTabChange={onActiveTabChange}
+      />
+    );
+
+    // Controlled tab is honoured: the Logs tab content is what's rendered.
+    expect(screen.getByTestId('job-sheet-logs-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('job-sheet-overview-header')).not.toBeInTheDocument();
+
+    // User clicks a different tab — callback fires with the new key.
+    await user.click(screen.getByTestId('job-sheet-tab-trigger-signals'));
+    expect(onActiveTabChange).toHaveBeenCalledWith('signals');
+
+    // Parent rerenders with the new controlled value to reflect the change.
+    rerender(
+      <JobDetailSheet
+        target={TARGET}
+        onOpenChange={vi.fn()}
+        selectedJob={SELECTED_JOB}
+        recentJobs={RECENT_JOBS}
+        activeTab="signals"
+        onActiveTabChange={onActiveTabChange}
+      />
+    );
+    // Signals empty-state (no signals passed) confirms the Signals tab rendered.
+    expect(await screen.findByText(/No CPU, memory, or replica signals/i)).toBeInTheDocument();
+  });
 });

@@ -88,22 +88,34 @@ vi.mock('@/features/system-status/components/JobsBoard', () => ({
   }
 }));
 
-vi.mock('@/features/system-status/components/JobDetailSheet', () => ({
-  JobDetailSheet: (props: unknown) => {
-    jobDetailSheetSpy(props);
-    const typed = props as {
-      target: { jobName: string } | null;
-    };
-    return (
-      <div
-        data-testid="mock-job-detail-sheet"
-        data-target={typed.target ? typed.target.jobName : ''}
-      >
-        Mock Job Detail Sheet
-      </div>
-    );
-  }
-}));
+vi.mock('@/features/system-status/components/JobDetailSheet', () => {
+  const JOB_DETAIL_TAB_KEYS = ['overview', 'executions', 'logs', 'signals', 'actions'] as const;
+  type Tab = (typeof JOB_DETAIL_TAB_KEYS)[number];
+  const normalizeJobDetailTabKey = (value: string | null | undefined): Tab => {
+    const key = String(value || '').trim().toLowerCase();
+    return JOB_DETAIL_TAB_KEYS.includes(key as Tab) ? (key as Tab) : 'overview';
+  };
+  return {
+    JOB_DETAIL_TAB_KEYS,
+    normalizeJobDetailTabKey,
+    JobDetailSheet: (props: unknown) => {
+      jobDetailSheetSpy(props);
+      const typed = props as {
+        target: { jobName: string } | null;
+        activeTab?: Tab;
+      };
+      return (
+        <div
+          data-testid="mock-job-detail-sheet"
+          data-target={typed.target ? typed.target.jobName : ''}
+          data-active-tab={typed.activeTab ?? ''}
+        >
+          Mock Job Detail Sheet
+        </div>
+      );
+    }
+  };
+});
 
 vi.mock('@/features/system-status/components/DeploymentProvenancePanel', () => ({
   DeploymentProvenancePanel: (props: unknown) => {
@@ -2079,5 +2091,63 @@ describe('SystemStatusPage', () => {
       jobName: 'aca-job-backtest-runner'
     });
     expect(typeof latestProps.onOpenChange).toBe('function');
+  });
+
+  it('seeds the sheet target + activeTab from the ?job and ?tab query params on mount', async () => {
+    window.history.replaceState(null, '', '/?job=aca-job-backtest-runner&tab=logs');
+    renderWithProviders(<SystemStatusPage />);
+
+    await waitFor(() => {
+      const sheet = screen.getByTestId('mock-job-detail-sheet');
+      expect(sheet).toHaveAttribute('data-target', 'aca-job-backtest-runner');
+      expect(sheet).toHaveAttribute('data-active-tab', 'logs');
+    });
+
+    // Reset URL so it doesn't leak into the next test.
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('falls back to the overview tab when ?tab is invalid', async () => {
+    window.history.replaceState(null, '', '/?job=aca-job-backtest-runner&tab=garbage');
+    renderWithProviders(<SystemStatusPage />);
+
+    await waitFor(() => {
+      const sheet = screen.getByTestId('mock-job-detail-sheet');
+      expect(sheet).toHaveAttribute('data-target', 'aca-job-backtest-runner');
+      expect(sheet).toHaveAttribute('data-active-tab', 'overview');
+    });
+
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('writes ?job to the URL when a row is selected and clears it on close', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/');
+    renderWithProviders(<SystemStatusPage />);
+
+    await screen.findByTestId('mock-job-detail-sheet');
+    expect(new URLSearchParams(window.location.search).get('job')).toBeNull();
+
+    await user.click(await screen.findByTestId('mock-jobs-board-select'));
+
+    await waitFor(() => {
+      expect(new URLSearchParams(window.location.search).get('job')).toBe(
+        'aca-job-backtest-runner'
+      );
+    });
+
+    // Close the sheet via the onOpenChange prop the page handed it.
+    const latestProps = jobDetailSheetSpy.mock.calls.at(-1)?.[0] as {
+      onOpenChange: (open: boolean) => void;
+    };
+    act(() => {
+      latestProps.onOpenChange(false);
+    });
+
+    await waitFor(() => {
+      expect(new URLSearchParams(window.location.search).get('job')).toBeNull();
+    });
+
+    window.history.replaceState(null, '', '/');
   });
 });
