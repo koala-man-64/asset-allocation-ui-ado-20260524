@@ -314,7 +314,7 @@ packages:
     resolution: {integrity: sha512-n8GuYSrI9bF7FFZ/SjhwevlHc8xaVlb/7HmHelnc/PZXBD2ZR49NnN9sMMuDdEGPeeRQ5d0hqlSlEpgCX3Wl0Q==}
 
   '@asset-allocation/contracts@3.54.0':
-    resolution: {integrity: sha512-oQS6SQdLuLGtYbGz4MqFJ0V7XYF/SSYVgWmzQQIZILca8Z6pxu6JFcCP/iDqp4n50X2hclombalGcMeJJrbBxw==}
+    resolution: {integrity: sha512-g8scyldAUbfYq6GpTvqY7KVbiLSsuae75lyaefNi7ZtjTP45Iy74kLYJAV4a3f7KrPIV+9/IQJIYzREARzVFPA==}
 
   '@axe-core/playwright@4.11.3':
     resolution: {integrity: sha512-h/kfksv4F0cVIDlKpT4700OehdRgpvuVskuQ2nb7/JmtWUXpe9ftHAPtwyXGvVSsa6SJ64A9ER7Zrzc/sIvC4w==}
