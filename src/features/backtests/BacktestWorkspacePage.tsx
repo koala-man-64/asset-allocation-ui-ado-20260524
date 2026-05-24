@@ -89,6 +89,9 @@ import {
 import {
   compactRunLabel,
   compactStrategyLabel,
+  formatInteger,
+  formatNumber,
+  formatPercent,
   statusBadgeVariant
 } from '@/features/backtests/lib/backtestPresentation';
 import { normalizeStrategyDetail } from '@/features/strategies/lib/strategyDraft';
@@ -233,6 +236,12 @@ function compactJson(value: unknown): string {
     return String(value);
   }
   return JSON.stringify(value);
+}
+
+function formatComparisonMetricValue(value: number | null | undefined, unit: string): string {
+  if (unit === 'ratio') return formatPercent(value);
+  if (unit === 'count') return formatInteger(value);
+  return formatNumber(value);
 }
 
 function getComponentRef(
@@ -860,6 +869,7 @@ export function BacktestWorkspacePage() {
         challengerRunIds: [comparisonRunId.trim()],
         metricKeys: [
           'total_return',
+          'benchmark_excess_total_return',
           'gross_total_return',
           'sharpe_ratio',
           'max_drawdown',
@@ -1046,17 +1056,40 @@ export function BacktestWorkspacePage() {
                 </span>
               </div>
               <div className="grid gap-2 md:grid-cols-2">
-                {comparisonMutation.data.metrics.map((metric) => (
-                  <div
-                    key={metric.metric}
-                    className="rounded-xl border border-mcm-walnut/15 bg-mcm-paper/75 p-3 text-sm"
-                  >
-                    <div className="font-semibold">{metric.label}</div>
-                    <div className="mt-2 text-xs text-muted-foreground">
-                      Winner {metric.winnerRunId || 'n/a'}
+                {comparisonMutation.data.metrics.map((metric) => {
+                  const runLabelById = new Map(
+                    comparisonMutation.data.runs.map((run) => [run.run_id, compactRunLabel(run)])
+                  );
+                  return (
+                    <div
+                      key={metric.metric}
+                      className="rounded-xl border border-mcm-walnut/15 bg-mcm-paper/75 p-3 text-sm"
+                    >
+                      <div className="font-semibold">{metric.label}</div>
+                      <div className="mt-3 grid gap-1">
+                        {Object.entries(metric.values).map(([runId, value]) => (
+                          <div
+                            key={runId}
+                            className="flex items-center justify-between gap-3 text-xs"
+                          >
+                            <span className="truncate text-muted-foreground">
+                              {runLabelById.get(runId) ?? runId}
+                            </span>
+                            <span className="font-mono font-semibold">
+                              {formatComparisonMetricValue(value, metric.unit)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="mt-2 text-xs text-muted-foreground">
+                        Winner {metric.winnerRunId || 'n/a'}
+                      </div>
+                      {metric.notes ? (
+                        <div className="mt-2 text-xs text-muted-foreground">{metric.notes}</div>
+                      ) : null}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ) : null}

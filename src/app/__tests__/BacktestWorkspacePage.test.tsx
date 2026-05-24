@@ -158,6 +158,20 @@ const mocks = vi.hoisted(() => ({
       payoff_ratio: 1.4,
       expectancy_pnl: 120,
       profit_factor: 1.8,
+      benchmarkAttribution: {
+        benchmarkSymbol: 'SPY',
+        attributionMethod: 'simple_total_return',
+        dataQualityStatus: 'complete',
+        strategyTotalReturn: 0.12,
+        benchmarkTotalReturn: 0.09,
+        excessTotalReturn: 0.03,
+        strategyAnnualizedReturn: 0.5,
+        benchmarkAnnualizedReturn: 0.4,
+        excessAnnualizedReturn: 0.1,
+        startTs: '2026-03-03T14:30:00Z',
+        endTs: '2026-03-03T14:40:00Z',
+        observationCount: 12
+      },
       metadata: {
         results_schema_version: 4,
         bar_size: '5m',
@@ -477,6 +491,39 @@ describe('BacktestWorkspacePage', () => {
       reusedInflight: false,
       streamUrl: '/api/backtests/run-2/events'
     });
+    mocks.compareRuns.mockResolvedValue({
+      asOf: '2026-03-08T12:10:00Z',
+      alignment: 'aligned',
+      baselineRunId: 'run-1',
+      runs: [
+        mocks.runList.runs[0],
+        {
+          ...mocks.runList.runs[0],
+          run_id: 'run-2',
+          run_name: 'Challenger Run'
+        }
+      ],
+      metrics: [
+        {
+          metric: 'benchmark_total_return',
+          label: 'Benchmark return',
+          unit: 'ratio',
+          values: { 'run-1': 0.09, 'run-2': 0.09 },
+          winnerRunId: null,
+          notes: 'Informational benchmark metric; no winner selected.'
+        },
+        {
+          metric: 'benchmark_excess_total_return',
+          label: 'Excess return',
+          unit: 'ratio',
+          values: { 'run-1': 0.03, 'run-2': 0.04 },
+          winnerRunId: 'run-2',
+          notes: ''
+        }
+      ],
+      alignmentWarnings: [],
+      blockedReasons: []
+    });
     window.history.pushState({}, 'Backtests', '/backtests?strategy=quality-trend');
   });
 
@@ -517,6 +564,29 @@ describe('BacktestWorkspacePage', () => {
     expect(screen.getByText('12.0%')).toBeInTheDocument();
     expect(screen.getByText('provenance complete')).toBeInTheDocument();
     expect(screen.getByText('standard-exits')).toBeInTheDocument();
+    expect(screen.getByText('Benchmark Return')).toBeInTheDocument();
+    expect(screen.getByText('9.0%')).toBeInTheDocument();
+    expect(screen.getByText('Excess Return')).toBeInTheDocument();
+    expect(screen.getByText('3.0%')).toBeInTheDocument();
+  });
+
+  it('renders comparison metric values and benchmark notes', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<BacktestWorkspacePage />);
+
+    await user.click(await screen.findByRole('tab', { name: /Historical Backtests/ }));
+    await user.click(await screen.findByRole('tab', { name: /Diagnostics/ }));
+    await user.type(await screen.findByLabelText('Challenger run'), 'run-2');
+    await user.click(screen.getByRole('button', { name: /Compare/ }));
+
+    expect(await screen.findByText('Benchmark return')).toBeInTheDocument();
+    expect(screen.getAllByText('9.0%').length).toBeGreaterThanOrEqual(2);
+    expect(
+      screen.getByText('Informational benchmark metric; no winner selected.')
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Challenger Run').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('4.0%')).toBeInTheDocument();
+    expect(screen.getByText('Winner run-2')).toBeInTheDocument();
   });
 
   it('submits a pristine preset run by strategy reference and switches to live tab', async () => {

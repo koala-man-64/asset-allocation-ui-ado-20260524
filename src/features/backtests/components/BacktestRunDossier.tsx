@@ -24,6 +24,7 @@ import {
   formatInteger,
   formatNumber,
   formatPercent,
+  formatTimestamp,
   formatWindow,
   statusBadgeVariant,
   validationBadgeVariant
@@ -78,6 +79,9 @@ export function BacktestRunDossier({
     ...(detail?.provenance?.warnings ?? []),
     ...(attribution?.warnings ?? [])
   ];
+  const benchmarkAttribution = summary?.benchmarkAttribution ?? null;
+  const benchmarkSymbol =
+    benchmarkAttribution?.benchmarkSymbol || detail?.executionSettings?.benchmarkSymbol || null;
 
   if (loading) {
     return (
@@ -193,6 +197,33 @@ export function BacktestRunDossier({
           label="Cost Drag"
           value={formatBps(summary?.cost_drag_bps)}
           detail={`${formatCurrency(summary?.total_transaction_cost)} total transaction cost.`}
+          icon={<BadgeDollarSign className="h-4 w-4 text-mcm-mustard" />}
+        />
+      </section>
+
+      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <MetricTile
+          label="Benchmark"
+          value={benchmarkSymbol || 'n/a'}
+          detail={`Quality ${benchmarkAttribution?.dataQualityStatus ?? 'n/a'}.`}
+          icon={<ShieldAlert className="h-4 w-4 text-mcm-walnut" />}
+        />
+        <MetricTile
+          label="Benchmark Return"
+          value={formatPercent(benchmarkAttribution?.benchmarkTotalReturn)}
+          detail={benchmarkAttribution ? 'Simple total return attribution.' : 'n/a'}
+          icon={<TrendingUp className="h-4 w-4 text-mcm-teal" />}
+        />
+        <MetricTile
+          label="Excess Return"
+          value={formatPercent(benchmarkAttribution?.excessTotalReturn)}
+          detail={`Annualized ${formatPercent(benchmarkAttribution?.excessAnnualizedReturn)}.`}
+          icon={<Gauge className="h-4 w-4 text-mcm-olive" />}
+        />
+        <MetricTile
+          label="Benchmark Bars"
+          value={formatInteger(benchmarkAttribution?.observationCount)}
+          detail={`${formatTimestamp(benchmarkAttribution?.startTs)} to ${formatTimestamp(benchmarkAttribution?.endTs)}.`}
           icon={<BadgeDollarSign className="h-4 w-4 text-mcm-mustard" />}
         />
       </section>

@@ -9,9 +9,17 @@ export type {
   StockScreenerSummary
 } from '@/services/apiService';
 import { request as apiRequest } from '@/services/apiService';
-import type { ExitRuleAttributionResponse, RunPinsResponse } from '@asset-allocation/contracts';
+import type {
+  BacktestBenchmarkAttribution,
+  ExitRuleAttributionResponse,
+  RunPinsResponse
+} from '@asset-allocation/contracts';
 
-export type { ExitRuleAttributionResponse, RunPinsResponse } from '@asset-allocation/contracts';
+export type {
+  BacktestBenchmarkAttribution,
+  ExitRuleAttributionResponse,
+  RunPinsResponse
+} from '@asset-allocation/contracts';
 
 export type RunStatus = 'queued' | 'running' | 'completed' | 'failed';
 export type BacktestStreamEventType = 'accepted' | 'status' | 'heartbeat' | 'completed' | 'failed';
@@ -464,6 +472,7 @@ export interface BacktestSummary {
   profit_factor?: number;
   expectancy_pnl?: number;
   expectancy_return?: number;
+  benchmarkAttribution?: BacktestBenchmarkAttribution | null;
   metadata?: BacktestResultMetadata | null;
   [key: string]: unknown;
 }
