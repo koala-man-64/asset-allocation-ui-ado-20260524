@@ -229,6 +229,32 @@ describe('JobsBoard', () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
+  it('opens the drilldown from an explicit row affordance and not just the whole-row click', () => {
+    const onSelectJob = vi.fn();
+    renderWithProviders(<JobsBoard jobs={JOBS} onSelectJob={onSelectJob} />);
+
+    const button = screen.getByTestId(
+      'jobs-board-row-aca-job-backtest-runner-open-drilldown'
+    );
+    expect(button).toHaveAccessibleName(/Open aca-job-backtest-runner drilldown/i);
+
+    fireEvent.click(button);
+    expect(onSelectJob).toHaveBeenCalledTimes(1);
+    expect(onSelectJob.mock.calls[0][0]).toMatchObject({ name: 'aca-job-backtest-runner' });
+  });
+
+  it('row drilldown button stops propagation so it does not also fire the whole-row click', () => {
+    const onSelectJob = vi.fn();
+    renderWithProviders(<JobsBoard jobs={JOBS} onSelectJob={onSelectJob} />);
+
+    fireEvent.click(
+      screen.getByTestId('jobs-board-row-aca-job-backtest-runner-open-drilldown')
+    );
+
+    // Should fire exactly once via the button click, not twice (button + row).
+    expect(onSelectJob).toHaveBeenCalledTimes(1);
+  });
+
   it('honours a controlled statusFilter prop and only renders matching rows', () => {
     renderWithProviders(<JobsBoard jobs={JOBS} statusFilter="failed" />);
 

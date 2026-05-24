@@ -5,6 +5,7 @@ import {
   KeyRound,
   Layers3,
   Loader2,
+  Maximize2,
   Orbit,
   Play,
   RefreshCw,
@@ -152,6 +153,25 @@ export function JobsBoardRow({
       </TableCell>
       <TableCell className="text-right">
         <div className="flex items-center justify-end gap-1" onClick={stopPropagation}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onSelect(job);
+                }}
+                data-testid={`jobs-board-row-${jobKey}-open-drilldown`}
+                aria-label={`Open ${job.name} drilldown`}
+              >
+                <Maximize2 className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left">Open drilldown</TooltipContent>
+          </Tooltip>
+
           <Tooltip>
             <TooltipTrigger asChild>
               {jobPortalUrl ? (
