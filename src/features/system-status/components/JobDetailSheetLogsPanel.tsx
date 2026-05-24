@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, Pause, Play, RefreshCw, Search, X } from 'lucide-react';
+import { ArrowDown, Copy, Pause, Play, RefreshCw, Search, X } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
@@ -24,6 +25,7 @@ import { getLogStreamFeedback } from '@/features/system-status/lib/logStreamFeed
 import {
   JOB_LOG_SNAPSHOT_RUNS,
   extractJobLogSelection,
+  flattenLogLinesForCopy,
   isNearBottom,
   mergeLogLines,
   normalizeLogLine
@@ -266,6 +268,30 @@ export function JobDetailSheetLogsPanel({
     setIsScrolledUp(false);
   }, []);
 
+  const handleCopy = useCallback(async () => {
+    if (visibleLines.length === 0) {
+      toast.warning('Nothing to copy — the visible tail is empty.');
+      return;
+    }
+    const flattened = flattenLogLinesForCopy(visibleLines);
+    const clipboard =
+      typeof navigator !== 'undefined' ? (navigator.clipboard ?? null) : null;
+    if (!clipboard || typeof clipboard.writeText !== 'function') {
+      toast.error('Clipboard is not available in this browser.');
+      return;
+    }
+    try {
+      await clipboard.writeText(flattened);
+      toast.success(
+        `Copied ${visibleLines.length} ${visibleLines.length === 1 ? 'line' : 'lines'} to clipboard`
+      );
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error && error.message ? error.message : 'Clipboard write failed';
+      toast.error(`Failed to copy logs: ${message}`);
+    }
+  }, [visibleLines]);
+
   if (!jobName) {
     return (
       <div className="px-4 pb-4">
@@ -312,6 +338,20 @@ export function JobDetailSheetLogsPanel({
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void handleCopy();
+            }}
+            disabled={visibleLines.length === 0}
+            data-testid="job-sheet-logs-copy"
+            aria-label="Copy visible log lines to clipboard"
+          >
+            <Copy className="h-3.5 w-3.5" />
+            Copy
           </Button>
           <Button
             type="button"

@@ -17,6 +17,20 @@ vi.mock('@/services/DataService', () => ({
   }
 }));
 
+const { toastSuccessSpy, toastErrorSpy, toastWarningSpy } = vi.hoisted(() => ({
+  toastSuccessSpy: vi.fn(),
+  toastErrorSpy: vi.fn(),
+  toastWarningSpy: vi.fn()
+}));
+
+vi.mock('sonner', () => ({
+  toast: {
+    success: toastSuccessSpy,
+    error: toastErrorSpy,
+    warning: toastWarningSpy
+  }
+}));
+
 const JOB_NAME = 'aca-job-backtest-runner';
 
 const SNAPSHOT_RESPONSE = {
@@ -69,6 +83,13 @@ function captureSubscribeEvents() {
 describe('JobDetailSheetLogsPanel', () => {
   beforeEach(() => {
     vi.mocked(DataService.getJobLogs).mockReset();
+    toastSuccessSpy.mockReset();
+    toastErrorSpy.mockReset();
+    toastWarningSpy.mockReset();
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) }
+    });
   });
 
   afterEach(() => {
@@ -539,6 +560,136 @@ describe('JobDetailSheetLogsPanel', () => {
     // because there are no visible lines to anchor against.
     await user.type(screen.getByTestId('job-sheet-logs-search'), 'never-matches');
     expect(screen.queryByTestId('job-sheet-logs-jump-to-bottom')).not.toBeInTheDocument();
+  });
+
+  it('copies the visible tail to the clipboard and toasts on success', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      ...SNAPSHOT_RESPONSE,
+      runs: [
+        {
+          ...SNAPSHOT_RESPONSE.runs[0],
+          consoleLogs: [
+            {
+              timestamp: '2026-05-15T14:31:01Z',
+              stream_s: 'stdout',
+              executionName: 'exec-001',
+              message: 'first line'
+            },
+            {
+              timestamp: '2026-05-15T14:31:02Z',
+              stream_s: 'stderr',
+              executionName: 'exec-001',
+              message: 'second line'
+            }
+          ]
+        }
+      ]
+    });
+
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('first line');
+    fireEvent.click(screen.getByTestId('job-sheet-logs-copy'));
+
+    const writeText = navigator.clipboard.writeText as ReturnType<typeof vi.fn>;
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    expect(writeText.mock.calls[0][0]).toBe(
+      '2026-05-15T14:31:01Z [stdout] first line\n2026-05-15T14:31:02Z [stderr] second line'
+    );
+    await waitFor(() => {
+      expect(toastSuccessSpy).toHaveBeenCalledWith('Copied 2 lines to clipboard');
+    });
+  });
+
+  it('copies only the filtered subset when a stream filter is active', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      ...SNAPSHOT_RESPONSE,
+      runs: [
+        {
+          ...SNAPSHOT_RESPONSE.runs[0],
+          consoleLogs: [
+            {
+              timestamp: '2026-05-15T14:31:01Z',
+              stream_s: 'stdout',
+              executionName: 'exec-001',
+              message: 'normal'
+            },
+            {
+              timestamp: '2026-05-15T14:31:02Z',
+              stream_s: 'stderr',
+              executionName: 'exec-001',
+              message: 'failure'
+            }
+          ]
+        }
+      ]
+    });
+
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('normal');
+    // Use fireEvent rather than userEvent here: userEvent.setup() in v14 swaps
+    // navigator.clipboard with its own internal mock, which would mask the
+    // beforeEach vi.fn() and break the writeText assertion below.
+    fireEvent.click(screen.getByRole('radio', { name: 'Show only stderr lines' }));
+    fireEvent.click(screen.getByTestId('job-sheet-logs-copy'));
+
+    const writeText = navigator.clipboard.writeText as ReturnType<typeof vi.fn>;
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    expect(writeText.mock.calls[0][0]).toBe('2026-05-15T14:31:02Z [stderr] failure');
+    await waitFor(() => {
+      expect(toastSuccessSpy).toHaveBeenCalledWith('Copied 1 line to clipboard');
+    });
+  });
+
+  it('disables Copy when the visible tail is empty', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      ...SNAPSHOT_RESPONSE,
+      runs: [{ ...SNAPSHOT_RESPONSE.runs[0], tail: [], consoleLogs: [] }]
+    });
+
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    // Wait for the empty-state copy so we know the snapshot landed.
+    await screen.findByText(/Waiting for live console output/i);
+    expect(screen.getByTestId('job-sheet-logs-copy')).toBeDisabled();
+  });
+
+  it('toasts an error when navigator.clipboard is unavailable', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce(SNAPSHOT_RESPONSE);
+    // Override the beforeEach clipboard mock with an unavailable value.
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('snapshot console line');
+    fireEvent.click(screen.getByTestId('job-sheet-logs-copy'));
+
+    await waitFor(() => {
+      expect(toastErrorSpy).toHaveBeenCalledWith('Clipboard is not available in this browser.');
+    });
+  });
+
+  it('toasts the failure message when clipboard.writeText rejects', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce(SNAPSHOT_RESPONSE);
+    // Override the beforeEach clipboard with a rejecting writeText.
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) }
+    });
+
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('snapshot console line');
+    fireEvent.click(screen.getByTestId('job-sheet-logs-copy'));
+
+    await waitFor(() => {
+      expect(toastErrorSpy).toHaveBeenCalledWith('Failed to copy logs: denied');
+    });
   });
 
   it('shows the no-match banner when the search excludes every buffered line', async () => {

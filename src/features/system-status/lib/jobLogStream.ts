@@ -172,3 +172,21 @@ export function isNearBottom(element: HTMLElement, thresholdPx = 16): boolean {
   const remaining = element.scrollHeight - element.scrollTop - element.clientHeight;
   return remaining <= thresholdPx;
 }
+
+/**
+ * Flatten the visible log lines into a plain-text block that's safe to drop
+ * into a chat message, ticket, or email — the operator triage path we hear
+ * about most. Each row is rendered as `<timestamp> [<stream>] <message>`
+ * with `-` placeholders so columns stay aligned across rows that are missing
+ * a timestamp or stream label. Lines are joined with newlines so paste flows
+ * survive on Windows / Mac / Linux clipboards.
+ */
+export function flattenLogLinesForCopy(lines: JobLogLine[]): string {
+  return lines
+    .map((line) => {
+      const timestamp = (line.timestamp ?? '').toString().trim() || '-';
+      const stream = (line.stream_s ?? '').toString().trim() || '-';
+      return `${timestamp} [${stream}] ${line.message}`;
+    })
+    .join('\n');
+}
