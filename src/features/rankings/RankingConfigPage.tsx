@@ -962,7 +962,7 @@ export function RankingConfigPage({
         regimeSnapshotState={regimeSnapshotState}
       />
 
-      <div className="grid min-h-0 gap-2 xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_23rem]">
+      <div className="min-h-0 space-y-2">
         <div className="min-w-0 space-y-2">
           {detailQuery.isLoading && selectedSchemaName && !isCreatingNew ? (
             <PageLoader
@@ -1198,8 +1198,7 @@ export function RankingConfigPage({
           strategyDetailError={strategyDetailError}
           materializeBlockingReason={materializeBlockingReason}
           hasUnsavedChanges={hasUnsavedChanges}
-          sticky
-          className="xl:top-2 xl:max-h-[calc(100vh-13rem)]"
+          className="w-full"
         />
       </div>
       {confirmationDialog}

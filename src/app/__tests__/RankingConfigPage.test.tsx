@@ -68,13 +68,39 @@ describe('RankingConfigPage', () => {
         name: 'quality-momentum',
         description: 'Composite ranking',
         version: 2,
-        updated_at: '2026-03-08T00:00:00Z'
+        status: 'active',
+        intendedUse: 'validation',
+        usageCount: 2,
+        updated_at: '2026-03-08T00:00:00Z',
+        schemaProfile: {
+          groupCount: 1,
+          factorCount: 2,
+          groupNames: ['quality'],
+          sourceTables: ['market_data'],
+          factorColumns: ['market_data.return_20d'],
+          transformTypes: ['percentile_rank'],
+          directionCounts: { desc: 1, asc: 1 },
+          missingPolicyCounts: { exclude: 1, neutral: 1 }
+        }
       },
       {
         name: 'value-momentum',
         description: 'Value tilted ranking',
         version: 1,
-        updated_at: '2026-03-10T00:00:00Z'
+        status: 'active',
+        intendedUse: 'research',
+        usageCount: 0,
+        updated_at: '2026-03-10T00:00:00Z',
+        schemaProfile: {
+          groupCount: 1,
+          factorCount: 1,
+          groupNames: ['value'],
+          sourceTables: ['market_data'],
+          factorColumns: ['market_data.value_score'],
+          transformTypes: [],
+          directionCounts: { desc: 1 },
+          missingPolicyCounts: { exclude: 1 }
+        }
       }
     ]);
 
@@ -298,10 +324,30 @@ describe('RankingConfigPage', () => {
 
     expect(await screen.findByText('Schema foundation')).toBeInTheDocument();
     expect(screen.getByText('Saved ranking schemas')).toBeInTheDocument();
+    expect(await screen.findByText('Schema / Version')).toBeInTheDocument();
+    expect(screen.getByText('Status / Use')).toBeInTheDocument();
+    expect(screen.getAllByText('Groups').length).toBeGreaterThan(0);
+    expect(screen.getByText('Factors / Fields')).toBeInTheDocument();
+    expect(screen.getByText('Transforms / Policies')).toBeInTheDocument();
+    expect(screen.getByText('Updated / Uses')).toBeInTheDocument();
+    expect(screen.getAllByText('1 group').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('1 factor').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('market_data.return_20d').length).toBeGreaterThan(0);
+    expect(screen.getByText('Missing: Exclude 1 / Neutral 1')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^New Draft$/i }).length).toBeGreaterThan(0);
-    expect(screen.getByText('Scoring stack')).toBeInTheDocument();
-    expect(screen.getByText(/^Preview \+ Actions:/i)).toBeInTheDocument();
+    expect(await screen.findByText('Scoring stack')).toBeInTheDocument();
+    expect(await screen.findByText(/^Preview \+ Actions:/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Show JSON Preview/i })).toBeInTheDocument();
+
+    const editorCard = screen.getByText('Schema foundation').closest('[data-slot="card"]');
+    const actionCard = screen.getByText('Action Panel').closest('[data-slot="card"]');
+    expect(editorCard).not.toBeNull();
+    expect(actionCard).not.toBeNull();
+    const actionParent = actionCard?.parentElement as HTMLElement | null;
+    expect(actionParent).not.toBeNull();
+    expect(actionParent).toContainElement(editorCard as HTMLElement);
+    expect(actionParent?.className).toContain('space-y-2');
+    expect(actionParent?.className).not.toContain('grid');
   });
 
   it('shows help tooltips across ranking schema fields, factor controls, and preview actions', async () => {
@@ -421,7 +467,7 @@ describe('RankingConfigPage', () => {
     expect(screen.getByText('Mapped momentum to return_20d.')).toBeInTheDocument();
     expect(screen.getByText('Quality signal was not mapped.')).toBeInTheDocument();
     expect(screen.getAllByText('20 day return').length).toBeGreaterThan(0);
-    expect(screen.getByText('quality')).toBeInTheDocument();
+    expect(screen.getAllByText('quality').length).toBeGreaterThan(0);
     expect((await screen.findAllByText('Unsaved draft')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('AAPL').length).toBeGreaterThan(0);
     expect(rankingApi.saveRankingSchema).not.toHaveBeenCalled();

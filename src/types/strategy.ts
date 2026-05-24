@@ -671,6 +671,18 @@ export interface RankingSchemaSummary {
   updated_at?: string | null;
   legacyRegimeGate?: RegimeGateConfig | null;
   regimeGate?: RegimeGateConfig | null;
+  schemaProfile?: RankingSchemaProfile | null;
+}
+
+export interface RankingSchemaProfile {
+  groupCount: number;
+  factorCount: number;
+  groupNames: string[];
+  sourceTables: string[];
+  factorColumns: string[];
+  transformTypes: string[];
+  directionCounts: Record<string, number>;
+  missingPolicyCounts: Record<string, number>;
 }
 
 export type RankingSchemaRevision = ConfigRevisionSummary<

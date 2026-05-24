@@ -177,7 +177,7 @@ export function RankingPreviewRail({
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-3 p-3">
-        <div className="grid gap-2 xl:grid-cols-3">
+        <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))]">
           <div className="rounded-md border border-mcm-walnut/25 bg-mcm-paper/70 px-2.5 py-2">
             <MetadataLabel
               label="Status"
@@ -222,7 +222,7 @@ export function RankingPreviewRail({
           </div>
         </div>
 
-        <div className="grid gap-3 xl:grid-cols-[minmax(13rem,0.75fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(18rem,1fr))]">
           <section
             data-testid="ranking-action-state-zone"
             className="space-y-2 rounded-md border border-border/60 bg-background/45 p-3"
@@ -280,7 +280,7 @@ export function RankingPreviewRail({
               </div>
               <Badge variant="outline">{previewStrategyName || 'No strategy'}</Badge>
             </div>
-            <div className="grid gap-2 2xl:grid-cols-[minmax(0,1fr)_10rem]">
+            <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))]">
               <div className="grid gap-1.5">
                 <FieldLabel
                   htmlFor="preview-strategy"
@@ -345,7 +345,7 @@ export function RankingPreviewRail({
                 ? `Blocked: ${materializeBlockingReason}`
                 : validationIssues[0] || 'Promotion controls clear.'}
             </p>
-            <div className="grid gap-2 2xl:grid-cols-2">
+            <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))]">
               <div className="grid gap-1.5">
                 <FieldLabel
                   htmlFor="materialize-start-date"
