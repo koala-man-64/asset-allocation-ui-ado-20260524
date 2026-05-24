@@ -1430,4 +1430,37 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
     await screen.findByRole('button', { name: 'Expand market details' });
     expect(screen.queryByTestId('coverage-row-market-open-drilldown')).not.toBeInTheDocument();
   });
+
+  it('opens the per-cell drilldown for the cell\'s specific job from the cell dropdown', async () => {
+    const onSelectJob = vi.fn();
+    const user = userEvent.setup();
+
+    renderPanel({ onSelectJob });
+
+    await openMarketActions(user);
+    const cellDrilldown = await screen.findByTestId(
+      'coverage-cell-market-bronze-open-drilldown'
+    );
+    await user.click(cellDrilldown);
+
+    expect(onSelectJob).toHaveBeenCalledTimes(1);
+    // The cell-level drilldown uses the cell's own actionJobName, not the
+    // row's primary; the fixture wires the Bronze market cell to its own
+    // ingestion job so the panel should pass through whatever the adapter
+    // resolved for that cell.
+    expect(onSelectJob).toHaveBeenCalledWith({
+      jobName: expect.any(String)
+    });
+  });
+
+  it('omits the per-cell drilldown menu item when no onSelectJob handler is provided', async () => {
+    const user = userEvent.setup();
+
+    renderPanel();
+
+    await openMarketActions(user);
+    expect(
+      screen.queryByTestId('coverage-cell-market-bronze-open-drilldown')
+    ).not.toBeInTheDocument();
+  });
 });

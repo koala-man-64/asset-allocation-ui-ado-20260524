@@ -664,6 +664,19 @@ export function MedallionCoverageRow({
                             </span>
                           ) : null}
                         </DropdownMenuLabel>
+                        {onOpenDrilldown && model.actionJobName ? (
+                          <DropdownMenuItem
+                            data-testid={`coverage-cell-${row.key}-${model.layerColumn.key}-open-drilldown`}
+                            onSelect={(event) => {
+                              event.preventDefault();
+                              if (!model.actionJobName) return;
+                              onOpenDrilldown({ jobName: model.actionJobName });
+                            }}
+                          >
+                            <Maximize2 className="h-4 w-4" />
+                            Open drilldown
+                          </DropdownMenuItem>
+                        ) : null}
                         <DropdownMenuItem
                           disabled={
                             model.isCellBusy ||
