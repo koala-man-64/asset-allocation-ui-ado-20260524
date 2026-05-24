@@ -13,6 +13,7 @@ import {
 } from '@/features/system-status/components/JobDetailSheet';
 import { JobStatusDebugOverlay } from '@/features/system-status/components/JobStatusDebugOverlay';
 import { SystemStatusSummaryPanel } from '@/features/system-status/components/SystemStatusSummaryPanel';
+import { SystemVerdictRail } from '@/features/system-status/components/SystemVerdictRail';
 import type { OperationalJobTarget } from '@/features/system-status/lib/operationalJobs';
 import { normalizeAzureJobName } from '@/features/system-status/lib/SystemStatusHelpers';
 
@@ -198,6 +199,8 @@ export function SystemStatusPage() {
             </AlertDescription>
           </Alert>
         ) : null}
+
+        <SystemVerdictRail summary={summary} />
 
         <SystemStatusSummaryPanel summary={summary} />
 
