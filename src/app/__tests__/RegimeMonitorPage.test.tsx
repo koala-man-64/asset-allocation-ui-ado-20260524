@@ -191,6 +191,53 @@ describe('RegimeMonitorPage', () => {
     expect(screen.queryByLabelText(/Config JSON/i)).not.toBeInTheDocument();
   });
 
+  it('renders partial snapshots that omit active_regimes', async () => {
+    vi.mocked(regimeApi.getCurrent).mockResolvedValueOnce({
+      as_of_date: '2026-03-08',
+      effective_from_date: '2026-03-09',
+      model_name: 'default-regime',
+      model_version: 1,
+      primary_regime_code: 'high_volatility',
+      signals: [],
+      halt_flag: false,
+      halt_reason: null,
+      computed_at: '2026-03-08T00:00:00Z'
+    } as unknown as Awaited<ReturnType<typeof regimeApi.getCurrent>>);
+    vi.mocked(regimeApi.getHistory).mockResolvedValueOnce({
+      modelName: 'default-regime',
+      modelVersion: 1,
+      limit: 24,
+      rows: [
+        {
+          as_of_date: '2026-03-08',
+          effective_from_date: '2026-03-09',
+          model_name: 'default-regime',
+          model_version: 1,
+          primary_regime_code: 'high_volatility',
+          signals: [],
+          halt_flag: false,
+          halt_reason: null
+        },
+        {
+          as_of_date: '2026-03-07',
+          effective_from_date: '2026-03-08',
+          model_name: 'default-regime',
+          model_version: 1,
+          primary_regime_code: 'trending_up',
+          signals: [],
+          halt_flag: false,
+          halt_reason: null
+        }
+      ]
+    } as unknown as Awaited<ReturnType<typeof regimeApi.getHistory>>);
+
+    renderWithProviders(<RegimeMonitorPage />);
+
+    expect(await screen.findByRole('heading', { name: /regime verdict/i })).toBeInTheDocument();
+    expect(await screen.findByTestId('regime-verdict')).toHaveTextContent(/High Volatility/i);
+    expect(screen.getAllByText(/^Transition$/i).length).toBeGreaterThan(0);
+  });
+
   it('refreshes the active regime queries from the command strip', async () => {
     renderWithProviders(<RegimeMonitorPage />);
 

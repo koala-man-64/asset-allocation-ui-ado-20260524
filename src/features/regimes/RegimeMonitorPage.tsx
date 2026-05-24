@@ -87,6 +87,11 @@ const DEFAULT_MODEL_CONFIG_JSON = JSON.stringify(
 
 type BadgeTone = 'default' | 'secondary' | 'destructive' | 'outline';
 
+type RegimeSnapshotRuntime = Omit<RegimeSnapshot, 'active_regimes'> & {
+  active_regimes?: unknown;
+  primary_regime_code?: unknown;
+};
+
 function formatTimestamp(value?: string | null): string {
   if (!value) return 'Not available';
   const parsed = new Date(value);
@@ -153,8 +158,30 @@ function getEvidenceEntries(signal: RegimeSignal): Array<{ key: string; value: s
   }));
 }
 
+function getActiveRegimeCodes(snapshot?: RegimeSnapshot | null): string[] {
+  const candidate = snapshot as RegimeSnapshotRuntime | null | undefined;
+  const activeRegimes = Array.isArray(candidate?.active_regimes)
+    ? candidate.active_regimes
+        .filter((value): value is string => typeof value === 'string')
+        .map((value) => value.trim())
+        .filter(Boolean)
+    : [];
+
+  if (activeRegimes.length) {
+    return activeRegimes;
+  }
+
+  const primaryRegimeCode = candidate?.primary_regime_code;
+  if (typeof primaryRegimeCode !== 'string') {
+    return [];
+  }
+
+  const trimmedPrimaryRegimeCode = primaryRegimeCode.trim();
+  return trimmedPrimaryRegimeCode ? [trimmedPrimaryRegimeCode] : [];
+}
+
 function getPrimaryRegimeCode(snapshot?: RegimeSnapshot | null): string | null {
-  return snapshot?.active_regimes[0] ?? null;
+  return getActiveRegimeCodes(snapshot)[0] ?? null;
 }
 
 function getActiveSignals(snapshot?: RegimeSnapshot | null): RegimeSignal[] {
@@ -179,7 +206,7 @@ function regimeTone(snapshot?: RegimeSnapshot | null): BadgeTone {
   ) {
     return 'destructive';
   }
-  if (!snapshot.active_regimes.length || primaryRegime === 'unclassified') return 'secondary';
+  if (!getActiveRegimeCodes(snapshot).length || primaryRegime === 'unclassified') return 'secondary';
   return 'default';
 }
 
@@ -404,6 +431,10 @@ export function RegimeMonitorPage() {
     [currentSnapshot?.signals]
   );
   const activeSignals = useMemo(() => getActiveSignals(currentSnapshot), [currentSnapshot]);
+  const currentActiveRegimeCodes = useMemo(
+    () => getActiveRegimeCodes(currentSnapshot),
+    [currentSnapshot]
+  );
   const currentRegimeLabel = currentSnapshot
     ? formatTitleLabel(getPrimaryRegimeCode(currentSnapshot))
     : 'No Snapshot';
@@ -550,8 +581,8 @@ export function RegimeMonitorPage() {
                       <MiniMetric
                         label="Active Regimes"
                         value={
-                          currentSnapshot.active_regimes.length
-                            ? currentSnapshot.active_regimes.map(formatTitleLabel).join(', ')
+                          currentActiveRegimeCodes.length
+                            ? currentActiveRegimeCodes.map(formatTitleLabel).join(', ')
                             : 'Unclassified'
                         }
                       />
