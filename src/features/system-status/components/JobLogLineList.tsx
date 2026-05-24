@@ -35,6 +35,32 @@ export interface JobLogLineListProps {
   className?: string;
   testId?: string;
   onScroll?: (event: UIEvent<HTMLDivElement>) => void;
+  /**
+   * Optional case-insensitive substring; when supplied, each occurrence in a
+   * line's message is wrapped in a `<mark>` so users can see where their
+   * search hit matched. Filtering is the caller's job — this prop only
+   * affects rendering of the matched lines.
+   */
+  highlightQuery?: string;
+}
+
+const HIGHLIGHT_REGEX_ESCAPE = /[.*+?^${}()|[\]\\]/g;
+
+function escapeForRegex(value: string): string {
+  return value.replace(HIGHLIGHT_REGEX_ESCAPE, '\\$&');
+}
+
+/**
+ * Split a message into alternating `[plain, match, plain, match, ...]`
+ * segments around case-insensitive occurrences of `query`. Empty leading or
+ * trailing plain segments are kept so the segment count stays a stable mod-2
+ * (even = plain text, odd = match) for downstream rendering.
+ */
+export function splitForHighlight(message: string, query: string): string[] {
+  const needle = query.trim();
+  if (!needle) return [message];
+  const pattern = new RegExp(`(${escapeForRegex(needle)})`, 'gi');
+  return message.split(pattern);
 }
 
 function formatConsoleTimestamp(timestamp?: string | null): string | null {
@@ -76,11 +102,13 @@ export const JobLogLineList = forwardRef<HTMLDivElement, JobLogLineListProps>(
       limit = JOB_LOG_LINE_LIMIT,
       className,
       testId = 'job-log-line-list',
-      onScroll
+      onScroll,
+      highlightQuery
     },
     ref
   ) {
     const visibleLines = lines.length > limit ? lines.slice(-limit) : lines;
+    const normalizedHighlight = (highlightQuery ?? '').trim();
     const showError = !loading && feedback.tone === 'error' && feedback.message;
     const showInfo = !loading && feedback.tone === 'info' && feedback.message;
     const showEmpty = !loading && feedback.tone === 'none' && visibleLines.length === 0;
@@ -141,7 +169,21 @@ export const JobLogLineList = forwardRef<HTMLDivElement, JobLogLineListProps>(
                     {line.stream_s || '-'}
                   </TableCell>
                   <TableCell className="min-w-[28rem] whitespace-pre-wrap break-words align-top text-foreground">
-                    {line.message}
+                    {normalizedHighlight
+                      ? splitForHighlight(line.message, normalizedHighlight).map((segment, idx) =>
+                          idx % 2 === 1 ? (
+                            <mark
+                              key={`${line.id}-mark-${idx}`}
+                              className="rounded-sm bg-[color:var(--status-warning)]/30 px-0.5 text-foreground"
+                              data-testid={`${testId}-highlight`}
+                            >
+                              {segment}
+                            </mark>
+                          ) : (
+                            segment
+                          )
+                        )
+                      : line.message}
                   </TableCell>
                 </TableRow>
               ))}

@@ -378,6 +378,7 @@ export function JobDetailSheetLogsPanel({
           rowKeyPrefix={`${jobName}-sheet-log`}
           idleEmptyMessage={IDLE_EMPTY_MESSAGE}
           testId="job-sheet-logs-tail"
+          highlightQuery={normalizedSearch}
           onScroll={(event) => {
             shouldAutoScrollRef.current = isNearBottom(event.currentTarget);
           }}

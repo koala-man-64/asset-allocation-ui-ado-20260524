@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-import { JobLogLineList } from '@/features/system-status/components/JobLogLineList';
+import {
+  JobLogLineList,
+  splitForHighlight
+} from '@/features/system-status/components/JobLogLineList';
 import type { LogStreamFeedback } from '@/features/system-status/lib/logStreamFeedback';
 
 const QUIET: LogStreamFeedback = { tone: 'none', message: null };
@@ -107,5 +110,65 @@ describe('JobLogLineList', () => {
     expect(screen.queryByText('oldest')).not.toBeInTheDocument();
     expect(screen.getByText('middle')).toBeInTheDocument();
     expect(screen.getByText('newest')).toBeInTheDocument();
+  });
+
+  it('wraps highlightQuery substrings in <mark> elements, case-insensitive', () => {
+    render(
+      <JobLogLineList
+        lines={[
+          {
+            id: 'line-1',
+            timestamp: null,
+            stream_s: 'stderr',
+            message: 'ERROR: timeout after 30s; will retry timeout window'
+          }
+        ]}
+        loading={false}
+        feedback={QUIET}
+        highlightQuery="timeout"
+      />
+    );
+
+    const marks = screen.getAllByTestId('job-log-line-list-highlight');
+    expect(marks).toHaveLength(2);
+    for (const mark of marks) {
+      expect(mark.tagName).toBe('MARK');
+      expect(mark.textContent).toBe('timeout');
+    }
+  });
+
+  it('omits <mark> when highlightQuery is empty or whitespace', () => {
+    render(
+      <JobLogLineList
+        lines={[
+          { id: 'line-1', timestamp: null, stream_s: null, message: 'plain line' }
+        ]}
+        loading={false}
+        feedback={QUIET}
+        highlightQuery="   "
+      />
+    );
+
+    expect(screen.queryByTestId('job-log-line-list-highlight')).not.toBeInTheDocument();
+    expect(screen.getByText('plain line')).toBeInTheDocument();
+  });
+
+  describe('splitForHighlight', () => {
+    it('returns the whole message when query is empty', () => {
+      expect(splitForHighlight('hello world', '')).toEqual(['hello world']);
+    });
+
+    it('splits around case-insensitive matches with stable odd-index match segments', () => {
+      const segments = splitForHighlight('Foo BAR foo bar', 'foo');
+      // Plain, match, plain, match, plain
+      expect(segments).toEqual(['', 'Foo', ' BAR ', 'foo', ' bar']);
+      // Verify the mod-2 stability assumption used by JobLogLineList.
+      expect(segments[1].toLowerCase()).toBe('foo');
+      expect(segments[3].toLowerCase()).toBe('foo');
+    });
+
+    it('escapes regex metacharacters in the query', () => {
+      expect(splitForHighlight('a.b a*b a+b', '.')).toEqual(['a', '.', 'b a*b a+b']);
+    });
   });
 });

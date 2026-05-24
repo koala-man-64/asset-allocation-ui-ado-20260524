@@ -385,14 +385,15 @@ describe('JobDetailSheetLogsPanel', () => {
     renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
 
     await screen.findByText('INFO ingest started');
-    expect(screen.getByText(/ERROR ingest failed: timeout/)).toBeInTheDocument();
+    // Use a substring matcher that doesn't span a highlight <mark> boundary.
+    expect(screen.getByText(/ERROR ingest failed/)).toBeInTheDocument();
 
     // Type a case-insensitive substring; only matching lines should remain.
     await user.type(screen.getByTestId('job-sheet-logs-search'), 'error');
 
     expect(screen.queryByText('INFO ingest started')).not.toBeInTheDocument();
     expect(screen.queryByText('INFO retrying')).not.toBeInTheDocument();
-    expect(screen.getByText(/ERROR ingest failed: timeout/)).toBeInTheDocument();
+    expect(screen.getByText(/ingest failed/)).toBeInTheDocument();
   });
 
   it('clears the search input via the inline clear button and restores full feed', async () => {
@@ -430,6 +431,36 @@ describe('JobDetailSheetLogsPanel', () => {
     expect(screen.getByText('alpha line')).toBeInTheDocument();
     expect(screen.getByText('beta line')).toBeInTheDocument();
     expect(screen.queryByTestId('job-sheet-logs-search-clear')).not.toBeInTheDocument();
+  });
+
+  it('highlights matching substrings in the visible tail when searching', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      ...SNAPSHOT_RESPONSE,
+      runs: [
+        {
+          ...SNAPSHOT_RESPONSE.runs[0],
+          consoleLogs: [
+            {
+              timestamp: '2026-05-15T14:31:01Z',
+              stream_s: 'stderr',
+              executionName: 'exec-001',
+              message: 'ERROR: timeout — retrying'
+            }
+          ]
+        }
+      ]
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText(/ERROR: timeout/);
+
+    await user.type(screen.getByTestId('job-sheet-logs-search'), 'timeout');
+
+    const marks = screen.getAllByTestId('job-sheet-logs-tail-highlight');
+    expect(marks).toHaveLength(1);
+    expect(marks[0].textContent).toBe('timeout');
   });
 
   it('shows the no-match banner when the search excludes every buffered line', async () => {
