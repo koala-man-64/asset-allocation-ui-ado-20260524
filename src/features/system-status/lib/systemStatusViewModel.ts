@@ -51,7 +51,7 @@ export type JobResourceSummary = {
 /**
  * Predicate set injected into `buildJobResourceMap` to identify which
  * `Microsoft.App/containerApps` resources should be treated as managed
- * operational jobs (e.g. broker connection maintainer). Defaults are wired
+ * operational jobs. Defaults are wired
  * through to the existing `operationalJobs` lib in the React hook layer.
  */
 export interface JobResourceExpectations {
@@ -77,8 +77,9 @@ function jobKeyFor(name: string): string {
 /**
  * Build a deterministic map from normalized job key to a per-resource summary
  * by walking `systemHealth.resources` and retaining only Microsoft.App/jobs
- * entries plus the small set of Microsoft.App/containerApps that back known
- * operational workloads (validated through the injected `expectations`).
+ * entries plus legacy Microsoft.App/containerApps that back known
+ * non-broker operational workloads (validated through the injected
+ * `expectations`).
  *
  * First-write-wins on collisions to mirror the legacy SystemStatusPage memo.
  */
@@ -94,8 +95,8 @@ export function buildJobResourceMap(
     const isContainerAppJob = resourceType === 'Microsoft.App/jobs';
     const isOperationalContainerApp =
       resourceType === 'Microsoft.App/containerApps' &&
-      (expectations.isExpectedOperationalJobName(rawName) ||
-        expectations.isBrokerConnectionMaintainerName(rawName));
+      expectations.isExpectedOperationalJobName(rawName) &&
+      !expectations.isBrokerConnectionMaintainerName(rawName);
     if (!isContainerAppJob && !isOperationalContainerApp) continue;
     const key = jobKeyFor(rawName);
     if (resources.has(key)) continue;

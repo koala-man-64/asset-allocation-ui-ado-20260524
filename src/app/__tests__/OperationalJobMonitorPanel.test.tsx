@@ -18,9 +18,11 @@ const BACKTEST_JOB_AZURE_URL =
 const BACKTEST_JOB_EXECUTIONS_URL =
   'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner/executions';
 const BROKER_MAINTAINER_AZURE_ID =
-  '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-broker-connection-maintainer';
+  '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/asset-allocation-broker-connection-maintainer';
 const BROKER_MAINTAINER_AZURE_URL =
-  'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-broker-connection-maintainer';
+  'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/asset-allocation-broker-connection-maintainer/overview';
+const BROKER_MAINTAINER_EXECUTIONS_URL =
+  'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/asset-allocation-broker-connection-maintainer/executions';
 
 vi.mock('@/hooks/useJobTrigger', () => ({
   useJobTrigger: () => ({
@@ -284,7 +286,7 @@ describe('OperationalJobMonitorPanel', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shows the broker maintainer as a long-running Container App without job controls', async () => {
+  it('shows the broker maintainer as a Container Apps Job with run controls', async () => {
     const user = userEvent.setup();
     renderWithProviders(
       <OperationalJobMonitorPanel
@@ -294,10 +296,10 @@ describe('OperationalJobMonitorPanel', () => {
             label: 'asset-allocation-broker-connection-maintainer',
             category: 'broker-connectivity',
             categoryLabel: 'Broker Connectivity',
-            runningState: 'Running',
-            recentStatus: null,
+            runningState: null,
+            recentStatus: 'success',
             jobUrl: BROKER_MAINTAINER_AZURE_ID,
-            controlKind: 'container-app'
+            controlKind: 'container-app-job'
           }
         ]}
       />
@@ -307,7 +309,7 @@ describe('OperationalJobMonitorPanel', () => {
       name: /asset-allocation-broker-connection-maintainer/i
     });
     expect(within(row).getByText('Broker Connectivity')).toBeInTheDocument();
-    expect(within(row).getByText('Managed Container App')).toBeInTheDocument();
+    expect(within(row).getByText('Managed job')).toBeInTheDocument();
     expect(
       screen.getByRole('link', {
         name: 'Open asset-allocation-broker-connection-maintainer in Azure'
@@ -315,19 +317,21 @@ describe('OperationalJobMonitorPanel', () => {
     ).toHaveAttribute('href', BROKER_MAINTAINER_AZURE_URL);
 
     const control = screen.getByRole('button', {
-      name: 'No run control for asset-allocation-broker-connection-maintainer'
+      name: 'Run asset-allocation-broker-connection-maintainer'
     });
-    expect(control).toBeDisabled();
     fireEvent.click(control);
+    expect(triggerJobSpy).toHaveBeenCalledWith('asset-allocation-broker-connection-maintainer');
 
     await user.click(
       screen.getByRole('button', {
         name: 'More actions for asset-allocation-broker-connection-maintainer'
       })
     );
-    expect(screen.queryByRole('menuitem', { name: 'Execution history' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Execution history' })).toHaveAttribute(
+      'href',
+      BROKER_MAINTAINER_EXECUTIONS_URL
+    );
 
-    expect(triggerJobSpy).not.toHaveBeenCalled();
     expect(setJobSuspendedSpy).not.toHaveBeenCalled();
   });
 

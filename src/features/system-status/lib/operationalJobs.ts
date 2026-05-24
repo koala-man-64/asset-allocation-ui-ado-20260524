@@ -113,7 +113,7 @@ export const EXPECTED_OPERATIONAL_JOBS = [
   {
     name: BROKER_CONNECTION_MAINTAINER_JOB_NAME,
     category: 'broker-connectivity',
-    controlKind: 'container-app'
+    controlKind: 'container-app-job'
   },
   {
     name: 'platinum-rankings-job',
@@ -684,7 +684,7 @@ export function buildOperationalJobTargets({
     const controlKind =
       controlKindFromResourceType(resource.resourceType) ||
       existing?.controlKind ||
-      (category === 'broker-connectivity' ? 'container-app' : 'container-app-job');
+      'container-app-job';
 
     targets.set(key, {
       name: displayName,
@@ -750,12 +750,12 @@ export function buildOperationalJobTargets({
             name: existing.name,
             controlKind:
               existing.controlKind ||
-              (category === 'broker-connectivity' ? 'container-app' : 'container-app-job'),
+              'container-app-job',
             resourceBases: operationalResourceBases
           }),
         controlKind:
           existing.controlKind ||
-          (category === 'broker-connectivity' ? 'container-app' : 'container-app-job')
+          'container-app-job'
       });
       continue;
     }
@@ -775,11 +775,11 @@ export function buildOperationalJobTargets({
       jobUrl: resolveOperationalJobUrl({
         explicitUrl: operationalJobUrlsByKey.get(key),
         name: displayName,
-        controlKind: category === 'broker-connectivity' ? 'container-app' : 'container-app-job',
+        controlKind: 'container-app-job',
         resourceBases: operationalResourceBases
       }),
       signals: null,
-      controlKind: category === 'broker-connectivity' ? 'container-app' : 'container-app-job'
+      controlKind: 'container-app-job'
     });
   }
 

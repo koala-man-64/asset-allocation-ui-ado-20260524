@@ -20,11 +20,9 @@ const GOLD_REGIME_JOB_AZURE_ID =
 const GOLD_REGIME_JOB_PORTAL_URL =
   'https://portal.azure.com/#resource/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/gold-regime-job/overview';
 const BROKER_MAINTAINER_AZURE_ID =
-  '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-broker-connection-maintainer';
+  '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/asset-allocation-broker-connection-maintainer';
 const DEFAULT_OPERATIONAL_JOB_RESOURCE_BASE =
   '/subscriptions/eabd0bb1-8f36-4f27-ad86-8b33e02aaeb9/resourceGroups/AssetAllocationRG/providers/Microsoft.App/jobs';
-const DEFAULT_OPERATIONAL_CONTAINER_APP_RESOURCE_BASE =
-  '/subscriptions/eabd0bb1-8f36-4f27-ad86-8b33e02aaeb9/resourceGroups/AssetAllocationRG/providers/Microsoft.App/containerApps';
 
 const DATA_LAYERS: DataLayer[] = [
   {
@@ -215,7 +213,7 @@ describe('operational job classification', () => {
         expect.objectContaining({
           name: BROKER_CONNECTION_MAINTAINER_JOB_NAME,
           category: 'broker-connectivity',
-          controlKind: 'container-app'
+          controlKind: 'container-app-job'
         }),
         expect.objectContaining({
           name: 'platinum-rankings-job',
@@ -258,7 +256,7 @@ describe('operational job classification', () => {
         }),
         expect.objectContaining({
           name: BROKER_CONNECTION_MAINTAINER_JOB_NAME,
-          jobUrl: `${DEFAULT_OPERATIONAL_CONTAINER_APP_RESOURCE_BASE}/${BROKER_CONNECTION_MAINTAINER_JOB_NAME}`
+          jobUrl: `${DEFAULT_OPERATIONAL_JOB_RESOURCE_BASE}/${BROKER_CONNECTION_MAINTAINER_JOB_NAME}`
         })
       ])
     );
@@ -591,12 +589,12 @@ describe('operational job classification', () => {
     );
   });
 
-  it('hydrates the broker maintainer from Container App telemetry without making it runnable', () => {
+  it('hydrates the broker maintainer from Container Apps Job telemetry as runnable', () => {
     const targets = buildOperationalJobTargets({
       managedContainerJobs: [
         {
           name: BROKER_CONNECTION_MAINTAINER_JOB_NAME,
-          resourceType: 'Microsoft.App/containerApps',
+          resourceType: 'Microsoft.App/jobs',
           azureId: BROKER_MAINTAINER_AZURE_ID,
           runningState: 'Running',
           lastModifiedAt: '2026-04-18T14:35:00Z',
@@ -619,7 +617,7 @@ describe('operational job classification', () => {
         expect.objectContaining({
           name: BROKER_CONNECTION_MAINTAINER_JOB_NAME,
           category: 'broker-connectivity',
-          controlKind: 'container-app',
+          controlKind: 'container-app-job',
           runningState: 'Running',
           jobUrl: BROKER_MAINTAINER_AZURE_ID,
           signals: expect.arrayContaining([
@@ -839,10 +837,7 @@ describe('operational job classification', () => {
       })),
       managedContainerJobs: EXPECTED_OPERATIONAL_JOBS.map((job, index) => ({
         name: job.name,
-        resourceType:
-          'controlKind' in job && job.controlKind === 'container-app'
-            ? 'Microsoft.App/containerApps'
-            : 'Microsoft.App/jobs',
+        resourceType: 'Microsoft.App/jobs',
         runningState: 'Running',
         lastModifiedAt: `2026-05-23T15:${String(index).padStart(2, '0')}:30Z`
       }))
@@ -851,11 +846,6 @@ describe('operational job classification', () => {
     for (const job of EXPECTED_OPERATIONAL_JOBS) {
       const target = targets.find((candidate) => candidate.name === job.name);
       expect(target).toBeDefined();
-      if ('controlKind' in job && job.controlKind === 'container-app') {
-        expect(target?.recentStatus).toBe('success');
-        expect(effectiveOperationalJobStatus(target!)).toBe('running');
-        continue;
-      }
       expect(target?.recentStatus).toBe('success');
       expect(effectiveOperationalJobStatus(target!)).toBe('success');
     }

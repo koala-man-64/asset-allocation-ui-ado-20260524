@@ -100,13 +100,20 @@ describe('buildJobResourceMap', () => {
     expect(entry?.runningState).toBe('Running');
   });
 
-  it('includes Microsoft.App/containerApps resources that pass the expectations', () => {
+  it('includes the broker maintainer as a Microsoft.App/jobs resource', () => {
     const health: SystemHealth = {
       overall: 'healthy',
       dataLayers: [],
       recentJobs: [],
       alerts: [],
       resources: [
+        jobResource({
+          name: 'asset-allocation-broker-connection-maintainer',
+          resourceType: 'Microsoft.App/jobs',
+          runningState: 'Running'
+        }),
+        // The retired Container App shape should not keep the maintainer on
+        // container-app controls if old telemetry is still present.
         jobResource({
           name: 'asset-allocation-broker-connection-maintainer',
           resourceType: 'Microsoft.App/containerApps',
@@ -127,6 +134,9 @@ describe('buildJobResourceMap', () => {
     const map = buildJobResourceMap(health, EXPECTATIONS);
     expect([...map.keys()].sort()).toEqual(
       ['asset-allocation-broker-connection-maintainer', 'gold-regime-job'].sort()
+    );
+    expect(map.get('asset-allocation-broker-connection-maintainer')?.resourceType).toBe(
+      'Microsoft.App/jobs'
     );
   });
 
@@ -478,11 +488,19 @@ describe('buildOperationalJobConsoleTargets', () => {
         label: 'Broker',
         category: 'broker-connectivity',
         categoryLabel: 'Broker Connectivity',
+        controlKind: 'container-app-job',
+        recentStatus: 'success'
+      },
+      {
+        name: 'legacy-container-app',
+        label: 'Legacy',
+        category: 'other-operational',
+        categoryLabel: 'Other Ops',
         controlKind: 'container-app'
       }
     ];
     const result = buildOperationalJobConsoleTargets(jobs);
-    expect(result).toHaveLength(2);
+    expect(result).toHaveLength(3);
     expect(result).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -495,6 +513,12 @@ describe('buildOperationalJobConsoleTargets', () => {
           name: 'failed-job-recovery-job',
           controlKind: 'container-app-job',
           domainName: 'Other Ops',
+          recentStatus: 'success'
+        }),
+        expect.objectContaining({
+          name: 'broker-maintainer',
+          controlKind: 'container-app-job',
+          domainName: 'Broker Connectivity',
           recentStatus: 'success'
         })
       ])

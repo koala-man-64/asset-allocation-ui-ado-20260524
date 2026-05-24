@@ -101,7 +101,7 @@ vi.mock('@/features/system-status/components/PipelineSyncPanel', () => ({
 const BACKTEST_JOB_AZURE_ID =
   '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/aca-job-backtest-runner';
 const BROKER_MAINTAINER_AZURE_ID =
-  '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/containerApps/asset-allocation-broker-connection-maintainer';
+  '/subscriptions/sub-id/resourceGroups/rg-name/providers/Microsoft.App/jobs/asset-allocation-broker-connection-maintainer';
 const PROD_JOB_RESOURCE_BASE =
   '/subscriptions/eabd0bb1-8f36-4f27-ad86-8b33e02aaeb9/resourceGroups/AssetAllocationRG/providers/Microsoft.App/jobs';
 const LAZY_PANEL_TIMEOUT_MS = 5_000;
@@ -1862,7 +1862,7 @@ describe('SystemStatusPage', () => {
     );
   });
 
-  it('routes the broker maintainer Container App to the operational panel only', async () => {
+  it('routes the broker maintainer Container Apps Job to operational and log panels', async () => {
     const payload = buildSystemStatusView();
     vi.mocked(DataService.getSystemStatusView).mockResolvedValue(
       buildSystemStatusView({
@@ -1872,7 +1872,7 @@ describe('SystemStatusPage', () => {
             ...(payload.systemHealth.resources || []),
             {
               name: 'asset-allocation-broker-connection-maintainer',
-              resourceType: 'Microsoft.App/containerApps',
+              resourceType: 'Microsoft.App/jobs',
               status: 'healthy',
               lastChecked: MOCK_RUN_TIMESTAMPS.latest,
               runningState: 'Running',
@@ -1916,7 +1916,7 @@ describe('SystemStatusPage', () => {
         expect.objectContaining({
           name: 'asset-allocation-broker-connection-maintainer',
           category: 'broker-connectivity',
-          controlKind: 'container-app',
+          controlKind: 'container-app-job',
           runningState: 'Running',
           jobUrl: BROKER_MAINTAINER_AZURE_ID
         })
@@ -1933,7 +1933,7 @@ describe('SystemStatusPage', () => {
     const jobStreamProps = jobLogStreamSpy.mock.calls.at(-1)?.[0] as {
       jobs: Array<{ name: string }>;
     };
-    expect(jobStreamProps.jobs.map((job) => job.name)).not.toContain(
+    expect(jobStreamProps.jobs.map((job) => job.name)).toContain(
       'asset-allocation-broker-connection-maintainer'
     );
   });
