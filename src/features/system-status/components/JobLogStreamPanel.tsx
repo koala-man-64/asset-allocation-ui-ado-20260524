@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Activity, Copy, ExternalLink, ScrollText } from 'lucide-react';
+import { Activity, ArrowDown, Copy, ExternalLink, ScrollText, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Badge } from '@/app/components/ui/badge';
@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle
 } from '@/app/components/ui/card';
+import { Input } from '@/app/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -18,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/app/components/ui/select';
+import { ToggleGroup, ToggleGroupItem } from '@/app/components/ui/toggle-group';
 import {
   JobLogLineList,
   type JobLogLine
@@ -322,6 +324,23 @@ export function JobLogStreamPanel({
     loading: false,
     error: null
   });
+  const [streamFilter, setStreamFilter] = useState<'all' | 'stdout' | 'stderr'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isScrolledUp, setIsScrolledUp] = useState(false);
+
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const visibleLines = useMemo(() => {
+    return logState.lines.filter((line) => {
+      if (streamFilter !== 'all') {
+        const stream = String(line.stream_s || '').trim().toLowerCase();
+        if (stream !== streamFilter) return false;
+      }
+      if (normalizedSearch) {
+        return line.message.toLowerCase().includes(normalizedSearch);
+      }
+      return true;
+    });
+  }, [logState.lines, streamFilter, normalizedSearch]);
   const requestControllerRef = useRef<AbortController | null>(null);
   const usageRequestControllerRef = useRef<AbortController | null>(null);
   const usageRequestInFlightRef = useRef(false);
@@ -412,6 +431,9 @@ export function JobLogStreamPanel({
     setSelectedExecutionName(null);
     setLiveSignals(null);
     setUsageRefreshError(null);
+    setStreamFilter('all');
+    setSearchQuery('');
+    setIsScrolledUp(false);
   }, [selectedJobName, selectedJobStartTime]);
 
   useEffect(() => {
@@ -528,6 +550,7 @@ export function JobLogStreamPanel({
       return;
     }
     viewport.scrollTop = viewport.scrollHeight;
+    setIsScrolledUp(false);
   }, [logState.lines, logState.loading, logState.error, selectedJobName]);
 
   useEffect(() => {
@@ -606,12 +629,30 @@ export function JobLogStreamPanel({
   const status = selectedJobEffectiveStatus;
   const usageSignals = preferNewerSignals(selectedJob?.signals, liveSignals);
 
+  const hasActiveFilters = streamFilter !== 'all' || normalizedSearch.length > 0;
+  const isFilteredEmpty =
+    logState.lines.length > 0 && visibleLines.length === 0 && hasActiveFilters;
+
+  const handleStreamFilterChange = (next: string) => {
+    if (!next) return;
+    setStreamFilter(next as 'all' | 'stdout' | 'stderr');
+  };
+
+  const handleJumpToBottom = () => {
+    const viewport = logViewportRef.current;
+    if (viewport) {
+      viewport.scrollTop = viewport.scrollHeight;
+    }
+    shouldAutoScrollRef.current = true;
+    setIsScrolledUp(false);
+  };
+
   const handleCopyLogs = async () => {
-    if (logState.lines.length === 0) {
+    if (visibleLines.length === 0) {
       toast.warning('Nothing to copy — the visible tail is empty.');
       return;
     }
-    const flattened = flattenLogLinesForCopy(logState.lines);
+    const flattened = flattenLogLinesForCopy(visibleLines);
     const clipboard =
       typeof navigator !== 'undefined' ? (navigator.clipboard ?? null) : null;
     if (!clipboard || typeof clipboard.writeText !== 'function') {
@@ -621,7 +662,7 @@ export function JobLogStreamPanel({
     try {
       await clipboard.writeText(flattened);
       toast.success(
-        `Copied ${logState.lines.length} ${logState.lines.length === 1 ? 'line' : 'lines'} to clipboard`
+        `Copied ${visibleLines.length} ${visibleLines.length === 1 ? 'line' : 'lines'} to clipboard`
       );
     } catch (error: unknown) {
       const message =
@@ -748,9 +789,28 @@ export function JobLogStreamPanel({
         ) : null}
 
         <div className="rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-paper/80">
-          <div className="flex items-center justify-between gap-3 border-b border-mcm-walnut/15 px-3 py-2 text-xs font-semibold text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-mcm-walnut/15 px-3 py-2 text-xs font-semibold text-muted-foreground">
             <span>Live Console Tail</span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <ToggleGroup
+                type="single"
+                value={streamFilter}
+                onValueChange={handleStreamFilterChange}
+                variant="outline"
+                size="sm"
+                aria-label="Filter log lines by stream"
+                data-testid="job-log-stream-stream-filter"
+              >
+                <ToggleGroupItem value="all" aria-label="Show all streams">
+                  All
+                </ToggleGroupItem>
+                <ToggleGroupItem value="stdout" aria-label="Show only stdout lines">
+                  stdout
+                </ToggleGroupItem>
+                <ToggleGroupItem value="stderr" aria-label="Show only stderr lines">
+                  stderr
+                </ToggleGroupItem>
+              </ToggleGroup>
               <span className="text-[11px] font-normal text-dim">
                 {selectedJob ? selectedJob.name : 'No job selected'}
               </span>
@@ -761,7 +821,7 @@ export function JobLogStreamPanel({
                 onClick={() => {
                   void handleCopyLogs();
                 }}
-                disabled={logState.lines.length === 0}
+                disabled={visibleLines.length === 0}
                 data-testid="job-log-stream-copy"
                 aria-label="Copy visible log lines to clipboard"
               >
@@ -770,19 +830,74 @@ export function JobLogStreamPanel({
               </Button>
             </div>
           </div>
-          <JobLogLineList
-            ref={logViewportRef}
-            lines={logState.lines}
-            loading={logState.loading}
-            feedback={logFeedback}
-            jobStatus={status}
-            rowKeyPrefix={`${selectedJobName}-stream-log`}
-            idleEmptyMessage={`No console log lines were returned for the last ${JOB_LOG_SNAPSHOT_RUNS} executions.`}
-            testId="job-log-stream-tail"
-            onScroll={(event) => {
-              shouldAutoScrollRef.current = isNearBottom(event.currentTarget);
-            }}
-          />
+
+          <div className="border-b border-mcm-walnut/15 px-3 py-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Search lines…"
+                aria-label="Search log lines"
+                data-testid="job-log-stream-search"
+                className="h-8 pl-7 pr-8 text-xs"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  aria-label="Clear log search"
+                  data-testid="job-log-stream-search-clear"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                  onClick={() => setSearchQuery('')}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {isFilteredEmpty ? (
+            <p
+              className="mx-3 my-2 rounded border border-border bg-muted/40 px-2 py-1 text-xs text-muted-foreground"
+              data-testid="job-log-stream-filter-empty"
+            >
+              No lines match the current filters. The live tail keeps every line buffered — clear
+              the stream toggle or search to see the full feed.
+            </p>
+          ) : null}
+
+          <div className="relative">
+            <JobLogLineList
+              ref={logViewportRef}
+              lines={visibleLines}
+              loading={logState.loading}
+              feedback={logFeedback}
+              jobStatus={status}
+              rowKeyPrefix={`${selectedJobName}-stream-log`}
+              idleEmptyMessage={`No console log lines were returned for the last ${JOB_LOG_SNAPSHOT_RUNS} executions.`}
+              testId="job-log-stream-tail"
+              highlightQuery={normalizedSearch}
+              onScroll={(event) => {
+                const atBottom = isNearBottom(event.currentTarget);
+                shouldAutoScrollRef.current = atBottom;
+                setIsScrolledUp((current) => (current === !atBottom ? current : !atBottom));
+              }}
+            />
+            {isScrolledUp && visibleLines.length > 0 ? (
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                className="absolute bottom-3 right-3 shadow-md"
+                onClick={handleJumpToBottom}
+                data-testid="job-log-stream-jump-to-bottom"
+              >
+                <ArrowDown className="h-3.5 w-3.5" />
+                Jump to bottom
+              </Button>
+            ) : null}
+          </div>
         </div>
       </CardContent>
     </Card>

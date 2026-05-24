@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { renderWithProviders } from '@/test/utils';
@@ -196,7 +196,11 @@ describe('JobLogStreamPanel', () => {
     expect(screen.getByRole('columnheader', { name: 'timestamp' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'stream_s' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'message' })).toBeInTheDocument();
-    expect(screen.getByText('stdout')).toBeInTheDocument();
+    // Scope the stdout assertion to the tail viewport so the new stream-filter
+    // toggle (which also renders the literal "stdout") doesn't ambiguate the match.
+    expect(
+      within(screen.getByTestId('job-log-stream-tail')).getByText('stdout')
+    ).toBeInTheDocument();
     expect(subscribeTopics.flat()).toEqual(
       expect.arrayContaining(['job-logs:alpha-job', 'job-logs:alpha-job/executions/alpha-exec-001'])
     );
@@ -243,7 +247,10 @@ describe('JobLogStreamPanel', () => {
     await waitFor(() => {
       expect(screen.getByText('beta live line')).toBeInTheDocument();
     });
-    expect(screen.getByText('stderr')).toBeInTheDocument();
+    // Scope to the tail viewport so the new stream-filter toggle doesn't ambiguate.
+    expect(
+      within(screen.getByTestId('job-log-stream-tail')).getByText('stderr')
+    ).toBeInTheDocument();
 
     window.removeEventListener(REALTIME_SUBSCRIBE_EVENT, captureSubscribe);
     window.removeEventListener(REALTIME_UNSUBSCRIBE_EVENT, captureUnsubscribe);
@@ -1334,5 +1341,262 @@ describe('JobLogStreamPanel', () => {
     await waitFor(() => {
       expect(toastErrorSpy).toHaveBeenCalledWith('Clipboard is not available in this browser.');
     });
+  });
+
+  it('filters the tail to stdout when the stdout toggle is selected', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      jobName: 'alpha-job',
+      runsRequested: 3,
+      runsReturned: 1,
+      tailLines: 10,
+      runs: [
+        {
+          executionName: 'alpha-exec-001',
+          tail: [],
+          consoleLogs: [
+            {
+              timestamp: '2026-03-10T12:00:01Z',
+              stream_s: 'stdout',
+              executionName: 'alpha-exec-001',
+              message: 'plain stdout line'
+            },
+            {
+              timestamp: '2026-03-10T12:00:02Z',
+              stream_s: 'stderr',
+              executionName: 'alpha-exec-001',
+              message: 'noisy stderr line'
+            }
+          ]
+        }
+      ]
+    });
+
+    renderWithProviders(<JobLogStreamPanel jobs={[JOBS[0]]} />);
+
+    await screen.findByText('plain stdout line');
+    expect(screen.getByText('noisy stderr line')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Show only stdout lines' }));
+
+    expect(screen.getByText('plain stdout line')).toBeInTheDocument();
+    expect(screen.queryByText('noisy stderr line')).not.toBeInTheDocument();
+  });
+
+  it('filters the tail by case-insensitive substring search and highlights matches', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      jobName: 'alpha-job',
+      runsRequested: 3,
+      runsReturned: 1,
+      tailLines: 10,
+      runs: [
+        {
+          executionName: 'alpha-exec-001',
+          tail: [],
+          consoleLogs: [
+            {
+              timestamp: '2026-03-10T12:00:01Z',
+              stream_s: 'stdout',
+              executionName: 'alpha-exec-001',
+              message: 'INFO ingest started'
+            },
+            {
+              timestamp: '2026-03-10T12:00:02Z',
+              stream_s: 'stderr',
+              executionName: 'alpha-exec-001',
+              message: 'ERROR timeout retrying'
+            }
+          ]
+        }
+      ]
+    });
+
+    renderWithProviders(<JobLogStreamPanel jobs={[JOBS[0]]} />);
+
+    await screen.findByText('INFO ingest started');
+
+    fireEvent.change(screen.getByTestId('job-log-stream-search'), { target: { value: 'TIMEOUT' } });
+
+    expect(screen.queryByText('INFO ingest started')).not.toBeInTheDocument();
+    const marks = screen.getAllByTestId('job-log-stream-tail-highlight');
+    expect(marks).toHaveLength(1);
+    expect(marks[0].textContent).toBe('timeout');
+  });
+
+  it('shows the no-match banner when filters exclude every buffered line', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      jobName: 'alpha-job',
+      runsRequested: 3,
+      runsReturned: 1,
+      tailLines: 10,
+      runs: [
+        {
+          executionName: 'alpha-exec-001',
+          tail: [],
+          consoleLogs: [
+            {
+              timestamp: '2026-03-10T12:00:01Z',
+              stream_s: 'stdout',
+              executionName: 'alpha-exec-001',
+              message: 'only line'
+            }
+          ]
+        }
+      ]
+    });
+
+    renderWithProviders(<JobLogStreamPanel jobs={[JOBS[0]]} />);
+
+    await screen.findByText('only line');
+    fireEvent.change(screen.getByTestId('job-log-stream-search'), {
+      target: { value: 'never-matches' }
+    });
+
+    expect(screen.getByTestId('job-log-stream-filter-empty')).toHaveTextContent(
+      /No lines match the current filters/i
+    );
+    expect(screen.queryByText('only line')).not.toBeInTheDocument();
+  });
+
+  it('Copy honours the active stream filter (copies only the filtered subset)', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      jobName: 'alpha-job',
+      runsRequested: 3,
+      runsReturned: 1,
+      tailLines: 10,
+      runs: [
+        {
+          executionName: 'alpha-exec-001',
+          tail: [],
+          consoleLogs: [
+            {
+              timestamp: '2026-03-10T12:00:01Z',
+              stream_s: 'stdout',
+              executionName: 'alpha-exec-001',
+              message: 'normal'
+            },
+            {
+              timestamp: '2026-03-10T12:00:02Z',
+              stream_s: 'stderr',
+              executionName: 'alpha-exec-001',
+              message: 'failure'
+            }
+          ]
+        }
+      ]
+    });
+
+    renderWithProviders(<JobLogStreamPanel jobs={[JOBS[0]]} />);
+
+    await screen.findByText('normal');
+    fireEvent.click(screen.getByRole('radio', { name: 'Show only stderr lines' }));
+    fireEvent.click(screen.getByTestId('job-log-stream-copy'));
+
+    const writeText = navigator.clipboard.writeText as ReturnType<typeof vi.fn>;
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    expect(writeText.mock.calls[0][0]).toBe('2026-03-10T12:00:02Z [stderr] failure');
+  });
+
+  it('shows a Jump-to-bottom button after the user scrolls up and hides it on click', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      jobName: 'alpha-job',
+      runsRequested: 3,
+      runsReturned: 1,
+      tailLines: 10,
+      runs: [
+        {
+          executionName: 'alpha-exec-001',
+          tail: [],
+          consoleLogs: [
+            {
+              timestamp: '2026-03-10T12:00:01Z',
+              stream_s: 'stdout',
+              executionName: 'alpha-exec-001',
+              message: 'first line'
+            }
+          ]
+        }
+      ]
+    });
+
+    renderWithProviders(<JobLogStreamPanel jobs={[JOBS[0]]} />);
+
+    await screen.findByText('first line');
+    expect(screen.queryByTestId('job-log-stream-jump-to-bottom')).not.toBeInTheDocument();
+
+    const viewport = screen.getByTestId('job-log-stream-tail');
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 500 });
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 100 });
+    Object.defineProperty(viewport, 'scrollTop', { configurable: true, value: 100, writable: true });
+    fireEvent.scroll(viewport);
+
+    const jump = await screen.findByTestId('job-log-stream-jump-to-bottom');
+    fireEvent.click(jump);
+    expect(viewport.scrollTop).toBe(500);
+    expect(screen.queryByTestId('job-log-stream-jump-to-bottom')).not.toBeInTheDocument();
+  });
+
+  it('resets filters when the selected job changes', async () => {
+    vi.mocked(DataService.getJobLogs)
+      .mockResolvedValueOnce({
+        jobName: 'alpha-job',
+        runsRequested: 3,
+        runsReturned: 1,
+        tailLines: 10,
+        runs: [
+          {
+            executionName: 'alpha-exec-001',
+            tail: [],
+            consoleLogs: [
+              {
+                timestamp: '2026-03-10T12:00:01Z',
+                stream_s: 'stderr',
+                executionName: 'alpha-exec-001',
+                message: 'alpha err'
+              }
+            ]
+          }
+        ]
+      })
+      .mockResolvedValueOnce({
+        jobName: 'beta-job',
+        runsRequested: 3,
+        runsReturned: 1,
+        tailLines: 10,
+        runs: [
+          {
+            executionName: 'beta-exec-001',
+            tail: [],
+            consoleLogs: [
+              {
+                timestamp: '2026-03-11T12:00:01Z',
+                stream_s: 'stdout',
+                executionName: 'beta-exec-001',
+                message: 'beta out'
+              }
+            ]
+          }
+        ]
+      });
+
+    const user = userEvent.setup();
+    renderWithProviders(<ControlledJobLogStreamPanel />);
+
+    await screen.findByText('alpha err');
+    // Narrow to stderr and add a search term that matches alpha's line only.
+    fireEvent.click(screen.getByRole('radio', { name: 'Show only stderr lines' }));
+    fireEvent.change(screen.getByTestId('job-log-stream-search'), { target: { value: 'alpha' } });
+
+    // Switch jobs — filters should reset to All / empty search.
+    await user.click(screen.getByRole('combobox', { name: /monitored job/i }));
+    await user.click(await screen.findByRole('option', { name: 'Silver / finance / beta-job' }));
+
+    await screen.findByText('beta out');
+    expect(screen.getByRole('radio', { name: 'Show all streams' })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+    expect(screen.getByTestId('job-log-stream-search')).toHaveValue('');
   });
 });
