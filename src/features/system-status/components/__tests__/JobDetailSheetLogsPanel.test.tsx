@@ -266,4 +266,88 @@ describe('JobDetailSheetLogsPanel', () => {
 
     capture.dispose();
   });
+
+  it('filters visible lines to stdout when the stdout toggle is selected', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      ...SNAPSHOT_RESPONSE,
+      runs: [
+        {
+          ...SNAPSHOT_RESPONSE.runs[0],
+          consoleLogs: [
+            {
+              timestamp: '2026-05-15T14:31:01Z',
+              stream_s: 'stdout',
+              executionName: 'exec-001',
+              message: 'plain stdout line'
+            },
+            {
+              timestamp: '2026-05-15T14:31:02Z',
+              stream_s: 'stderr',
+              executionName: 'exec-001',
+              message: 'noisy stderr line'
+            }
+          ]
+        }
+      ]
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('plain stdout line');
+    expect(screen.getByText('noisy stderr line')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'Show only stdout lines' }));
+
+    expect(screen.getByText('plain stdout line')).toBeInTheDocument();
+    expect(screen.queryByText('noisy stderr line')).not.toBeInTheDocument();
+  });
+
+  it('shows the visual-only filter banner when no lines match the active stream', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      ...SNAPSHOT_RESPONSE,
+      runs: [
+        {
+          ...SNAPSHOT_RESPONSE.runs[0],
+          consoleLogs: [
+            {
+              timestamp: '2026-05-15T14:31:01Z',
+              stream_s: 'stdout',
+              executionName: 'exec-001',
+              message: 'only stdout here'
+            }
+          ]
+        }
+      ]
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('only stdout here');
+    await user.click(screen.getByRole('radio', { name: 'Show only stderr lines' }));
+
+    expect(screen.getByTestId('job-sheet-logs-stream-filter-empty')).toHaveTextContent(
+      /No stderr lines in the current snapshot/i
+    );
+    expect(screen.queryByText('only stdout here')).not.toBeInTheDocument();
+  });
+
+  it('keeps the All toggle selected when the user re-clicks it (no empty-string state)', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce(SNAPSHOT_RESPONSE);
+
+    const user = userEvent.setup();
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('snapshot console line');
+
+    const allToggle = screen.getByRole('radio', { name: 'Show all streams' });
+    expect(allToggle).toHaveAttribute('aria-checked', 'true');
+
+    // Re-clicking the active toggle in a ToggleGroup fires onValueChange('');
+    // the panel should ignore that and keep the selection.
+    await user.click(allToggle);
+    expect(allToggle).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('snapshot console line')).toBeInTheDocument();
+  });
 });

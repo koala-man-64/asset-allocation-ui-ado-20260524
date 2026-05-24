@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, RefreshCw } from 'lucide-react';
 
 import { Button } from '@/app/components/ui/button';
 import { StatePanel } from '@/app/components/common/StatePanel';
+import { ToggleGroup, ToggleGroupItem } from '@/app/components/ui/toggle-group';
 import { DataService } from '@/services/DataService';
 import {
   addConsoleLogStreamListener,
@@ -63,6 +64,8 @@ const IDLE_EMPTY_MESSAGE = `No console log lines were returned for the last ${JO
  * freeze the visible feed while reading. While paused, incoming lines are
  * dropped — a fresh snapshot is fetched on resume so the tail rejoins live.
  */
+export type JobLogStreamFilter = 'all' | 'stdout' | 'stderr';
+
 export function JobDetailSheetLogsPanel({
   jobName,
   startTime,
@@ -71,6 +74,7 @@ export function JobDetailSheetLogsPanel({
   const [selectedExecutionName, setSelectedExecutionName] = useState<string | null>(null);
   const [logState, setLogState] = useState<LogState>(INITIAL_LOG_STATE);
   const [paused, setPaused] = useState(false);
+  const [streamFilter, setStreamFilter] = useState<JobLogStreamFilter>('all');
 
   const requestControllerRef = useRef<AbortController | null>(null);
   const logRequestSequenceRef = useRef(0);
@@ -222,6 +226,21 @@ export function JobDetailSheetLogsPanel({
     });
   }, [loadSnapshot]);
 
+  const visibleLines = useMemo(() => {
+    if (streamFilter === 'all') return logState.lines;
+    return logState.lines.filter((line) => {
+      const stream = String(line.stream_s || '').trim().toLowerCase();
+      return stream === streamFilter;
+    });
+  }, [logState.lines, streamFilter]);
+
+  const handleStreamFilterChange = useCallback((next: string) => {
+    // ToggleGroup fires '' when the active item is clicked again; ignore so
+    // the user always has a selection.
+    if (!next) return;
+    setStreamFilter(next as JobLogStreamFilter);
+  }, []);
+
   if (!jobName) {
     return (
       <div className="px-4 pb-4">
@@ -234,11 +253,30 @@ export function JobDetailSheetLogsPanel({
 
   return (
     <div className="space-y-3 px-4 pb-4" data-testid="job-sheet-logs-panel">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
           Live Console Tail
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <ToggleGroup
+            type="single"
+            value={streamFilter}
+            onValueChange={handleStreamFilterChange}
+            variant="outline"
+            size="sm"
+            aria-label="Filter log lines by stream"
+            data-testid="job-sheet-logs-stream-filter"
+          >
+            <ToggleGroupItem value="all" aria-label="Show all streams">
+              All
+            </ToggleGroupItem>
+            <ToggleGroupItem value="stdout" aria-label="Show only stdout lines">
+              stdout
+            </ToggleGroupItem>
+            <ToggleGroupItem value="stderr" aria-label="Show only stderr lines">
+              stderr
+            </ToggleGroupItem>
+          </ToggleGroup>
           <Button
             type="button"
             variant="outline"
@@ -283,10 +321,20 @@ export function JobDetailSheetLogsPanel({
         </p>
       ) : null}
 
+      {streamFilter !== 'all' && logState.lines.length > 0 && visibleLines.length === 0 ? (
+        <p
+          className="rounded border border-border bg-muted/40 px-2 py-1 text-xs text-muted-foreground"
+          data-testid="job-sheet-logs-stream-filter-empty"
+        >
+          No {streamFilter} lines in the current snapshot. The filter is purely visual — the live
+          tail keeps both streams buffered.
+        </p>
+      ) : null}
+
       <div className="rounded-md border border-border bg-card/60">
         <JobLogLineList
           ref={logViewportRef}
-          lines={logState.lines}
+          lines={visibleLines}
           loading={logState.loading}
           feedback={feedback}
           jobStatus={jobStatus}
