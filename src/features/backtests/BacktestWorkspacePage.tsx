@@ -89,8 +89,6 @@ import {
 import {
   compactRunLabel,
   compactStrategyLabel,
-  formatBps,
-  formatPercent,
   statusBadgeVariant
 } from '@/features/backtests/lib/backtestPresentation';
 import { normalizeStrategyDetail } from '@/features/strategies/lib/strategyDraft';
@@ -654,10 +652,12 @@ export function BacktestWorkspacePage() {
   }, []);
 
   useEffect(() => {
-    if (!activeRunId || !activeStreamUrl || typeof EventSource === 'undefined') {
-      if (activeRunId && !activeStreamUrl) {
-        setStreamState('polling');
-      }
+    if (!activeRunId) {
+      return;
+    }
+
+    if (!activeStreamUrl || typeof EventSource === 'undefined') {
+      setStreamState('polling');
       return;
     }
 

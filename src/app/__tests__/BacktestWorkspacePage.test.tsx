@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BacktestWorkspacePage } from '@/features/backtests/BacktestWorkspacePage';
 import { renderWithProviders } from '@/test/utils';
@@ -238,6 +238,67 @@ const mocks = vi.hoisted(() => ({
   }
 }));
 
+type MockEventSourceListener = (event: MessageEvent<string>) => void;
+
+const mockEventSources: MockEventSource[] = [];
+
+class MockEventSource {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSED = 2;
+
+  readonly url: string;
+  readonly withCredentials = false;
+  readyState = MockEventSource.OPEN;
+  onerror: ((event: Event) => void) | null = null;
+  onmessage: ((event: MessageEvent<string>) => void) | null = null;
+  onopen: ((event: Event) => void) | null = null;
+  close = vi.fn(() => {
+    this.readyState = MockEventSource.CLOSED;
+  });
+
+  private readonly listeners = new Map<string, MockEventSourceListener[]>();
+
+  constructor(url: string | URL) {
+    this.url = String(url);
+    mockEventSources.push(this);
+  }
+
+  addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+    if (typeof listener !== 'function') return;
+    this.listeners.set(type, [
+      ...(this.listeners.get(type) ?? []),
+      listener as MockEventSourceListener
+    ]);
+  }
+
+  removeEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+    const listeners = this.listeners.get(type) ?? [];
+    this.listeners.set(
+      type,
+      listeners.filter((candidate) => candidate !== listener)
+    );
+  }
+
+  dispatchEvent(event: Event): boolean {
+    const listeners = this.listeners.get(event.type) ?? [];
+    listeners.forEach((listener) => listener(event as MessageEvent<string>));
+    return true;
+  }
+
+  emit(type: string, payload: unknown) {
+    const event = new MessageEvent<string>(type, { data: JSON.stringify(payload) });
+    this.dispatchEvent(event);
+    if (type === 'message') {
+      this.onmessage?.(event);
+    }
+  }
+
+  fail() {
+    this.onerror?.(new Event('error'));
+  }
+}
+
 vi.mock('@/services/backtestApi', () => ({
   backtestApi: {
     validateRun: mocks.validateRun,
@@ -395,6 +456,8 @@ vi.mock('@/services/exitRuleSetApi', () => ({
 describe('BacktestWorkspacePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockEventSources.length = 0;
+    vi.stubGlobal('EventSource', MockEventSource);
     mocks.validateRun.mockResolvedValue({
       verdict: 'pass',
       checks: [],
@@ -415,6 +478,10 @@ describe('BacktestWorkspacePage', () => {
       streamUrl: '/api/backtests/run-2/events'
     });
     window.history.pushState({}, 'Backtests', '/backtests?strategy=quality-trend');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('defaults to strategy configuration with preset context visible', async () => {
@@ -474,6 +541,69 @@ describe('BacktestWorkspacePage', () => {
     });
     expect(mocks.runBacktest.mock.calls[0][0].strategyConfig).toBeUndefined();
     expect(await screen.findByText('Run event stream')).toBeInTheDocument();
+  });
+
+  it('opens the backtest event stream and renders terminal run updates', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<BacktestWorkspacePage />);
+
+    await screen.findByLabelText('Top N');
+    fireEvent.change(screen.getByLabelText('Start'), {
+      target: { value: '2026-03-03T14:30' }
+    });
+    fireEvent.change(screen.getByLabelText('End'), {
+      target: { value: '2026-03-03T14:35' }
+    });
+
+    await user.click(screen.getAllByRole('button', { name: /Run/ }).at(-1)!);
+
+    await waitFor(() => expect(mockEventSources).toHaveLength(1));
+    expect(mockEventSources[0].url).toBe('/api/backtests/run-2/events');
+
+    act(() => {
+      mockEventSources[0].emit('status', {
+        event: 'status',
+        run: {
+          run_id: 'run-2',
+          run_name: 'New Run',
+          status: 'running',
+          submitted_at: '2026-03-03T14:30:00Z',
+          strategy_name: 'quality-trend',
+          bar_size: '5m'
+        }
+      });
+    });
+
+    expect(
+      await screen.findByText('Status event received with status running.')
+    ).toBeInTheDocument();
+
+    act(() => {
+      mockEventSources[0].emit('completed', {
+        event: 'completed',
+        run: {
+          run_id: 'run-2',
+          run_name: 'New Run',
+          status: 'completed',
+          submitted_at: '2026-03-03T14:30:00Z',
+          strategy_name: 'quality-trend',
+          bar_size: '5m',
+          results_ready_at: '2026-03-03T14:40:00Z'
+        },
+        links: {
+          summaryUrl: '/api/backtests/run-2/summary',
+          metricsTimeseriesUrl: '/api/backtests/run-2/metrics/timeseries',
+          metricsRollingUrl: '/api/backtests/run-2/metrics/rolling',
+          tradesUrl: '/api/backtests/run-2/trades',
+          closedPositionsUrl: '/api/backtests/run-2/closed-positions'
+        }
+      });
+    });
+
+    expect(
+      await screen.findByText('Completed event received with status completed.')
+    ).toBeInTheDocument();
+    expect(mockEventSources[0].close).toHaveBeenCalled();
   });
 
   it('opens diagnostics in historical detail and shows exit-rule attribution', async () => {
