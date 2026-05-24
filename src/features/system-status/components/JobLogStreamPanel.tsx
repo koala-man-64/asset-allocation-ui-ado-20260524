@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Activity, ExternalLink, ScrollText } from 'lucide-react';
+import { Activity, Copy, ExternalLink, ScrollText } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
@@ -46,6 +47,7 @@ import { getLogStreamFeedback } from '@/features/system-status/lib/logStreamFeed
 import {
   JOB_LOG_SNAPSHOT_RUNS,
   extractJobLogSelection,
+  flattenLogLinesForCopy,
   isNearBottom,
   mergeLogLines,
   normalizeLogLine
@@ -603,6 +605,30 @@ export function JobLogStreamPanel({
   const portalUrl = normalizeAzurePortalUrl(selectedJob?.jobUrl);
   const status = selectedJobEffectiveStatus;
   const usageSignals = preferNewerSignals(selectedJob?.signals, liveSignals);
+
+  const handleCopyLogs = async () => {
+    if (logState.lines.length === 0) {
+      toast.warning('Nothing to copy — the visible tail is empty.');
+      return;
+    }
+    const flattened = flattenLogLinesForCopy(logState.lines);
+    const clipboard =
+      typeof navigator !== 'undefined' ? (navigator.clipboard ?? null) : null;
+    if (!clipboard || typeof clipboard.writeText !== 'function') {
+      toast.error('Clipboard is not available in this browser.');
+      return;
+    }
+    try {
+      await clipboard.writeText(flattened);
+      toast.success(
+        `Copied ${logState.lines.length} ${logState.lines.length === 1 ? 'line' : 'lines'} to clipboard`
+      );
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error && error.message ? error.message : 'Clipboard write failed';
+      toast.error(`Failed to copy logs: ${message}`);
+    }
+  };
   const cpuSignal = findUsageSignal(usageSignals, CPU_SIGNAL_NAMES);
   const memorySignal = findUsageSignal(usageSignals, MEMORY_SIGNAL_NAMES);
 
@@ -724,9 +750,25 @@ export function JobLogStreamPanel({
         <div className="rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-paper/80">
           <div className="flex items-center justify-between gap-3 border-b border-mcm-walnut/15 px-3 py-2 text-xs font-semibold text-muted-foreground">
             <span>Live Console Tail</span>
-            <span className="text-[11px] font-normal text-dim">
-              {selectedJob ? selectedJob.name : 'No job selected'}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-normal text-dim">
+                {selectedJob ? selectedJob.name : 'No job selected'}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void handleCopyLogs();
+                }}
+                disabled={logState.lines.length === 0}
+                data-testid="job-log-stream-copy"
+                aria-label="Copy visible log lines to clipboard"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy
+              </Button>
+            </div>
           </div>
           <JobLogLineList
             ref={logViewportRef}

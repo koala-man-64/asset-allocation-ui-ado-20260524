@@ -22,6 +22,20 @@ vi.mock('@/services/DataService', () => ({
   }
 }));
 
+const { toastSuccessSpy, toastErrorSpy, toastWarningSpy } = vi.hoisted(() => ({
+  toastSuccessSpy: vi.fn(),
+  toastErrorSpy: vi.fn(),
+  toastWarningSpy: vi.fn()
+}));
+
+vi.mock('sonner', () => ({
+  toast: {
+    success: toastSuccessSpy,
+    error: toastErrorSpy,
+    warning: toastWarningSpy
+  }
+}));
+
 const JOBS: JobLogStreamTarget[] = [
   {
     name: 'alpha-job',
@@ -69,6 +83,13 @@ describe('JobLogStreamPanel', () => {
       recentJobs: [],
       alerts: [],
       resources: []
+    });
+    toastSuccessSpy.mockReset();
+    toastErrorSpy.mockReset();
+    toastWarningSpy.mockReset();
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) }
     });
     if (!Element.prototype.hasPointerCapture) {
       Object.defineProperty(Element.prototype, 'hasPointerCapture', {
@@ -1216,5 +1237,102 @@ describe('JobLogStreamPanel', () => {
       )
     ).toBeInTheDocument();
     expect(screen.queryByText(/Failed to load logs:/i)).not.toBeInTheDocument();
+  });
+
+  it('copies the visible tail to the clipboard via the Copy button', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      jobName: 'alpha-job',
+      runsRequested: 3,
+      runsReturned: 1,
+      tailLines: 10,
+      runs: [
+        {
+          executionName: 'alpha-exec-001',
+          tail: [],
+          consoleLogs: [
+            {
+              timestamp: '2026-03-10T12:00:01Z',
+              stream_s: 'stdout',
+              executionName: 'alpha-exec-001',
+              message: 'INFO ready'
+            },
+            {
+              timestamp: '2026-03-10T12:00:02Z',
+              stream_s: 'stderr',
+              executionName: 'alpha-exec-001',
+              message: 'ERROR boom'
+            }
+          ]
+        }
+      ]
+    });
+
+    renderWithProviders(<JobLogStreamPanel jobs={[JOBS[0]]} />);
+
+    await screen.findByText('INFO ready');
+    fireEvent.click(screen.getByTestId('job-log-stream-copy'));
+
+    const writeText = navigator.clipboard.writeText as ReturnType<typeof vi.fn>;
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1);
+    });
+    expect(writeText.mock.calls[0][0]).toBe(
+      '2026-03-10T12:00:01Z [stdout] INFO ready\n2026-03-10T12:00:02Z [stderr] ERROR boom'
+    );
+    await waitFor(() => {
+      expect(toastSuccessSpy).toHaveBeenCalledWith('Copied 2 lines to clipboard');
+    });
+  });
+
+  it('disables the Copy button when the snapshot returned no lines', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      jobName: 'alpha-job',
+      runsRequested: 3,
+      runsReturned: 1,
+      tailLines: 10,
+      runs: [{ executionName: 'alpha-exec-001', tail: [], consoleLogs: [] }]
+    });
+
+    renderWithProviders(<JobLogStreamPanel jobs={[JOBS[0]]} />);
+
+    await waitFor(() => {
+      expect(DataService.getJobLogs).toHaveBeenCalled();
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('job-log-stream-copy')).toBeDisabled();
+    });
+  });
+
+  it('toasts an error when navigator.clipboard is unavailable', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      jobName: 'alpha-job',
+      runsRequested: 3,
+      runsReturned: 1,
+      tailLines: 10,
+      runs: [
+        {
+          executionName: 'alpha-exec-001',
+          tail: [],
+          consoleLogs: [
+            {
+              timestamp: '2026-03-10T12:00:01Z',
+              stream_s: 'stdout',
+              executionName: 'alpha-exec-001',
+              message: 'lonely line'
+            }
+          ]
+        }
+      ]
+    });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+
+    renderWithProviders(<JobLogStreamPanel jobs={[JOBS[0]]} />);
+
+    await screen.findByText('lonely line');
+    fireEvent.click(screen.getByTestId('job-log-stream-copy'));
+
+    await waitFor(() => {
+      expect(toastErrorSpy).toHaveBeenCalledWith('Clipboard is not available in this browser.');
+    });
   });
 });
