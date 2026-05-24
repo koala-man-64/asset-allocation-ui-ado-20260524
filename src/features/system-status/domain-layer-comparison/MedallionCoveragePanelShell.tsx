@@ -54,6 +54,7 @@ import { useJobSuspend } from '@/hooks/useJobSuspend';
 import { useJobTrigger } from '@/hooks/useJobTrigger';
 import { buildLatestJobRunIndex } from '@/features/system-status/lib/SystemStatusHelpers';
 import { isDomainLayerCoverageDomainVisible } from '@/features/system-status/lib/coverageDomains';
+import { CoverageMatrixStrip } from './CoverageMatrixStrip';
 import {
   CoverageMetricChip,
   MedallionCoverageRow,
@@ -106,6 +107,12 @@ export interface MedallionCoveragePanelShellProps {
   isRefreshing?: boolean;
   isFetching?: boolean;
   autoRefreshStaleMetadata?: boolean;
+  /**
+   * Optional callback so the page can open {@link JobDetailSheet} when a user
+   * clicks the per-row drilldown affordance. Receives the resolved job name
+   * for the row's primary configured cell.
+   */
+  onSelectJob?: (target: { jobName: string }) => void;
 }
 
 export function MedallionCoveragePanelShell({
@@ -120,7 +127,8 @@ export function MedallionCoveragePanelShell({
   onRefresh,
   isRefreshing,
   isFetching,
-  autoRefreshStaleMetadata = false
+  autoRefreshStaleMetadata = false,
+  onSelectJob
 }: MedallionCoveragePanelShellProps) {
   const queryClient = useQueryClient();
   const { triggeringJob, triggerJob } = useJobTrigger();
@@ -1333,12 +1341,17 @@ export function MedallionCoveragePanelShell({
             No domains found to compare.
           </div>
         ) : (
-          <div className="rounded-[1.15rem] border border-mcm-walnut/10 bg-mcm-cream/28 p-1.5">
-            <div className="overflow-x-auto overflow-y-visible rounded-[0.95rem] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-              <Table className="min-w-[1160px] table-fixed border-separate border-spacing-x-0 border-spacing-y-2">
-                <caption className="sr-only">
-                  Compact layer-by-layer domain coverage summary with expandable details.
-                </caption>
+          <>
+            <CoverageMatrixStrip
+              layerColumns={layerColumns}
+              aggregates={layerAggregateStatus}
+            />
+            <div className="rounded-[1.15rem] border border-mcm-walnut/10 bg-mcm-cream/28 p-1.5">
+              <div className="overflow-x-auto overflow-y-visible rounded-[0.95rem] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                <Table className="min-w-[1160px] table-fixed border-separate border-spacing-x-0 border-spacing-y-2">
+                  <caption className="sr-only">
+                    Compact layer-by-layer domain coverage summary with expandable details.
+                  </caption>
                 <TableHeader>
                   <TableRow className="h-14 hover:[&>th]:bg-transparent">
                     <TableHead
@@ -1711,13 +1724,15 @@ export function MedallionCoveragePanelShell({
                         isClearingJobLock={isClearingJobLock}
                         isRefreshingPanelCounts={isRefreshingPanelCounts}
                         isPurging={isPurging}
+                        onOpenDrilldown={onSelectJob}
                       />
                     );
                   })}
-                </TableBody>
-              </Table>
+                  </TableBody>
+                </Table>
+              </div>
             </div>
-          </div>
+          </>
         )}
       </CardContent>
     </Card>

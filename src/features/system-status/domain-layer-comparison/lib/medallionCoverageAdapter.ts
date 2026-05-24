@@ -620,6 +620,48 @@ export type LayerAggregateCounts = {
   fail: number;
 };
 
+export type DomainRowCoverage = {
+  /** Layers where this domain is configured and the data status is healthy. */
+  healthy: number;
+  /** Layers where this domain is configured at all (denominator). */
+  configured: number;
+  /** Total layers in the comparison (4 for bronze/silver/gold/platinum). */
+  total: number;
+  /**
+   * Healthy / configured as 0-100. `null` when nothing is configured, so the
+   * UI can distinguish "no layers configured" from "0% healthy".
+   */
+  percent: number | null;
+};
+
+const HEALTHY_DATA_STATUS_KEYS = new Set(['healthy', 'success', 'ok']);
+
+/**
+ * Roll a single domain row's per-layer cells into a Coverage % summary
+ * (healthy layers / configured layers). Used by the row header chip and by
+ * the panel-wide Coverage Matrix strip.
+ *
+ * `cells` may include unconfigured entries (rendered as dashes in the UI) —
+ * those are excluded from both numerator and denominator so the percentage
+ * reflects only the layers that are actually expected to carry data.
+ */
+export function computeDomainRowCoverage(
+  cells: ReadonlyArray<Pick<CoverageCellViewModel, 'isConfigured' | 'dataStatusKey'>>
+): DomainRowCoverage {
+  let healthy = 0;
+  let configured = 0;
+  for (const cell of cells) {
+    if (!cell?.isConfigured) continue;
+    configured += 1;
+    if (HEALTHY_DATA_STATUS_KEYS.has(String(cell.dataStatusKey || '').toLowerCase())) {
+      healthy += 1;
+    }
+  }
+  const total = cells.length;
+  const percent = configured === 0 ? null : Math.round((healthy / configured) * 100);
+  return { healthy, configured, total, percent };
+}
+
 export type CoverageCellViewModel = ReturnType<typeof buildCoverageCellViewModel>;
 
 export type LayerTriggerGroup = {

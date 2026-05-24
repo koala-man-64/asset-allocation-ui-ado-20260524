@@ -10,6 +10,7 @@ import {
   FolderOpen,
   Loader2,
   LockOpen,
+  Maximize2,
   Play,
   RefreshCw,
   RotateCcw,
@@ -32,6 +33,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/app/components/ui/too
 import { StatusTypos } from '@/features/system-status/lib/StatusTokens';
 import {
   DOMAIN_COLUMN_WIDTH_PX,
+  computeDomainRowCoverage,
   formatInt,
   formatMetadataTimestamp,
   hasFiniteNumber,
@@ -45,19 +47,22 @@ export type CoverageMetricChipProps = {
   title?: string;
   className?: string;
   style?: CSSProperties;
+  'data-testid'?: string;
 };
 
 export function CoverageMetricChip({
   children,
   title,
   className = '',
-  style
+  style,
+  'data-testid': dataTestId
 }: CoverageMetricChipProps) {
   return (
     <span
       title={title}
       className={`${StatusTypos.MONO} inline-flex max-w-full items-center rounded-full border border-mcm-walnut/12 bg-mcm-paper/70 px-2 py-1 text-[10px] leading-none text-mcm-walnut/72 ${className}`}
       style={style}
+      data-testid={dataTestId}
     >
       <span className="max-w-full truncate">{children}</span>
     </span>
@@ -151,6 +156,12 @@ export type MedallionCoverageRowProps = {
   isClearingJobLock: boolean;
   isRefreshingPanelCounts: boolean;
   isPurging: boolean;
+  /**
+   * Optional callback invoked when the user clicks the row's "open drilldown"
+   * affordance. Receives the resolved job name for the row's primary
+   * configured cell so the parent can open {@link JobDetailSheet}.
+   */
+  onOpenDrilldown?: (target: { jobName: string }) => void;
 };
 
 /**
@@ -176,7 +187,8 @@ export function MedallionCoverageRow({
   isResettingLists,
   isClearingJobLock,
   isRefreshingPanelCounts,
-  isPurging
+  isPurging,
+  onOpenDrilldown
 }: MedallionCoverageRowProps) {
   const configuredModels = layerModels.filter((model) => model.isConfigured);
   const isDomainRefreshing = configuredModels.some((model) => model.isCellRefreshing);
@@ -187,6 +199,10 @@ export function MedallionCoverageRow({
     ])
   );
   const detailRegionControls = Array.from(detailRegionIds.values()).join(' ');
+
+  const rowCoverage = computeDomainRowCoverage(layerModels);
+  const primaryDrilldownJob =
+    configuredModels.map((model) => model.actionJobName).find((name) => Boolean(name)) ?? null;
 
   return (
     <TableRow
@@ -225,27 +241,58 @@ export function MedallionCoverageRow({
                 {row.key}
               </span>
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-9 w-9 shrink-0 rounded-full border border-transparent text-mcm-walnut/70 hover:border-mcm-walnut/20 hover:bg-mcm-paper/55 hover:text-mcm-walnut"
-              aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${row.label} details`}
-              aria-expanded={isExpanded}
-              aria-controls={detailRegionControls || undefined}
-              data-no-row-toggle="true"
-              onClick={() => onToggleExpand()}
-            >
-              <ChevronDown
-                className={`h-4 w-4 transition-transform motion-reduce:transition-none ${isExpanded ? 'rotate-180' : ''}`}
-              />
-            </Button>
+            <div className="flex items-center gap-1">
+              {onOpenDrilldown && primaryDrilldownJob ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-9 w-9 shrink-0 rounded-full border border-transparent text-mcm-walnut/70 hover:border-mcm-walnut/20 hover:bg-mcm-paper/55 hover:text-mcm-walnut"
+                      aria-label={`Open ${row.label} drilldown`}
+                      data-no-row-toggle="true"
+                      data-testid={`coverage-row-${row.key}-open-drilldown`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onOpenDrilldown({ jobName: primaryDrilldownJob });
+                      }}
+                    >
+                      <Maximize2 className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">Open drilldown sheet</TooltipContent>
+                </Tooltip>
+              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 shrink-0 rounded-full border border-transparent text-mcm-walnut/70 hover:border-mcm-walnut/20 hover:bg-mcm-paper/55 hover:text-mcm-walnut"
+                aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${row.label} details`}
+                aria-expanded={isExpanded}
+                aria-controls={detailRegionControls || undefined}
+                data-no-row-toggle="true"
+                onClick={() => onToggleExpand()}
+              >
+                <ChevronDown
+                  className={`h-4 w-4 transition-transform motion-reduce:transition-none ${isExpanded ? 'rotate-180' : ''}`}
+                />
+              </Button>
+            </div>
           </div>
 
           <div className="mt-auto flex flex-wrap gap-1.5 pt-4">
             <CoverageMetricChip>{configuredLayerCount} configured</CoverageMetricChip>
             <CoverageMetricChip>
               {layerColumns.length - configuredLayerCount} empty
+            </CoverageMetricChip>
+            <CoverageMetricChip
+              data-testid={`coverage-row-${row.key}-coverage-chip`}
+              className="font-semibold uppercase tracking-[0.14em]"
+            >
+              coverage{' '}
+              {rowCoverage.percent === null ? '—' : `${rowCoverage.percent}%`}
             </CoverageMetricChip>
             {isDomainRefreshing ? (
               <CoverageMetricChip

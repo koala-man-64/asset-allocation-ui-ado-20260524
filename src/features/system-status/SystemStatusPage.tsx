@@ -248,6 +248,9 @@ export function SystemStatusPage() {
               isRefreshing={isRefreshing}
               isFetching={isFetching}
               autoRefreshStaleMetadata
+              onSelectJob={(target) =>
+                setSelectedJobTarget({ kind: 'operational', jobName: target.jobName })
+              }
             />
           </SystemStatusTabPanel>
 

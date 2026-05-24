@@ -1389,4 +1389,45 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText('Gold')).not.toBeInTheDocument();
   });
+
+  it('renders the Coverage Matrix strip with a tile per configured layer', async () => {
+    renderPanel();
+
+    expect(await screen.findByTestId('coverage-matrix-strip')).toBeInTheDocument();
+    // The default fixture only configures Bronze, so only Bronze's tile renders.
+    expect(screen.getByTestId('coverage-matrix-strip-tile-bronze')).toBeInTheDocument();
+    expect(screen.getByTestId('coverage-matrix-strip-ok-bronze')).toHaveTextContent('ok 1');
+    expect(screen.getByTestId('coverage-matrix-strip-percent-bronze')).toHaveTextContent('100%');
+  });
+
+  it('renders a per-row Coverage % chip on each domain row', async () => {
+    renderPanel();
+
+    const marketChip = await screen.findByTestId('coverage-row-market-coverage-chip');
+    expect(marketChip).toHaveTextContent(/coverage/i);
+    expect(marketChip.textContent).toMatch(/(\d{1,3}%|—)/);
+  });
+
+  it('calls onSelectJob when the row open-drilldown button is clicked', async () => {
+    const onSelectJob = vi.fn();
+    const user = userEvent.setup();
+
+    renderPanel({ onSelectJob });
+
+    const drilldownButton = await screen.findByTestId('coverage-row-market-open-drilldown');
+    await user.click(drilldownButton);
+
+    expect(onSelectJob).toHaveBeenCalledTimes(1);
+    expect(onSelectJob).toHaveBeenCalledWith({
+      jobName: expect.any(String)
+    });
+  });
+
+  it('hides the row open-drilldown button when no onSelectJob handler is provided', async () => {
+    renderPanel();
+
+    // Wait for rows to render
+    await screen.findByRole('button', { name: 'Expand market details' });
+    expect(screen.queryByTestId('coverage-row-market-open-drilldown')).not.toBeInTheDocument();
+  });
 });
