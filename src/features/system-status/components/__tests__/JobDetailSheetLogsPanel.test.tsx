@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { renderWithProviders } from '@/test/utils';
@@ -461,6 +461,84 @@ describe('JobDetailSheetLogsPanel', () => {
     const marks = screen.getAllByTestId('job-sheet-logs-tail-highlight');
     expect(marks).toHaveLength(1);
     expect(marks[0].textContent).toBe('timeout');
+  });
+
+  it('shows a Jump-to-bottom button after the user scrolls up and hides it on click', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      ...SNAPSHOT_RESPONSE,
+      runs: [
+        {
+          ...SNAPSHOT_RESPONSE.runs[0],
+          consoleLogs: [
+            {
+              timestamp: '2026-05-15T14:31:01Z',
+              stream_s: 'stdout',
+              executionName: 'exec-001',
+              message: 'first line'
+            }
+          ]
+        }
+      ]
+    });
+
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('first line');
+    expect(screen.queryByTestId('job-sheet-logs-jump-to-bottom')).not.toBeInTheDocument();
+
+    // Simulate the user scrolling up: stub the viewport's scroll geometry to
+    // place it well above the bottom, then fire a scroll event.
+    const viewport = screen.getByTestId('job-sheet-logs-tail');
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 500 });
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 100 });
+    Object.defineProperty(viewport, 'scrollTop', { configurable: true, value: 100, writable: true });
+    fireEvent.scroll(viewport);
+
+    const jumpButton = await screen.findByTestId('job-sheet-logs-jump-to-bottom');
+    expect(jumpButton).toBeInTheDocument();
+
+    // Click jump-to-bottom; verify the button disappears and the viewport
+    // gets scrolled to its full scrollHeight.
+    fireEvent.click(jumpButton);
+    expect(viewport.scrollTop).toBe(500);
+    expect(screen.queryByTestId('job-sheet-logs-jump-to-bottom')).not.toBeInTheDocument();
+  });
+
+  it('does not render Jump-to-bottom when there are no visible lines', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      ...SNAPSHOT_RESPONSE,
+      runs: [
+        {
+          ...SNAPSHOT_RESPONSE.runs[0],
+          consoleLogs: [
+            {
+              timestamp: '2026-05-15T14:31:01Z',
+              stream_s: 'stdout',
+              executionName: 'exec-001',
+              message: 'lonely line'
+            }
+          ]
+        }
+      ]
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('lonely line');
+
+    // Scroll up so the button would normally appear...
+    const viewport = screen.getByTestId('job-sheet-logs-tail');
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 500 });
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 100 });
+    Object.defineProperty(viewport, 'scrollTop', { configurable: true, value: 50, writable: true });
+    fireEvent.scroll(viewport);
+    await screen.findByTestId('job-sheet-logs-jump-to-bottom');
+
+    // ...then apply a search that filters every line; the button should hide
+    // because there are no visible lines to anchor against.
+    await user.type(screen.getByTestId('job-sheet-logs-search'), 'never-matches');
+    expect(screen.queryByTestId('job-sheet-logs-jump-to-bottom')).not.toBeInTheDocument();
   });
 
   it('shows the no-match banner when the search excludes every buffered line', async () => {

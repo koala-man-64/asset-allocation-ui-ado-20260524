@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, RefreshCw, Search, X } from 'lucide-react';
+import { ArrowDown, Pause, Play, RefreshCw, Search, X } from 'lucide-react';
 
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
@@ -77,6 +77,7 @@ export function JobDetailSheetLogsPanel({
   const [paused, setPaused] = useState(false);
   const [streamFilter, setStreamFilter] = useState<JobLogStreamFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isScrolledUp, setIsScrolledUp] = useState(false);
 
   const requestControllerRef = useRef<AbortController | null>(null);
   const logRequestSequenceRef = useRef(0);
@@ -213,6 +214,7 @@ export function JobDetailSheetLogsPanel({
       return;
     }
     viewport.scrollTop = viewport.scrollHeight;
+    setIsScrolledUp(false);
   }, [logState.lines, logState.loading, logState.error, paused]);
 
   const togglePause = useCallback(() => {
@@ -222,6 +224,7 @@ export function JobDetailSheetLogsPanel({
         // Resuming: snap to bottom and refresh the snapshot so we rejoin live
         // without leaving a confusing gap from anything dropped while paused.
         shouldAutoScrollRef.current = true;
+        setIsScrolledUp(false);
         loadSnapshot();
       }
       return next;
@@ -253,6 +256,15 @@ export function JobDetailSheetLogsPanel({
   const hasActiveFilters = streamFilter !== 'all' || normalizedSearch.length > 0;
   const isFilteredEmpty =
     logState.lines.length > 0 && visibleLines.length === 0 && hasActiveFilters;
+
+  const handleJumpToBottom = useCallback(() => {
+    const viewport = logViewportRef.current;
+    if (viewport) {
+      viewport.scrollTop = viewport.scrollHeight;
+    }
+    shouldAutoScrollRef.current = true;
+    setIsScrolledUp(false);
+  }, []);
 
   if (!jobName) {
     return (
@@ -368,7 +380,7 @@ export function JobDetailSheetLogsPanel({
         </p>
       ) : null}
 
-      <div className="rounded-md border border-border bg-card/60">
+      <div className="relative rounded-md border border-border bg-card/60">
         <JobLogLineList
           ref={logViewportRef}
           lines={visibleLines}
@@ -380,9 +392,24 @@ export function JobDetailSheetLogsPanel({
           testId="job-sheet-logs-tail"
           highlightQuery={normalizedSearch}
           onScroll={(event) => {
-            shouldAutoScrollRef.current = isNearBottom(event.currentTarget);
+            const atBottom = isNearBottom(event.currentTarget);
+            shouldAutoScrollRef.current = atBottom;
+            setIsScrolledUp((current) => (current === !atBottom ? current : !atBottom));
           }}
         />
+        {isScrolledUp && visibleLines.length > 0 ? (
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            className="absolute bottom-3 right-3 shadow-md"
+            onClick={handleJumpToBottom}
+            data-testid="job-sheet-logs-jump-to-bottom"
+          >
+            <ArrowDown className="h-3.5 w-3.5" />
+            Jump to bottom
+          </Button>
+        ) : null}
       </div>
     </div>
   );
