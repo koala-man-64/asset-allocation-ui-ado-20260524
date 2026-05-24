@@ -61,7 +61,7 @@ async function expectScopeControlsToFit(page: Page) {
 async function expectSummaryCardsToFit(page: Page) {
   const summary = page.getByTestId('account-summary-panel');
   const cards = summary.locator(':scope > div');
-  await expect(cards).toHaveCount(6);
+  await expect(cards).toHaveCount(9);
 
   const boxes = await cards.evaluateAll((items) =>
     items.map((item) => {
@@ -138,10 +138,16 @@ test('account operations loads broker accounts without unavailable fallback', as
   const summary = page.getByTestId('account-summary-panel');
   await expect(summary.getByText('Visible Accounts', { exact: true })).toBeVisible();
   await expect(summary.getByText('Buying Power', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Day P&L', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Realized P&L', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Unrealized P&L', { exact: true })).toBeVisible();
   await expect(summary.getByText('Net Exposure', { exact: true })).toBeVisible();
   await expect(summary.getByText('Sync Health', { exact: true })).toBeVisible();
   await expect(summary.getByText('2/2', { exact: true })).toBeVisible();
   await expect(summary.getByText('$350,000', { exact: true })).toBeVisible();
+  await expect(summary.getByText('-$15.00', { exact: true })).toBeVisible();
+  await expect(summary.getByText('$4,400', { exact: true })).toBeVisible();
+  await expect(summary.getByText('-$140.00', { exact: true })).toBeVisible();
   await expect(summary.getByText('$63,000', { exact: true })).toBeVisible();
   await expect(summary.getByText(/Gross \$82,000 across 2 accounts/i)).toBeVisible();
   await expect(summary.getByText('1/2', { exact: true })).toBeVisible();
@@ -155,8 +161,16 @@ test('account operations loads broker accounts without unavailable fallback', as
   await expectAccountLedgerRowsToBeCompact(page);
 
   const boardBox = await page.getByRole('region', { name: 'Account board' }).boundingBox();
+  const cockpitBox = await page
+    .getByRole('complementary', { name: 'Selected account cockpit' })
+    .boundingBox();
   expect(boardBox).not.toBeNull();
-  expect(boardBox!.width).toBeGreaterThan(900);
+  expect(cockpitBox).not.toBeNull();
+  expect(boardBox!.width).toBeGreaterThan(620);
+  expect(cockpitBox!.width).toBeGreaterThan(360);
+  expect(
+    Math.max(boardBox!.y + boardBox!.height, cockpitBox!.y + cockpitBox!.height)
+  ).toBeGreaterThan(760);
   await expect(page.getByRole('complementary', { name: 'Desk verdict' })).toHaveCount(0);
   await expect(page.getByText('Exception Brief')).toHaveCount(0);
 });
@@ -246,7 +260,7 @@ test('account operations remove account from the dossier action', async ({ page 
   await expect(paperCard).toBeVisible();
   await paperCard.getByRole('button', { name: 'Open Dossier' }).click();
 
-  const dossier = page.getByRole('dialog', { name: /Core Paper/i });
+  const dossier = page.getByRole('complementary', { name: 'Selected account cockpit' });
   await expect(dossier.getByRole('button', { name: 'Remove Account', exact: true })).toBeEnabled();
   await dossier.getByRole('button', { name: 'Remove Account', exact: true }).click();
 
@@ -266,7 +280,7 @@ test('account operations remove account from the dossier action', async ({ page 
   });
   await expect(page.getByText('Account removed.')).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Remove Core Paper' })).toHaveCount(0);
-  await expect(page.getByRole('dialog', { name: /Core Paper/i })).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'Selected account cockpit' })).toBeVisible();
 
   const tradeOnlyPaperCard = page.getByTestId('account-card-acct-paper');
   await expect(tradeOnlyPaperCard).toBeVisible();
@@ -602,6 +616,7 @@ test('account operations dossier monitoring is keyboard reachable and accessible
   await page.getByRole('tab', { name: 'Monitoring' }).focus();
   await page.keyboard.press('Enter');
 
+  await expect(page.getByRole('complementary', { name: 'Selected account cockpit' })).toBeVisible();
   await expect(page.getByText(/Positions, orders, fills, P&L/i)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open in Trade Desk' })).toHaveAttribute(
     'href',

@@ -60,6 +60,9 @@ function tradeAccount({
   readOnly = false,
   killSwitchActive = false,
   unresolvedAlertCount = 0,
+  dayPnl = 0,
+  realizedPnl = 0,
+  unrealizedPnl = 0,
   grossExposure = 0,
   netExposure = 0
 }: {
@@ -67,6 +70,9 @@ function tradeAccount({
   readOnly?: boolean;
   killSwitchActive?: boolean;
   unresolvedAlertCount?: number;
+  dayPnl?: number | null;
+  realizedPnl?: number | null;
+  unrealizedPnl?: number | null;
   grossExposure?: number | null;
   netExposure?: number | null;
 }): TradeAccountSummaryView {
@@ -76,9 +82,9 @@ function tradeAccount({
     killSwitchActive,
     unresolvedAlertCount,
     pnl: {
-      dayPnl: 0,
-      unrealizedPnl: 0,
-      realizedPnl: 0,
+      dayPnl,
+      unrealizedPnl,
+      realizedPnl,
       grossExposure,
       netExposure
     }
@@ -108,8 +114,14 @@ describe('buildAccountSummaryMetrics', () => {
       aggregateBuyingPower: 0,
       aggregateEquity: 0,
       aggregateCash: 0,
+      aggregateDayPnl: 0,
+      aggregateRealizedPnl: 0,
+      aggregateUnrealizedPnl: 0,
       aggregateGrossExposure: 0,
       aggregateNetExposure: 0,
+      dayPnlAccountCount: 0,
+      realizedPnlAccountCount: 0,
+      unrealizedPnlAccountCount: 0,
       exposureAccountCount: 0,
       baseCurrency: 'USD',
       mixedCurrency: false
@@ -123,7 +135,13 @@ describe('buildAccountSummaryMetrics', () => {
         buyingPower: 100,
         equity: 120,
         cash: 20,
-        tradeAccount: tradeAccount({ grossExposure: 80, netExposure: 50 })
+        tradeAccount: tradeAccount({
+          dayPnl: 10,
+          realizedPnl: 15,
+          unrealizedPnl: -5,
+          grossExposure: 80,
+          netExposure: 50
+        })
       }),
       snapshot({
         accountId: 'acct-2',
@@ -140,6 +158,9 @@ describe('buildAccountSummaryMetrics', () => {
           readOnly: true,
           killSwitchActive: true,
           unresolvedAlertCount: 2,
+          dayPnl: -25,
+          realizedPnl: 35,
+          unrealizedPnl: -12,
           grossExposure: 150,
           netExposure: 90
         })
@@ -183,8 +204,14 @@ describe('buildAccountSummaryMetrics', () => {
       aggregateBuyingPower: 600,
       aggregateEquity: 720,
       aggregateCash: 120,
+      aggregateDayPnl: -15,
+      aggregateRealizedPnl: 50,
+      aggregateUnrealizedPnl: -17,
       aggregateGrossExposure: 230,
       aggregateNetExposure: 140,
+      dayPnlAccountCount: 2,
+      realizedPnlAccountCount: 2,
+      unrealizedPnlAccountCount: 2,
       exposureAccountCount: 2,
       baseCurrency: 'USD',
       mixedCurrency: false
@@ -220,22 +247,40 @@ describe('buildAccountSummaryMetrics', () => {
     expect(summary.aggregateNetExposure).toBe(125);
   });
 
-  it('ignores missing and malformed exposure rows while preserving currency flags', () => {
+  it('ignores missing and malformed P&L/exposure rows while preserving currency flags', () => {
     const summary = buildAccountSummaryMetrics(
       [
         snapshot({
           accountId: 'acct-usd',
-          tradeAccount: tradeAccount({ grossExposure: 25, netExposure: 10 })
+          tradeAccount: tradeAccount({
+            dayPnl: 4,
+            realizedPnl: 8,
+            unrealizedPnl: -2,
+            grossExposure: 25,
+            netExposure: 10
+          })
         }),
         snapshot({
           accountId: 'acct-eur',
           baseCurrency: 'EUR',
-          tradeAccount: tradeAccount({ grossExposure: null, netExposure: 5 })
+          tradeAccount: tradeAccount({
+            dayPnl: null,
+            realizedPnl: Number.NaN,
+            unrealizedPnl: 3,
+            grossExposure: null,
+            netExposure: 5
+          })
         }),
         snapshot({
           accountId: 'acct-gbp',
           baseCurrency: 'GBP',
-          tradeAccount: tradeAccount({ grossExposure: Number.NaN, netExposure: 15 })
+          tradeAccount: tradeAccount({
+            dayPnl: Number.NaN,
+            realizedPnl: null,
+            unrealizedPnl: null,
+            grossExposure: Number.NaN,
+            netExposure: 15
+          })
         })
       ],
       {
@@ -245,6 +290,12 @@ describe('buildAccountSummaryMetrics', () => {
     );
 
     expect(summary.mixedCurrency).toBe(true);
+    expect(summary.aggregateDayPnl).toBe(4);
+    expect(summary.aggregateRealizedPnl).toBe(8);
+    expect(summary.aggregateUnrealizedPnl).toBe(1);
+    expect(summary.dayPnlAccountCount).toBe(1);
+    expect(summary.realizedPnlAccountCount).toBe(1);
+    expect(summary.unrealizedPnlAccountCount).toBe(2);
     expect(summary.aggregateGrossExposure).toBe(25);
     expect(summary.aggregateNetExposure).toBe(10);
     expect(summary.exposureAccountCount).toBe(1);

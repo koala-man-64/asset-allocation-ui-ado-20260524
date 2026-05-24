@@ -37,13 +37,6 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/app/components/ui/select';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle
-} from '@/app/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import {
   Table,
@@ -630,6 +623,7 @@ function AccountLedgerActionButton({
 function AccountLedgerRow({
   snapshot,
   capabilityState,
+  selected,
   onOpenDetail,
   onRefresh,
   onReconnect,
@@ -640,6 +634,7 @@ function AccountLedgerRow({
 }: {
   snapshot: AccountMonitoringSnapshot;
   capabilityState: CapabilityQueryState;
+  selected: boolean;
   onOpenDetail: () => void;
   onRefresh: () => void;
   onReconnect: () => void;
@@ -675,8 +670,18 @@ function AccountLedgerRow({
   const exceptionText = accountExceptionText(account, tradeAccount);
 
   return (
-    <TableRow className="h-[64px]" data-testid={`account-card-${account.accountId}`}>
-      <TableCell className="sticky left-0 z-10 min-w-[16rem] max-w-[18rem] bg-card group-hover:bg-[#14213a]">
+    <TableRow
+      aria-selected={selected}
+      className={cn('h-[64px]', selected && 'bg-accent-strong/20')}
+      data-state={selected ? 'selected' : undefined}
+      data-testid={`account-card-${account.accountId}`}
+    >
+      <TableCell
+        className={cn(
+          'sticky left-0 z-10 min-w-[16rem] max-w-[18rem] bg-card group-hover:bg-[#14213a]',
+          selected && 'bg-[#14213a]'
+        )}
+      >
         <div className="min-w-0 space-y-1">
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate font-display text-sm font-semibold text-foreground">
@@ -744,7 +749,10 @@ function AccountLedgerRow({
 
       <TableCell className="min-w-[9rem] text-right">
         <div
-          className={cn('num-cell font-mono text-sm font-semibold', pnlClassName(tradeAccount?.pnl?.dayPnl))}
+          className={cn(
+            'num-cell font-mono text-sm font-semibold',
+            pnlClassName(tradeAccount?.pnl?.dayPnl)
+          )}
         >
           {formatCurrency(tradeAccount?.pnl?.dayPnl, account.baseCurrency)}
         </div>
@@ -910,168 +918,201 @@ function BrokerOAuthStatusPanel({
   onVerifierChange: (scopeId: BrokerOAuthScopeId, value: string) => void;
   onCompleteETrade: (view: BrokerOAuthScopeView) => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const statusByScopeId = new Map(views.map((view) => [view.id, brokerOAuthStatus(view)]));
+  const attentionCount = views.filter(
+    (view) => statusByScopeId.get(view.id) !== 'connected'
+  ).length;
+  const connectedCount = views.length - attentionCount;
+  const scopesVisible = expanded || attentionCount > 0;
+
   return (
     <section
       aria-label="Broker OAuth Status"
-      className="mcm-panel"
+      className="mcm-panel overflow-hidden"
       data-testid="broker-oauth-status-panel"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-3">
-        <div>
-          <h2 className="font-display text-lg text-foreground">Broker OAuth Status</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Provider-scoped authorization state for account monitoring and intraday reads.
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 px-3 py-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h2 className="font-display text-base text-foreground">Broker OAuth Status</h2>
+          <Badge variant={attentionCount ? 'secondary' : 'default'}>
+            {connectedCount}/{views.length} connected
+          </Badge>
+          {attentionCount ? (
+            <Badge variant="destructive">{attentionCount} need action</Badge>
+          ) : null}
+          <p className="min-w-[16rem] flex-1 truncate text-xs text-muted-foreground">
+            Provider-scoped auth health for account reads.
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={refreshAllBusy}
-          onClick={onRefreshAll}
-        >
-          <RefreshCw className="mr-2 size-4" />
-          Refresh all
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={scopesVisible}
+            onClick={() => setExpanded((current) => !current)}
+          >
+            {scopesVisible ? 'Hide scopes' : 'Show scopes'}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={refreshAllBusy}
+            onClick={onRefreshAll}
+          >
+            <RefreshCw className="mr-2 size-4" />
+            Refresh all
+          </Button>
+        </div>
       </div>
 
-      <div className="grid gap-3 p-3 lg:grid-cols-3">
-        {views.map((view) => {
-          const status = brokerOAuthStatus(view);
-          const startDisabled =
-            view.loading ||
-            startingScopeId === view.id ||
-            status === 'role_denied' ||
-            status === 'unconfigured';
-          const completionDisabled =
-            completingScopeId === view.id || !view.verifier.trim() || view.provider !== 'etrade';
-          const showVerifierFallback =
-            view.provider === 'etrade' && (view.authorizeUrl || view.status?.pendingConnect);
+      {scopesVisible ? (
+        <div className="grid gap-2 p-2 lg:grid-cols-3">
+          {views.map((view) => {
+            const status = statusByScopeId.get(view.id) ?? brokerOAuthStatus(view);
+            const startDisabled =
+              view.loading ||
+              startingScopeId === view.id ||
+              status === 'role_denied' ||
+              status === 'unconfigured';
+            const completionDisabled =
+              completingScopeId === view.id || !view.verifier.trim() || view.provider !== 'etrade';
+            const showVerifierFallback =
+              view.provider === 'etrade' && (view.authorizeUrl || view.status?.pendingConnect);
+            const compactConnected = status === 'connected' && !showVerifierFallback;
 
-          return (
-            <article
-              key={view.id}
-              data-testid={`broker-oauth-card-${view.provider}-${view.environment}`}
-              className="rounded-md border border-mcm-walnut/20 bg-mcm-paper/80 p-3"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <KeyRound className="size-4 text-mcm-teal" />
-                    <h3 className="font-display text-sm font-semibold text-foreground">
-                      {view.label}
-                    </h3>
+            return (
+              <article
+                key={view.id}
+                data-testid={`broker-oauth-card-${view.provider}-${view.environment}`}
+                className={cn(
+                  'rounded-sm border bg-mcm-paper/80 p-2',
+                  compactConnected ? 'border-border/60' : 'border-mcm-rust/40'
+                )}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <KeyRound className="size-4 text-mcm-teal" />
+                      <h3 className="font-display text-sm font-semibold text-foreground">
+                        {view.label}
+                      </h3>
+                    </div>
+                    {compactConnected ? null : (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {brokerOAuthStatusMessage(view, status)}
+                      </p>
+                    )}
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {brokerOAuthStatusMessage(view, status)}
-                  </p>
+                  <Badge variant={brokerOAuthStatusVariant(status)}>
+                    {brokerOAuthStatusLabel(status)}
+                  </Badge>
                 </div>
-                <Badge variant={brokerOAuthStatusVariant(status)}>
-                  {brokerOAuthStatusLabel(status)}
-                </Badge>
-              </div>
 
-              <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <dt className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
-                    Accounts
-                  </dt>
-                  <dd className="font-mono text-foreground">{view.accountCount}</dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
-                    Refreshed
-                  </dt>
-                  <dd className="font-mono text-foreground">
-                    {view.dataUpdatedAt
-                      ? formatTimestamp(new Date(view.dataUpdatedAt).toISOString())
-                      : 'n/a'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
-                    Expires
-                  </dt>
-                  <dd className="font-mono text-foreground">
-                    {formatTimestamp(view.status?.tokenExpiresAt)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
-                    Pending
-                  </dt>
-                  <dd className="font-mono text-foreground">
-                    {formatTimestamp(view.status?.pendingConnectExpiresAt)}
-                  </dd>
-                </div>
-              </dl>
+                <dl className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <dt className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
+                      Accounts
+                    </dt>
+                    <dd className="font-mono text-foreground">{view.accountCount}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
+                      Refreshed
+                    </dt>
+                    <dd className="font-mono text-foreground">
+                      {view.dataUpdatedAt
+                        ? formatTimestamp(new Date(view.dataUpdatedAt).toISOString())
+                        : 'n/a'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
+                      Expires
+                    </dt>
+                    <dd className="font-mono text-foreground">
+                      {formatTimestamp(view.status?.tokenExpiresAt)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground">
+                      Pending
+                    </dt>
+                    <dd className="font-mono text-foreground">
+                      {formatTimestamp(view.status?.pendingConnectExpiresAt)}
+                    </dd>
+                  </div>
+                </dl>
 
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={view.fetching}
-                  onClick={() => onRefreshScope(view)}
-                >
-                  <RefreshCw className="mr-2 size-4" />
-                  Refresh status
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={startDisabled}
-                  title={
-                    status === 'role_denied' || status === 'unconfigured'
-                      ? brokerOAuthStatusMessage(view, status)
-                      : undefined
-                  }
-                  onClick={() => onStartAuthorization(view)}
-                >
-                  <ExternalLink className="mr-2 size-4" />
-                  {status === 'connected' ? 'Renew authorization' : 'Start authorization'}
-                </Button>
-                {view.authorizeUrl ? (
-                  <Button asChild type="button" variant="ghost" size="sm">
-                    <a href={view.authorizeUrl} target="_blank" rel="noreferrer">
-                      Open link
-                    </a>
-                  </Button>
-                ) : null}
-              </div>
-
-              {showVerifierFallback ? (
-                <div className="mt-3 grid gap-2">
-                  <label
-                    htmlFor={`${view.id}-verifier`}
-                    className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground"
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={view.fetching}
+                    onClick={() => onRefreshScope(view)}
                   >
-                    Verifier fallback
-                  </label>
-                  <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-                    <Input
-                      id={`${view.id}-verifier`}
-                      aria-label={`${view.label} verifier`}
-                      value={view.verifier}
-                      placeholder="Verifier code"
-                      disabled={completingScopeId === view.id}
-                      onChange={(event) => onVerifierChange(view.id, event.target.value)}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={completionDisabled}
-                      onClick={() => onCompleteETrade(view)}
-                    >
-                      Complete {view.label} OAuth
+                    <RefreshCw className="mr-2 size-4" />
+                    Refresh status
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={startDisabled}
+                    title={
+                      status === 'role_denied' || status === 'unconfigured'
+                        ? brokerOAuthStatusMessage(view, status)
+                        : undefined
+                    }
+                    onClick={() => onStartAuthorization(view)}
+                  >
+                    <ExternalLink className="mr-2 size-4" />
+                    {status === 'connected' ? 'Renew authorization' : 'Start authorization'}
+                  </Button>
+                  {view.authorizeUrl ? (
+                    <Button asChild type="button" variant="ghost" size="sm">
+                      <a href={view.authorizeUrl} target="_blank" rel="noreferrer">
+                        Open link
+                      </a>
                     </Button>
-                  </div>
+                  ) : null}
                 </div>
-              ) : null}
-            </article>
-          );
-        })}
-      </div>
+
+                {showVerifierFallback ? (
+                  <div className="mt-3 grid gap-2">
+                    <label
+                      htmlFor={`${view.id}-verifier`}
+                      className="text-[10px] font-black uppercase tracking-[0.14em] text-muted-foreground"
+                    >
+                      Verifier fallback
+                    </label>
+                    <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                      <Input
+                        id={`${view.id}-verifier`}
+                        aria-label={`${view.label} verifier`}
+                        value={view.verifier}
+                        placeholder="Verifier code"
+                        disabled={completingScopeId === view.id}
+                        onChange={(event) => onVerifierChange(view.id, event.target.value)}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={completionDisabled}
+                        onClick={() => onCompleteETrade(view)}
+                      >
+                        Complete {view.label} OAuth
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+              </article>
+            );
+          })}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -1086,7 +1127,7 @@ function DetailSection({
   detail?: string | null;
 }) {
   return (
-    <div className="rounded-[1.2rem] border border-mcm-walnut/15 bg-mcm-paper/80 p-3">
+    <div className="rounded-sm border border-mcm-walnut/15 bg-mcm-paper/80 p-3">
       <div className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
         {label}
       </div>
@@ -1456,12 +1497,7 @@ function AccountRemovalDialog({
           <Button type="button" variant="outline" disabled={submitting} onClick={onCancel}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={submitting}
-            onClick={handleSubmit}
-          >
+          <Button type="button" variant="destructive" disabled={submitting} onClick={handleSubmit}>
             {submitting ? 'Removing...' : 'Remove Account'}
           </Button>
         </DialogFooter>
@@ -2215,7 +2251,7 @@ function AccountMonitoringDossier({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3 rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-paper/80 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 rounded-sm border border-mcm-walnut/20 bg-mcm-paper/80 p-4">
         <div>
           <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
             Monitoring Surface
@@ -2291,7 +2327,7 @@ function AccountMonitoringDossier({
       ) : null}
 
       {riskLimits ? (
-        <div className="space-y-3 rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-paper/80 p-4">
+        <div className="space-y-3 rounded-sm border border-mcm-walnut/20 bg-mcm-paper/80 p-4">
           <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
             Trade Risk Controls
           </p>
@@ -2328,7 +2364,7 @@ function AccountMonitoringDossier({
       ) : null}
 
       {restrictions.length ? (
-        <div className="space-y-2 rounded-[1.4rem] border border-destructive/30 bg-destructive/10 p-4">
+        <div className="space-y-2 rounded-sm border border-destructive/30 bg-destructive/10 p-4">
           <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
             Active Trading Restrictions
           </p>
@@ -2342,7 +2378,7 @@ function AccountMonitoringDossier({
 
       <Tabs
         defaultValue="positions"
-        className="rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-paper/80 p-4"
+        className="rounded-sm border border-mcm-walnut/20 bg-mcm-paper/80 p-4"
       >
         <div className="-mx-1 overflow-x-auto px-1">
           <TabsList className="min-w-max justify-start">
@@ -2437,9 +2473,7 @@ function AccountMonitoringDossier({
   );
 }
 
-function AccountDetailSheet({
-  open,
-  onOpenChange,
+function AccountCockpitPanel({
   snapshot,
   detail,
   configuration,
@@ -2464,8 +2498,6 @@ function AccountDetailSheet({
   configurationSavingAllocation,
   mutationBusy
 }: {
-  open: boolean;
-  onOpenChange: (value: boolean) => void;
   snapshot: AccountMonitoringSnapshot | null;
   detail: BrokerAccountDetail | null;
   configuration: BrokerAccountConfiguration | null;
@@ -2494,12 +2526,14 @@ function AccountDetailSheet({
   configurationSavingAllocation: boolean;
   mutationBusy: boolean;
 }) {
-  const subject = detail?.account ?? snapshot?.account ?? null;
+  const resolvedDetail =
+    snapshot && detail?.account.accountId === snapshot.account.accountId ? detail : null;
+  const subject = resolvedDetail?.account ?? snapshot?.account ?? null;
   const tradeAccount =
     monitoring.tradeDetail?.account ?? snapshot?.tradeAccount ?? monitoring.tradeAccount;
-  const activeAlerts = detail?.alerts.filter((alert) => alert.status !== 'resolved') ?? [];
-  const capabilities = detail?.capabilities ?? null;
-  const capabilityEntries = Object.entries(detail?.capabilities ?? {}).filter(
+  const activeAlerts = resolvedDetail?.alerts.filter((alert) => alert.status !== 'resolved') ?? [];
+  const capabilities = resolvedDetail?.capabilities ?? null;
+  const capabilityEntries = Object.entries(resolvedDetail?.capabilities ?? {}).filter(
     ([, value]) => typeof value === 'boolean'
   ) as Array<[string, boolean]>;
   const capabilityInput = subject
@@ -2525,394 +2559,426 @@ function AccountDetailSheet({
     : { allowed: false, reason: 'No account selected.' };
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="overflow-y-auto border-l-2 border-mcm-walnut bg-mcm-paper sm:max-w-5xl"
-      >
-        <SheetHeader className="border-b border-border/40 pr-12">
-          <div className="flex flex-wrap items-center gap-2">
-            {subject ? <Badge variant="outline">{brokerLabel(subject.broker)}</Badge> : null}
-            {subject ? (
-              <Badge variant={statusBadgeVariant(subject.tradeReadiness)}>
-                {tradeReadinessLabel(subject.tradeReadiness)}
-              </Badge>
-            ) : null}
-            {tradeAccount ? (
-              <Badge variant={environmentVariant(tradeAccount.environment)}>
-                {tradeAccount.environment.toUpperCase()}
-              </Badge>
-            ) : null}
-            {tradeAccount?.killSwitchActive ? (
-              <Badge variant="destructive">Kill switch</Badge>
-            ) : null}
-          </div>
-          <SheetTitle className="font-display text-2xl text-foreground">
-            {subject?.name || 'Account dossier'}
-          </SheetTitle>
-          <SheetDescription>
-            Connectivity, risk, P&amp;L, positions, orders, fills, and recent operator actions for
-            the selected account.
-          </SheetDescription>
+    <aside
+      aria-label="Selected account cockpit"
+      className="mcm-panel min-h-[560px] overflow-hidden"
+    >
+      <div className="border-b border-border/40 px-3 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {subject ? <Badge variant="outline">{brokerLabel(subject.broker)}</Badge> : null}
           {subject ? (
-            <div className="flex flex-wrap gap-2 pt-2">
-              <AccountActionButton
-                label="Refresh Now"
-                availability={refreshAvailability}
-                onClick={onRefresh}
-              />
-              <AccountActionButton
-                label={subject.connectionHealth.syncPaused ? 'Resume Sync' : 'Pause Sync'}
-                availability={pauseAvailability}
-                onClick={onTogglePause}
-              />
-              <AccountActionButton
-                label="Reconnect"
-                availability={reconnectAvailability}
-                onClick={onReconnect}
-              />
-              <AccountActionButton
-                label="Remove Account"
-                icon={<Trash2 className="size-4" />}
-                availability={removeAvailability}
-                variant="destructive"
-                onClick={onRemove}
-              />
-            </div>
+            <Badge variant={statusBadgeVariant(subject.tradeReadiness)}>
+              {tradeReadinessLabel(subject.tradeReadiness)}
+            </Badge>
           ) : null}
-        </SheetHeader>
-
-        <div className="p-5">
-          {loading ? (
-            <PageLoader
-              text="Loading account dossier..."
-              variant="panel"
-              className="min-h-[28rem]"
+          {tradeAccount ? (
+            <Badge variant={environmentVariant(tradeAccount.environment)}>
+              {tradeAccount.environment.toUpperCase()}
+            </Badge>
+          ) : null}
+          {tradeAccount?.killSwitchActive ? <Badge variant="destructive">Kill switch</Badge> : null}
+        </div>
+        <h2 className="mt-2 font-display text-xl text-foreground">
+          {subject?.name || 'Account dossier'}
+        </h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Connectivity, risk, P&amp;L, positions, orders, fills, and recent operator actions for the
+          selected account.
+        </p>
+        {subject ? (
+          <div className="flex flex-wrap gap-2 pt-2">
+            <AccountActionButton
+              label="Refresh Now"
+              availability={refreshAvailability}
+              onClick={onRefresh}
             />
-          ) : error ? (
-            <StatePanel tone="error" title="Account Dossier Unavailable" message={error} />
-          ) : detail && subject ? (
-            <Tabs
-              value={activeTab}
-              onValueChange={(value) => onActiveTabChange(value as DetailTab)}
-            >
-              <div className="-mx-1 overflow-x-auto px-1">
-                <TabsList className="min-w-max justify-start">
-                  <TabsTrigger value="overview">Overview</TabsTrigger>
-                  <TabsTrigger value="connectivity">Connectivity</TabsTrigger>
-                  <TabsTrigger value="risk">Risk</TabsTrigger>
-                  <TabsTrigger value="monitoring">Monitoring</TabsTrigger>
-                  <TabsTrigger value="activity">Activity</TabsTrigger>
-                  <TabsTrigger value="configuration">Configuration</TabsTrigger>
-                </TabsList>
+            <AccountActionButton
+              label={subject.connectionHealth.syncPaused ? 'Resume Sync' : 'Pause Sync'}
+              availability={pauseAvailability}
+              onClick={onTogglePause}
+            />
+            <AccountActionButton
+              label="Reconnect"
+              availability={reconnectAvailability}
+              onClick={onReconnect}
+            />
+            <AccountActionButton
+              label="Remove Account"
+              icon={<Trash2 className="size-4" />}
+              availability={removeAvailability}
+              variant="destructive"
+              onClick={onRemove}
+            />
+          </div>
+        ) : null}
+      </div>
+
+      <div className="max-h-none overflow-y-auto p-3 xl:max-h-[calc(100vh-18rem)]">
+        {loading ? (
+          <PageLoader text="Loading account dossier..." variant="panel" className="min-h-[28rem]" />
+        ) : error ? (
+          <StatePanel tone="error" title="Account Dossier Unavailable" message={error} />
+        ) : resolvedDetail && subject ? (
+          <Tabs value={activeTab} onValueChange={(value) => onActiveTabChange(value as DetailTab)}>
+            <div className="-mx-1 overflow-x-auto px-1">
+              <TabsList className="min-w-max justify-start">
+                <TabsTrigger value="overview">Overview</TabsTrigger>
+                <TabsTrigger value="connectivity">Connectivity</TabsTrigger>
+                <TabsTrigger value="risk">Risk</TabsTrigger>
+                <TabsTrigger value="monitoring">Monitoring</TabsTrigger>
+                <TabsTrigger value="activity">Activity</TabsTrigger>
+                <TabsTrigger value="configuration">Configuration</TabsTrigger>
+              </TabsList>
+            </div>
+
+            <TabsContent value="overview" className="mt-4 space-y-4">
+              <div className="grid gap-3 md:grid-cols-2">
+                <DetailSection
+                  label="Account Profile"
+                  value={`${brokerLabel(subject.broker)} ${tradeAccount ? titleCase(tradeAccount.environment) : 'Monitor n/a'}`}
+                  detail={`${resolvedDetail.accountType} | ${subject.accountNumberMasked ?? 'Masked account n/a'} | ${subject.baseCurrency}`}
+                />
+                <DetailSection
+                  label="Assignment"
+                  value={accountAssignmentTitle(subject)}
+                  detail={accountAssignmentDetail(subject)}
+                />
+                <DetailSection
+                  label="Trading Mode"
+                  value={
+                    tradeAccount?.capabilities.readOnly
+                      ? 'Read only'
+                      : tradeAccount?.killSwitchActive
+                        ? 'Kill switch active'
+                        : tradeReadinessLabel(subject.tradeReadiness)
+                  }
+                  detail={
+                    tradeAccount?.capabilities.unsupportedReason ?? subject.tradeReadinessReason
+                  }
+                />
+                <DetailSection
+                  label="Buying Power"
+                  value={formatCurrency(subject.buyingPower, subject.baseCurrency)}
+                  detail={`Equity ${formatCurrency(subject.equity, subject.baseCurrency)}`}
+                />
+                <DetailSection
+                  label="Cash & Liquidity"
+                  value={formatCurrency(subject.cash, subject.baseCurrency)}
+                  detail={`Unsettled ${formatCurrency(resolvedDetail.unsettledFunds, subject.baseCurrency)} | DTBP ${formatCurrency(
+                    resolvedDetail.dayTradeBuyingPower,
+                    subject.baseCurrency
+                  )}`}
+                />
+                <DetailSection
+                  label="Maintenance Excess"
+                  value={formatCurrency(resolvedDetail.maintenanceExcess, subject.baseCurrency)}
+                  detail={`Balance snapshot ${formatTimestamp(subject.snapshotAsOf)}`}
+                />
+                <DetailSection
+                  label="Day P&L"
+                  value={formatCurrency(tradeAccount?.pnl?.dayPnl, subject.baseCurrency)}
+                  detail={`As of ${formatTimestamp(tradeAccount?.pnl?.asOf)}`}
+                />
+                <DetailSection
+                  label="Realized P&L"
+                  value={formatCurrency(tradeAccount?.pnl?.realizedPnl, subject.baseCurrency)}
+                />
+                <DetailSection
+                  label="Unrealized P&L"
+                  value={formatCurrency(tradeAccount?.pnl?.unrealizedPnl, subject.baseCurrency)}
+                />
+                <DetailSection
+                  label="Gross / Net Exposure"
+                  value={`${formatCurrency(
+                    tradeAccount?.pnl?.grossExposure,
+                    subject.baseCurrency
+                  )} / ${formatCurrency(tradeAccount?.pnl?.netExposure, subject.baseCurrency)}`}
+                  detail={`P&L source ${tradeAccount ? titleCase(tradeAccount.provider) : 'unavailable'}`}
+                />
+                <DetailSection
+                  label="Open Inventory"
+                  value={`${formatNumber(tradeAccount?.positionCount ?? subject.openPositionCount)} positions`}
+                  detail={`${formatNumber(
+                    tradeAccount?.openOrderCount ?? subject.openOrderCount
+                  )} open orders`}
+                />
+                <DetailSection
+                  label="Last Trade"
+                  value={formatTimestamp(tradeAccount?.lastTradeAt)}
+                  detail={`Trade monitor ${tradeAccount ? titleCase(tradeAccount.readiness) : 'unavailable'}`}
+                />
+              </div>
+            </TabsContent>
+
+            <TabsContent value="connectivity" className="mt-4 space-y-4">
+              <div className="grid gap-3 md:grid-cols-2">
+                <DetailSection
+                  label="Connection State"
+                  value={subject.connectionHealth.connectionState}
+                  detail={
+                    subject.connectionHealth.syncPaused
+                      ? 'Sync is currently paused by an operator action.'
+                      : 'Broker session routing is active.'
+                  }
+                />
+                <DetailSection
+                  label="Auth Status"
+                  value={subject.connectionHealth.authStatus}
+                  detail={`Expires ${formatTimestamp(subject.connectionHealth.authExpiresAt)}`}
+                />
+                <DetailSection
+                  label="Sync Status"
+                  value={subject.connectionHealth.syncStatus}
+                  detail={
+                    subject.connectionHealth.staleReason || subject.connectionHealth.failureMessage
+                  }
+                />
+                <DetailSection
+                  label="Last Successful Sync"
+                  value={formatTimestamp(subject.connectionHealth.lastSuccessfulSyncAt)}
+                />
+                <DetailSection
+                  label="Last Failed Sync"
+                  value={formatTimestamp(subject.connectionHealth.lastFailedSyncAt)}
+                  detail={subject.connectionHealth.failureMessage}
+                />
+              </div>
+              <FreshnessPanel
+                freshness={monitoring.positionsFreshness ?? tradeAccount?.freshness ?? null}
+              />
+              <div className="rounded-sm border border-mcm-walnut/20 bg-mcm-paper/80 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                  Capability Flags
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {capabilityEntries.map(([key, enabled]) => (
+                    <Badge
+                      key={key}
+                      variant={enabled ? 'default' : 'outline'}
+                      className="capitalize"
+                    >
+                      {key
+                        .replace(/^can/, '')
+                        .replace(/([A-Z])/g, ' $1')
+                        .trim()}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="risk" className="mt-4 space-y-4">
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                <DetailSection
+                  label="Buying Power"
+                  value={formatCurrency(subject.buyingPower, subject.baseCurrency)}
+                  detail={`Cash ${formatCurrency(subject.cash, subject.baseCurrency)}`}
+                />
+                <DetailSection
+                  label="Trading State"
+                  value={resolvedDetail.tradingBlocked ? 'Blocked' : 'Clear'}
+                  detail={resolvedDetail.tradingBlockedReason}
+                />
+                <DetailSection
+                  label="Unsettled Funds"
+                  value={formatCurrency(resolvedDetail.unsettledFunds, subject.baseCurrency)}
+                />
+                <DetailSection
+                  label="Day-Trade Buying Power"
+                  value={formatCurrency(resolvedDetail.dayTradeBuyingPower, subject.baseCurrency)}
+                />
+                <DetailSection
+                  label="Maintenance Excess"
+                  value={formatCurrency(resolvedDetail.maintenanceExcess, subject.baseCurrency)}
+                />
+                <DetailSection
+                  label="Trade Controls"
+                  value={
+                    tradeAccount?.killSwitchActive
+                      ? 'Kill switch active'
+                      : tradeAccount?.capabilities.readOnly
+                        ? 'Read only'
+                        : 'Control clear'
+                  }
+                  detail={tradeAccount?.capabilities.unsupportedReason ?? null}
+                />
+                <DetailSection
+                  label="Day P&L"
+                  value={formatCurrency(tradeAccount?.pnl?.dayPnl, subject.baseCurrency)}
+                  detail={`Unrealized ${formatCurrency(
+                    tradeAccount?.pnl?.unrealizedPnl,
+                    subject.baseCurrency
+                  )}`}
+                />
+                <DetailSection
+                  label="Gross Exposure"
+                  value={formatCurrency(tradeAccount?.pnl?.grossExposure, subject.baseCurrency)}
+                  detail={`Net ${formatCurrency(tradeAccount?.pnl?.netExposure, subject.baseCurrency)}`}
+                />
+                <DetailSection
+                  label="Trade Alerts"
+                  value={`${formatNumber(tradeAccount?.unresolvedAlertCount ?? activeAlerts.length)} active`}
+                  detail={tradeAccount?.readinessReason ?? subject.tradeReadinessReason}
+                />
               </div>
 
-              <TabsContent value="overview" className="mt-4 space-y-4">
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  <DetailSection label="Account Type" value={detail.accountType} />
-                  <DetailSection
-                    label="Buying Power"
-                    value={formatCurrency(subject.buyingPower, subject.baseCurrency)}
-                    detail={`Equity ${formatCurrency(subject.equity, subject.baseCurrency)}`}
-                  />
-                  <DetailSection
-                    label="Cash"
-                    value={formatCurrency(subject.cash, subject.baseCurrency)}
-                    detail={`Snapshot ${formatTimestamp(subject.snapshotAsOf)}`}
-                  />
-                  <DetailSection
-                    label="Assignment"
-                    value={accountAssignmentTitle(subject)}
-                    detail={accountAssignmentDetail(subject)}
-                  />
-                  <DetailSection
-                    label="Open Inventory"
-                    value={`${formatNumber(tradeAccount?.positionCount ?? subject.openPositionCount)} positions`}
-                    detail={`${formatNumber(
-                      tradeAccount?.openOrderCount ?? subject.openOrderCount
-                    )} open orders`}
-                  />
-                  <DetailSection
-                    label="Last Trade"
-                    value={formatTimestamp(tradeAccount?.lastTradeAt)}
-                    detail={`Trade monitor ${tradeAccount ? titleCase(tradeAccount.readiness) : 'unavailable'}`}
-                  />
-                </div>
-              </TabsContent>
-
-              <TabsContent value="connectivity" className="mt-4 space-y-4">
-                <div className="grid gap-3 md:grid-cols-2">
-                  <DetailSection
-                    label="Connection State"
-                    value={subject.connectionHealth.connectionState}
-                    detail={
-                      subject.connectionHealth.syncPaused
-                        ? 'Sync is currently paused by an operator action.'
-                        : 'Broker session routing is active.'
-                    }
-                  />
-                  <DetailSection
-                    label="Auth Status"
-                    value={subject.connectionHealth.authStatus}
-                    detail={`Expires ${formatTimestamp(subject.connectionHealth.authExpiresAt)}`}
-                  />
-                  <DetailSection
-                    label="Sync Status"
-                    value={subject.connectionHealth.syncStatus}
-                    detail={
-                      subject.connectionHealth.staleReason ||
-                      subject.connectionHealth.failureMessage
-                    }
-                  />
-                  <DetailSection
-                    label="Last Successful Sync"
-                    value={formatTimestamp(subject.connectionHealth.lastSuccessfulSyncAt)}
-                  />
-                  <DetailSection
-                    label="Last Failed Sync"
-                    value={formatTimestamp(subject.connectionHealth.lastFailedSyncAt)}
-                    detail={subject.connectionHealth.failureMessage}
-                  />
-                </div>
-                <FreshnessPanel
-                  freshness={monitoring.positionsFreshness ?? tradeAccount?.freshness ?? null}
-                />
-                <div className="rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-paper/80 p-4">
-                  <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                    Capability Flags
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {capabilityEntries.map(([key, enabled]) => (
-                      <Badge
-                        key={key}
-                        variant={enabled ? 'default' : 'outline'}
-                        className="capitalize"
-                      >
-                        {key
-                          .replace(/^can/, '')
-                          .replace(/([A-Z])/g, ' $1')
-                          .trim()}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              </TabsContent>
-
-              <TabsContent value="risk" className="mt-4 space-y-4">
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  <DetailSection
-                    label="Buying Power"
-                    value={formatCurrency(subject.buyingPower, subject.baseCurrency)}
-                    detail={`Cash ${formatCurrency(subject.cash, subject.baseCurrency)}`}
-                  />
-                  <DetailSection
-                    label="Trading State"
-                    value={detail.tradingBlocked ? 'Blocked' : 'Clear'}
-                    detail={detail.tradingBlockedReason}
-                  />
-                  <DetailSection
-                    label="Unsettled Funds"
-                    value={formatCurrency(detail.unsettledFunds, subject.baseCurrency)}
-                  />
-                  <DetailSection
-                    label="Day-Trade Buying Power"
-                    value={formatCurrency(detail.dayTradeBuyingPower, subject.baseCurrency)}
-                  />
-                  <DetailSection
-                    label="Maintenance Excess"
-                    value={formatCurrency(detail.maintenanceExcess, subject.baseCurrency)}
-                  />
-                  <DetailSection
-                    label="Trade Controls"
-                    value={
-                      tradeAccount?.killSwitchActive
-                        ? 'Kill switch active'
-                        : tradeAccount?.capabilities.readOnly
-                          ? 'Read only'
-                          : 'Control clear'
-                    }
-                    detail={tradeAccount?.capabilities.unsupportedReason ?? null}
-                  />
-                  <DetailSection
-                    label="Day P&L"
-                    value={formatCurrency(tradeAccount?.pnl?.dayPnl, subject.baseCurrency)}
-                    detail={`Unrealized ${formatCurrency(
-                      tradeAccount?.pnl?.unrealizedPnl,
-                      subject.baseCurrency
-                    )}`}
-                  />
-                  <DetailSection
-                    label="Gross Exposure"
-                    value={formatCurrency(tradeAccount?.pnl?.grossExposure, subject.baseCurrency)}
-                    detail={`Net ${formatCurrency(tradeAccount?.pnl?.netExposure, subject.baseCurrency)}`}
-                  />
-                  <DetailSection
-                    label="Trade Alerts"
-                    value={`${formatNumber(tradeAccount?.unresolvedAlertCount ?? activeAlerts.length)} active`}
-                    detail={tradeAccount?.readinessReason ?? subject.tradeReadinessReason}
-                  />
-                </div>
-
-                <div className="space-y-3 rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-paper/80 p-4">
-                  <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                    Active Alerts
-                  </p>
-                  {activeAlerts.length ? (
-                    activeAlerts.map((alert) => {
-                      const acknowledgeAvailability = getAccountActionAvailability({
-                        account: subject,
-                        capabilities,
-                        capabilitiesLoading: loading,
-                        capabilitiesError: error,
-                        busy: mutationBusy,
-                        action: 'acknowledge_alert',
-                        alertStatus: alert.status
-                      });
-                      return (
-                        <div
-                          key={alert.alertId}
-                          className={`rounded-[1.2rem] border p-3 ${alertToneClass(alert.severity)}`}
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <div className="font-medium text-foreground">{alert.title}</div>
-                              <div className="mt-1 text-sm text-muted-foreground">
-                                {alert.message}
-                              </div>
-                              <div className="mt-2 text-xs text-muted-foreground">
-                                Observed {formatTimestamp(alert.observedAt)}
-                              </div>
-                            </div>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={!acknowledgeAvailability.allowed}
-                              title={acknowledgeAvailability.reason ?? undefined}
-                              onClick={() => onAcknowledgeAlert(subject, alert)}
-                            >
-                              {alert.status === 'open' ? 'Acknowledge' : alert.status}
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <StatePanel
-                      tone="empty"
-                      title="No active alerts"
-                      message="The selected account is not carrying any open risk or connectivity alerts."
-                    />
-                  )}
-                </div>
-              </TabsContent>
-
-              <TabsContent value="monitoring" className="mt-4">
-                <AccountMonitoringDossier subject={subject} monitoring={monitoring} />
-              </TabsContent>
-
-              <TabsContent value="activity" className="mt-4 space-y-4">
-                <div className="space-y-3 rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-paper/80 p-4">
-                  <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                    Sync Runs
-                  </p>
-                  {detail.syncRuns.length ? (
-                    detail.syncRuns.map((run) => (
+              <div className="space-y-3 rounded-sm border border-mcm-walnut/20 bg-mcm-paper/80 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                  Active Alerts
+                </p>
+                {activeAlerts.length ? (
+                  activeAlerts.map((alert) => {
+                    const acknowledgeAvailability = getAccountActionAvailability({
+                      account: subject,
+                      capabilities,
+                      capabilitiesLoading: loading,
+                      capabilitiesError: error,
+                      busy: mutationBusy,
+                      action: 'acknowledge_alert',
+                      alertStatus: alert.status
+                    });
+                    return (
                       <div
-                        key={run.runId}
-                        className="rounded-[1.2rem] border border-mcm-walnut/15 bg-mcm-cream/55 p-3"
+                        key={alert.alertId}
+                        className={`rounded-sm border p-3 ${alertToneClass(alert.severity)}`}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>
-                            <div className="font-medium text-foreground">
-                              {run.trigger} | {run.scope}
-                            </div>
+                            <div className="font-medium text-foreground">{alert.title}</div>
                             <div className="mt-1 text-sm text-muted-foreground">
-                              Requested {formatTimestamp(run.requestedAt)}
+                              {alert.message}
+                            </div>
+                            <div className="mt-2 text-xs text-muted-foreground">
+                              Observed {formatTimestamp(alert.observedAt)}
                             </div>
                           </div>
-                          <Badge variant={statusBadgeVariant(run.status)}>{run.status}</Badge>
-                        </div>
-                        {run.errorMessage ? (
-                          <div className="mt-2 text-sm text-muted-foreground">
-                            {run.errorMessage}
-                          </div>
-                        ) : null}
-                      </div>
-                    ))
-                  ) : (
-                    <StatePanel
-                      tone="empty"
-                      title="No sync activity"
-                      message="The selected account does not have any recent sync runs."
-                    />
-                  )}
-                </div>
-
-                <div className="space-y-3 rounded-[1.4rem] border border-mcm-walnut/20 bg-mcm-paper/80 p-4">
-                  <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
-                    Manual Actions
-                  </p>
-                  {detail.recentActivity.length ? (
-                    detail.recentActivity.map((activity) => (
-                      <div
-                        key={activity.activityId}
-                        className="rounded-[1.2rem] border border-mcm-walnut/15 bg-mcm-cream/55 p-3"
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <div className="font-medium text-foreground">{activity.summary}</div>
-                            <div className="mt-1 text-sm text-muted-foreground">
-                              {activity.actor || 'system'} | {formatTimestamp(activity.requestedAt)}
-                            </div>
-                            {activity.note ? (
-                              <div className="mt-2 text-sm text-muted-foreground">
-                                Reason: {activity.note}
-                              </div>
-                            ) : null}
-                          </div>
-                          <Badge variant={statusBadgeVariant(activity.status)}>
-                            {activity.status}
-                          </Badge>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={!acknowledgeAvailability.allowed}
+                            title={acknowledgeAvailability.reason ?? undefined}
+                            onClick={() => onAcknowledgeAlert(subject, alert)}
+                          >
+                            {alert.status === 'open' ? 'Acknowledge' : alert.status}
+                          </Button>
                         </div>
                       </div>
-                    ))
-                  ) : (
-                    <StatePanel
-                      tone="empty"
-                      title="No recent manual actions"
-                      message="Reconnects, pauses, refreshes, and acknowledgements will appear here."
-                    />
-                  )}
-                </div>
-              </TabsContent>
+                    );
+                  })
+                ) : (
+                  <StatePanel
+                    tone="empty"
+                    title="No active alerts"
+                    message="The selected account is not carrying any open risk or connectivity alerts."
+                  />
+                )}
+              </div>
+            </TabsContent>
 
-              <TabsContent value="configuration" className="mt-4">
-                <AccountConfigurationPanel
-                  key={subject.accountId}
-                  account={subject}
-                  configuration={configuration}
-                  loading={configurationLoading}
-                  error={configurationError}
-                  savingPolicy={configurationSavingPolicy}
-                  savingAllocation={configurationSavingAllocation}
-                  onReload={onReloadConfiguration}
-                  onSavePolicy={onSaveTradingPolicy}
-                  onSaveAllocation={onSaveAllocation}
-                  onDirtyChange={onConfigurationDirtyChange}
-                />
-              </TabsContent>
-            </Tabs>
-          ) : (
-            <StatePanel
-              tone="empty"
-              title="No account selected"
-              message="Open an account dossier from the board to inspect connectivity and risk."
-            />
-          )}
-        </div>
-      </SheetContent>
-    </Sheet>
+            <TabsContent value="monitoring" className="mt-4">
+              <AccountMonitoringDossier subject={subject} monitoring={monitoring} />
+            </TabsContent>
+
+            <TabsContent value="activity" className="mt-4 space-y-4">
+              <div className="space-y-3 rounded-sm border border-mcm-walnut/20 bg-mcm-paper/80 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                  Sync Runs
+                </p>
+                {resolvedDetail.syncRuns.length ? (
+                  resolvedDetail.syncRuns.map((run) => (
+                    <div
+                      key={run.runId}
+                      className="rounded-sm border border-mcm-walnut/15 bg-mcm-cream/55 p-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="font-medium text-foreground">
+                            {run.trigger} | {run.scope}
+                          </div>
+                          <div className="mt-1 text-sm text-muted-foreground">
+                            Requested {formatTimestamp(run.requestedAt)}
+                          </div>
+                        </div>
+                        <Badge variant={statusBadgeVariant(run.status)}>{run.status}</Badge>
+                      </div>
+                      {run.errorMessage ? (
+                        <div className="mt-2 text-sm text-muted-foreground">{run.errorMessage}</div>
+                      ) : null}
+                    </div>
+                  ))
+                ) : (
+                  <StatePanel
+                    tone="empty"
+                    title="No sync activity"
+                    message="The selected account does not have any recent sync runs."
+                  />
+                )}
+              </div>
+
+              <div className="space-y-3 rounded-sm border border-mcm-walnut/20 bg-mcm-paper/80 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-muted-foreground">
+                  Manual Actions
+                </p>
+                {resolvedDetail.recentActivity.length ? (
+                  resolvedDetail.recentActivity.map((activity) => (
+                    <div
+                      key={activity.activityId}
+                      className="rounded-sm border border-mcm-walnut/15 bg-mcm-cream/55 p-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="font-medium text-foreground">{activity.summary}</div>
+                          <div className="mt-1 text-sm text-muted-foreground">
+                            {activity.actor || 'system'} | {formatTimestamp(activity.requestedAt)}
+                          </div>
+                          {activity.note ? (
+                            <div className="mt-2 text-sm text-muted-foreground">
+                              Reason: {activity.note}
+                            </div>
+                          ) : null}
+                        </div>
+                        <Badge variant={statusBadgeVariant(activity.status)}>
+                          {activity.status}
+                        </Badge>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <StatePanel
+                    tone="empty"
+                    title="No recent manual actions"
+                    message="Reconnects, pauses, refreshes, and acknowledgements will appear here."
+                  />
+                )}
+              </div>
+            </TabsContent>
+
+            <TabsContent value="configuration" className="mt-4">
+              <AccountConfigurationPanel
+                key={subject.accountId}
+                account={subject}
+                configuration={configuration}
+                loading={configurationLoading}
+                error={configurationError}
+                savingPolicy={configurationSavingPolicy}
+                savingAllocation={configurationSavingAllocation}
+                onReload={onReloadConfiguration}
+                onSavePolicy={onSaveTradingPolicy}
+                onSaveAllocation={onSaveAllocation}
+                onDirtyChange={onConfigurationDirtyChange}
+              />
+            </TabsContent>
+          </Tabs>
+        ) : (
+          <StatePanel
+            tone="empty"
+            title="No account selected"
+            message="Select an account from the board to inspect connectivity and risk."
+          />
+        )}
+      </div>
+    </aside>
   );
 }
 
@@ -3100,6 +3166,24 @@ export function AccountOperationsPage() {
     [snapshots, selectedAccountId]
   );
   const selectedAccount = selectedSnapshot?.account ?? null;
+
+  useEffect(() => {
+    const selectedStillVisible =
+      selectedAccountId !== null &&
+      sortedSnapshots.some((snapshot) => snapshot.account.accountId === selectedAccountId);
+    if (selectedStillVisible) {
+      return;
+    }
+
+    const nextAccountId = sortedSnapshots[0]?.account.accountId ?? null;
+    if (selectedAccountId === nextAccountId) {
+      return;
+    }
+
+    setSelectedAccountId(nextAccountId);
+    setDetailTab('overview');
+    setConfigurationDirty(false);
+  }, [selectedAccountId, sortedSnapshots]);
 
   const detailQuery = useQuery({
     queryKey: accountOperationsKeys.detail(selectedAccountId),
@@ -3446,17 +3530,6 @@ export function AccountOperationsPage() {
     setConfigurationDirty(false);
   };
 
-  const handleCloseDetail = async (open: boolean) => {
-    if (open) {
-      return;
-    }
-    if (configurationDirty && !(await confirmDiscardConfiguration())) {
-      return;
-    }
-    setSelectedAccountId(null);
-    setConfigurationDirty(false);
-  };
-
   const handleOnboardingSuccess = async (response: BrokerAccountOnboardingResponse) => {
     const accountId = response.account.accountId;
     await Promise.all([
@@ -3635,8 +3708,11 @@ export function AccountOperationsPage() {
         onCompleteETrade={completeETradeOAuth}
       />
 
-      <div className="grid gap-3">
-        <section aria-label="Account board" className="mcm-panel min-h-[560px] overflow-hidden">
+      <div className="grid gap-3 xl:grid-cols-12">
+        <section
+          aria-label="Account board"
+          className="mcm-panel min-h-[560px] overflow-hidden xl:col-span-7"
+        >
           <div className="border-b border-border/40 px-3 py-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -3746,6 +3822,7 @@ export function AccountOperationsPage() {
                         key={snapshot.account.accountId}
                         snapshot={displaySnapshot}
                         capabilityState={capabilityState}
+                        selected={selectedAccountId === snapshot.account.accountId}
                         busy={mutationBusy}
                         onOpenDetail={() => {
                           void handleOpenDetail(snapshot.account.accountId);
@@ -3775,49 +3852,46 @@ export function AccountOperationsPage() {
           </div>
         </section>
 
+        <div className="xl:col-span-5">
+          <AccountCockpitPanel
+            snapshot={selectedSnapshot}
+            detail={detailQuery.data ?? null}
+            configuration={selectedConfiguration}
+            configurationLoading={configurationQuery.isLoading}
+            configurationError={configurationQuery.error ? String(configurationQuery.error) : null}
+            loading={detailQuery.isLoading}
+            error={detailQuery.error ? String(detailQuery.error) : null}
+            monitoring={selectedMonitoring}
+            activeTab={detailTab}
+            onActiveTabChange={setDetailTab}
+            onRefresh={() =>
+              selectedAccount && setActionTarget({ kind: 'refresh', account: selectedAccount })
+            }
+            onReconnect={() =>
+              selectedAccount && setActionTarget({ kind: 'reconnect', account: selectedAccount })
+            }
+            onTogglePause={() =>
+              selectedAccount &&
+              setActionTarget({
+                kind: selectedAccount.connectionHealth.syncPaused ? 'resume_sync' : 'pause_sync',
+                account: selectedAccount
+              })
+            }
+            onRemove={() => selectedAccount && requestAccountRemoval(selectedAccount)}
+            removeAvailability={selectedRemoveAvailability}
+            onAcknowledgeAlert={(account, alert) =>
+              setActionTarget({ kind: 'acknowledge_alert', account, alert })
+            }
+            onReloadConfiguration={() => void configurationQuery.refetch()}
+            onSaveTradingPolicy={handleSaveTradingPolicy}
+            onSaveAllocation={handleSaveAllocation}
+            onConfigurationDirtyChange={setConfigurationDirty}
+            configurationSavingPolicy={saveTradingPolicyMutation.isPending}
+            configurationSavingAllocation={saveAllocationMutation.isPending}
+            mutationBusy={mutationBusy}
+          />
+        </div>
       </div>
-
-      <AccountDetailSheet
-        open={Boolean(selectedAccountId)}
-        onOpenChange={(open) => {
-          void handleCloseDetail(open);
-        }}
-        snapshot={selectedSnapshot}
-        detail={detailQuery.data ?? null}
-        configuration={selectedConfiguration}
-        configurationLoading={configurationQuery.isLoading}
-        configurationError={configurationQuery.error ? String(configurationQuery.error) : null}
-        loading={detailQuery.isLoading}
-        error={detailQuery.error ? String(detailQuery.error) : null}
-        monitoring={selectedMonitoring}
-        activeTab={detailTab}
-        onActiveTabChange={setDetailTab}
-        onRefresh={() =>
-          selectedAccount && setActionTarget({ kind: 'refresh', account: selectedAccount })
-        }
-        onReconnect={() =>
-          selectedAccount && setActionTarget({ kind: 'reconnect', account: selectedAccount })
-        }
-        onTogglePause={() =>
-          selectedAccount &&
-          setActionTarget({
-            kind: selectedAccount.connectionHealth.syncPaused ? 'resume_sync' : 'pause_sync',
-            account: selectedAccount
-          })
-        }
-        onRemove={() => selectedAccount && requestAccountRemoval(selectedAccount)}
-        removeAvailability={selectedRemoveAvailability}
-        onAcknowledgeAlert={(account, alert) =>
-          setActionTarget({ kind: 'acknowledge_alert', account, alert })
-        }
-        onReloadConfiguration={() => void configurationQuery.refetch()}
-        onSaveTradingPolicy={handleSaveTradingPolicy}
-        onSaveAllocation={handleSaveAllocation}
-        onConfigurationDirtyChange={setConfigurationDirty}
-        configurationSavingPolicy={saveTradingPolicyMutation.isPending}
-        configurationSavingAllocation={saveAllocationMutation.isPending}
-        mutationBusy={mutationBusy}
-      />
 
       <AccountActionDialog
         target={actionTarget}

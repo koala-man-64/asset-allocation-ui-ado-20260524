@@ -21,8 +21,14 @@ export interface AccountSummaryMetrics {
   aggregateBuyingPower: number;
   aggregateEquity: number;
   aggregateCash: number;
+  aggregateDayPnl: number;
+  aggregateRealizedPnl: number;
+  aggregateUnrealizedPnl: number;
   aggregateGrossExposure: number;
   aggregateNetExposure: number;
+  dayPnlAccountCount: number;
+  realizedPnlAccountCount: number;
+  unrealizedPnlAccountCount: number;
   exposureAccountCount: number;
   baseCurrency: string;
   mixedCurrency: boolean;
@@ -72,6 +78,9 @@ export function buildAccountSummaryMetrics(
     (summary, snapshot) => {
       const { account, tradeAccount } = snapshot;
       const pnl = tradeAccount?.pnl;
+      const dayPnl = finiteMetric(pnl?.dayPnl);
+      const realizedPnl = finiteMetric(pnl?.realizedPnl);
+      const unrealizedPnl = finiteMetric(pnl?.unrealizedPnl);
       const grossExposure = finiteMetric(pnl?.grossExposure);
       const netExposure = finiteMetric(pnl?.netExposure);
 
@@ -97,6 +106,21 @@ export function buildAccountSummaryMetrics(
       summary.aggregateEquity += account.equity;
       summary.aggregateCash += account.cash;
 
+      if (dayPnl !== null) {
+        summary.aggregateDayPnl += dayPnl;
+        summary.dayPnlAccountCount += 1;
+      }
+
+      if (realizedPnl !== null) {
+        summary.aggregateRealizedPnl += realizedPnl;
+        summary.realizedPnlAccountCount += 1;
+      }
+
+      if (unrealizedPnl !== null) {
+        summary.aggregateUnrealizedPnl += unrealizedPnl;
+        summary.unrealizedPnlAccountCount += 1;
+      }
+
       if (grossExposure !== null && netExposure !== null) {
         summary.aggregateGrossExposure += grossExposure;
         summary.aggregateNetExposure += netExposure;
@@ -121,8 +145,14 @@ export function buildAccountSummaryMetrics(
       aggregateBuyingPower: 0,
       aggregateEquity: 0,
       aggregateCash: 0,
+      aggregateDayPnl: 0,
+      aggregateRealizedPnl: 0,
+      aggregateUnrealizedPnl: 0,
       aggregateGrossExposure: 0,
       aggregateNetExposure: 0,
+      dayPnlAccountCount: 0,
+      realizedPnlAccountCount: 0,
+      unrealizedPnlAccountCount: 0,
       exposureAccountCount: 0,
       baseCurrency: currencies.size <= 1 ? (currencies.values().next().value ?? 'USD') : 'USD',
       mixedCurrency: currencies.size > 1

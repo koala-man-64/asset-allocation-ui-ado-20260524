@@ -1225,11 +1225,23 @@ describe('AccountOperationsPage', () => {
     expect(within(summary).getByText('Needs Action')).toBeInTheDocument();
     expect(within(summary).getAllByText('2').length).toBeGreaterThan(0);
     expect(within(summary).getByText('$960,000')).toBeInTheDocument();
+    expect(within(summary).getByText('Day P&L')).toBeInTheDocument();
+    expect(within(summary).getByText('-$300.00')).toBeInTheDocument();
+    expect(within(summary).getByText('Realized P&L')).toBeInTheDocument();
+    expect(within(summary).getByText('$14,900')).toBeInTheDocument();
+    expect(within(summary).getByText('Unrealized P&L')).toBeInTheDocument();
+    expect(within(summary).getByText('$2,300')).toBeInTheDocument();
     expect(within(summary).getByText('Net Exposure')).toBeInTheDocument();
     expect(within(summary).getByText('$737,000')).toBeInTheDocument();
     expect(within(summary).getByText(/Gross \$1,090,000 across 3 accounts/i)).toBeInTheDocument();
     expect(within(summary).getByText('Sync Health')).toBeInTheDocument();
     expect(within(summary).getByText('1/3')).toBeInTheDocument();
+    const cockpit = await screen.findByRole('complementary', {
+      name: /selected account cockpit/i
+    });
+    await waitFor(() => {
+      expect(within(cockpit).getByRole('heading', { name: /schwab core/i })).toBeInTheDocument();
+    });
 
     const cardIds = Array.from(
       document.querySelectorAll<HTMLElement>('[data-testid^="account-card-"]')
@@ -1249,6 +1261,11 @@ describe('AccountOperationsPage', () => {
       expect(within(filteredSummary).getByText('$550,000')).toBeInTheDocument();
       expect(within(filteredSummary).getByText('$360,000')).toBeInTheDocument();
       expect(within(filteredSummary).getByText(/Visible filtered accounts/i)).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(
+        within(cockpit).getByRole('heading', { name: /alpaca momentum/i })
+      ).toBeInTheDocument();
     });
   });
 
@@ -1325,7 +1342,8 @@ describe('AccountOperationsPage', () => {
     );
     expect(screen.getByText(/balances feed/i)).toBeInTheDocument();
     expect(screen.getByText(/trade risk controls/i)).toBeInTheDocument();
-    const positionsTable = screen.getByRole('table');
+    const cockpit = screen.getByRole('complementary', { name: /selected account cockpit/i });
+    const positionsTable = within(cockpit).getByRole('table');
     expect(
       within(positionsTable).getByRole('columnheader', { name: 'Symbol' })
     ).toBeInTheDocument();
@@ -1749,7 +1767,9 @@ describe('AccountOperationsPage', () => {
     expect(await screen.findByText(/account board/i)).toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: /open dossier/i })[0]);
 
-    const dossier = await screen.findByRole('dialog', { name: /schwab core/i });
+    const dossier = await screen.findByRole('complementary', {
+      name: /selected account cockpit/i
+    });
     const dossierRemoveButton = within(dossier).getByRole('button', {
       name: /remove account/i
     });
@@ -1803,7 +1823,9 @@ describe('AccountOperationsPage', () => {
       )
     );
 
-    const dossier = await screen.findByRole('dialog', { name: /schwab core/i });
+    const dossier = await screen.findByRole('complementary', {
+      name: /selected account cockpit/i
+    });
     const dossierRemoveButton = within(dossier).getByRole('button', {
       name: /remove account/i
     });
@@ -1827,7 +1849,7 @@ describe('AccountOperationsPage', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: /remove schwab core/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('dialog', { name: /schwab core/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: /schwab core/i })).not.toBeInTheDocument();
       expect(screen.queryByTestId('account-card-acct-schwab-1')).not.toBeInTheDocument();
     });
   });
@@ -1938,8 +1960,8 @@ describe('AccountOperationsPage', () => {
 
     const summary = await screen.findByTestId('account-summary-panel');
     expect(within(summary).getByText('$960,000')).toBeInTheDocument();
-    expect(within(summary).getByText('n/a')).toBeInTheDocument();
-    expect(within(summary).getByText(/trade monitor unavailable/i)).toBeInTheDocument();
+    expect(within(summary).getAllByText('n/a').length).toBeGreaterThan(0);
+    expect(within(summary).getAllByText(/trade monitor unavailable/i).length).toBeGreaterThan(0);
     expect(await screen.findByText(/trade monitor snapshot unavailable/i)).toBeInTheDocument();
     expect(screen.getAllByText(/monitor n\/a/i).length).toBeGreaterThan(0);
     expect(screen.getByTestId('account-card-acct-schwab-1')).toBeInTheDocument();
