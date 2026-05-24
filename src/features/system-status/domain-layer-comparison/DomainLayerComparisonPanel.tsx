@@ -147,6 +147,14 @@ type LayerColumn = {
   label: string;
 };
 
+type SharedCoverageJob = {
+  primaryLayerKey: LayerKey;
+  primaryLayerLabel: string;
+  layerLabels: string[];
+  count: number;
+  jobName: string;
+};
+
 const numberFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const FINANCE_SUBFOLDER_ITEMS = [
   { key: 'balance_sheet', label: 'Balance Sheet' },
@@ -344,6 +352,10 @@ function makeCellKey(layerKey: LayerKey, domainKey: string): string {
 
 function makeSnapshotKey(layerKey: LayerKey, domainKey: string): string {
   return `${layerKey}/${domainKey}`;
+}
+
+function makeSharedCoverageJobKey(domainKey: string, jobKey: string): string {
+  return `${domainKey}:${jobKey}`;
 }
 
 type JobRuntimeSummary = {
@@ -1042,6 +1054,51 @@ export function DomainLayerComparisonPanel({
     return domainRows.filter((row) => Boolean(domainsByLayer.get(row.key)));
   }, [domainRows, domainsByLayer]);
 
+  const sharedCoverageJobs = useMemo(() => {
+    const groups = new Map<string, SharedCoverageJob>();
+
+    for (const row of domainRows) {
+      const domainsForRow = domainsByLayer.get(row.key);
+      if (!domainsForRow) continue;
+
+      for (const layerColumn of layerColumns) {
+        if (!domainsForRow.has(layerColumn.key)) continue;
+
+        const domainConfig = domainConfigByLayer.get(layerColumn.key)?.get(row.key);
+        const configuredJobName = resolveRunnableJobName({
+          jobName: domainConfig?.jobName,
+          jobUrl: domainConfig?.jobUrl
+        });
+        const normalizedJobName = normalizeAzureJobName(configuredJobName);
+        if (!normalizedJobName) continue;
+
+        const groupKey = makeSharedCoverageJobKey(row.key, normalizedJobName);
+        const current = groups.get(groupKey);
+        if (current) {
+          current.layerLabels.push(layerColumn.label);
+          current.count += 1;
+          continue;
+        }
+
+        groups.set(groupKey, {
+          primaryLayerKey: layerColumn.key,
+          primaryLayerLabel: layerColumn.label,
+          layerLabels: [layerColumn.label],
+          count: 1,
+          jobName: configuredJobName
+        });
+      }
+    }
+
+    for (const [key, value] of groups) {
+      if (value.count <= 1) {
+        groups.delete(key);
+      }
+    }
+
+    return groups;
+  }, [domainConfigByLayer, domainRows, domainsByLayer, layerColumns]);
+
   const layerTriggerGroups = useMemo(() => {
     const groups = new Map<LayerKey, { layerLabel: string; jobNames: string[] }>();
 
@@ -1057,6 +1114,12 @@ export function DomainLayerComparisonPanel({
         });
         const normalizedJobName = normalizeAzureJobName(configuredJobName);
         if (normalizedJobName && !jobNamesByKey.has(normalizedJobName)) {
+          const sharedJob = sharedCoverageJobs.get(
+            makeSharedCoverageJobKey(normalizeDomainKey(domain.name), normalizedJobName)
+          );
+          if (sharedJob && sharedJob.primaryLayerKey !== layerColumn.key) {
+            continue;
+          }
           jobNamesByKey.set(normalizedJobName, configuredJobName);
         }
       }
@@ -1068,7 +1131,7 @@ export function DomainLayerComparisonPanel({
     }
 
     return groups;
-  }, [layerColumns, layersByKey]);
+  }, [layerColumns, layersByKey, sharedCoverageJobs]);
 
   const layerAggregateStatus = useMemo(() => {
     const byLayer = new Map<
@@ -2251,6 +2314,19 @@ export function DomainLayerComparisonPanel({
                         jobUrl: domainConfig?.jobUrl
                       });
                       const jobKey = normalizeAzureJobName(jobName);
+                      const sharedJob = jobKey
+                        ? sharedCoverageJobs.get(makeSharedCoverageJobKey(row.key, jobKey))
+                        : undefined;
+                      const isSharedJobSecondary = Boolean(
+                        sharedJob && sharedJob.primaryLayerKey !== layerColumn.key
+                      );
+                      const sharedJobScopeText = sharedJob
+                        ? sharedJob.layerLabels.join(', ')
+                        : null;
+                      const sharedJobTitle =
+                        sharedJob && sharedJobScopeText
+                          ? `${sharedJob.jobName} is shared across ${sharedJobScopeText}; controls are anchored on ${sharedJob.primaryLayerLabel}.`
+                          : null;
                       const statusEntry = jobKey ? jobStatusesByKey.get(jobKey) : null;
                       const run = statusEntry?.latestRun ?? (jobKey ? jobIndex.get(jobKey) : null);
                       const runtimeSummary = jobKey ? jobRuntimeSummaryIndex.get(jobKey) : null;
@@ -2313,6 +2389,7 @@ export function DomainLayerComparisonPanel({
                         : !run && !hasLiveJobState
                           ? 'NO RUN'
                           : toJobStatusLabel(jobStatusKey);
+                      const displayJobLabel = isSharedJobSecondary ? 'SHARED' : jobLabel;
                       const jobStatusCode =
                         String(run?.statusCode || run?.status || '').trim() || null;
 
@@ -2417,6 +2494,10 @@ export function DomainLayerComparisonPanel({
                         baseFolderUrl,
                         dataExplorerUrl,
                         jobName,
+                        sharedJob,
+                        sharedJobScopeText,
+                        sharedJobTitle,
+                        isSharedJobSecondary,
                         run,
                         dataStatusKey,
                         dataConfig,
@@ -2424,6 +2505,7 @@ export function DomainLayerComparisonPanel({
                         jobStatusKey,
                         jobConfig,
                         jobLabel,
+                        displayJobLabel,
                         jobStatusCode,
                         jobHelpText,
                         lastStartDisplay,
@@ -2652,6 +2734,15 @@ export function DomainLayerComparisonPanel({
                                           {model.latestRuntimeSummary}
                                         </CoverageMetricChip>
                                       ) : null}
+                                      {model.sharedJob ? (
+                                        <CoverageMetricChip
+                                          title={model.sharedJobTitle || undefined}
+                                        >
+                                          {model.isSharedJobSecondary
+                                            ? `controlled by ${model.sharedJob.primaryLayerLabel}`
+                                            : `shared job x${model.sharedJob.count}`}
+                                        </CoverageMetricChip>
+                                      ) : null}
                                       {model.isRunning && model.liveUsageDisplay?.compactText ? (
                                         <CoverageMetricChip title="Live job resource usage">
                                           {model.liveUsageDisplay.compactText}
@@ -2685,8 +2776,8 @@ export function DomainLayerComparisonPanel({
                                       />
                                       <CoverageStatusBadge
                                         icon={JobIcon}
-                                        label={model.jobLabel}
-                                        title={model.jobStatusCode || undefined}
+                                        label={model.displayJobLabel}
+                                        title={model.sharedJobTitle || model.jobStatusCode}
                                         backgroundColor={model.jobConfig.bg}
                                         color={model.jobConfig.text}
                                         borderColor={model.jobConfig.border}
@@ -2765,6 +2856,19 @@ export function DomainLayerComparisonPanel({
                                       >
                                         {model.latestRuntimeDetail}
                                       </dd>
+                                      {model.sharedJob ? (
+                                        <>
+                                          <dt className="text-mcm-walnut/70">job scope:</dt>
+                                          <dd
+                                            className="min-w-0 truncate text-right text-mcm-walnut/90"
+                                            title={model.sharedJobTitle || undefined}
+                                          >
+                                            {model.isSharedJobSecondary
+                                              ? `controlled by ${model.sharedJob.primaryLayerLabel}`
+                                              : `shared across ${model.sharedJobScopeText}`}
+                                          </dd>
+                                        </>
+                                      ) : null}
                                       {model.isRunning ? (
                                         <>
                                           <dt className="text-mcm-walnut/70">cpu usage:</dt>
@@ -2864,11 +2968,14 @@ export function DomainLayerComparisonPanel({
                                           className="h-8 rounded-full px-3 text-[11px]"
                                           disabled={
                                             !model.actionJobName ||
+                                            model.isSharedJobSecondary ||
                                             model.isJobControlBlocked ||
                                             model.isRunning
                                           }
+                                          title={model.sharedJobTitle || undefined}
                                           onClick={() => {
-                                            if (!model.actionJobName) return;
+                                            if (!model.actionJobName || model.isSharedJobSecondary)
+                                              return;
                                             void triggerJob(
                                               model.actionJobName,
                                               statusInvalidationKeys
@@ -2880,7 +2987,7 @@ export function DomainLayerComparisonPanel({
                                           ) : (
                                             <Play className="mr-1 h-3.5 w-3.5" />
                                           )}
-                                          Run
+                                          {model.isSharedJobSecondary ? 'Shared job' : 'Run'}
                                         </Button>
                                         <Button
                                           type="button"
@@ -2890,11 +2997,14 @@ export function DomainLayerComparisonPanel({
                                           aria-label={`Stop all running ${model.actionJobName || model.layerColumn.label} runs`}
                                           disabled={
                                             !model.actionJobName ||
+                                            model.isSharedJobSecondary ||
                                             model.isJobControlBlocked ||
                                             !model.isRunning
                                           }
+                                          title={model.sharedJobTitle || undefined}
                                           onClick={() => {
-                                            if (!model.actionJobName) return;
+                                            if (!model.actionJobName || model.isSharedJobSecondary)
+                                              return;
                                             void stopJob(
                                               model.actionJobName,
                                               statusInvalidationKeys
@@ -3011,11 +3121,17 @@ export function DomainLayerComparisonPanel({
                                           <DropdownMenuSeparator />
                                           <DropdownMenuItem
                                             disabled={
-                                              !model.actionJobName || model.isJobControlBlocked
+                                              !model.actionJobName ||
+                                              model.isSharedJobSecondary ||
+                                              model.isJobControlBlocked
                                             }
                                             onSelect={(event) => {
                                               event.preventDefault();
-                                              if (!model.actionJobName) return;
+                                              if (
+                                                !model.actionJobName ||
+                                                model.isSharedJobSecondary
+                                              )
+                                                return;
                                               void setJobSuspended(
                                                 model.actionJobName,
                                                 !model.isSuspended,
@@ -3032,10 +3148,16 @@ export function DomainLayerComparisonPanel({
                                           </DropdownMenuItem>
                                           <DropdownMenuItem
                                             disabled={
-                                              !model.actionJobName || model.isJobControlBlocked
+                                              !model.actionJobName ||
+                                              model.isSharedJobSecondary ||
+                                              model.isJobControlBlocked
                                             }
                                             onSelect={() => {
-                                              if (!model.actionJobName) return;
+                                              if (
+                                                !model.actionJobName ||
+                                                model.isSharedJobSecondary
+                                              )
+                                                return;
                                               setForceClearJobLock(false);
                                               setJobLockClearTarget({
                                                 layerKey: model.layerColumn.key,

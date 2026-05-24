@@ -264,6 +264,64 @@ function makeCatalogBackedDataLayers(): DataLayer[] {
   ];
 }
 
+function makeSharedCurrencyDataLayers(): DataLayer[] {
+  const currencyJobName = 'intraday-currency-refresh-job';
+
+  return [
+    {
+      name: 'Bronze',
+      description: 'Raw ingestion',
+      status: 'stale',
+      lastUpdated: '2026-05-12T01:00:00Z',
+      refreshFrequency: 'Queue-driven intraday refresh',
+      domains: [
+        {
+          name: 'currency-intraday',
+          type: 'blob',
+          path: 'currency-intraday/runs',
+          lastUpdated: null,
+          status: 'stale',
+          jobName: currencyJobName
+        }
+      ]
+    },
+    {
+      name: 'Silver',
+      description: 'Standardized data',
+      status: 'stale',
+      lastUpdated: '2026-05-12T01:00:00Z',
+      refreshFrequency: 'Queue-driven intraday refresh',
+      domains: [
+        {
+          name: 'currency-intraday',
+          type: 'blob',
+          path: 'currency-intraday',
+          lastUpdated: null,
+          status: 'stale',
+          jobName: currencyJobName
+        }
+      ]
+    },
+    {
+      name: 'Gold',
+      description: 'Feature store',
+      status: 'stale',
+      lastUpdated: '2026-05-12T01:00:00Z',
+      refreshFrequency: 'Queue-driven intraday refresh',
+      domains: [
+        {
+          name: 'currency-intraday',
+          type: 'blob',
+          path: 'currency-intraday/features',
+          lastUpdated: null,
+          status: 'stale',
+          jobName: currencyJobName
+        }
+      ]
+    }
+  ];
+}
+
 function makeLayersWithHiddenCoverageDomains(): DataLayer[] {
   return [
     {
@@ -858,6 +916,48 @@ describe('DomainLayerComparisonPanel refresh menu', () => {
     expect(screen.getByText('FAIL')).toBeInTheDocument();
     expect(screen.getAllByText('OK').length).toBeGreaterThan(0);
     expect(screen.queryByText('NO RUN')).not.toBeInTheDocument();
+  });
+
+  it('anchors shared currency intraday job controls to the primary medallion layer', async () => {
+    const user = userEvent.setup();
+
+    renderPanel({
+      dataLayers: makeSharedCurrencyDataLayers(),
+      recentJobs: [
+        {
+          jobName: 'intraday-currency-refresh-job',
+          jobType: 'workflow',
+          status: 'running',
+          startTime: NOW,
+          triggeredBy: 'manual'
+        }
+      ],
+      managedContainerJobs: [
+        {
+          name: 'intraday-currency-refresh-job',
+          runningState: 'Running',
+          lastModifiedAt: NOW
+        }
+      ]
+    });
+
+    expect((await screen.findAllByText('SHARED')).length).toBe(2);
+    expect(screen.getAllByText('RUN')).toHaveLength(1);
+    expect(screen.getByText('shared job x3')).toBeInTheDocument();
+    expect(screen.getAllByText('controlled by Bronze')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Trigger Bronze layer jobs' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Trigger Silver layer jobs' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Trigger Gold layer jobs' })).toBeDisabled();
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Expand currency-intraday details' })
+    );
+
+    const sharedJobButtons = screen.getAllByRole('button', { name: 'Shared job' });
+    expect(sharedJobButtons).toHaveLength(2);
+    for (const button of sharedJobButtons) {
+      expect(button).toBeDisabled();
+    }
   });
 
   it('links catalog-backed jobs from managed Container App resources', async () => {
