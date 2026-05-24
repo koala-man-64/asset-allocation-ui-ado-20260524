@@ -7,12 +7,13 @@ import { Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 
 import { StrategyConfigurationHubPage } from '@/features/configurations/StrategyConfigurationHubPage';
+import { DataService } from '@/services/DataService';
 import { exitRuleSetApi } from '@/services/exitRuleSetApi';
 import { regimeApi } from '@/services/regimeApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
-import type { RegimeModelConfig } from '@/types/regime';
+import type { RegimeModelConfig, RegimeSnapshot } from '@/types/regime';
 import type { ExitRule, ExitRuleVisualKey, StrategyRiskProfileDetail } from '@/types/strategy';
 import { buildDefaultRiskPolicy } from '@/features/strategies/lib/strategyDraft';
 
@@ -61,6 +62,12 @@ vi.mock('@/services/regimeApi', () => ({
     getModel: vi.fn(),
     createModel: vi.fn(),
     activateModel: vi.fn()
+  }
+}));
+
+vi.mock('@/services/DataService', () => ({
+  DataService: {
+    getMarketData: vi.fn()
   }
 }));
 
@@ -168,6 +175,55 @@ const defaultRegimeConfig: RegimeModelConfig = {
     }
   }
 };
+
+const spyMarketRows = [
+  { date: '2026-05-13', open: 515, high: 519, low: 512, close: 518, volume: 72_000_000 },
+  { date: '2026-05-14', open: 518, high: 523, low: 517, close: 522, volume: 75_000_000 },
+  { date: '2026-05-15', open: 522, high: 526, low: 520, close: 525, volume: 77_000_000 },
+  { date: '2026-05-16', open: 525, high: 528, low: 521, close: 523, volume: 74_000_000 }
+];
+
+const contextRegimeHistoryRows: RegimeSnapshot[] = [
+  {
+    model_name: 'default-regime',
+    model_version: 1,
+    as_of_date: '2026-05-16',
+    effective_from_date: '2026-05-17',
+    active_regimes: ['trending_up'],
+    signals: [],
+    halt_flag: false
+  }
+];
+
+const previewRegimeHistoryRows: RegimeSnapshot[] = [
+  {
+    model_name: 'default-regime',
+    model_version: 1,
+    as_of_date: '2026-05-13',
+    effective_from_date: '2026-05-14',
+    active_regimes: ['trending_up'],
+    signals: [],
+    halt_flag: false
+  },
+  {
+    model_name: 'default-regime',
+    model_version: 1,
+    as_of_date: '2026-05-14',
+    effective_from_date: '2026-05-15',
+    active_regimes: ['trending_up', 'high_volatility'],
+    signals: [],
+    halt_flag: false
+  },
+  {
+    model_name: 'default-regime',
+    model_version: 1,
+    as_of_date: '2026-05-16',
+    effective_from_date: '2026-05-17',
+    active_regimes: ['high_volatility'],
+    signals: [],
+    halt_flag: false
+  }
+];
 
 vi.mock('@/services/riskPolicyApi', () => ({
   riskPolicyApi: {
@@ -279,22 +335,13 @@ describe('StrategyConfigurationHubPage', () => {
       signals: [],
       halt_flag: false
     });
-    vi.mocked(regimeApi.getHistory).mockResolvedValue({
+    vi.mocked(regimeApi.getHistory).mockImplementation(async (params = {}) => ({
       modelName: 'default-regime',
       modelVersion: 1,
-      limit: 12,
-      rows: [
-        {
-          model_name: 'default-regime',
-          model_version: 1,
-          as_of_date: '2026-05-16',
-          effective_from_date: '2026-05-17',
-          active_regimes: ['trending_up'],
-          signals: [],
-          halt_flag: false
-        }
-      ]
-    });
+      limit: params.limit ?? 12,
+      rows: params.limit === 252 ? previewRegimeHistoryRows : contextRegimeHistoryRows
+    }));
+    vi.mocked(DataService.getMarketData).mockResolvedValue(spyMarketRows);
     vi.mocked(regimeApi.listModels).mockResolvedValue({
       models: [
         {
@@ -933,6 +980,72 @@ describe('StrategyConfigurationHubPage', () => {
       '/regimes'
     );
     expect(screen.queryByText('Regime Policy')).not.toBeInTheDocument();
+  });
+
+  it('renders a saved-history SPY preview for the selected regime model', async () => {
+    renderHub('/strategy-configurations?tab=regime');
+
+    expect(await screen.findByText('SPY Saved-Regime Preview')).toBeInTheDocument();
+    expect(await screen.findByTestId('regime-spy-preview-panel')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /highlighted regime/i })).toHaveTextContent(
+      'Trending Up'
+    );
+    expect(screen.getByTestId('regime-spy-highlight-count')).toHaveTextContent('2');
+    expect(screen.getAllByTestId('chart-highlight-range')).toHaveLength(1);
+    expect(screen.getByTestId('regime-spy-preview-range-summary')).toHaveTextContent(
+      /Effective May 14, 2026 - May 15, 2026/i
+    );
+
+    await waitFor(() => {
+      expect(DataService.getMarketData).toHaveBeenCalledWith('SPY', 'silver', expect.any(Object));
+      expect(regimeApi.getHistory).toHaveBeenCalledWith(
+        expect.objectContaining({ modelName: 'default-regime', limit: 252 })
+      );
+    });
+  });
+
+  it('updates the SPY preview highlight ranges when the selected regime changes', async () => {
+    const user = userEvent.setup();
+    renderHub('/strategy-configurations?tab=regime');
+
+    await screen.findByTestId('regime-spy-preview-panel');
+    await user.click(screen.getByRole('combobox', { name: /highlighted regime/i }));
+    await user.click(await screen.findByRole('option', { name: 'High Volatility' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: /highlighted regime/i })).toHaveTextContent(
+        'High Volatility'
+      );
+      expect(screen.getByTestId('regime-spy-highlight-count')).toHaveTextContent('2');
+      expect(screen.getAllByTestId('chart-highlight-range')).toHaveLength(2);
+    });
+  });
+
+  it('shows SPY preview empty states for missing market data and missing history', async () => {
+    vi.mocked(DataService.getMarketData).mockResolvedValueOnce([]);
+    const { unmount } = renderHub('/strategy-configurations?tab=regime');
+
+    expect(await screen.findByText('No SPY Market Data')).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(regimeApi.getHistory).mockImplementation(async (params = {}) => ({
+      modelName: 'default-regime',
+      modelVersion: 1,
+      limit: params.limit ?? 12,
+      rows: params.limit === 252 ? [] : contextRegimeHistoryRows
+    }));
+    renderHub('/strategy-configurations?tab=regime');
+
+    expect(await screen.findByText('No Preview History')).toBeInTheDocument();
+  });
+
+  it('shows a SPY preview error state when preview dependencies fail', async () => {
+    vi.mocked(DataService.getMarketData).mockRejectedValueOnce(new Error('SPY market offline'));
+
+    renderHub('/strategy-configurations?tab=regime');
+
+    expect(await screen.findByText('SPY Preview Unavailable')).toBeInTheDocument();
+    expect(screen.getByText('SPY market offline')).toBeInTheDocument();
   });
 
   it('shows regime model empty and backend error states', async () => {

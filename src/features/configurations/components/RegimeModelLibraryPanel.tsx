@@ -4,6 +4,7 @@ import { CheckCircle2, CopyPlus, ExternalLink, Plus, Save, Trash2 } from 'lucide
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
+import { CandlestickChart } from '@/app/components/CandlestickChart';
 import { FieldLabel, MetadataLabel } from '@/app/components/common/FieldHelp';
 import { PageLoader } from '@/app/components/common/PageLoader';
 import { StatePanel } from '@/app/components/common/StatePanel';
@@ -29,9 +30,19 @@ import {
   ConfigurationStatusStrip,
   ConfigurationWorkbench
 } from '@/features/configurations/components/ConfigurationWorkbench';
+import {
+  buildRegimeSpyPreviewRanges,
+  getPreviewRegimeCodes,
+  getTrailingPreviewMarketData,
+  resolveDefaultPreviewRegimeCode,
+  SPY_PREVIEW_BAR_LIMIT,
+  SPY_PREVIEW_SYMBOL
+} from '@/features/configurations/lib/regimeSpyPreview';
 import { REGIME_CODE_OPTIONS, formatRegimeCode } from '@/features/configurations/lib/regimeGate';
+import { DataService } from '@/services/DataService';
 import { regimeApi } from '@/services/regimeApi';
 import { regimeKeys } from '@/services/queryKeyFactories';
+import type { MarketData } from '@/types/data';
 import type {
   RegimeMetricRule,
   RegimeModelConfig,
@@ -296,7 +307,7 @@ export function RegimeModelLibraryPanel() {
   });
 
   const historyQuery = useQuery({
-    queryKey: regimeKeys.history(selectedName),
+    queryKey: regimeKeys.history(selectedName, 12),
     queryFn: () => regimeApi.getHistory({ modelName: String(selectedName), limit: 12 }),
     enabled: Boolean(selectedName)
   });
@@ -334,7 +345,7 @@ export function RegimeModelLibraryPanel() {
         queryClient.invalidateQueries({ queryKey: regimeKeys.all() }),
         queryClient.invalidateQueries({ queryKey: regimeKeys.model(variables.modelName) }),
         queryClient.invalidateQueries({ queryKey: regimeKeys.current(variables.modelName) }),
-        queryClient.invalidateQueries({ queryKey: regimeKeys.history(variables.modelName) })
+        queryClient.invalidateQueries({ queryKey: regimeKeys.historyRoot(variables.modelName) })
       ]);
       toast.success(`Activated ${variables.modelName} v${variables.version}`);
     },
@@ -530,22 +541,28 @@ export function RegimeModelLibraryPanel() {
         <ConfigurationEditorWithContext
           editor={
             editorMode === 'idle' ? (
-              <RegimeModelDetailPanel
-                selectedName={selectedName}
-                selectedModel={selectedModel}
-                selectedRevision={selectedRevision}
-                revisions={selectedDetail?.revisions || []}
-                currentSnapshot={currentQuery.data}
-                historyRows={historyRows}
-                isLoading={selectedModelQuery.isLoading}
-                error={selectedModelQuery.error || currentQuery.error}
-                isSystemModel={isSystemModel}
-                isActivating={activateMutation.isPending}
-                onCreate={() => startEditor('create')}
-                onRevise={() => startEditor('revise')}
-                onDuplicate={() => startEditor('duplicate')}
-                onActivate={activateRevision}
-              />
+              <div className="space-y-2">
+                <RegimeModelDetailPanel
+                  selectedName={selectedName}
+                  selectedModel={selectedModel}
+                  selectedRevision={selectedRevision}
+                  revisions={selectedDetail?.revisions || []}
+                  currentSnapshot={currentQuery.data}
+                  historyRows={historyRows}
+                  isLoading={selectedModelQuery.isLoading}
+                  error={selectedModelQuery.error || currentQuery.error}
+                  isSystemModel={isSystemModel}
+                  isActivating={activateMutation.isPending}
+                  onCreate={() => startEditor('create')}
+                  onRevise={() => startEditor('revise')}
+                  onDuplicate={() => startEditor('duplicate')}
+                  onActivate={activateRevision}
+                />
+                <RegimeSpyPreviewPanel
+                  selectedName={selectedName}
+                  currentSnapshot={currentQuery.data}
+                />
+              </div>
             ) : (
               <RegimeModelEditor
                 mode={editorMode}
@@ -839,6 +856,201 @@ function SignalSummary({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function RegimeSpyPreviewPanel({
+  selectedName,
+  currentSnapshot
+}: {
+  selectedName: string | null;
+  currentSnapshot?: RegimeSnapshot | null;
+}) {
+  const [selectedRegimeCode, setSelectedRegimeCode] = useState<RegimeCode | null>(null);
+
+  const spyMarketQuery = useQuery({
+    queryKey: regimeKeys.spyPreviewMarket(SPY_PREVIEW_SYMBOL),
+    queryFn: ({ signal }) => DataService.getMarketData(SPY_PREVIEW_SYMBOL, 'silver', signal),
+    enabled: Boolean(selectedName)
+  });
+
+  const previewHistoryQuery = useQuery({
+    queryKey: regimeKeys.history(selectedName, SPY_PREVIEW_BAR_LIMIT),
+    queryFn: () =>
+      regimeApi.getHistory({ modelName: String(selectedName), limit: SPY_PREVIEW_BAR_LIMIT }),
+    enabled: Boolean(selectedName)
+  });
+
+  const previewMarketData = useMemo<MarketData[]>(
+    () => getTrailingPreviewMarketData(spyMarketQuery.data || []),
+    [spyMarketQuery.data]
+  );
+  const previewHistoryRows = useMemo(
+    () => previewHistoryQuery.data?.rows || [],
+    [previewHistoryQuery.data?.rows]
+  );
+  const availableRegimeCodes = useMemo(
+    () => getPreviewRegimeCodes(previewMarketData, previewHistoryRows),
+    [previewMarketData, previewHistoryRows]
+  );
+  const defaultRegimeCode = useMemo(
+    () => resolveDefaultPreviewRegimeCode(currentSnapshot, availableRegimeCodes),
+    [availableRegimeCodes, currentSnapshot]
+  );
+
+  useEffect(() => {
+    setSelectedRegimeCode(null);
+  }, [selectedName]);
+
+  useEffect(() => {
+    if (!selectedName || selectedRegimeCode) {
+      return;
+    }
+    setSelectedRegimeCode(defaultRegimeCode);
+  }, [defaultRegimeCode, selectedName, selectedRegimeCode]);
+
+  const activeRegimeCode = selectedRegimeCode ?? defaultRegimeCode;
+  const previewResult = useMemo(
+    () => buildRegimeSpyPreviewRanges(previewMarketData, previewHistoryRows, activeRegimeCode),
+    [activeRegimeCode, previewHistoryRows, previewMarketData]
+  );
+  const previewError = spyMarketQuery.error || previewHistoryQuery.error;
+  const isPreviewLoading = spyMarketQuery.isLoading || previewHistoryQuery.isLoading;
+
+  return (
+    <ConfigurationPanelCard
+      title={`${SPY_PREVIEW_SYMBOL} Saved-Regime Preview`}
+      kicker="Preview"
+      description="Daily SPY candles highlight dates where the selected saved model classified the chosen regime as active."
+      className="overflow-hidden"
+    >
+      {!selectedName ? (
+        <StatePanel
+          tone="empty"
+          title="No Model Selected"
+          message="Select a regime model before loading the SPY preview."
+        />
+      ) : previewError ? (
+        <StatePanel
+          tone="error"
+          title="SPY Preview Unavailable"
+          message={formatSystemStatusText(previewError)}
+        />
+      ) : isPreviewLoading ? (
+        <PageLoader
+          text="Loading SPY regime preview..."
+          variant="panel"
+          className="min-h-[14rem]"
+        />
+      ) : !previewMarketData.length ? (
+        <StatePanel
+          tone="empty"
+          title="No SPY Market Data"
+          message="The silver market endpoint returned no daily SPY candles for the preview."
+        />
+      ) : !previewHistoryRows.length ? (
+        <StatePanel
+          tone="empty"
+          title="No Preview History"
+          message="The selected model returned no saved regime history for the one-year preview window."
+        />
+      ) : (
+        <div className="space-y-3" data-testid="regime-spy-preview-panel">
+          <div className="grid gap-3 lg:grid-cols-[minmax(11rem,0.35fr)_minmax(0,1fr)] lg:items-end">
+            <div className="grid gap-2">
+              <FieldLabel
+                htmlFor="regime-spy-preview-code"
+                label="Highlighted Regime"
+                tooltip="Saved history rows are aligned to SPY candles by as-of date. Effective dates stay in the range summary."
+              />
+              <Select
+                value={activeRegimeCode}
+                onValueChange={(value) => setSelectedRegimeCode(value as RegimeCode)}
+              >
+                <SelectTrigger id="regime-spy-preview-code" aria-label="Highlighted Regime">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {REGIME_CODE_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-3">
+              <ConfigurationMetricCard
+                label="Window"
+                value={`${formatDate(previewResult.visibleStartDate)} - ${formatDate(
+                  previewResult.visibleEndDate
+                )}`}
+                detail={`${previewResult.visibleTradingDayCount} daily bars`}
+              />
+              <ConfigurationMetricCard
+                label="Highlighted"
+                value={
+                  <span data-testid="regime-spy-highlight-count">
+                    {previewResult.highlightedTradingDayCount}
+                  </span>
+                }
+                detail={`${previewResult.ranges.length} contiguous range${
+                  previewResult.ranges.length === 1 ? '' : 's'
+                }`}
+              />
+              <ConfigurationMetricCard
+                label="History Rows"
+                value={previewHistoryRows.length}
+                detail={`${SPY_PREVIEW_BAR_LIMIT} row request`}
+              />
+            </div>
+          </div>
+
+          <CandlestickChart
+            data={previewMarketData}
+            highlightRanges={previewResult.ranges}
+            height={420}
+            kicker={`${SPY_PREVIEW_SYMBOL} Regime Preview`}
+            description={`Daily ${SPY_PREVIEW_SYMBOL} candles with saved ${formatRegimeCode(
+              activeRegimeCode
+            )} classifications highlighted from the selected model history.`}
+          />
+
+          {previewResult.ranges.length ? (
+            <div
+              className="grid gap-2 text-xs text-muted-foreground lg:grid-cols-2"
+              data-testid="regime-spy-preview-range-summary"
+            >
+              {previewResult.ranges.slice(0, 4).map((range) => (
+                <div
+                  key={range.id}
+                  className="rounded-lg border border-border/60 bg-background p-2"
+                >
+                  <div className="font-semibold text-foreground">
+                    {formatRegimeCode(activeRegimeCode)}: {formatDate(range.startDate)} -{' '}
+                    {formatDate(range.endDate)}
+                  </div>
+                  <div>
+                    Effective {formatDate(range.effectiveStartDate)} -{' '}
+                    {formatDate(range.effectiveEndDate)} | {range.tradingDayCount} trading day
+                    {range.tradingDayCount === 1 ? '' : 's'}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <StatePanel
+              tone="empty"
+              title="No Highlighted Days"
+              message={`No saved history rows mark ${formatRegimeCode(
+                activeRegimeCode
+              )} active on the visible SPY trading dates.`}
+            />
+          )}
+        </div>
+      )}
+    </ConfigurationPanelCard>
   );
 }
 

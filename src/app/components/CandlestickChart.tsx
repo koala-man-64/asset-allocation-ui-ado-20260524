@@ -1,4 +1,4 @@
-import type { ChartOverlaySeries } from '@/features/stocks/stockChartTypes';
+import type { ChartHighlightRange, ChartOverlaySeries } from '@/features/stocks/stockChartTypes';
 import { formatChartDateLabel } from '@/features/stocks/stockChartUtils';
 
 interface PricePoint {
@@ -13,7 +13,10 @@ interface PricePoint {
 interface CandlestickChartProps {
   data: PricePoint[];
   overlaySeries?: ChartOverlaySeries[];
+  highlightRanges?: ChartHighlightRange[];
   height?: number;
+  kicker?: string;
+  description?: string;
 }
 
 interface ChartPoint extends PricePoint {
@@ -160,7 +163,10 @@ function buildSeriesPath(
 export function CandlestickChart({
   data,
   overlaySeries = [],
-  height = 420
+  highlightRanges = [],
+  height = 420,
+  kicker = 'Market Tape',
+  description = 'Daily price candles with gold overlays and shared indicator panes.'
 }: CandlestickChartProps) {
   if (!data.length) {
     return null;
@@ -289,6 +295,33 @@ export function CandlestickChart({
   const percentDelta = firstClose ? (priceDelta / firstClose) * 100 : 0;
   const chartTitleId = `candlestick-chart-title-${data.length}-${lastPoint.date}`;
   const chartDescriptionId = `candlestick-chart-description-${data.length}-${lastPoint.date}`;
+  const rangeByStartEnd = highlightRanges
+    .map((range) => {
+      const startIndex = chartPoints.findIndex((point) => point.date === range.startDate);
+      const endIndex = chartPoints.findIndex((point) => point.date === range.endDate);
+      if (startIndex < 0 || endIndex < 0) {
+        return null;
+      }
+
+      const normalizedStartIndex = Math.min(startIndex, endIndex);
+      const normalizedEndIndex = Math.max(startIndex, endIndex);
+      const startPoint = chartPoints[normalizedStartIndex];
+      const endPoint = chartPoints[normalizedEndIndex];
+      if (!startPoint || !endPoint) {
+        return null;
+      }
+
+      const halfStep = data.length === 1 ? candleWidth / 2 : xStep / 2;
+      const x = Math.max(marginLeft, startPoint.x - halfStep);
+      const right = Math.min(chartWidth - marginRight, endPoint.x + halfStep);
+
+      return {
+        ...range,
+        x,
+        width: Math.max(right - x, candleWidth)
+      };
+    })
+    .filter((range): range is ChartHighlightRange & { x: number; width: number } => range !== null);
 
   const renderAxisTicks = (
     scale: PaneSeriesScale | null,
@@ -376,10 +409,8 @@ export function CandlestickChart({
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-2">
         <div>
-          <div className="page-kicker">Market Tape</div>
-          <div className="text-sm text-muted-foreground">
-            Daily price candles with gold overlays and shared indicator panes.
-          </div>
+          <div className="page-kicker">{kicker}</div>
+          <div className="text-sm text-muted-foreground">{description}</div>
         </div>
         <div className="flex flex-wrap justify-end gap-2 text-xs">
           <span className="rounded-sm border border-border bg-[#10172b] px-2 py-1 font-mono text-foreground">
@@ -412,6 +443,11 @@ export function CandlestickChart({
               {series.label}
             </span>
           ))}
+          {rangeByStartEnd.length ? (
+            <span className="rounded-sm border border-primary/35 bg-primary/10 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-primary">
+              {rangeByStartEnd.length} highlights
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -426,7 +462,7 @@ export function CandlestickChart({
           <title id={chartTitleId}>Daily price, volume, and supplemental gold-series chart</title>
           <desc id={chartDescriptionId}>
             Candlestick chart showing daily open, high, low, close, volume, and optional
-            ticker-scoped gold series aligned to the loaded silver history.
+            ticker-scoped overlays or highlighted ranges aligned to the loaded silver history.
           </desc>
 
           {hasAbovePane ? (
@@ -453,6 +489,25 @@ export function CandlestickChart({
               />
             </>
           ) : null}
+
+          {rangeByStartEnd.map((range) => (
+            <rect
+              key={range.id}
+              x={range.x}
+              y={priceTop}
+              width={range.width}
+              height={Math.max(priceBottom - priceTop, 1)}
+              rx="4"
+              fill={range.color ?? 'color-mix(in srgb, var(--mcm-teal) 18%, transparent)'}
+              stroke="color-mix(in srgb, var(--mcm-teal) 36%, transparent)"
+              strokeWidth="1"
+              data-testid="chart-highlight-range"
+              data-highlight-id={range.id}
+              aria-label={range.label}
+            >
+              {range.title ? <title>{range.title}</title> : null}
+            </rect>
+          ))}
 
           {renderGridLines(pricePrimaryScale)}
           {priceSecondaryScale ? renderGridLines(priceSecondaryScale, false) : null}

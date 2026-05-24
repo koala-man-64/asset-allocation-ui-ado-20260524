@@ -342,7 +342,7 @@ export function RegimeMonitorPage() {
   });
 
   const historyQuery = useQuery({
-    queryKey: regimeKeys.history(selectedModelName),
+    queryKey: regimeKeys.history(selectedModelName, 24),
     queryFn: () => regimeApi.getHistory({ modelName: selectedModelName, limit: 24 }),
     enabled: Boolean(selectedModelName),
     refetchInterval: REGIME_REFETCH_INTERVAL_MS
@@ -380,7 +380,7 @@ export function RegimeMonitorPage() {
         queryClient.invalidateQueries({ queryKey: regimeKeys.all() }),
         queryClient.invalidateQueries({ queryKey: regimeKeys.model(variables.modelName) }),
         queryClient.invalidateQueries({ queryKey: regimeKeys.current(variables.modelName) }),
-        queryClient.invalidateQueries({ queryKey: regimeKeys.history(variables.modelName) })
+        queryClient.invalidateQueries({ queryKey: regimeKeys.historyRoot(variables.modelName) })
       ]);
       toast.success(`Activated ${variables.modelName} v${variables.version}`);
     },

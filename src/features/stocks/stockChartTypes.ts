@@ -33,6 +33,15 @@ export interface ChartOverlaySeries extends GoldSeriesConfig {
   points: ResolvedSeriesPoint[];
 }
 
+export interface ChartHighlightRange {
+  id: string;
+  startDate: string;
+  endDate: string;
+  label: string;
+  title?: string;
+  color?: string;
+}
+
 export interface GoldDomainDiscovery {
   dateKey: string | null;
   numericColumns: string[];

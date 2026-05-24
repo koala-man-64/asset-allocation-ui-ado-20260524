@@ -76,7 +76,10 @@ export const regimeKeys = {
   models: () => [...regimeKeys.all(), 'models'] as const,
   model: (name: string | null) => [...regimeKeys.models(), name ?? 'none'] as const,
   current: (name: string | null) => [...regimeKeys.all(), 'current', name ?? 'none'] as const,
-  history: (name: string | null) => [...regimeKeys.all(), 'history', name ?? 'none'] as const
+  historyRoot: (name: string | null) => [...regimeKeys.all(), 'history', name ?? 'none'] as const,
+  history: (name: string | null, limit?: number | null) =>
+    [...regimeKeys.historyRoot(name), limit ?? 'default'] as const,
+  spyPreviewMarket: (symbol: string) => [...regimeKeys.all(), 'spy-preview-market', symbol] as const
 };
 
 export const configurationKeys = {
