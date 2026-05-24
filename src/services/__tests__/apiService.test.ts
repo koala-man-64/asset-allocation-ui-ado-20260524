@@ -9,6 +9,51 @@ function jsonResponse(payload: unknown, status = 200): Response {
   });
 }
 
+function minimalSystemStatusViewPayload(checkedAt = '2026-05-23T20:00:00.000Z') {
+  return {
+    version: 1,
+    generatedAt: checkedAt,
+    systemHealth: {
+      overall: 'healthy',
+      dataLayers: [],
+      recentJobs: [],
+      alerts: [],
+      resources: []
+    },
+    deploymentProvenance: {
+      checkedAt,
+      status: 'available',
+      result: 'consistent',
+      summary: {
+        totalResources: 1,
+        consistent: 1,
+        stale: 0,
+        mismatch: 0,
+        running: 0,
+        unknown: 0,
+        unavailable: 0,
+        error: 0
+      },
+      latestPackages: [],
+      resources: [],
+      links: [],
+      warnings: [],
+      errors: []
+    },
+    metadataSnapshot: {
+      version: 1,
+      updatedAt: null,
+      entries: {},
+      warnings: []
+    },
+    sources: {
+      systemHealth: 'live-refresh',
+      deploymentProvenance: 'live-refresh',
+      metadataSnapshot: 'persisted-snapshot'
+    }
+  };
+}
+
 describe('apiService cookie auth transport', () => {
   const fetchMock = vi.fn();
   const windowWithConfig = window as typeof window & {
@@ -96,7 +141,49 @@ describe('apiService cookie auth transport', () => {
     expect(primaryCalls).toHaveLength(1);
   });
 
-  it('fails fast without retrying when the unified status view stalls', async () => {
+  it('waits long enough for slow unified status view responses without retrying', async () => {
+    vi.useFakeTimers();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
+      .mockImplementationOnce((_url: string, init?: RequestInit) => {
+        return new Promise<Response>((resolve, reject) => {
+          const timeout = setTimeout(
+            () => resolve(jsonResponse(minimalSystemStatusViewPayload())),
+            6_000
+          );
+          init?.signal?.addEventListener(
+            'abort',
+            () => {
+              clearTimeout(timeout);
+              reject(new DOMException('Aborted', 'AbortError'));
+            },
+            { once: true }
+          );
+        });
+      });
+
+    const { apiService } = await importApiService();
+    let completed = false;
+    const requestExpectation = apiService.getSystemStatusView().finally(() => {
+      completed = true;
+    });
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(completed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await expect(requestExpectation).resolves.toMatchObject({
+      deploymentProvenance: {
+        result: 'consistent'
+      }
+    });
+    const primaryCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes('/api/system/status-view')
+    );
+    expect(primaryCalls).toHaveLength(1);
+  });
+
+  it('still times out a stalled unified status view after the bounded window', async () => {
     vi.useFakeTimers();
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ status: 'ok' }))
@@ -113,9 +200,9 @@ describe('apiService cookie auth transport', () => {
     const { apiService } = await importApiService();
 
     const requestExpectation = expect(apiService.getSystemStatusView()).rejects.toThrow(
-      /API timeout after 5000ms/
+      /API timeout after 20000ms/
     );
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(20_000);
 
     await requestExpectation;
     const primaryCalls = fetchMock.mock.calls.filter(([url]) =>
