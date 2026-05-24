@@ -65,6 +65,10 @@ import { summarizeBlockedRegimes } from '@/features/configurations/lib/regimeGat
 import { formatSystemStatusText } from '@/utils/formatSystemStatusText';
 
 interface StrategyEditorWorkspaceProps {
+  generatedDraft?: {
+    strategy: StrategyDetail;
+    provenance: Parameters<typeof strategyApi.saveGeneratedStrategy>[0]['provenance'];
+  } | null;
   mode: StrategyEditorMode;
   sourceStrategyName?: string | null;
   strategy?: StrategyDetail | null;
@@ -73,6 +77,10 @@ interface StrategyEditorWorkspaceProps {
   onCancel: () => void;
   onSaved: (strategy: StrategyDetail) => void;
   onGeneratedSaved?: (response: GeneratedStrategySaveResponse, strategy: StrategyDetail) => void;
+  onGeneratedStrategySaved?: (
+    strategy: StrategyDetail,
+    response: Awaited<ReturnType<typeof strategyApi.saveGeneratedStrategy>>
+  ) => void;
 }
 
 type ConfigSummary =
@@ -441,11 +449,13 @@ export function StrategyEditorWorkspace({
   mode,
   sourceStrategyName,
   strategy,
+  generatedDraft,
   isHydrating,
   errorMessage,
   onCancel,
   onSaved,
-  onGeneratedSaved
+  onGeneratedSaved,
+  onGeneratedStrategySaved
 }: StrategyEditorWorkspaceProps) {
   const queryClient = useQueryClient();
   const [isDiscardDialogOpen, setIsDiscardDialogOpen] = useState(false);
@@ -504,14 +514,16 @@ export function StrategyEditorWorkspace({
   }, [register]);
 
   useEffect(() => {
-    if (mode !== 'create' && !strategy) {
+    const effectiveStrategy = generatedDraft?.strategy ?? strategy;
+
+    if (mode !== 'create' && !effectiveStrategy) {
       return;
     }
-    const nextDraft = buildStrategyDraft(mode, strategy);
+    const nextDraft = buildStrategyDraft(mode, effectiveStrategy);
     baselineRef.current = nextDraft;
     setLoadedDraft(nextDraft);
     reset(nextDraft);
-  }, [mode, reset, strategy]);
+  }, [generatedDraft, mode, reset, strategy]);
 
   useEffect(() => {
     if (mode === 'edit') {
@@ -525,8 +537,23 @@ export function StrategyEditorWorkspace({
   };
 
   const saveMutation = useMutation({
-    mutationFn: (payload: StrategyDetail) => strategyApi.saveStrategy(payload),
-    onSuccess: async (_, savedStrategy) => {
+    mutationFn: async (payload: StrategyDetail) => {
+      if (!generatedDraft) {
+        await strategyApi.saveStrategy(payload);
+        return { strategy: payload };
+      }
+
+      const response = await strategyApi.saveGeneratedStrategy({
+        name: payload.name,
+        description: payload.description || '',
+        config: payload.config,
+        provenance: generatedDraft.provenance
+      });
+
+      return { response, strategy: payload };
+    },
+    onSuccess: async (result) => {
+      const savedStrategy = result.strategy;
       const normalizedSavedStrategy = normalizeStrategyDetail(savedStrategy);
       queryClient.setQueryData(strategyKeys.detail(savedStrategy.name), normalizedSavedStrategy);
       queryClient.setQueryData<StrategySummary[]>(strategyKeys.all(), (current) =>
@@ -546,7 +573,11 @@ export function StrategyEditorWorkspace({
       baselineRef.current = normalizedSavedStrategy;
       setLoadedDraft(normalizedSavedStrategy);
       reset(normalizedSavedStrategy);
-      onSaved(normalizedSavedStrategy);
+      if ('response' in result && result.response) {
+        onGeneratedStrategySaved?.(normalizedSavedStrategy, result.response);
+      } else {
+        onSaved(normalizedSavedStrategy);
+      }
     },
     onError: (error) => {
       toast.error(`Failed to save strategy: ${formatSystemStatusText(error)}`);
@@ -642,7 +673,16 @@ export function StrategyEditorWorkspace({
     (profile) => profile.name === watchedRiskProfileName
   );
 
+  const isGeneratedReview = Boolean(generatedDraft);
+  const editorTitle = isGeneratedReview ? 'Review Generated Strategy' : getEditorTitle(mode);
+  const editorDescription = isGeneratedReview
+    ? 'Review the generated draft, adjust pinned configuration, and save it before any backtest can be started.'
+    : getEditorDescription(mode, sourceStrategyName);
+
   const headerBadge = useMemo(() => {
+    if (generatedDraft) {
+      return 'Generated draft';
+    }
     if (mode === 'create') {
       return 'Blank draft';
     }
@@ -650,7 +690,7 @@ export function StrategyEditorWorkspace({
       return 'Duplicate as new';
     }
     return 'Saved record';
-  }, [mode]);
+  }, [generatedDraft, mode]);
 
   const setComponentRef = (
     key: keyof StrategyComponentRefs,
@@ -801,6 +841,7 @@ export function StrategyEditorWorkspace({
 
     saveMutation.mutate(normalizedStrategy);
   };
+  const saveErrorMessage = saveMutation.error ? formatSystemStatusText(saveMutation.error) : '';
 
   const discardChanges = () => {
     setLoadedDraft(baselineRef.current);
@@ -821,6 +862,15 @@ export function StrategyEditorWorkspace({
 
   const currentConfig = getValues('config');
   const isSaving = saveMutation.isPending || generatedSaveMutation.isPending;
+  const saveButtonLabel = isSaving
+    ? 'Saving...'
+    : isGeneratedReview
+      ? 'Save Generated Strategy'
+      : saveAsGenerated
+        ? 'Save Generated Draft'
+        : mode === 'edit'
+          ? 'Save Strategy Revision'
+          : 'Save New Strategy';
 
   return (
     <>
@@ -842,10 +892,8 @@ export function StrategyEditorWorkspace({
                 <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
                   Editor Workspace
                 </p>
-                <h2 className="font-display text-xl text-foreground">{getEditorTitle(mode)}</h2>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {getEditorDescription(mode, sourceStrategyName)}
-                </p>
+                <h2 className="font-display text-xl text-foreground">{editorTitle}</h2>
+                <p className="mt-2 text-sm text-muted-foreground">{editorDescription}</p>
               </div>
             </div>
 
@@ -885,6 +933,67 @@ export function StrategyEditorWorkspace({
         ) : (
           <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
             <div className="space-y-6 px-5 py-5">
+              {generatedDraft ? (
+                <section className="rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/60 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-black uppercase tracking-[0.22em] text-muted-foreground">
+                        Provenance
+                      </p>
+                      <h3 className="mt-1 font-display text-lg text-foreground">
+                        {generatedDraft.provenance.generationRequestId}
+                      </h3>
+                    </div>
+                    <Badge variant="secondary">{generatedDraft.provenance.model}</Badge>
+                  </div>
+                  <div className="mt-3 grid gap-3 text-sm text-muted-foreground lg:grid-cols-2">
+                    <div className="rounded-xl border border-mcm-walnut/15 bg-background/70 p-3">
+                      <div className="font-semibold text-foreground">Prompt summary</div>
+                      <p className="mt-1">{generatedDraft.provenance.promptSummary}</p>
+                    </div>
+                    <div className="rounded-xl border border-mcm-walnut/15 bg-background/70 p-3">
+                      <div className="font-semibold text-foreground">Source context</div>
+                      <p className="mt-1">{generatedDraft.provenance.sourceContext}</p>
+                    </div>
+                  </div>
+                  <div className="mt-3 grid gap-2 text-xs text-muted-foreground md:grid-cols-3">
+                    <span>Prompt {generatedDraft.provenance.promptFingerprint}</span>
+                    <span>Output {generatedDraft.provenance.outputFingerprint}</span>
+                    <span>{generatedDraft.provenance.generatedAt}</span>
+                  </div>
+                  {generatedDraft.provenance.assumptions.length ||
+                  generatedDraft.provenance.warnings.length ||
+                  generatedDraft.provenance.unresolvedRequirements.length ? (
+                    <div className="mt-3 grid gap-3 text-sm md:grid-cols-3">
+                      <div>
+                        <div className="font-semibold text-foreground">Assumptions</div>
+                        <ul className="mt-1 list-disc space-y-1 pl-4 text-muted-foreground">
+                          {generatedDraft.provenance.assumptions.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div>
+                        <div className="font-semibold text-foreground">Warnings</div>
+                        <ul className="mt-1 list-disc space-y-1 pl-4 text-muted-foreground">
+                          {generatedDraft.provenance.warnings.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div>
+                        <div className="font-semibold text-foreground">Unresolved</div>
+                        <ul className="mt-1 list-disc space-y-1 pl-4 text-muted-foreground">
+                          {generatedDraft.provenance.unresolvedRequirements.map((item) => (
+                            <li key={item}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+
               <section
                 id="metadata"
                 className="space-y-4 rounded-[1.8rem] border border-mcm-walnut/25 bg-mcm-paper/85 p-5"
@@ -1608,10 +1717,17 @@ export function StrategyEditorWorkspace({
 
             <div className="border-t border-border/40 bg-mcm-paper/95 px-5 py-4">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div className="text-sm text-muted-foreground">
-                  {isDirty
-                    ? 'Draft has unsaved changes.'
-                    : 'Draft matches the last loaded baseline.'}
+                <div>
+                  <div className="text-sm text-muted-foreground">
+                    {isDirty
+                      ? 'Draft has unsaved changes.'
+                      : 'Draft matches the last loaded baseline.'}
+                  </div>
+                  {saveErrorMessage ? (
+                    <div className="mt-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+                      {saveErrorMessage}
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="flex flex-col gap-2 sm:flex-row">
@@ -1632,14 +1748,12 @@ export function StrategyEditorWorkspace({
                     Discard Changes
                   </Button>
                   <Button type="submit" disabled={isSaving}>
-                    {saveAsGenerated ? <Play className="h-4 w-4" /> : <Save className="h-4 w-4" />}
-                    {isSaving
-                      ? 'Saving...'
-                      : saveAsGenerated
-                        ? 'Save Generated Draft'
-                        : mode === 'edit'
-                          ? 'Save Strategy Revision'
-                          : 'Save New Strategy'}
+                    {isGeneratedReview || saveAsGenerated ? (
+                      <Play className="h-4 w-4" />
+                    ) : (
+                      <Save className="h-4 w-4" />
+                    )}
+                    {saveButtonLabel}
                   </Button>
                 </div>
               </div>

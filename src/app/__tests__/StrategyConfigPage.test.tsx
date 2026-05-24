@@ -33,6 +33,8 @@ vi.mock('@/services/backtestApi', () => ({
   backtestApi: {
     listRuns: vi.fn(),
     submitRun: vi.fn(),
+    validateRun: vi.fn(),
+    runBacktest: vi.fn(),
     getTrades: vi.fn(),
     getSummary: vi.fn(),
     getTimeseries: vi.fn(),
@@ -181,9 +183,63 @@ function buildStrategyDetail(name: string, overrides: Partial<Record<string, unk
   };
 }
 
+function buildGeneratedProvenance() {
+  return {
+    generationRequestId: 'gen-req-220',
+    promptFingerprint: 'sha256:prompt-redacted',
+    promptSummary: 'Momentum strategy with quality guardrails.',
+    sourceContext: ['Generated from sanitized strategy workspace context.'],
+    model: 'gpt-5',
+    generatedAt: '2026-05-24T12:00:00Z',
+    outputFingerprint: 'sha256:output-redacted',
+    assumptions: ['Use existing large-cap universe.'],
+    warnings: ['Review turnover before production use.'],
+    unresolvedRequirements: ['Confirm benchmark.']
+  };
+}
+
+function buildGeneratedSaveResponse(strategyName = 'generated-quality') {
+  const provenance = buildGeneratedProvenance();
+
+  return {
+    status: 'success',
+    message: 'saved',
+    strategyName,
+    strategyVersion: 2,
+    strategyRef: { strategyName, strategyVersion: 2 },
+    provenanceId: 'prov-generated-quality-2',
+    provenanceStatus: 'recorded',
+    reviewStatus: 'reviewed',
+    provenance,
+    backtestHandoff: {
+      strategyRef: { strategyName, strategyVersion: 2 },
+      validationPath: '/api/backtests/validation',
+      runPath: '/api/backtests/runs',
+      method: 'POST'
+    }
+  };
+}
+
+function seedGeneratedDraftState(strategyName = 'generated-quality') {
+  window.history.pushState(
+    {
+      usr: {
+        generatedStrategyDraft: {
+          strategy: buildStrategyDetail(strategyName),
+          provenance: buildGeneratedProvenance()
+        }
+      },
+      key: 'generated-draft'
+    },
+    '',
+    '/strategies'
+  );
+}
+
 describe('StrategyConfigPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.pushState({}, '', '/');
 
     (rankingApi.listRankingSchemas as Mock).mockResolvedValue([
       {
@@ -293,6 +349,23 @@ describe('StrategyConfigPage', () => {
       run_id: 'run-1',
       status: 'queued',
       submitted_at: '2026-03-08T00:00:00Z'
+    });
+    (strategyApi.saveGeneratedStrategy as Mock).mockResolvedValue(buildGeneratedSaveResponse());
+    (backtestApi.validateRun as Mock).mockResolvedValue({
+      verdict: 'pass',
+      checks: [],
+      blockedReasons: [],
+      warnings: []
+    });
+    (backtestApi.runBacktest as Mock).mockResolvedValue({
+      run: {
+        run_id: 'generated-run-1',
+        status: 'queued',
+        submitted_at: '2026-05-24T12:05:00Z'
+      },
+      created: true,
+      reusedInflight: false,
+      streamUrl: '/api/backtests/generated-run-1/events'
     });
     (rebalancePolicyApi.listRebalancePolicies as Mock).mockResolvedValue([]);
     (regimeApi.listModels as Mock).mockResolvedValue({
@@ -685,6 +758,119 @@ describe('StrategyConfigPage', () => {
     });
 
     expect(screen.getByRole('heading', { name: /edit strategy/i })).toBeInTheDocument();
+  });
+
+  it('reviews a generated draft, saves it, and starts a backtest with the saved strategy ref', async () => {
+    seedGeneratedDraftState();
+    (strategyApi.listStrategies as Mock).mockResolvedValue([]);
+    const user = userEvent.setup();
+
+    renderWithProviders(<StrategyConfigPage />);
+
+    expect(
+      await screen.findByRole('heading', { name: /review generated strategy/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/momentum strategy with quality guardrails/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /save generated strategy/i }));
+
+    await waitFor(() => {
+      expect(strategyApi.saveGeneratedStrategy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'generated-quality',
+          provenance: expect.objectContaining({ generationRequestId: 'gen-req-220' })
+        })
+      );
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: /generated-quality v\s*2/i })
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/start timestamp/i), {
+      target: { value: '2026-05-20T14:30:00Z' }
+    });
+    fireEvent.change(screen.getByLabelText(/end timestamp/i), {
+      target: { value: '2026-05-20T15:30:00Z' }
+    });
+    await user.click(screen.getByRole('button', { name: /start backtest/i }));
+
+    await waitFor(() => {
+      expect(backtestApi.runBacktest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          strategyRef: { strategyName: 'generated-quality', strategyVersion: 2 }
+        })
+      );
+    });
+    expect(await screen.findByText(/generated-run-1 queued/i)).toBeInTheDocument();
+  });
+
+  it('keeps generated save failures visible and retryable', async () => {
+    seedGeneratedDraftState();
+    (strategyApi.listStrategies as Mock).mockResolvedValue([]);
+    (strategyApi.saveGeneratedStrategy as Mock).mockRejectedValueOnce(
+      new Error('provenance validation failed')
+    );
+    const user = userEvent.setup();
+
+    renderWithProviders(<StrategyConfigPage />);
+
+    expect(
+      await screen.findByRole('heading', { name: /review generated strategy/i })
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /save generated strategy/i }));
+
+    expect(await screen.findByText(/provenance validation failed/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /save generated strategy/i })).toBeEnabled();
+  });
+
+  it('keeps generated backtest validation blockers visible and retryable', async () => {
+    seedGeneratedDraftState();
+    (strategyApi.listStrategies as Mock).mockResolvedValue([]);
+    (backtestApi.validateRun as Mock).mockResolvedValueOnce({
+      verdict: 'block',
+      checks: [],
+      blockedReasons: ['missing market data'],
+      warnings: []
+    });
+    const user = userEvent.setup();
+
+    renderWithProviders(<StrategyConfigPage />);
+
+    await user.click(await screen.findByRole('button', { name: /save generated strategy/i }));
+    await screen.findByRole('heading', { name: /generated-quality v\s*2/i });
+    fireEvent.change(screen.getByLabelText(/start timestamp/i), {
+      target: { value: '2026-05-20T14:30:00Z' }
+    });
+    fireEvent.change(screen.getByLabelText(/end timestamp/i), {
+      target: { value: '2026-05-20T15:30:00Z' }
+    });
+    await user.click(screen.getByRole('button', { name: /start backtest/i }));
+
+    expect(await screen.findByText(/missing market data/i)).toBeInTheDocument();
+    expect(backtestApi.runBacktest).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /start backtest/i })).toBeEnabled();
+  });
+
+  it('keeps generated backtest submit failures visible and retryable', async () => {
+    seedGeneratedDraftState();
+    (strategyApi.listStrategies as Mock).mockResolvedValue([]);
+    (backtestApi.runBacktest as Mock).mockRejectedValueOnce(new Error('queue offline'));
+    const user = userEvent.setup();
+
+    renderWithProviders(<StrategyConfigPage />);
+
+    await user.click(await screen.findByRole('button', { name: /save generated strategy/i }));
+    await screen.findByRole('heading', { name: /generated-quality v\s*2/i });
+    fireEvent.change(screen.getByLabelText(/start timestamp/i), {
+      target: { value: '2026-05-20T14:30:00Z' }
+    });
+    fireEvent.change(screen.getByLabelText(/end timestamp/i), {
+      target: { value: '2026-05-20T15:30:00Z' }
+    });
+    await user.click(screen.getByRole('button', { name: /start backtest/i }));
+
+    expect(await screen.findByText(/queue offline/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /start backtest/i })).toBeEnabled();
   });
 
   it('refreshes the dossier after saving edits to the selected strategy', async () => {

@@ -95,6 +95,48 @@ describe('strategyApi', () => {
     expect(options.body).toBe(JSON.stringify(payload));
   });
 
+  it('posts generated strategy drafts to the generated save endpoint', async () => {
+    const payload = {
+      name: 'generated-quality',
+      description: 'desk note',
+      config: {
+        regimeGates: {},
+        universe: { mode: 'static', symbols: ['MSFT'] },
+        rebalance: 'weekly',
+        longOnly: true,
+        topN: 20,
+        lookbackWindow: 63,
+        holdingPeriod: 21,
+        costModel: 'default',
+        intrabarConflictPolicy: 'stop_first',
+        exits: []
+      } as unknown as StrategyDetail['config'],
+      provenance: {
+        generationRequestId: 'gen-req-220',
+        promptFingerprint: 'sha256:prompt-redacted',
+        promptSummary: 'Momentum strategy with quality guardrails.',
+        sourceContext: ['Sanitized workspace context.'],
+        model: 'gpt-5',
+        generatedAt: '2026-05-24T12:00:00Z',
+        outputFingerprint: 'sha256:output-redacted',
+        assumptions: [],
+        warnings: [],
+        unresolvedRequirements: []
+      }
+    };
+
+    await invokeWithWarmup(jsonResponse({ status: 'ok' }), (api) =>
+      api.saveGeneratedStrategy(payload)
+    );
+
+    const url = new URL(fetchMock.mock.calls[1]?.[0] as string, 'http://localhost');
+    const options = fetchMock.mock.calls[1]?.[1] as RequestInit;
+
+    expect(url.pathname).toBe('/api/strategies/generated');
+    expect(options.method).toBe('POST');
+    expect(options.body).toBe(JSON.stringify(payload));
+  });
+
   it('encodes strategy names when deleting', async () => {
     await invokeWithWarmup(jsonResponse({ status: 'deleted' }), (api) =>
       api.deleteStrategy('alpha beta/gamma')
