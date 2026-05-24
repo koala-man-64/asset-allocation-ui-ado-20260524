@@ -1,5 +1,6 @@
-import { AlertOctagon, CheckCircle2, TriangleAlert } from 'lucide-react';
+import { AlertOctagon, ArrowRight, CheckCircle2, TriangleAlert } from 'lucide-react';
 
+import { Button } from '@/app/components/ui/button';
 import { StatusChip, type StatusChipTone } from '@/app/components/common/StatusChip';
 import type { SystemStatusSummary } from '@/features/system-status/lib/systemStatusViewModel';
 import {
@@ -9,10 +10,52 @@ import {
   type SystemVerdictLevel
 } from '@/features/system-status/lib/systemVerdict';
 
+export type SystemVerdictRailActionKind =
+  | 'view-failing-jobs'
+  | 'view-stuck-jobs'
+  | 'view-coverage';
+
+export interface SystemVerdictRailAction {
+  kind: SystemVerdictRailActionKind;
+  /** Stable key of the issue this action is derived from. */
+  issueKey: string;
+  label: string;
+}
+
 export interface SystemVerdictRailProps {
   summary: SystemStatusSummary;
   /** Allow tests to inject a precomputed verdict instead of recomputing from summary. */
   verdict?: SystemVerdict;
+  /**
+   * Optional callback invoked when the user clicks the rail's primary CTA.
+   * Lets the page navigate to the most relevant tab (and seed filters) without
+   * the rail itself needing to know about page layout.
+   */
+  onAction?: (action: SystemVerdictRailAction) => void;
+}
+
+/** Map an issue onto the most useful navigation intent, or null when no CTA fits. */
+function actionForFirstIssue(verdict: SystemVerdict): SystemVerdictRailAction | null {
+  const issue = verdict.issues[0];
+  if (!issue) return null;
+  switch (issue.key) {
+    case 'jobs-failing':
+      return {
+        kind: 'view-failing-jobs',
+        issueKey: issue.key,
+        label: 'View failing jobs'
+      };
+    case 'jobs-stuck':
+      return {
+        kind: 'view-stuck-jobs',
+        issueKey: issue.key,
+        label: 'View stuck jobs'
+      };
+    case 'domain-coverage-low':
+      return { kind: 'view-coverage', issueKey: issue.key, label: 'View coverage' };
+    default:
+      return null;
+  }
 }
 
 const LEVEL_TONE: Record<SystemVerdictLevel, StatusChipTone> = {
@@ -53,9 +96,14 @@ function VerdictIcon({ level }: { level: SystemVerdictLevel }) {
  * The rail is purely informational — actions live on the existing tabs and
  * the per-job drilldown sheet.
  */
-export function SystemVerdictRail({ summary, verdict: precomputed }: SystemVerdictRailProps) {
+export function SystemVerdictRail({
+  summary,
+  verdict: precomputed,
+  onAction
+}: SystemVerdictRailProps) {
   const verdict = precomputed ?? computeSystemVerdict(summary);
   const verdictTone = LEVEL_TONE[verdict.level];
+  const action = onAction ? actionForFirstIssue(verdict) : null;
 
   return (
     <section
@@ -97,6 +145,21 @@ export function SystemVerdictRail({ summary, verdict: precomputed }: SystemVerdi
             </span>
           ))}
         </div>
+      ) : null}
+
+      {action && onAction ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="ml-auto"
+          data-testid="system-verdict-rail-action"
+          data-action-kind={action.kind}
+          onClick={() => onAction(action)}
+        >
+          {action.label}
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Button>
       ) : null}
     </section>
   );

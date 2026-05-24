@@ -13,7 +13,11 @@ import {
 } from '@/features/system-status/components/JobDetailSheet';
 import { JobStatusDebugOverlay } from '@/features/system-status/components/JobStatusDebugOverlay';
 import { SystemStatusSummaryPanel } from '@/features/system-status/components/SystemStatusSummaryPanel';
-import { SystemVerdictRail } from '@/features/system-status/components/SystemVerdictRail';
+import {
+  SystemVerdictRail,
+  type SystemVerdictRailAction
+} from '@/features/system-status/components/SystemVerdictRail';
+import type { JobsBoardStatusFilter } from '@/features/system-status/components/JobsBoardControls';
 import type { OperationalJobTarget } from '@/features/system-status/lib/operationalJobs';
 import { normalizeAzureJobName } from '@/features/system-status/lib/SystemStatusHelpers';
 
@@ -105,6 +109,25 @@ export function SystemStatusPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeSection, setActiveSection] = useState('workflows');
   const [selectedJobTarget, setSelectedJobTarget] = useState<JobDetailSheetTarget | null>(null);
+  const [jobsBoardStatusFilter, setJobsBoardStatusFilter] = useState<JobsBoardStatusFilter>('all');
+
+  const handleVerdictAction = (action: SystemVerdictRailAction) => {
+    switch (action.kind) {
+      case 'view-failing-jobs':
+        setActiveSection('workflows');
+        setJobsBoardStatusFilter('failed');
+        break;
+      case 'view-stuck-jobs':
+        // Stuck jobs are still actively running — seeding the filter to
+        // "running" surfaces them on the operational board.
+        setActiveSection('workflows');
+        setJobsBoardStatusFilter('running');
+        break;
+      case 'view-coverage':
+        setActiveSection('coverage');
+        break;
+    }
+  };
 
   const selectedJob = useMemo<OperationalJobTarget | null>(() => {
     if (!selectedJobTarget) return null;
@@ -200,7 +223,7 @@ export function SystemStatusPage() {
           </Alert>
         ) : null}
 
-        <SystemVerdictRail summary={summary} />
+        <SystemVerdictRail summary={summary} onAction={handleVerdictAction} />
 
         <SystemStatusSummaryPanel summary={summary} />
 
@@ -229,6 +252,8 @@ export function SystemStatusPage() {
               onSelectJob={(job) =>
                 setSelectedJobTarget({ kind: 'operational', jobName: job.name })
               }
+              statusFilter={jobsBoardStatusFilter}
+              onStatusFilterChange={setJobsBoardStatusFilter}
             />
           </SystemStatusTabPanel>
 

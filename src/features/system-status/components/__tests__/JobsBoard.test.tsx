@@ -228,4 +228,35 @@ describe('JobsBoard', () => {
     fireEvent.click(screen.getByTestId('jobs-board-refresh'));
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
+
+  it('honours a controlled statusFilter prop and only renders matching rows', () => {
+    renderWithProviders(<JobsBoard jobs={JOBS} statusFilter="failed" />);
+
+    // Only the failed regime job should pass the controlled filter.
+    expect(screen.getByTestId('jobs-board-row-aca-job-regime-refresh')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('jobs-board-row-aca-job-backtest-runner')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('jobs-board-row-aca-job-ranking-materialize')
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('jobs-board-count')).toHaveTextContent('1 jobs');
+  });
+
+  it('fires onStatusFilterChange when the user picks a new status filter', async () => {
+    const onStatusFilterChange = vi.fn();
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <JobsBoard
+        jobs={JOBS}
+        statusFilter="all"
+        onStatusFilterChange={onStatusFilterChange}
+      />
+    );
+
+    await user.click(screen.getByRole('radio', { name: /filter by failed/i }));
+
+    expect(onStatusFilterChange).toHaveBeenCalledWith('failed');
+  });
 });

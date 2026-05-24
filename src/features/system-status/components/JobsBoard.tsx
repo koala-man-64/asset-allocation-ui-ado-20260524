@@ -34,6 +34,13 @@ export interface JobsBoardProps {
    * Story B ships with a debug-log stub.
    */
   onSelectJob?: (job: OperationalJobTarget) => void;
+  /**
+   * Optional controlled status filter. When supplied, the board uses this
+   * value instead of its internal state — lets the page seed the filter
+   * from a deep link (e.g. the SystemVerdictRail "View failing jobs" CTA).
+   */
+  statusFilter?: JobsBoardStatusFilter;
+  onStatusFilterChange?: (next: JobsBoardStatusFilter) => void;
 }
 
 function rowKey(job: OperationalJobTarget): string {
@@ -80,14 +87,22 @@ export function JobsBoard({
   onRefresh,
   isRefreshing = false,
   isFetching = false,
-  onSelectJob
+  onSelectJob,
+  statusFilter,
+  onStatusFilterChange
 }: JobsBoardProps) {
   const { triggeringJob, triggerJob } = useJobTrigger();
   const { jobControl, setJobSuspended } = useJobSuspend();
 
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<JobsBoardCategoryFilter>('all');
-  const [status, setStatus] = useState<JobsBoardStatusFilter>('all');
+  const [internalStatus, setInternalStatus] = useState<JobsBoardStatusFilter>('all');
+  const isStatusControlled = statusFilter !== undefined;
+  const status = isStatusControlled ? statusFilter : internalStatus;
+  const setStatus = (next: JobsBoardStatusFilter) => {
+    if (!isStatusControlled) setInternalStatus(next);
+    onStatusFilterChange?.(next);
+  };
 
   const filteredRows = useMemo(
     () =>
