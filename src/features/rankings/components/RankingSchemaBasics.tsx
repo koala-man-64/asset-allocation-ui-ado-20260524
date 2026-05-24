@@ -113,7 +113,7 @@ export function RankingSchemaBasics({
             <Input
               id="ranking-legacy-universe"
               readOnly
-              value={draft.config.universeConfigName || 'Unused'}
+              value="Strategy-owned"
             />
             <p className="text-xs leading-4 text-muted-foreground">
               Strategy-owned universes now drive preview, materialization, and refresh. This stored
@@ -151,7 +151,7 @@ export function RankingSchemaBasics({
           />
           <BasicsMetric
             label="Legacy Universe"
-            value={draft.config.universeConfigName || 'Unused'}
+            value="Strategy-owned"
             detail={RANKING_BASICS_HELP.universe}
           />
         </div>

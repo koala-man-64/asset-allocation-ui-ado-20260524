@@ -569,7 +569,7 @@ describe('RankingConfigPage', () => {
       within(schemaLibraryCard as HTMLElement).getByRole('button', { name: /^New Draft$/i })
     );
     await waitFor(() => {
-      expect(screen.getByText('Unused')).toBeInTheDocument();
+      expect(screen.getByText('Strategy-owned')).toBeInTheDocument();
     });
 
     fireEvent.change(screen.getByRole('spinbutton', { name: /^group weight$/i }), {

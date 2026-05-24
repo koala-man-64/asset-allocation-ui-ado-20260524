@@ -576,9 +576,7 @@ export function RankingConfigPage({
     },
     {
       label: 'Universe ownership',
-      detail: draft.config.universeConfigName
-        ? 'A legacy schema universe is stored, but ranking execution now uses the selected strategy universe.'
-        : 'Ranking execution now uses the selected strategy universe. No schema-owned universe is required.',
+      detail: 'Ranking execution now uses the selected strategy universe. No schema-owned universe is required.',
       ready: true
     },
     {
@@ -939,7 +937,7 @@ export function RankingConfigPage({
           READY {readyCount}/{readinessItems.length}
         </span>
         <span className="min-w-0 truncate font-mono text-muted-foreground">
-          UNIVERSE {draft.config.universeConfigName || 'UNSET'}
+          UNIVERSE STRATEGY-OWNED
         </span>
         <span className="min-w-0 truncate font-mono text-muted-foreground">
           ATTACH {selectedStrategyDetailQuery.isLoading ? 'CHECKING' : attachedSchemaName || 'NONE'}
@@ -1089,7 +1087,6 @@ export function RankingConfigPage({
                 previewStrategyName={draftGenerationPreviewStrategyName}
                 previewAsOfDate={draftGenerationPreviewDate}
                 previewSampleLimit={draftGenerationPreviewSampleLimit}
-                currentUniverseConfigName={draft.config.universeConfigName}
                 universeConfigs={universeConfigs}
                 strategies={strategies}
                 result={draftGenerationResult}

@@ -17,6 +17,8 @@ import { Input } from '@/app/components/ui/input';
 import {
   MARKET_SIGNAL_SOURCES,
   MarketSignalsService,
+  type MarketSignalActivityType,
+  type MarketSignalMappingStatus,
   type MarketSignalSource,
   type SignalActivityEvent,
   type SignalActivityPlot,
@@ -68,8 +70,8 @@ interface FilterState {
   toDate: string;
   source: 'all' | MarketSignalSource;
   query: string;
-  activityType: string;
-  mappingStatus: string;
+  activityType: '' | MarketSignalActivityType;
+  mappingStatus: '' | MarketSignalMappingStatus;
   minimumSize: string;
   minimumCount: string;
 }
@@ -447,7 +449,10 @@ export const MarketSignalsPage: React.FC = () => {
             <select
               value={draftFilters.activityType}
               onChange={(event) =>
-                setDraftFilters((current) => ({ ...current, activityType: event.target.value }))
+                setDraftFilters((current) => ({
+                  ...current,
+                  activityType: event.target.value as FilterState['activityType']
+                }))
               }
             >
               <option value="">Any</option>
@@ -461,7 +466,10 @@ export const MarketSignalsPage: React.FC = () => {
             <select
               value={draftFilters.mappingStatus}
               onChange={(event) =>
-                setDraftFilters((current) => ({ ...current, mappingStatus: event.target.value }))
+                setDraftFilters((current) => ({
+                  ...current,
+                  mappingStatus: event.target.value as FilterState['mappingStatus']
+                }))
               }
             >
               <option value="">Any</option>

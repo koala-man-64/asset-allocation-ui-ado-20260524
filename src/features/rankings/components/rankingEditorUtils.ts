@@ -95,7 +95,6 @@ export function buildEmptySchema(
     description: '',
     version: 1,
     config: {
-      universeConfigName: undefined,
       groups: [buildEmptyGroup(0, rankingCatalog, true)],
       overallTransforms: []
     }
@@ -303,7 +302,7 @@ export function validateRankingDraft(detail: RankingSchemaDetail): RankingDraftV
   });
 
   const hasSchemaName = Boolean(detail.name.trim());
-  const hasUniverseConfig = Boolean(detail.config.universeConfigName);
+  const hasUniverseConfig = true;
   const hasGroups = detail.config.groups.length > 0;
   const duplicateGroupNames = uniqueNames(Array.from(duplicateGroupNameSet));
 
