@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
-import { strategyApi } from '@/services/strategyApi';
+import { strategyApi, type GeneratedStrategySaveResponse } from '@/services/strategyApi';
 import { backtestApi } from '@/services/backtestApi';
 import { backtestKeys } from '@/services/backtestHooks';
 import { strategyKeys } from '@/services/queryKeyFactories';
@@ -224,6 +224,15 @@ export function StrategyConfigPage() {
     setEditorState(null);
   };
 
+  const handleGeneratedSaved = (response: GeneratedStrategySaveResponse) => {
+    setSelectedStrategyName(response.strategyName);
+    setBacktestDraft({
+      ...DEFAULT_BACKTEST_DRAFT,
+      runName: `${response.strategyName} generated review`
+    });
+    setIsBacktestOpen(true);
+  };
+
   return (
     <div className="page-shell">
       <div className="page-header-row">
@@ -268,6 +277,7 @@ export function StrategyConfigPage() {
             errorMessage={editorErrorMessage}
             onCancel={() => setEditorState(null)}
             onSaved={handleSaved}
+            onGeneratedSaved={handleGeneratedSaved}
           />
         ) : (
           <StrategyEditorPanel

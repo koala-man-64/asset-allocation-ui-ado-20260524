@@ -20,6 +20,7 @@ vi.mock('@/services/strategyApi', () => ({
   strategyApi: {
     listStrategies: vi.fn(),
     saveStrategy: vi.fn(),
+    saveGeneratedStrategy: vi.fn(),
     getStrategy: vi.fn(),
     getStrategyDetail: vi.fn(),
     deleteStrategy: vi.fn(),
@@ -399,6 +400,120 @@ describe('StrategyConfigPage', () => {
     expect(screen.getByRole('heading', { name: /new strategy/i })).toBeInTheDocument();
   });
 
+  it('saves a generated strategy with redacted provenance and opens the backtest handoff', async () => {
+    (strategyApi.listStrategies as Mock).mockResolvedValue([]);
+    (strategyApi.getStrategyDetail as Mock).mockResolvedValue(
+      buildStrategyDetail('generated-quality-momentum')
+    );
+    (strategyApi.saveGeneratedStrategy as Mock).mockResolvedValue({
+      status: 'saved',
+      message: 'Generated strategy saved for review.',
+      strategyName: 'generated-quality-momentum',
+      strategyVersion: 7,
+      strategyRef: {
+        strategyName: 'generated-quality-momentum',
+        strategyVersion: 7
+      },
+      provenanceId: 'generated-quality-momentum:7:abcdef1234567890',
+      provenanceStatus: 'recorded',
+      reviewStatus: 'pending_review',
+      provenance: {
+        generationRequestId: 'genreq-123',
+        promptFingerprint: 'sha256:prompt-abcdef1234567890',
+        promptSummary: 'Redacted summary of the requested strategy.',
+        sourceContext: ['strategy workspace draft'],
+        model: 'strategy-draft-v1',
+        generatedAt: '2026-05-24T12:00:00.000Z',
+        outputFingerprint: 'sha256:output-abcdef1234567890',
+        assumptions: ['monthly rebalance'],
+        warnings: ['review liquidity filters before backtest'],
+        unresolvedRequirements: ['confirm benchmark']
+      },
+      backtestHandoff: {
+        strategyRef: {
+          strategyName: 'generated-quality-momentum',
+          strategyVersion: 7
+        },
+        validationPath: '/api/backtests/validation',
+        runPath: '/api/backtests/runs',
+        method: 'POST'
+      }
+    });
+
+    renderWithProviders(<StrategyConfigPage />);
+
+    expect(await screen.findByText(/no strategies found/i)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: /create strategy/i })[0]);
+
+    fireEvent.change(screen.getByRole('textbox', { name: /^strategy name$/i }), {
+      target: { value: 'generated-quality-momentum' }
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /^desk note$/i }), {
+      target: { value: 'Generated strategy under desk review.' }
+    });
+    fireEvent.click(
+      screen.getByRole('switch', { name: /save with generated strategy provenance/i })
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: /generation request id/i }), {
+      target: { value: 'genreq-123' }
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /^model$/i }), {
+      target: { value: 'strategy-draft-v1' }
+    });
+    fireEvent.change(screen.getByLabelText(/^generated at$/i, { selector: 'input' }), {
+      target: { value: '2026-05-24T12:00' }
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /prompt fingerprint/i }), {
+      target: { value: 'sha256:prompt-abcdef1234567890' }
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /output fingerprint/i }), {
+      target: { value: 'sha256:output-abcdef1234567890' }
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /redacted prompt summary/i }), {
+      target: { value: 'Redacted summary of the requested strategy.' }
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /source context/i }), {
+      target: { value: 'strategy workspace draft' }
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /assumptions/i }), {
+      target: { value: 'monthly rebalance' }
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /warnings/i }), {
+      target: { value: 'review liquidity filters before backtest' }
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: /unresolved requirements/i }), {
+      target: { value: 'confirm benchmark' }
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /save generated draft/i }));
+
+    await waitFor(() => {
+      expect(strategyApi.saveGeneratedStrategy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'generated-quality-momentum',
+          description: 'Generated strategy under desk review.',
+          provenance: expect.objectContaining({
+            generationRequestId: 'genreq-123',
+            promptFingerprint: 'sha256:prompt-abcdef1234567890',
+            promptSummary: 'Redacted summary of the requested strategy.',
+            sourceContext: ['strategy workspace draft'],
+            assumptions: ['monthly rebalance'],
+            warnings: ['review liquidity filters before backtest'],
+            unresolvedRequirements: ['confirm benchmark']
+          })
+        })
+      );
+    });
+
+    expect(
+      (strategyApi.saveGeneratedStrategy as Mock).mock.calls[0][0].provenance
+    ).not.toHaveProperty('raw_generation_text');
+    expect(await screen.findByRole('heading', { name: /launch backtest/i })).toBeInTheDocument();
+    expect(
+      screen.getByDisplayValue('generated-quality-momentum generated review')
+    ).toBeInTheDocument();
+  });
+
   it('renders the selected strategy dossier and opens duplicate and backtest flows', async () => {
     (strategyApi.listStrategies as Mock).mockResolvedValue([
       {
@@ -724,8 +839,8 @@ describe('StrategyConfigPage', () => {
       }
     ]);
     (strategyApi.getStrategyDetail as Mock).mockResolvedValue(buildStrategyDetail('quality-trend'));
-    (strategyApi.saveStrategy as Mock).mockImplementation((payload: ReturnType<typeof buildStrategyDetail>) =>
-      Promise.resolve(payload)
+    (strategyApi.saveStrategy as Mock).mockImplementation(
+      (payload: ReturnType<typeof buildStrategyDetail>) => Promise.resolve(payload)
     );
 
     renderWithProviders(<StrategyConfigPage />);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useWatch, type FieldPath } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CopyPlus, ExternalLink, RefreshCw, Save } from 'lucide-react';
+import { CopyPlus, ExternalLink, Play, RefreshCw, Save, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -34,6 +34,10 @@ import { rankingApi } from '@/services/rankingApi';
 import { rebalancePolicyApi } from '@/services/rebalancePolicyApi';
 import { riskPolicyApi } from '@/services/riskPolicyApi';
 import { strategyApi } from '@/services/strategyApi';
+import type {
+  GeneratedStrategyProvenance,
+  GeneratedStrategySaveResponse
+} from '@/services/strategyApi';
 import { strategyRiskProfileApi } from '@/services/strategyRiskProfileApi';
 import { strategyKeys } from '@/services/queryKeyFactories';
 import { universeApi } from '@/services/universeApi';
@@ -68,6 +72,7 @@ interface StrategyEditorWorkspaceProps {
   errorMessage: string;
   onCancel: () => void;
   onSaved: (strategy: StrategyDetail) => void;
+  onGeneratedSaved?: (response: GeneratedStrategySaveResponse, strategy: StrategyDetail) => void;
 }
 
 type ConfigSummary =
@@ -123,6 +128,89 @@ const SECTION_LABELS: Record<(typeof SECTION_IDS)[number], string> = {
   assembly: 'Pinned Assembly',
   execution: 'Execution Shape'
 };
+
+interface GeneratedStrategyReviewForm {
+  generationRequestId: string;
+  model: string;
+  generatedAt: string;
+  promptFingerprint: string;
+  outputFingerprint: string;
+  promptSummary: string;
+  sourceContext: string;
+  assumptions: string;
+  warnings: string;
+  unresolvedRequirements: string;
+}
+
+const EMPTY_GENERATED_REVIEW_FORM: GeneratedStrategyReviewForm = {
+  generationRequestId: '',
+  model: '',
+  generatedAt: '',
+  promptFingerprint: '',
+  outputFingerprint: '',
+  promptSummary: '',
+  sourceContext: '',
+  assumptions: '',
+  warnings: '',
+  unresolvedRequirements: ''
+};
+
+function parseReviewList(value: string, label: string): string[] {
+  const items = value
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (items.length > 50) {
+    throw new Error(`${label} must contain 50 entries or fewer.`);
+  }
+  const tooLong = items.find((item) => item.length > 1000);
+  if (tooLong) {
+    throw new Error(`${label} entries must be 1000 characters or less.`);
+  }
+  return items;
+}
+
+function requireReviewText(value: string, label: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    throw new Error(`${label} is required.`);
+  }
+  return trimmed;
+}
+
+function parseGeneratedAt(value: string): string {
+  const trimmed = requireReviewText(value, 'Generated at');
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error('Generated at must be a valid timestamp.');
+  }
+  return parsed.toISOString();
+}
+
+function buildGeneratedProvenance(form: GeneratedStrategyReviewForm): GeneratedStrategyProvenance {
+  const promptFingerprint = requireReviewText(form.promptFingerprint, 'Prompt fingerprint');
+  const outputFingerprint = requireReviewText(form.outputFingerprint, 'Output fingerprint');
+  if (promptFingerprint.length < 16) {
+    throw new Error('Prompt fingerprint must be at least 16 characters.');
+  }
+  if (outputFingerprint.length < 16) {
+    throw new Error('Output fingerprint must be at least 16 characters.');
+  }
+
+  return {
+    generationRequestId: requireReviewText(form.generationRequestId, 'Generation request id'),
+    promptFingerprint,
+    promptSummary: requireReviewText(form.promptSummary, 'Redacted prompt summary'),
+    sourceContext: parseReviewList(form.sourceContext, 'Source context'),
+    model: requireReviewText(form.model, 'Model'),
+    generatedAt: parseGeneratedAt(form.generatedAt),
+    outputFingerprint,
+    assumptions: parseReviewList(form.assumptions, 'Assumptions'),
+    warnings: parseReviewList(form.warnings, 'Warnings'),
+    unresolvedRequirements: parseReviewList(form.unresolvedRequirements, 'Unresolved requirements')
+  };
+}
 
 const PROGRAMMATIC_FORM_FIELDS = [
   'type',
@@ -356,13 +444,18 @@ export function StrategyEditorWorkspace({
   isHydrating,
   errorMessage,
   onCancel,
-  onSaved
+  onSaved,
+  onGeneratedSaved
 }: StrategyEditorWorkspaceProps) {
   const queryClient = useQueryClient();
   const [isDiscardDialogOpen, setIsDiscardDialogOpen] = useState(false);
   const [loadedDraft, setLoadedDraft] = useState<StrategyDetail>(() => buildEmptyStrategy());
   const [hasUserOpenedTypeSelect, setHasUserOpenedTypeSelect] = useState(false);
   const [hasUserOpenedRebalanceSelect, setHasUserOpenedRebalanceSelect] = useState(false);
+  const [saveAsGenerated, setSaveAsGenerated] = useState(false);
+  const [generatedReview, setGeneratedReview] = useState<GeneratedStrategyReviewForm>(
+    EMPTY_GENERATED_REVIEW_FORM
+  );
   const baselineRef = useRef<StrategyDetail>(buildEmptyStrategy());
 
   const rankingSchemasQuery = useQuery({
@@ -420,6 +513,17 @@ export function StrategyEditorWorkspace({
     reset(nextDraft);
   }, [mode, reset, strategy]);
 
+  useEffect(() => {
+    if (mode === 'edit') {
+      setSaveAsGenerated(false);
+      setGeneratedReview(EMPTY_GENERATED_REVIEW_FORM);
+    }
+  }, [mode]);
+
+  const updateGeneratedReview = (updates: Partial<GeneratedStrategyReviewForm>) => {
+    setGeneratedReview((current) => ({ ...current, ...updates }));
+  };
+
   const saveMutation = useMutation({
     mutationFn: (payload: StrategyDetail) => strategyApi.saveStrategy(payload),
     onSuccess: async (_, savedStrategy) => {
@@ -446,6 +550,53 @@ export function StrategyEditorWorkspace({
     },
     onError: (error) => {
       toast.error(`Failed to save strategy: ${formatSystemStatusText(error)}`);
+    }
+  });
+
+  const generatedSaveMutation = useMutation({
+    mutationFn: ({
+      strategy: generatedStrategy,
+      provenance
+    }: {
+      strategy: StrategyDetail;
+      provenance: GeneratedStrategyProvenance;
+    }) =>
+      strategyApi.saveGeneratedStrategy({
+        name: generatedStrategy.name,
+        description: generatedStrategy.description || '',
+        config: generatedStrategy.config,
+        provenance
+      }),
+    onSuccess: async (response, { strategy: savedStrategy }) => {
+      const normalizedSavedStrategy = normalizeStrategyDetail(savedStrategy);
+      queryClient.setQueryData(strategyKeys.detail(response.strategyName), normalizedSavedStrategy);
+      queryClient.setQueryData<StrategySummary[]>(strategyKeys.all(), (current) => {
+        const summary = {
+          name: response.strategyName,
+          description: normalizedSavedStrategy.description,
+          type: normalizedSavedStrategy.type,
+          updated_at: normalizedSavedStrategy.updated_at
+        };
+        if (!current) {
+          return [summary];
+        }
+        const existing = current.some((strategy) => strategy.name === response.strategyName);
+        return existing
+          ? current.map((strategy) =>
+              strategy.name === response.strategyName ? { ...strategy, ...summary } : strategy
+            )
+          : [summary, ...current];
+      });
+      void queryClient.invalidateQueries({ queryKey: strategyKeys.all(), exact: true });
+      toast.success('Generated strategy saved with provenance');
+      baselineRef.current = normalizedSavedStrategy;
+      setLoadedDraft(normalizedSavedStrategy);
+      reset(normalizedSavedStrategy);
+      onGeneratedSaved?.(response, normalizedSavedStrategy);
+      onSaved(normalizedSavedStrategy);
+    },
+    onError: (error) => {
+      toast.error(`Failed to save generated strategy: ${formatSystemStatusText(error)}`);
     }
   });
 
@@ -631,10 +782,24 @@ export function StrategyEditorWorkspace({
   };
 
   const onSubmit = (data: StrategyDetail) => {
-    saveMutation.mutate({
+    const normalizedStrategy = {
       ...data,
       config: normalizeStrategyComponentRefs(data.config)
-    });
+    };
+
+    if (saveAsGenerated) {
+      try {
+        generatedSaveMutation.mutate({
+          strategy: normalizedStrategy,
+          provenance: buildGeneratedProvenance(generatedReview)
+        });
+      } catch (error) {
+        toast.error(formatSystemStatusText(error));
+      }
+      return;
+    }
+
+    saveMutation.mutate(normalizedStrategy);
   };
 
   const discardChanges = () => {
@@ -655,6 +820,7 @@ export function StrategyEditorWorkspace({
   };
 
   const currentConfig = getValues('config');
+  const isSaving = saveMutation.isPending || generatedSaveMutation.isPending;
 
   return (
     <>
@@ -799,6 +965,215 @@ export function StrategyEditorWorkspace({
                     {...register('description')}
                     placeholder="Record the objective, market fit, or caveat that matters to the desk."
                   />
+                </div>
+
+                <div className="rounded-[1.5rem] border border-mcm-walnut/20 bg-mcm-cream/65 p-4">
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Sparkles className="h-4 w-4 text-mcm-teal" />
+                        <h4 className="font-display text-base text-foreground">
+                          Generated Draft Review
+                        </h4>
+                        <Badge variant={saveAsGenerated ? 'secondary' : 'outline'}>
+                          {saveAsGenerated ? 'pending_review' : 'optional'}
+                        </Badge>
+                      </div>
+                      <p className="max-w-3xl text-sm text-muted-foreground">
+                        Save this draft with redacted generation provenance and route it to
+                        backtesting. This records audit metadata only; it does not approve or
+                        activate the strategy.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-sm text-muted-foreground">Generated</span>
+                      <Switch
+                        aria-label="Save with generated strategy provenance"
+                        checked={saveAsGenerated}
+                        disabled={mode === 'edit'}
+                        onCheckedChange={(checked) => setSaveAsGenerated(Boolean(checked))}
+                      />
+                    </div>
+                  </div>
+
+                  {mode === 'edit' ? (
+                    <p className="mt-3 text-xs text-muted-foreground">
+                      Generated provenance is captured when a new or duplicated draft is saved.
+                      Existing strategy revisions stay immutable.
+                    </p>
+                  ) : null}
+
+                  {saveAsGenerated ? (
+                    <div className="mt-4 grid gap-4">
+                      <div className="grid gap-4 lg:grid-cols-3">
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="generated-request-id"
+                            label="Generation Request ID"
+                            tooltip="Stable request identifier from the strategy generation workflow."
+                          />
+                          <Input
+                            id="generated-request-id"
+                            value={generatedReview.generationRequestId}
+                            onChange={(event) =>
+                              updateGeneratedReview({
+                                generationRequestId: event.target.value
+                              })
+                            }
+                            placeholder="genreq-..."
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="generated-model"
+                            label="Model"
+                            tooltip="Model or generator identifier used to produce the reviewed draft."
+                          />
+                          <Input
+                            id="generated-model"
+                            value={generatedReview.model}
+                            onChange={(event) =>
+                              updateGeneratedReview({ model: event.target.value })
+                            }
+                            placeholder="strategy-draft-v1"
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="generated-at"
+                            label="Generated At"
+                            tooltip="Timestamp for the generated output being reviewed."
+                          />
+                          <Input
+                            id="generated-at"
+                            type="datetime-local"
+                            value={generatedReview.generatedAt}
+                            onChange={(event) =>
+                              updateGeneratedReview({ generatedAt: event.target.value })
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid gap-4 lg:grid-cols-2">
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="prompt-fingerprint"
+                            label="Prompt Fingerprint"
+                            tooltip="Fingerprint of the prompt or prompt bundle. Store a digest, not raw prompt text."
+                          />
+                          <Input
+                            id="prompt-fingerprint"
+                            value={generatedReview.promptFingerprint}
+                            onChange={(event) =>
+                              updateGeneratedReview({
+                                promptFingerprint: event.target.value
+                              })
+                            }
+                            placeholder="sha256:..."
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="output-fingerprint"
+                            label="Output Fingerprint"
+                            tooltip="Fingerprint of the generated strategy output reviewed by the operator."
+                          />
+                          <Input
+                            id="output-fingerprint"
+                            value={generatedReview.outputFingerprint}
+                            onChange={(event) =>
+                              updateGeneratedReview({
+                                outputFingerprint: event.target.value
+                              })
+                            }
+                            placeholder="sha256:..."
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid gap-2">
+                        <FieldLabel
+                          htmlFor="prompt-summary"
+                          label="Redacted Prompt Summary"
+                          tooltip="Human-readable prompt summary with secrets and raw sensitive prompt text removed."
+                        />
+                        <Textarea
+                          id="prompt-summary"
+                          value={generatedReview.promptSummary}
+                          onChange={(event) =>
+                            updateGeneratedReview({ promptSummary: event.target.value })
+                          }
+                          placeholder="Summarize the requested strategy without copying raw prompt text."
+                        />
+                      </div>
+
+                      <div className="grid gap-4 lg:grid-cols-2">
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="source-context"
+                            label="Source Context"
+                            tooltip="One source context entry per line. Use reviewable identifiers, not secrets."
+                          />
+                          <Textarea
+                            id="source-context"
+                            value={generatedReview.sourceContext}
+                            onChange={(event) =>
+                              updateGeneratedReview({ sourceContext: event.target.value })
+                            }
+                            placeholder="strategy workspace draft"
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="generated-assumptions"
+                            label="Assumptions"
+                            tooltip="One generated-draft assumption per line."
+                          />
+                          <Textarea
+                            id="generated-assumptions"
+                            value={generatedReview.assumptions}
+                            onChange={(event) =>
+                              updateGeneratedReview({ assumptions: event.target.value })
+                            }
+                            placeholder="monthly rebalance"
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="generated-warnings"
+                            label="Warnings"
+                            tooltip="One unresolved model or validation warning per line."
+                          />
+                          <Textarea
+                            id="generated-warnings"
+                            value={generatedReview.warnings}
+                            onChange={(event) =>
+                              updateGeneratedReview({ warnings: event.target.value })
+                            }
+                            placeholder="review liquidity filters before backtest"
+                          />
+                        </div>
+                        <div className="grid gap-2">
+                          <FieldLabel
+                            htmlFor="unresolved-requirements"
+                            label="Unresolved Requirements"
+                            tooltip="One unresolved review or validation requirement per line."
+                          />
+                          <Textarea
+                            id="unresolved-requirements"
+                            value={generatedReview.unresolvedRequirements}
+                            onChange={(event) =>
+                              updateGeneratedReview({
+                                unresolvedRequirements: event.target.value
+                              })
+                            }
+                            placeholder="confirm benchmark"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               </section>
 
@@ -1244,7 +1619,7 @@ export function StrategyEditorWorkspace({
                     type="button"
                     variant="outline"
                     onClick={requestCancel}
-                    disabled={saveMutation.isPending}
+                    disabled={isSaving}
                   >
                     Cancel
                   </Button>
@@ -1252,17 +1627,19 @@ export function StrategyEditorWorkspace({
                     type="button"
                     variant="secondary"
                     onClick={discardChanges}
-                    disabled={!isDirty || saveMutation.isPending}
+                    disabled={!isDirty || isSaving}
                   >
                     Discard Changes
                   </Button>
-                  <Button type="submit" disabled={saveMutation.isPending}>
-                    <Save className="h-4 w-4" />
-                    {saveMutation.isPending
+                  <Button type="submit" disabled={isSaving}>
+                    {saveAsGenerated ? <Play className="h-4 w-4" /> : <Save className="h-4 w-4" />}
+                    {isSaving
                       ? 'Saving...'
-                      : mode === 'edit'
-                        ? 'Save Strategy Revision'
-                        : 'Save New Strategy'}
+                      : saveAsGenerated
+                        ? 'Save Generated Draft'
+                        : mode === 'edit'
+                          ? 'Save Strategy Revision'
+                          : 'Save New Strategy'}
                   </Button>
                 </div>
               </div>

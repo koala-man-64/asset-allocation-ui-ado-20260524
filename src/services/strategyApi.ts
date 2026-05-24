@@ -1,5 +1,9 @@
 import { request } from '@/services/apiService';
 import type {
+  GeneratedStrategyProvenance,
+  GeneratedStrategySaveResponse
+} from '@asset-allocation/contracts';
+import type {
   StrategyConfig,
   StrategyDetail,
   StrategySummary,
@@ -29,6 +33,20 @@ export type {
   UniverseValue,
   UniverseValueKind
 } from '@/types/strategy';
+
+export type {
+  GeneratedStrategyBacktestHandoff,
+  GeneratedStrategyBacktestStrategyRef,
+  GeneratedStrategyProvenance,
+  GeneratedStrategySaveResponse
+} from '@asset-allocation/contracts';
+
+export interface GeneratedStrategySaveRequest {
+  name: string;
+  config: StrategyDetail['config'];
+  provenance: GeneratedStrategyProvenance;
+  description: string;
+}
 
 export const strategyApi = {
   async listStrategies(signal?: AbortSignal): Promise<StrategySummary[]> {
@@ -68,6 +86,17 @@ export const strategyApi = {
     return request<{ status: string; message: string }>('/strategies/', {
       method: 'POST',
       body: JSON.stringify(strategy),
+      signal
+    });
+  },
+
+  async saveGeneratedStrategy(
+    payload: GeneratedStrategySaveRequest,
+    signal?: AbortSignal
+  ): Promise<GeneratedStrategySaveResponse> {
+    return request<GeneratedStrategySaveResponse>('/strategies/generated', {
+      method: 'POST',
+      body: JSON.stringify(payload),
       signal
     });
   },

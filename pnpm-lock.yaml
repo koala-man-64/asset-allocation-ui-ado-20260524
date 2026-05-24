@@ -23,8 +23,8 @@ importers:
   .:
     dependencies:
       '@asset-allocation/contracts':
-        specifier: 3.50.0
-        version: 3.50.0
+        specifier: 3.51.0
+        version: 3.51.0
       '@popperjs/core':
         specifier: 2.11.8
         version: 2.11.8
@@ -313,8 +313,8 @@ packages:
   '@asamuzakjp/nwsapi@2.3.9':
     resolution: {integrity: sha512-n8GuYSrI9bF7FFZ/SjhwevlHc8xaVlb/7HmHelnc/PZXBD2ZR49NnN9sMMuDdEGPeeRQ5d0hqlSlEpgCX3Wl0Q==}
 
-  '@asset-allocation/contracts@3.50.0':
-    resolution: {integrity: sha1-QvFR/haIbHnhzAMQHLNalP8eYUo=}
+  '@asset-allocation/contracts@3.51.0':
+    resolution: {integrity: sha1-pCT9OyMVD4BET0DJsIordJIJ+F8=}
 
   '@axe-core/playwright@4.11.3':
     resolution: {integrity: sha512-h/kfksv4F0cVIDlKpT4700OehdRgpvuVskuQ2nb7/JmtWUXpe9ftHAPtwyXGvVSsa6SJ64A9ER7Zrzc/sIvC4w==}
@@ -3670,7 +3670,7 @@ snapshots:
 
   '@asamuzakjp/nwsapi@2.3.9': {}
 
-  '@asset-allocation/contracts@3.50.0': {}
+  '@asset-allocation/contracts@3.51.0': {}
 
   '@axe-core/playwright@4.11.3(playwright-core@1.60.0)':
     dependencies:
