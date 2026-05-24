@@ -520,8 +520,24 @@ function applyRunFields(target: OperationalJobTarget, run?: JobRun | null): Oper
   };
 }
 
+const TERMINAL_JOB_STATUSES = new Set<NormalizedJobStatus>([
+  'success',
+  'warning',
+  'failed',
+  'stopped'
+]);
+
+function terminalJobStatus(value?: string | null): NormalizedJobStatus | null {
+  if (!String(value || '').trim()) {
+    return null;
+  }
+
+  const normalized = normalizeJobStatus(value);
+  return TERMINAL_JOB_STATUSES.has(normalized) ? normalized : null;
+}
+
 function resolveRecentStatus(run?: JobRun | null, fallbackStatus?: string | null): string | null {
-  return run?.status || fallbackStatus || null;
+  return terminalJobStatus(run?.statusCode) || run?.status || fallbackStatus || null;
 }
 
 export function effectiveOperationalJobStatus(job: {

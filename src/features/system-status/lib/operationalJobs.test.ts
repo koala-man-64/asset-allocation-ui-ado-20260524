@@ -589,6 +589,45 @@ describe('operational job classification', () => {
     );
   });
 
+  it('uses a terminal Azure statusCode over a stale running execution status', () => {
+    const targets = buildOperationalJobTargets({
+      recentJobs: [
+        {
+          jobName: 'failed-job-recovery-job',
+          jobType: 'workflow',
+          status: 'running',
+          statusCode: 'Succeeded',
+          startTime: '2026-05-24T02:50:00Z',
+          duration: 41,
+          triggeredBy: 'azure'
+        }
+      ],
+      managedContainerJobs: [
+        {
+          name: 'failed-job-recovery-job',
+          resourceType: 'Microsoft.App/jobs',
+          runningState: 'Running',
+          lastModifiedAt: '2026-05-24T02:50:41Z'
+        }
+      ]
+    });
+
+    const recoveryJob = targets.find((job) => job.name === 'failed-job-recovery-job');
+
+    expect(recoveryJob).toEqual(
+      expect.objectContaining({
+        name: 'failed-job-recovery-job',
+        category: 'other-operational',
+        recentStatus: 'success',
+        runningState: 'Running',
+        startTime: '2026-05-24T02:50:00Z',
+        duration: 41,
+        triggeredBy: 'azure'
+      })
+    );
+    expect(effectiveOperationalJobStatus(recoveryJob!)).toBe('success');
+  });
+
   it('hydrates the broker maintainer from Container Apps Job telemetry as runnable', () => {
     const targets = buildOperationalJobTargets({
       managedContainerJobs: [
