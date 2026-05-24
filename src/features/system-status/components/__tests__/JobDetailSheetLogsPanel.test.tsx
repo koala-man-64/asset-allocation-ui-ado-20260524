@@ -328,7 +328,7 @@ describe('JobDetailSheetLogsPanel', () => {
     await user.click(screen.getByRole('radio', { name: 'Show only stderr lines' }));
 
     expect(screen.getByTestId('job-sheet-logs-stream-filter-empty')).toHaveTextContent(
-      /No stderr lines in the current snapshot/i
+      /No lines match the current filters/i
     );
     expect(screen.queryByText('only stdout here')).not.toBeInTheDocument();
   });
@@ -349,5 +349,116 @@ describe('JobDetailSheetLogsPanel', () => {
     await user.click(allToggle);
     expect(allToggle).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByText('snapshot console line')).toBeInTheDocument();
+  });
+
+  it('filters visible lines by case-insensitive substring search', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      ...SNAPSHOT_RESPONSE,
+      runs: [
+        {
+          ...SNAPSHOT_RESPONSE.runs[0],
+          consoleLogs: [
+            {
+              timestamp: '2026-05-15T14:31:01Z',
+              stream_s: 'stdout',
+              executionName: 'exec-001',
+              message: 'INFO ingest started'
+            },
+            {
+              timestamp: '2026-05-15T14:31:02Z',
+              stream_s: 'stderr',
+              executionName: 'exec-001',
+              message: 'ERROR ingest failed: timeout'
+            },
+            {
+              timestamp: '2026-05-15T14:31:03Z',
+              stream_s: 'stdout',
+              executionName: 'exec-001',
+              message: 'INFO retrying'
+            }
+          ]
+        }
+      ]
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('INFO ingest started');
+    expect(screen.getByText(/ERROR ingest failed: timeout/)).toBeInTheDocument();
+
+    // Type a case-insensitive substring; only matching lines should remain.
+    await user.type(screen.getByTestId('job-sheet-logs-search'), 'error');
+
+    expect(screen.queryByText('INFO ingest started')).not.toBeInTheDocument();
+    expect(screen.queryByText('INFO retrying')).not.toBeInTheDocument();
+    expect(screen.getByText(/ERROR ingest failed: timeout/)).toBeInTheDocument();
+  });
+
+  it('clears the search input via the inline clear button and restores full feed', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      ...SNAPSHOT_RESPONSE,
+      runs: [
+        {
+          ...SNAPSHOT_RESPONSE.runs[0],
+          consoleLogs: [
+            {
+              timestamp: '2026-05-15T14:31:01Z',
+              stream_s: 'stdout',
+              executionName: 'exec-001',
+              message: 'alpha line'
+            },
+            {
+              timestamp: '2026-05-15T14:31:02Z',
+              stream_s: 'stdout',
+              executionName: 'exec-001',
+              message: 'beta line'
+            }
+          ]
+        }
+      ]
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('alpha line');
+    await user.type(screen.getByTestId('job-sheet-logs-search'), 'alpha');
+    expect(screen.queryByText('beta line')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('job-sheet-logs-search-clear'));
+    expect(screen.getByText('alpha line')).toBeInTheDocument();
+    expect(screen.getByText('beta line')).toBeInTheDocument();
+    expect(screen.queryByTestId('job-sheet-logs-search-clear')).not.toBeInTheDocument();
+  });
+
+  it('shows the no-match banner when the search excludes every buffered line', async () => {
+    vi.mocked(DataService.getJobLogs).mockResolvedValueOnce({
+      ...SNAPSHOT_RESPONSE,
+      runs: [
+        {
+          ...SNAPSHOT_RESPONSE.runs[0],
+          consoleLogs: [
+            {
+              timestamp: '2026-05-15T14:31:01Z',
+              stream_s: 'stdout',
+              executionName: 'exec-001',
+              message: 'only-line'
+            }
+          ]
+        }
+      ]
+    });
+
+    const user = userEvent.setup();
+    renderWithProviders(<JobDetailSheetLogsPanel jobName={JOB_NAME} jobStatus="running" />);
+
+    await screen.findByText('only-line');
+    await user.type(screen.getByTestId('job-sheet-logs-search'), 'never-appears');
+
+    expect(screen.getByTestId('job-sheet-logs-stream-filter-empty')).toHaveTextContent(
+      /No lines match the current filters/i
+    );
+    expect(screen.queryByText('only-line')).not.toBeInTheDocument();
   });
 });

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, RefreshCw } from 'lucide-react';
+import { Pause, Play, RefreshCw, Search, X } from 'lucide-react';
 
 import { Button } from '@/app/components/ui/button';
+import { Input } from '@/app/components/ui/input';
 import { StatePanel } from '@/app/components/common/StatePanel';
 import { ToggleGroup, ToggleGroupItem } from '@/app/components/ui/toggle-group';
 import { DataService } from '@/services/DataService';
@@ -75,6 +76,7 @@ export function JobDetailSheetLogsPanel({
   const [logState, setLogState] = useState<LogState>(INITIAL_LOG_STATE);
   const [paused, setPaused] = useState(false);
   const [streamFilter, setStreamFilter] = useState<JobLogStreamFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const requestControllerRef = useRef<AbortController | null>(null);
   const logRequestSequenceRef = useRef(0);
@@ -226,13 +228,20 @@ export function JobDetailSheetLogsPanel({
     });
   }, [loadSnapshot]);
 
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+
   const visibleLines = useMemo(() => {
-    if (streamFilter === 'all') return logState.lines;
     return logState.lines.filter((line) => {
-      const stream = String(line.stream_s || '').trim().toLowerCase();
-      return stream === streamFilter;
+      if (streamFilter !== 'all') {
+        const stream = String(line.stream_s || '').trim().toLowerCase();
+        if (stream !== streamFilter) return false;
+      }
+      if (normalizedSearch) {
+        return line.message.toLowerCase().includes(normalizedSearch);
+      }
+      return true;
     });
-  }, [logState.lines, streamFilter]);
+  }, [logState.lines, streamFilter, normalizedSearch]);
 
   const handleStreamFilterChange = useCallback((next: string) => {
     // ToggleGroup fires '' when the active item is clicked again; ignore so
@@ -240,6 +249,10 @@ export function JobDetailSheetLogsPanel({
     if (!next) return;
     setStreamFilter(next as JobLogStreamFilter);
   }, []);
+
+  const hasActiveFilters = streamFilter !== 'all' || normalizedSearch.length > 0;
+  const isFilteredEmpty =
+    logState.lines.length > 0 && visibleLines.length === 0 && hasActiveFilters;
 
   if (!jobName) {
     return (
@@ -321,13 +334,37 @@ export function JobDetailSheetLogsPanel({
         </p>
       ) : null}
 
-      {streamFilter !== 'all' && logState.lines.length > 0 && visibleLines.length === 0 ? (
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          type="search"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          placeholder="Search lines…"
+          aria-label="Search log lines"
+          data-testid="job-sheet-logs-search"
+          className="h-8 pl-7 pr-8 text-xs"
+        />
+        {searchQuery ? (
+          <button
+            type="button"
+            aria-label="Clear log search"
+            data-testid="job-sheet-logs-search-clear"
+            className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+            onClick={() => setSearchQuery('')}
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
+      </div>
+
+      {isFilteredEmpty ? (
         <p
           className="rounded border border-border bg-muted/40 px-2 py-1 text-xs text-muted-foreground"
           data-testid="job-sheet-logs-stream-filter-empty"
         >
-          No {streamFilter} lines in the current snapshot. The filter is purely visual — the live
-          tail keeps both streams buffered.
+          No lines match the current filters. The live tail keeps every line buffered — clear the
+          stream toggle or search to see the full feed.
         </p>
       ) : null}
 
